@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions } from '@headlessui/react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, MetaLine, Truncate } from '../../../shared/ui'
+import { FormFooter, Button, MetaLine, Truncate } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
@@ -26,7 +26,7 @@ import type { IngredientLibraryItem, MealSlot, MealPlanEntry, Recipe } from '../
 //  can't take a planned row (it stores totals and says "After this: … left").
 //  Laid out like Edit entry: what it is (a search over recipes and foods, or
 //  a one-off line), the one amount control, its live kcal, then Meal and Day;
-//  Remove · Cancel · Save. Planned rows count only once ticked as eaten.
+//  Delete · Cancel · Save. Planned rows count only once ticked as eaten.
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Source = { kind: 'recipe'; id: string } | { kind: 'food'; id: string } | { kind: 'custom'; title: string }
@@ -104,7 +104,7 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
 
   async function handleRemove() {
     const what = name || 'this planned meal'
-    const result = await remove.run([existing.id], { title: `Remove “${what}” from the plan?`, done: `Removed ${what}` })
+    const result = await remove.run([existing.id], { title: `Delete “${what}” from the plan?`, done: `${what} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
@@ -118,11 +118,9 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
       size="md"
       dismissible={!busy}
       footer={
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" className="mr-auto text-danger" onClick={handleRemove} loading={remove.busy} disabled={setEntry.isPending}>Remove</Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={() => { void handleRemove() }} deleteLabel="Delete from the plan" busy={busy}>
           <Button variant="primary" onClick={() => { void handleSave() }} loading={setEntry.isPending} disabled={remove.busy}>Save</Button>
-        </div>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-3">

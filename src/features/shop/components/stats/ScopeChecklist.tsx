@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Truncate, cx } from '../../../../shared/ui'
+import { ShowAll, Truncate, cx } from '../../../../shared/ui'
 import type { ScopeOption } from './statsScopeOptions'
 
 /**
@@ -61,9 +61,7 @@ export function ScopeChecklist({ title, note, options, picked, onToggle, onClear
           </ul>
         )}
       {cap != null && options.length > cap && (
-        <button type="button" onClick={() => setAll(v => !v)} className="self-start px-1 text-meta font-semibold text-accent-600 [@media(pointer:coarse)]:min-h-[44px]">
-          {all ? 'Show fewer' : `Show all ${options.length} ${noun ?? 'options'}`}
-        </button>
+        <ShowAll className="self-start" open={all} onToggle={() => setAll(v => !v)} total={options.length} what={noun ?? 'options'} />
       )}
     </section>
   )

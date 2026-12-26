@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ListTree, RotateCcw } from 'lucide-react'
-import { Button, Card, CardHeader, SegmentedControl, Truncate, cx } from '../../../../shared/ui'
+import { ListTree, RotateCcw } from 'lucide-react'
+import { Button, Card, CardHeader, FoldArrow, SegmentedControl, Truncate, cx } from '../../../../shared/ui'
 import { DragReorderList } from '../../../../shared/ui/dragReorder/DragReorderList'
 import { useDragReorderRow } from '../../../../shared/ui/dragReorder/dragReorderRow'
 import { ReorderControls } from '../../../../shared/ui/dragReorder/ReorderControls'
@@ -89,7 +89,7 @@ export function MenuOrderCard() {
                   <span className="flex-1 text-body font-semibold text-fg">{listName(tab, labels)}</span>
                   <span className="text-micro tabular-nums text-fg-muted">{rows.filter(r => r.id !== MENU_SEPARATOR).length}</span>
                   {overrides?.[tab] && <span className="text-micro font-semibold text-accent-600">Changed by you</span>}
-                  <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-muted transition-transform', expanded && 'rotate-180')} />
+                  <FoldArrow open={expanded} />
                 </button>
                 {expanded && (
                   <div className="@container pb-2">

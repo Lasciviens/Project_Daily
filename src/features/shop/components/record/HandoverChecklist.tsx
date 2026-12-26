@@ -83,7 +83,7 @@ function StepsEditor({ checklist, category, steps, onDone }: {
         <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => setRows(r => [...r, ''])}>Step</Button>
         {problem && <span className="text-meta text-fg-muted">{problem}</span>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={onDone}>Cancel</Button>
-        <Button size="sm" variant="primary" onClick={save} disabled={!!problem} loading={edit.isPending || create.isPending}>Save steps</Button>
+        <Button size="sm" variant="primary" onClick={save} disabled={!!problem} loading={edit.isPending || create.isPending}>Save</Button>
       </div>
     </div>
   )

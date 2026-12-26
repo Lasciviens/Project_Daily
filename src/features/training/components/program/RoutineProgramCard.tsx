@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Pencil } from 'lucide-react'
-import { Card, CardHeader, MetaLine, TonePill, Truncate } from '../../../../shared/ui'
+import { CalendarPlus, Pencil } from 'lucide-react'
+import { Button, Card, CardHeader, MetaLine, TonePill, Truncate } from '../../../../shared/ui'
 import { ExerciseThumb } from '../../exerciseMedia'
 import { routineTargetFromSets, repRangeLabel } from '../../progress-engine'
 import { usePlanThis } from '../../../items/usePlanThis'
@@ -25,7 +25,7 @@ export function RoutineProgramCard({ routine, overrides, lastDoneText }: {
         wrap
         title={routine.title}
         subtitle={<MetaLine as="span" items={[`${exercises.length} exercises`, `${totalSets} working sets`, `last done ${lastDoneText}`]} />}
-        action={<button type="button" className="min-h-[44px] text-meta font-semibold text-accent-600" onClick={() => { void plan({ kind: 'training', routine }) }}>Plan</button>}
+        action={<Button size="sm" icon={<CalendarPlus />} onClick={() => { void plan({ kind: 'training', routine }) }}>Plan</Button>}
       />
       <ul className="flex flex-col divide-y divide-line">
         {exercises.map(ex => {

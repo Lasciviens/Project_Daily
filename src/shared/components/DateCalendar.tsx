@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { cx } from '../ui'
+import { cx, dayCircle } from '../ui'
 import { formatMonthYear } from '../utils/dateFormat'
 import { todayStr } from '../utils/dateUtils'
 import {
@@ -85,11 +85,8 @@ export function DateCalendar({ value, min, max, onPick, selected }: {
                 aria-pressed={isSelected}
                 className={cx('group grid w-full place-items-center disabled:cursor-not-allowed', ROW)}>
                 <span className={cx(
-                  'grid aspect-square w-[min(100%,2.5rem)] place-items-center rounded-full text-head tabular-nums transition-colors [@media(max-height:500px)]:w-[min(100%,1.9rem)]',
-                  isSelected ? 'bg-fg font-semibold text-surface'
-                    : !ok ? 'text-fg-faint opacity-60'
-                    : c.date === today ? 'bg-accent-50 text-accent-600 group-hover:bg-accent-100'
-                    : 'text-fg group-hover:bg-surface-hover',
+                  dayCircle({ chosen: isSelected, today: ok && c.date === today }, 'w-[min(100%,2.5rem)] text-head [@media(max-height:500px)]:w-[min(100%,1.9rem)]'),
+                  !isSelected && (!ok ? 'text-fg-faint opacity-60' : c.date === today ? 'group-hover:bg-accent-100' : 'text-fg group-hover:bg-surface-hover'),
                 )}>
                   {c.day}
                 </span>

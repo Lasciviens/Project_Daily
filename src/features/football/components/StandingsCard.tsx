@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, Card, CardHeader, Skeleton, ToneDot, Truncate, cx } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Card, CardHeader, EmptyLine, ShowAll, Skeleton, ToneDot, Truncate, cx } from '../../../shared/ui'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
 import { tableSlice, type FbStandingRow, type FbTable } from '../footballModel'
@@ -9,9 +10,9 @@ import { TeamLogo } from './TeamLogo'
 
 /**
  * One tournament's table(s): the top and the rows around the teams you follow
- * (footballModel.tableSlice), "Show all" for the whole table. Zones are a dot;
+ * (footballModel.tableSlice), "All · 18" for the whole table. Zones are a dot;
  * what a dot means waits behind "Key". A group stage shows the groups with a
- * followed team; the rest open with "N more groups".
+ * followed team; "All · 12" opens the rest.
  */
 export function StandingsCard({ league, followed }: { league: string; followed: ReadonlySet<string> }) {
   const q = useStandings(league)
@@ -20,11 +21,10 @@ export function StandingsCard({ league, followed }: { league: string; followed: 
   if (q.isError || !q.data || !q.data.tables.length) {
     return (
       <Card>
-        <CardHeader title={q.data?.name || league} variant="label" />
-        <p className="text-body text-fg-muted">
-          {q.isError ? 'This table couldn\'t be read from ESPN.' : 'No table for this tournament right now.'}
-        </p>
-        {q.isError && <Button size="sm" variant="ghost" className="mt-2" onClick={() => { void q.refetch() }}>Try again</Button>}
+        <CardHeader title={q.data?.name || 'Table'} />
+        {q.isError
+          ? <FailedRead what="the table" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
+          : <EmptyLine>No table for this tournament right now.</EmptyLine>}
       </Card>
     )
   }
@@ -32,15 +32,16 @@ export function StandingsCard({ league, followed }: { league: string; followed: 
   const tables = whole ? q.data.tables : shown
   return (
     <Card>
-      <CardHeader title={q.data.name || league} variant="label" />
+      <CardHeader title={q.data.name || league} />
       <div className="flex flex-col gap-4">
         {tables.map(t => <StandingsTable key={t.name} league={league} table={t} followed={followed} whole={whole} named={q.data.tables.length > 1} />)}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {(hidden > 0 || tables.some(t => t.rows.length > tableSlice(t.rows, followed).filter(Boolean).length)) && (
-          <Button size="sm" variant="ghost" onClick={() => setWhole(v => !v)}>
-            {whole ? 'Show less' : hidden > 0 ? `All · ${hidden} more` : 'Show all'}
-          </Button>
+          <ShowAll
+            open={whole} onToggle={() => setWhole(v => !v)} what={hidden > 0 ? 'groups' : 'teams'}
+            total={hidden > 0 ? q.data.tables.length : q.data.tables.reduce((n, t) => n + t.rows.length, 0)}
+          />
         )}
       </div>
     </Card>

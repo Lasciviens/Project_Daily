@@ -4,13 +4,13 @@ import {
   type DragEndEvent, type DragStartEvent, type DragOverEvent,
 } from '@dnd-kit/core'
 import type { Task, TaskStatus } from '../../todo/types'
-import { ChevronDown, Plus } from 'lucide-react'
-import { Rolling, RowList, cx } from '../../../shared/ui'
+import { Plus } from 'lucide-react'
+import { Button, EmptyLine, FoldArrow, Rolling, RowList, cx } from '../../../shared/ui'
 import WorkTaskCard from './WorkTaskCard'
 import { BOARD_COLUMNS, asReal, sortTasks, type BoardStatus, type StatusMeta } from './workMeta'
-import { isOverdueOn } from '../../todo/taskRules'
+import { closedOn, isOverdueOn } from '../../todo/taskRules'
+import type { TaskActions } from '../../todo/hooks/useTaskActions'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
-import { closedOn } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 
 interface BoardColumnProps {
@@ -24,11 +24,8 @@ interface BoardColumnProps {
   focusedTaskIds: string[]
   draggingId: string | null
   onToggleCollapse: () => void
-  onStatusChange: (id: string, status: TaskStatus, waitingFor?: string) => void
-  onDelete: (id: string) => void
-  onEdit: (task: Task, row?: 'waiting') => void
-  onFocus: (task: Task) => void
-  onMoveToToday: (task: Task) => void
+  act: TaskActions
+  onStatusChange: (id: string, status: TaskStatus) => void
   onAddTask: () => void
 }
 
@@ -36,7 +33,7 @@ interface BoardColumnProps {
 // callback in the parent — hooks can only run at a component's top level.
 function BoardColumn({
   col, colTasks, count, scope, isDropTarget, collapsed, focusedTaskIds, draggingId,
-  onToggleCollapse, onStatusChange, onDelete, onEdit, onFocus, onMoveToToday, onAddTask,
+  onToggleCollapse, act, onStatusChange, onAddTask,
 }: BoardColumnProps) {
   const isDoneCol = col.id === 'done'
   const { setNodeRef } = useDroppable({ id: col.id })
@@ -64,7 +61,7 @@ function BoardColumn({
           <span className="section-label">{col.label}</span>
           <span className="count-badge"><Rolling>{count}</Rolling></span>
         </span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-faint transition-transform lg:hidden', collapsed && '-rotate-90')} />
+        <FoldArrow open={!collapsed} className="lg:hidden" />
       </button>
 
       {/* Column body — capped with its own scroll from lg, so a long column
@@ -74,9 +71,7 @@ function BoardColumn({
         'flex-col gap-2 px-2 pb-2 lg:max-h-[max(24rem,calc(100dvh-22rem))] lg:overflow-y-auto',
       )}>
         {colTasks.length === 0 && (
-          <p className="py-1.5 pl-1 text-meta text-fg-faint">
-            {isDoneCol ? 'Nothing completed today' : isDropTarget ? 'Drop here' : 'No tasks'}
-          </p>
+          <EmptyLine className="pl-1">{isDoneCol ? 'Nothing completed today.' : isDropTarget ? 'Drop here.' : 'No tasks.'}</EmptyLine>
         )}
         <RowList scope={scope} className="flex flex-col gap-2 empty:hidden">
           {colTasks.map(task => (
@@ -84,24 +79,15 @@ function BoardColumn({
               key={task.id}
               task={task}
               accentTone={col.tone}
+              act={act}
               onStatusChange={onStatusChange}
-              onDelete={onDelete}
-              onEdit={onEdit}
-              onFocus={onFocus}
-              onMoveToToday={onMoveToToday}
               isFocused={focusedTaskIds.includes(task.id)}
               isDragging={task.id === draggingId}
             />
           ))}
         </RowList>
         {!isDoneCol && (
-          <button
-            type="button"
-            onClick={onAddTask}
-            className="flex min-h-[44px] items-center justify-center gap-1 rounded-row border border-dashed border-line-strong text-meta font-medium text-fg-muted transition-colors lg:min-h-[36px] [@media(hover:hover)]:hover:border-accent-500 [@media(hover:hover)]:hover:bg-accent-50 [@media(hover:hover)]:hover:text-accent-600"
-          >
-            <Plus aria-hidden className="h-3.5 w-3.5" /> Add task
-          </button>
+          <Button variant="ghost" size="sm" icon={<Plus />} onClick={onAddTask}>Add task</Button>
         )}
       </div>
     </div>
@@ -113,13 +99,10 @@ interface Props {
   placed: Task[]                // the same, for places: a task ticked a moment ago as it stood before
   scope: string                 // what the page's lists show (RowList)
   focusedTaskIds: string[]
-  onStatusChange: (id: string, status: TaskStatus, waitingFor?: string) => void
+  act: TaskActions
+  onStatusChange: (id: string, status: TaskStatus) => void
   /** A card dropped on a column: no waiting in its place. */
   onDropStatus: (id: string, status: TaskStatus) => void
-  onDelete: (id: string) => void
-  onEdit: (task: Task, row?: 'waiting') => void
-  onFocus: (task: Task) => void
-  onMoveToToday: (task: Task) => void
   onAddTask: () => void
 }
 
@@ -127,7 +110,7 @@ interface Props {
 // stacked collapsible sections on mobile. Overdue is NOT a column — it's a
 // property, shown as the alert strip above the board (see WorkPage).
 export default function WorkBoard({
-  tasks, placed, scope, focusedTaskIds, onStatusChange, onDropStatus, onDelete, onEdit, onFocus, onMoveToToday, onAddTask,
+  tasks, placed, scope, focusedTaskIds, act, onStatusChange, onDropStatus, onAddTask,
 }: Props) {
   // A card the hand moved is where it was dropped: a drop makes both its columns another list, so neither plays it
   // leaving or arriving (RowList).
@@ -205,11 +188,8 @@ export default function WorkBoard({
             focusedTaskIds={focusedTaskIds}
             draggingId={draggingId}
             onToggleCollapse={() => setMobileCollapsed(prev => ({ ...prev, [col.id]: !prev[col.id] }))}
+            act={act}
             onStatusChange={onStatusChange}
-            onDelete={onDelete}
-            onEdit={onEdit}
-            onFocus={onFocus}
-            onMoveToToday={onMoveToToday}
             onAddTask={onAddTask}
           />
         ))}

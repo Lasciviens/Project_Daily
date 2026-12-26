@@ -1,6 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Button, MetaLine, Skeleton, ToneDot } from '../../../../shared/ui'
+import { MetaLine, ShowAll, Skeleton, ToneDot } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -132,10 +131,7 @@ export function WeeklyChangesCard({ range }: { range: HealthRange }) {
       )}
 
       {!isLoading && rows.length > FOLD_AT && (
-        <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll(a => !a)} className="-ml-2 gap-1 self-start px-2 text-meta"
-          icon={<ChevronDown className={`transition-transform ${all ? 'rotate-180' : ''}`} />}>
-          {all ? 'Fewer weeks' : `Earlier · ${rows.length - FOLD_AT}`}
-        </Button>
+        <ShowAll open={all} onToggle={() => setAll(a => !a)} total={rows.length} what="weeks" className="self-start" />
       )}
       {!isLoading && anyReading && firstReading && (
         <p className="text-meta text-fg-muted">No scale readings before {formatDate(firstReading)}.</p>

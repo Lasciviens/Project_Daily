@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheckBig } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { fmtInt } from './tgAnalyticsFormat'
 import { REVIEW_EMPTY_HINT, reviewHeadline, reviewOverlap } from './tgAnalyticsHealthCopy'
 import { openNeedsReview } from './tgAnalyticsNav'
@@ -19,7 +19,7 @@ export function TgAnalyticsReview({ review, className = '' }: {
   if (!games) {
     return (
       <TgAnalyticsCard label="Needs review" className={className}>
-        <TgAnalyticsEmpty icon={CircleCheckBig} title="Nothing needs review" hint={REVIEW_EMPTY_HINT} />
+        <TgAnalyticsEmpty title="Nothing needs review" hint={REVIEW_EMPTY_HINT} />
       </TgAnalyticsCard>
     )
   }

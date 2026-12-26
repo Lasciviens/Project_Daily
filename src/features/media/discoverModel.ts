@@ -195,14 +195,6 @@ export function discoverKey(tab: DiscoverTab, type: 'movie' | 'tv', f: DiscoverF
   return { path: r.path, params }
 }
 
-/** Same filters? (hide lists compared as sets). */
-function sameSet<T>(x: T[], y: T[]) { return x.length === y.length && x.every(v => y.includes(v)) }
-
-export function sameFilters(a: DiscoverFilters, b: DiscoverFilters): boolean {
-  return a.genre === b.genre && a.fromYear === b.fromYear && a.minRating === b.minRating && a.minVotes === b.minVotes
-    && a.sort === b.sort && a.hideLibrary === b.hideLibrary && sameSet(a.hideGenres, b.hideGenres) && sameSet(a.hideLanguages, b.hideLanguages)
-}
-
 /** Filters a tab ignores, to say so instead of silently doing nothing. */
 export function ignoredFilters(tab: DiscoverTab, f: Pick<DiscoverFilters, 'fromYear' | 'minRating' | 'minVotes' | 'sort'>): string[] {
   const out: string[] = []

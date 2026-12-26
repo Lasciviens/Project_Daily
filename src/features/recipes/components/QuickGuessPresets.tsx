@@ -11,6 +11,7 @@ import { nextSortOrder, type QuickGuessItem } from '../quickGuess'
 import { foodEmoji } from './foodLogUtils'
 import { QuickGuessSheet } from './QuickGuessEditor'
 import { BUILT_IN_ITEMS } from './quickGuessBuiltIn'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // Settings → Food loads this list on demand (FoodTab): its drag (@dnd-kit)
 // stays out of Settings' first download and out of the sheet's importers.
@@ -47,7 +48,7 @@ export function QuickGuessEditor({ onClose }: { onClose: () => void }) {
         <p className="mb-2 text-meta text-fg-muted">These are the built-in presets. Saving your own needs migration 152 — until it runs, a save says so.</p>
       )}
       {q.isError && (
-        <p className="text-meta text-fg-muted">Your presets didn't load. <button type="button" onClick={() => { void q.refetch() }} className="font-semibold text-accent-600">Try again</button></p>
+        <FailedRead what="your presets" retrying={q.isFetching} onRetry={() => { void q.refetch() }} />
       )}
       {q.isLoading && <div className="flex flex-col gap-1.5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-11" />)}</div>}
       {q.data?.length === 0 && <p className="text-meta text-fg-muted">No presets. Add the things you often eat but can't weigh.</p>}

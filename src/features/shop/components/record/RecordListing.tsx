@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { HandCoins, MoreHorizontal, PenLine, Send, TrendingDown } from 'lucide-react'
+import { HandCoins, PenLine, Send, TrendingDown } from 'lucide-react'
 import { Button, CardHeader, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -16,6 +16,7 @@ import { money, num } from '../shopFormat'
 import { AddressLink } from './AddressLink'
 import type { ShopRecordModel } from './useShopRecord'
 import type { ShopListing } from '../../resaleTypes'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 
 const AdSheet = lazyPart('shop-ad-sheet', () => import('./AdSheet').then(m => m.AdSheet))
 
@@ -78,9 +79,7 @@ export function RecordListing({ r }: { r: ShopRecordModel }) {
                 : <Button size="sm" icon={<HandCoins />} onClick={() => modal.open({ kind: 'shop-sell', id: item.id })}>Sold</Button>}
               <Button size="sm" variant="ghost" icon={<TrendingDown />} onClick={() => setPricing(true)} tip="Price — change the asking price">Price</Button>
               <Menu as="div" className="ml-auto">
-                <MenuButton className="icon-btn" aria-label="More for this listing" title="More">
-                  <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-                </MenuButton>
+                <MenuButton as={MoreButton} label="More for this listing" />
                 <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className="menu z-toast w-56">
                   <MenuItem><button type="button" className="menu-item" onClick={() => setWriting(true)} title="Edit the ad">Edit ad</button></MenuItem>
                   {!open.ad_url && <MenuItem><button type="button" className="menu-item" onClick={() => setLinking(true)} title="Ad link — add the ad's link">Ad link</button></MenuItem>}

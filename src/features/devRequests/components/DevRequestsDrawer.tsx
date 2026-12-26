@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Plus, ChevronRight, Trash2, ArrowUpDown, Zap, Sparkles, Check, PenLine, X, Inbox } from 'lucide-react'
+import { Plus, Trash2, Sparkles, Check, PenLine, X, Inbox } from 'lucide-react'
 import { useUIStore } from '../../../app/store'
 import {
   devRequestsReadFrom, useDevRequests, useDeleteDevRequests, useReorderDevRequests,
@@ -17,10 +17,13 @@ import { DevRequestCard } from './DevRequestCard'
 import { pageOptionFor } from './devRequestMeta'
 import { SideDrawer } from '../../../shared/modals/SideDrawer'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, EmptyState, IconButton, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyState, FoldArrow, IconButton, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { SortPick } from '../../../shared/components/ListBar'
 import type { DevRequest, DevRequestCategory, DevRequestPriority } from '../types'
 
 const PRIORITY_RANK: Record<DevRequestPriority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
+
+const SORTS = [{ value: 'manual', label: 'Manual' }, { value: 'priority', label: 'Priority' }] as const
 
 const CHIP = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-meta font-semibold tabular-nums transition-colors duration-100 [@media(pointer:coarse)]:h-11'
 const CHIP_IDLE = 'border-line bg-surface-2 text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg'
@@ -213,16 +216,7 @@ export function DevRequestsDrawer() {
         <span className="text-meta tabular-nums text-fg-muted">
           {`${openItems.length} open${doneItems.length ? ` · ${doneItems.length} done` : ''}`}
         </span>
-        <button
-          type="button"
-          onClick={() => setDrawer({ sortMode: sortMode === 'manual' ? 'priority' : 'manual' })}
-          title="Toggle sort order"
-          className={cx(CHIP, CHIP_IDLE)}
-        >
-          {sortMode === 'manual'
-            ? <><ArrowUpDown className="h-3.5 w-3.5" aria-hidden />Manual order</>
-            : <><Zap className="h-3.5 w-3.5" aria-hidden />By priority</>}
-        </button>
+        <SortPick value={sortMode} options={SORTS} onChange={mode => setDrawer({ sortMode: mode })} />
       </div>
     </div>
   )
@@ -267,8 +261,8 @@ export function DevRequestsDrawer() {
             [1, 2, 3].map(i => <Skeleton key={i} className="h-14 rounded-row" />)
           ) : sorted.length === 0 ? (
             categoryFilters.size > 0
-              ? <EmptyState icon={<Inbox />} title="Nothing in these categories" action={<Button size="sm" variant="ghost" onClick={() => setDrawer({ categories: [] })}>Show all</Button>} />
-              : <EmptyState icon={<Inbox />} title="No open requests" description="Jot down a bug, an idea or a wish for the app — write it as points, pick spots on the page." action={<Button size="sm" icon={<Plus />} onClick={openNew}>New request</Button>} />
+              ? <EmptyState bordered icon={<Inbox />} title="Nothing in these categories" action={<Button size="sm" variant="ghost" onClick={() => setDrawer({ categories: [] })}>Show all</Button>} />
+              : <EmptyState bordered icon={<Inbox />} title="No open requests" description="Jot down a bug, an idea or a wish for the app — write it as points, pick spots on the page." action={<Button size="sm" icon={<Plus />} onClick={openNew}>New request</Button>} />
           ) : (
             <RowList scope={filterKey} className="flex flex-col gap-2">
               {sorted.map(request => (
@@ -288,8 +282,8 @@ export function DevRequestsDrawer() {
                   aria-expanded={showDone}
                   className="flex min-h-[44px] flex-1 items-center gap-1.5 px-1.5 text-body font-semibold text-fg-muted hover:text-fg"
                 >
-                  <ChevronRight className={cx('h-4 w-4 transition-transform', showDone && 'rotate-90')} aria-hidden />
-                  Completed ({doneItems.length})
+                  Completed <span className="count-badge">{doneItems.length}</span>
+                  <FoldArrow open={showDone} className="ml-auto" />
                 </button>
                 <Button
                   variant="ghost"

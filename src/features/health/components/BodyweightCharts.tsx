@@ -1,4 +1,4 @@
-import { useChartColors } from '../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { currentDeviceSeries, scaleChartDomain, type ScaleDay } from '../bodyweight'
 import { RATE_MIN_DAYS } from '../healthTrendStats'
@@ -110,7 +110,7 @@ export function BodyweightCharts({ days, latest, from, to, onViewDay }: Props) {
         )}
       </div>
       {!isDay && (weight.readings.length === 0
-        ? <p className="py-6 text-center text-meta text-fg-muted">No scale readings in this period.</p>
+        ? <EmptyLine>No scale readings in this period.</EmptyLine>
         : (
           <HealthTrendChart data={weightData} unit="kg" ariaLabel="Weight from the smart scale" height={180}
             formatValue={v => v.toFixed(1)} onViewDay={onViewDay} yDomain={scaleChartDomain(weight.readings.map(x => x.value), MIN_SPAN.kg)}

@@ -1,25 +1,15 @@
 import { useRef } from 'react'
-import { RotateCw } from 'lucide-react'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { isPsnReauthRequired } from '../../api/psnApi'
 import { usePsnStatus, usePsnTitles } from '../../hooks/usePlayStation'
 import type { TgaLibrary } from './tgAnalyticsModel'
 import { useSeenOnce } from './tgAnalyticsTrophiesSeen'
 import { TgAnalyticsCard } from './TgAnalyticsCard'
 import { TgAnalyticsTrophiesBody, TgAnalyticsTrophiesSkeleton } from './TgAnalyticsTrophiesBody'
-import { Button } from '../../../../shared/ui'
 
-function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const text = isPsnReauthRequired(error)
-    ? 'Sony stopped accepting the stored PlayStation session. Renew it in Settings → Subscriptions, then try again.'
-    : 'Couldn’t load your trophies from PlayStation just now.'
-  return (
-    <div role="alert" className="flex flex-1 flex-col items-start justify-center gap-3 py-4">
-      <p className="text-body leading-relaxed text-fg-2">{text}</p>
-      <Button size="sm" icon={<RotateCw />} onClick={onRetry}>Try again</Button>
-    </div>
-  )
-}
+/** A refused sign-in is said as such: trying again alone won't help. */
+const SIGN_IN = 'Sony stopped accepting the stored PlayStation session. Renew it in Settings → Subscriptions, then try again.'
 
 /**
  * The card itself. The trophy-set list is a Sony round trip the rest of the
@@ -35,7 +25,7 @@ function TrophyCard({ className }: { className: string }) {
       <div ref={ref} className="flex flex-1 flex-col">
         <ErrorBoundary label="PlayStation trophies" action="games_analytics_trophies">
           {!seen || q.isPending ? <TgAnalyticsTrophiesSkeleton />
-            : q.isError ? <Failed error={q.error} onRetry={() => void q.refetch()} />
+            : q.isError ? <FailedRead what="your trophies from PlayStation" title={isPsnReauthRequired(q.error) ? SIGN_IN : undefined} onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
             : <TgAnalyticsTrophiesBody titles={q.data} />}
         </ErrorBoundary>
       </div>

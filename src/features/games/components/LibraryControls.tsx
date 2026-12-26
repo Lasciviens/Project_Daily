@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useSetPlayStatus, useUpdateGame } from '../hooks/useGames'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import { formatPlaytimeFromSeconds, playStatsOf } from '../gameStats'
+import { ratingOf, ratingToSave } from '../test-game/testGameModel'
 import type { Game, PlayStatus } from '../types'
+import { StarRating } from '../../../shared/components/StarRating'
 import { formatDate } from '../../../shared/utils/dateFormat'
 
 // The personal side of a game — status, rating, flags, notes — for the
@@ -59,16 +61,8 @@ export function LibraryControls({ entry, notImportedHint }: {
       </div>
 
       <div>
-        <div>
-          <p className="section-label mb-1.5">My rating</p>
-          <div className="grid w-full max-w-[24rem] grid-cols-10 gap-1">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => (
-              <button key={r} type="button"
-                onClick={() => patch({ rating: entry.rating === r ? null : r })}
-                aria-pressed={entry.rating === r} aria-label={`Rating ${r}`} className="pill-tab !h-9 w-full justify-center !px-0">{r}</button>
-            ))}
-          </div>
-        </div>
+        <p className="section-label">Your rating</p>
+        <StarRating value={ratingOf(entry.rating)} onChange={rating => patch({ rating: ratingToSave(rating) })} onClear={() => patch({ rating: null })} />
       </div>
 
       <div className="flex flex-wrap gap-1.5">

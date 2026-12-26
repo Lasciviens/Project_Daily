@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
 import { CardHeader, Truncate, cx, type Tone } from '../../../../shared/ui'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17,24 +15,12 @@ export function CellHeader({ icon, title, action }: { icon: ReactNode; title: st
   return <CardHeader className="!mb-0 min-h-[44px]" icon={icon} title={title} action={action} />
 }
 
-// Quiet link-out in the card header (THEME §5: accent meta text + chevron).
-export function CellLink({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className="flex min-h-[44px] shrink-0 items-center gap-0.5 px-1.5 text-meta font-semibold text-accent-600 transition-colors hover:text-accent-700"
-    >
-      {children}
-      <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-    </Link>
-  )
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 //  The one box every card on the board is made of (owner, 16.10.2026: "Not
 //  horizontal. Make them in a box"; 26.10.2026: "Easy, understandable and
 //  clear design!"): a small label with its icon, ONE big number or word, and
-//  at most two short lines under it. A box that opens something is a button.
+//  at most two short lines under it — StatTile's `inset` look, with a bar,
+//  a name or a second line where a card needs one. A box that opens something is a button.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function StatBox({ icon, label, children, className, onClick, ariaLabel }: {
@@ -53,7 +39,7 @@ export function StatBox({ icon, label, children, className, onClick, ariaLabel }
       {children}
     </>
   )
-  const cls = cx('flex min-w-0 flex-col gap-1 rounded-row bg-surface-2 p-3 text-left', className)
+  const cls = cx('flex min-w-0 flex-col gap-1 rounded-row bg-surface-2 px-3 py-2.5 text-left', className)
   return onClick
     ? <button type="button" onClick={onClick} aria-label={ariaLabel} className={cx(cls, 'transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40')}>{body}</button>
     : <div className={cls}>{body}</div>
@@ -63,7 +49,7 @@ export function StatBox({ icon, label, children, className, onClick, ariaLabel }
  *  (a session, an opponent) — up to two lines, the rest on tap (<Truncate>);
  *  a number stays one line, as on the Health card. */
 export function StatValue({ children, tone, className, text = false }: { children: ReactNode; tone?: Tone; className?: string; text?: boolean }) {
-  const cls = cx('min-w-0 text-title font-bold tabular-nums', tone ? 'tone-text' : 'text-fg', className)
+  const cls = cx('min-w-0 text-title font-bold tabular-nums tracking-tight', tone ? 'tone-text' : 'text-fg', className)
   return text
     ? <Truncate as="p" lines={2} className={cx(cls, 'leading-tight')}><span data-tone={tone}>{children}</span></Truncate>
     : <p data-tone={tone} className={cx(cls, 'truncate leading-none')}>{children}</p>

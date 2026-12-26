@@ -153,9 +153,9 @@ check('…and saves only them through app_repeat_day_details when nothing else c
   /onlyDetailsChanged\(autosave\.savedKey, f\)/.test(modal) && /dayDetails\.mutateAsync\(/.test(modal) && /app_repeat_day_details/.test(src('src/features/items/workLogApi.ts')))
 check('Daily\'s repeat row, every task row and Work\'s card and list show the log through the one pill',
   /<WorkLogPill details=\{row\.task\?\.details\} \/>/.test(src('src/features/daily/components/DayAgendaRows.tsx'))
-  && /<WorkLogPill details=\{task\.details\} \/>/.test(src('src/features/todo/components/ToDoItem.tsx'))
+  && /<WorkLogPill details=\{task\.details\} \/>/.test(src('src/features/todo/components/TaskRowParts.tsx')) && /<TaskPills task=\{task\}/.test(src('src/features/todo/components/ToDoItem.tsx'))
   && /<WorkLogPill details=\{task\.details\} \/>/.test(src('src/features/work/components/WorkTaskCard.tsx'))
-  && /<WorkLogPill details=\{task\.details\}/.test(src('src/features/work/components/WorkListView.tsx')))
+  && /<TaskPills task=\{task\}/.test(src('src/features/work/components/WorkListView.tsx')))
 check('the trip planner\'s cards and Home\'s To work / To home card both offer it, by the search\'s own places',
   /workDirectionOf\(search\.from, search\.to, savedStops, workAt \?\? null\)/.test(src('src/features/home/components/ruter/RoutesTab.tsx'))
   && /workDirectionOf\(from, to, stops, workAt \?\? null\)/.test(src('src/features/home/components/ruter/CardTrips.tsx')))

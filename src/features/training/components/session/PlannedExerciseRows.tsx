@@ -50,12 +50,13 @@ function RowDetail({ r }: { r: PlanRow }) {
   )
 }
 
-function Group({ boxed, change = false, label, info = false, foot, children }: {
-  boxed: boolean; change?: boolean; label: string; info?: boolean; foot?: string; children: ReactNode
+function Group({ boxed, change = false, label, count, info = false, foot, children }: {
+  /** A card of its own: the label is its title. */
+  boxed: boolean; change?: boolean; label: string; count?: number; info?: boolean; foot?: string; children: ReactNode
 }) {
   const inside = (
     <>
-      <div className="mb-1 flex items-center gap-1.5"><p className="section-label">{label}</p>{info && <TargetsInfo />}</div>
+      <div className="mb-1 flex items-center gap-1.5"><p className={boxed ? 'text-lead font-semibold text-fg' : 'section-label'}>{label}</p>{count != null && <span className="count-badge">{count}</span>}{info && <TargetsInfo />}</div>
       <ul>{children}</ul>
       {foot && <p className="border-t border-line pt-2 text-meta text-fg-muted">{foot}</p>}
     </>
@@ -102,7 +103,7 @@ export function PlannedExerciseRows({ rows, targetsLoading = false, alertOf, box
   }
 
   // While the engine runs, one plain list: a group would only move its rows a moment later.
-  if (targetsLoading) return <Group boxed={boxed} label={`Exercises · ${rows.length}`}>{rows.map(r => row(r, false))}</Group>
+  if (targetsLoading) return <Group boxed={boxed} label="Exercises" count={rows.length}>{rows.map(r => row(r, false))}</Group>
   const { changes, same, planned } = groupRows(rows)
   return (
     <>

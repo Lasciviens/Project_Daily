@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { EmptyState, RowList, Skeleton } from '../../../shared/ui'
+import { ListVideo } from 'lucide-react'
+import { SortPick } from '../../../shared/components/ListBar'
+import { EmptyLine, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTmdbBasic } from '../hooks/useTMDB'
@@ -8,9 +10,9 @@ import { LIST_FILTERS, LIST_FILTER_LABEL, filterList, listCounts, withLibrary, t
 import { kindMark } from '../typePick'
 import type { OpenMediaDetail } from '../types'
 import { POSTER_GRID, PosterTile } from './PosterTile'
-import { Select } from '../../../shared/components/Select'
 
-const SORT_LABEL: Record<ListSort, string> = { order: 'List order', release: 'Release date', title: 'Title', rt: 'Rotten Tomatoes (library titles)' }
+/** Each order's name in the list, and the word a phone's button has room for. */
+const SORT: Record<ListSort, [name: string, word: string]> = { order: ['List order', 'List order'], release: ['Release date', 'Release'], title: ['Title', 'Title'], rt: ['Rotten Tomatoes (library titles)', 'RT'] }
 
 function Tile({ row, onOpen, corner }: { row: ListRow; onOpen: () => void; corner?: ReactNode }) {
   // Posters come from the library when the title is known; the rest from TMDB, once each.
@@ -63,7 +65,7 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
       </div>
     )
   }
-  if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing in this list yet" bordered />}</>
+  if (rows.length === 0) return <>{empty ?? <EmptyState bordered icon={<ListVideo />} title="Nothing in this list yet" />}</>
 
   return (
     <div className="flex flex-col gap-3">
@@ -76,17 +78,10 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
             </button>
           ))}
         </div>
-        {sorts.length > 1 && (
-          <label className="ml-auto flex items-center gap-2 text-meta text-fg-muted">
-            Sort
-            <Select className="input w-auto" value={sort} onChange={e => setSort(e.target.value as ListSort)}>
-              {sorts.map(s => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
-            </Select>
-          </label>
-        )}
+        {sorts.length > 1 && <SortPick value={sort} options={sorts.map(value => ({ value, label: SORT[value][0], short: SORT[value][1] }))} onChange={setSort} className="ml-auto" />}
       </div>
       {shown.length === 0 ? (
-        <p className="text-body text-fg-muted">Nothing matches this filter.</p>
+        <EmptyLine>Nothing matches this filter.</EmptyLine>
       ) : (
         <RowList as="ul" scope={`${filter} ${sort}`} className={POSTER_GRID}>
           {shown.map(r => (

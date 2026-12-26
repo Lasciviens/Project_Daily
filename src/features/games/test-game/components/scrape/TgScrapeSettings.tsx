@@ -6,7 +6,7 @@ import { MEDIA_GROUPS, MEDIA_TYPES, type MediaMode } from '../../../scraper/ssMe
 import { useScrapePrefs } from '../../../scraper/useScrape'
 import { FieldSelect } from '../../../../../shared/components/FieldSelect'
 import { ModalShell } from '../../../../../shared/modals/ModalShell'
-import { Button, cx } from '../../../../../shared/ui'
+import { Button, FormFooter, cx } from '../../../../../shared/ui'
 import { TgSegmented, TgSwitch } from './TgScrapeParts'
 import { TgScrapeStorage } from './TgScrapeStorage'
 import { MODE_HINT, MODE_LABEL } from './tgScrapeModel'
@@ -110,11 +110,12 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
   const footer = (
     <div className="flex flex-col gap-2">
       {!loaded && <p className="text-meta text-fg-muted">{error ? 'Your saved settings could not be read — nothing can be saved until they load.' : 'Loading your saved settings…'}</p>}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" title="Defaults — the built-in choices, until you press Save" onClick={() => { setTouched(true); setDraft(defaultPrefs()) }} className="mr-auto">Defaults</Button>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={() => save.mutate(draft, { onSuccess: onClose })} disabled={save.isPending || !loaded}>{save.isPending ? 'Saving…' : 'Save'}</Button>
-      </div>
+      <FormFooter
+        onCancel={onClose} busy={save.isPending}
+        note={<Button variant="ghost" tip="Defaults — the built-in choices, until you press Save" onClick={() => { setTouched(true); setDraft(defaultPrefs()) }}>Defaults</Button>}
+      >
+        <Button variant="primary" onClick={() => save.mutate(draft, { onSuccess: onClose })} disabled={!loaded} loading={save.isPending}>Save</Button>
+      </FormFooter>
     </div>
   )
 

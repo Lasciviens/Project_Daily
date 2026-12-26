@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { Arrived } from '../../../../shared/ui/Arrived'
 import { Flame, Footprints, Heart, HeartPulse, Moon, Scale } from 'lucide-react'
-import { Cell, CellHeader, CellLink, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
+import { Cell, CellHeader, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { formatSleepHours as fmtHrs } from '../../../health/healthAggregate'
 import { makeWindow } from '../../../health/healthWindowStats'
 import { useEnergyWindow, useHeartWindow, useMetricWindow, useSleepWindow } from '../../../health/hooks/useHealthWindow'
@@ -41,7 +42,7 @@ export function HealthCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<HeartPulse />} title="Health" action={<CellLink to={`/health?date=${date}&period=day`}>Details</CellLink>} />
+      <CellHeader icon={<HeartPulse />} title="Health" action={<HeadingLink to={`/health?date=${date}&period=day`}>Health</HeadingLink>} />
 
       {/* Explicit column counts by the cell's own width (Daily's board never auto-fills): 2 · 3 · 5. */}
       <div className="@container">

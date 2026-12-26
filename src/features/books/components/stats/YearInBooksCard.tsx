@@ -16,7 +16,7 @@ export function YearInBooksCard({ events, books, year, loading }: {
   const finished = months.reduce((t, m) => t + m.finished, 0)
   return (
     <Card>
-      <CardHeader title={`Year in books · ${year}`} variant="label" icon={<BarChart3 />}
+      <CardHeader title={`Year in books · ${year}`} icon={<BarChart3 />}
         subtitle={`${formatDuration(total)} read · ${finished} finished`} />
       {loading ? <Skeleton className="h-32" /> : total === 0 && finished === 0 ? (
         <p className="text-meta text-fg-muted">Nothing synced for {year}. Reading from the Kobo appears here month by month.</p>

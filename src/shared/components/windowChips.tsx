@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { endOfMonth } from 'date-fns'
 import { DateInput } from './DateInput'
 import { todayStr, formatLocalDate } from '../utils/dateUtils'
-import { formatDate } from '../utils/dateFormat'
+import { windowRangeLabel } from '../utils/dateFormat'
 
 // One-tap capture of a *reminder period* (never a deadline) as CONCRETE dates.
 // A range by hand is two date pickers; a season chip is one tap.
@@ -54,14 +54,6 @@ export function seasonWindows(today: string): DateWindow[] {
           ?? candidates.find(c => c.start > today)!
     })
     .sort((a, b) => a.start.localeCompare(b.start))
-}
-
-// DD.MM.YYYY on both ends ("01.12.2026 – 28.02.2027"), the app-wide format.
-export function windowRangeLabel(start: string | null, end: string | null): string | null {
-  if (!start && !end) return null
-  if (start && !end) return `From ${formatDate(start)}`
-  if (!start && end) return `Until ${formatDate(end)}`
-  return `${formatDate(start)} – ${formatDate(end)}`
 }
 
 const CHIP_BASE = 'min-h-[44px] rounded-full border px-3.5 text-body font-medium transition-colors duration-150'

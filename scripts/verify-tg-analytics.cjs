@@ -50,7 +50,7 @@ ok(A.tileGames('completed', year, yStart).map(g => g.title), ['Hogwarts'], 'this
 ok(A.tileGames('completed', A.libraryGames(lib, 'all'), null).map(g => g.title), ['Hogwarts', 'Old one'], 'all time: status Completed, newest finish first')
 ok(A.tileGames('rating', year, yStart).map(g => g.title), ['Hogwarts', 'Horizon', 'No status'], 'ratings high to low')
 ok(A.tileGames('backlog', A.libraryGames(lib, 'all'), null).map(g => g.title), ['No status', 'Unplayed'], 'backlog includes no-status games, latest session first')
-ok(A.computeKpis(year, yStart).avgStars, Math.round(((4 + 4.5 + 2.5) / 3) * 100) / 100, 'average rating of the rated list')
+ok(A.computeKpis(year, yStart).avgRating, Math.round(((8 + 9 + 5) / 3) * 100) / 100, 'average rating of the rated list, out of 10')
 
 // ── One completion rule (isCompletion) for the tile, its list and the chart ──
 const S = require('../src/features/games/test-game/components/tgAnalyticsSeries.ts')

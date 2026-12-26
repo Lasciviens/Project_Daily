@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudUpload, ListPlus, ListVideo } from 'lucide-react'
-import { Button, EmptyState, RowList, Skeleton, Truncate } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button, EmptyLine, EmptyState, RowList, Skeleton, Truncate } from '../../../shared/ui'
 import { useFollows } from '../hooks/useFollows'
 import { useCreateAutoList } from '../hooks/useAutoLists'
 import { useTraktStatus } from '../trakt/useTrakt'
@@ -47,6 +48,8 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
   // The Queue leads the rail; the rest keep Trakt's order.
   const traktLists = connected ? [...(queue ? [queue] : []), ...(lists.data ?? []).filter(l => l.id !== queue?.id)] : []
   const listsKnown = !connected || lists.isSuccess
+  // Never "No lists yet" for a read that failed: the main card says it.
+  const failed = connected && lists.isError && !lists.data
   const ruleFor = (listId: number) => follows.find(f => f.trakt_list_id === listId) ?? null
   // Not on Trakt: no list yet, or its list was deleted on Trakt.
   const pending = listsKnown ? follows.filter(f => !f.trakt_list_id || !traktLists.some(l => l.id === f.trakt_list_id)) : []
@@ -79,7 +82,7 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
         {/* Phones and narrow pages: one picker instead of the whole rail above the covers. */}
         <div className="card flex flex-wrap items-center gap-2 p-3 @[56rem]:hidden">
           {loading ? <Skeleton className="h-11 min-w-0 flex-1" />
-            : traktLists.length === 0 && pending.length === 0 ? <p className="min-w-0 flex-1 px-1 text-body text-fg-muted">No lists yet</p>
+            : traktLists.length === 0 && pending.length === 0 ? <EmptyLine className="min-w-0 flex-1 px-1">{failed ? 'Lists on Trakt' : 'No lists yet.'}</EmptyLine>
             : (
               <Select aria-label="List" className="input min-w-0 flex-1"
                 value={current ? `${current.src}:${current.id}` : ''}
@@ -98,7 +101,7 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
           </div>
           {loading ? <Skeleton className="h-10 w-full" />
             : traktLists.length === 0 && pending.length === 0 ? (
-              <p className="px-1 text-meta text-fg-muted">No lists yet — make one, or use “+ Queue” / “Add to list” on a title.</p>
+              !failed && <EmptyLine className="px-1">No lists yet — make one, or use “+ Queue” / “Add to list” on a title.</EmptyLine>
             ) : <RowList className="flex flex-col gap-1">{traktLists.map(l => {
               const rule = ruleFor(l.id)
               return <RailButton key={l.id} active={current?.src === 'trakt' && current.id === l.id} label={l.id === queue?.id ? '▶ Queue' : railLabel(l.name, !!rule)} meta={String(l.itemCount)} onClick={() => setPicked({ src: 'trakt', id: l.id })} />
@@ -113,7 +116,6 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
               </RowList>
             </div>
           )}
-          {lists.error && <p className="px-1 text-meta text-danger">{(lists.error as Error).message}</p>}
           {!connected && !statusLoading && (
             <p className="px-1 pt-2 text-meta text-fg-muted">Lists live on Trakt. <Link to="/settings?tab=subscriptions" className="font-semibold text-accent-600">Connect Trakt</Link></p>
           )}
@@ -123,8 +125,10 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
         <div className="card flex min-w-0 flex-col gap-3 p-4 sm:p-5">
           {!current ? (
             // As tall as "No lists yet" (a list's covers are taller still): 160px pushed Following down on arrival.
-            loading ? <Skeleton className="h-[17rem] w-full" /> : (
-              <EmptyState icon={<ListVideo />} title="No lists yet"
+            loading ? <Skeleton className="h-[17rem] w-full" /> : failed ? (
+              <FailedRead what="your lists" error={lists.error} where="Media → Lists" onRetry={() => { void lists.refetch() }} retrying={lists.isFetching} />
+            ) : (
+              <EmptyState bordered icon={<ListVideo />} title="No lists yet"
                 description="Add titles yourself, or let a list fill itself from a franchise, studio, keyword or person."
                 action={<Button variant="primary" icon={<ListPlus />} onClick={() => setNaming(true)}>New list</Button>} />
             )

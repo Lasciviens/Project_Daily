@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Loader2 } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, Truncate } from '../../../shared/ui'
+import { FormFooter, Button, Truncate } from '../../../shared/ui'
 import { costNote } from '../../ai/claude/featureRules'
 import { useClaudeDescribe } from '../../ai/claude/hooks/useClaude'
 import { useShopCategories, useShopItems } from '../hooks/useShop'
@@ -113,13 +113,12 @@ export function ShopTidyModal({ request, onClose }: EntityModalProps<'shop-tidy'
   return (
     <ModalShell onClose={close} title={single ? 'Tidy up info' : 'Tidy up product info'} size="md" dismissible={!apply.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          {running && <Button onClick={stop}>Stop</Button>}
-          <Button onClick={close} className="ml-auto" disabled={apply.isPending}>{reviewed.length ? 'Cancel' : 'Close'}</Button>
+        <FormFooter onCancel={close} cancelLabel={reviewed.length ? 'Cancel' : 'Close'} busy={apply.isPending}
+          note={running && <Button onClick={stop}>Stop</Button>}>
           {reviewed.length > 0 && !running && (
             <Button variant="primary" onClick={save} loading={apply.isPending} disabled={tickedCount === 0} tip={`Save ${tickedCount} ${tickedCount === 1 ? 'change' : 'changes'}`}>Save · {tickedCount}</Button>
           )}
-        </div>
+        </FormFooter>
       }>
       <div className="flex flex-col gap-3">
         {!single && !running && !result && (

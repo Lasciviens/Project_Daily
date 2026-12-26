@@ -1,5 +1,5 @@
 import { Newspaper, Tablet } from 'lucide-react'
-import { Card, EmptyState, RowList, Truncate } from '../../../../shared/ui'
+import { Card, EmptyLine, EmptyState, RowList, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatDuration, matchesSearch } from '../../readingAggregate'
@@ -11,12 +11,13 @@ export function NewsView({ news, query }: { news: Book[]; query: string }) {
   const rows = news.filter(b => matchesSearch(b, query))
     .sort((a, b) => (b.last_read_at ?? b.created_at).localeCompare(a.last_read_at ?? a.created_at))
   if (news.length === 0) {
-    return <Card><EmptyState icon={<Newspaper />} title="No news issues"
-      description="Issues the Kobo's News Downloader makes land here, kept apart from your books." /></Card>
+    return <EmptyState bordered icon={<Newspaper />} title="No news issues"
+      description="Issues the Kobo's News Downloader makes land here, kept apart from your books." />
   }
   return (
     <Card>
       <p className="mb-2 text-meta text-fg-muted">News issues are kept apart from books: they never get a status, a rating or a place in Want to read. Their reading time still counts in Stats, as news.</p>
+      {rows.length === 0 && <EmptyLine>No issue matches “{query.trim()}”.</EmptyLine>}
       <RowList as="ul" scope={query} className="flex flex-col divide-y divide-line">
         {rows.map(b => (
           <li key={b.id}>

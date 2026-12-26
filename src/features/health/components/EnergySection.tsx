@@ -1,4 +1,4 @@
-import { useChartColors } from '../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../shared/ui'
 import { fillDays } from '../healthWindowStats'
 import { useHealthHourly } from '../hooks/useHealthExport'
 import { useEnergyWindow, MIN_COMPLETE_DAY_KCAL } from '../hooks/useHealthWindow'
@@ -82,7 +82,7 @@ export function EnergySection({ range }: { range: HealthRange }) {
       </div>
 
       {noData
-        ? <p className="py-6 text-center text-meta text-fg-muted">No energy recorded {isDay ? 'on this day' : 'in this window'}.</p>
+        ? <EmptyLine>No energy recorded {isDay ? 'on this day' : 'in this window'}.</EmptyLine>
         : (
           <HealthTrendChart
             data={chartData}

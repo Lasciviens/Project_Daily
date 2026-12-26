@@ -1,4 +1,3 @@
-import { Hourglass } from 'lucide-react'
 import type { concentration, TgaPlaytimeBucket } from './tgAnalyticsMore'
 import { fmtHours } from './tgAnalyticsData'
 import { TGA_ROW_H } from './tgAnalyticsFormat'
@@ -52,7 +51,7 @@ export function TgAnalyticsPlaytime({ buckets, concentration: c, className = '' 
           <TgAnalyticsPlaytimeBars buckets={buckets} libs={libsPresent(buckets)} total={withTime} />
         </div>
       ) : (
-        <TgAnalyticsEmpty icon={Hourglass} title="No play time recorded" hint="ES-DE, Steam and PlayStation report lifetime hours after their next sync — then this shows where they go." />
+        <TgAnalyticsEmpty title="No play time recorded" hint="ES-DE, Steam and PlayStation report lifetime hours after their next sync — then this shows where they go." />
       )}
     </TgAnalyticsCard>
   )

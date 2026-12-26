@@ -1,6 +1,6 @@
 import { Stethoscope } from 'lucide-react'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { Button, Card, CardHeader, Skeleton, TonePill, cx } from '../../../shared/ui'
+import { Card, CardHeader, Skeleton, TonePill, cx } from '../../../shared/ui'
 import { HEALTH_DISCLAIMER } from '../benchmarks/healthGuidance'
 import { BASELINE_DAYS } from '../vitalsReading'
 import { useVitalsReading } from '../hooks/useVitalsReading'
@@ -8,6 +8,7 @@ import { SourceList } from './overview/MetricExplainer'
 import type { HealthRange } from './sectionTypes'
 import { useRangeWindow } from './dateNavModel'
 import { VitalsReadingRows } from './VitalsReadingRows'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // "What your numbers say" — the top of the Heart & vitals window. The charts
 // below show the data; this says what it means: one overall sentence, a small
@@ -61,10 +62,7 @@ export function VitalsReadingCard({ range }: { range: HealthRange }) {
       </div>
 
       {isError && (
-        <div className="flex flex-wrap items-center gap-2 text-meta text-fg-muted">
-          Some readings didn’t load, so this may be incomplete.
-          <Button size="sm" variant="ghost" onClick={refetch}>Try again</Button>
-        </div>
+        <FailedRead what="readings" title="Some readings didn’t load, so this may be incomplete." onRetry={refetch} />
       )}
 
       {rows.length > 0 && <VitalsReadingRows rows={rows} to={reading.to} />}

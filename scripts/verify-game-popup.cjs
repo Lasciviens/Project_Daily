@@ -41,7 +41,7 @@ const walk = d => fs.readdirSync(path.join(ROOT, 'src', d), { withFileTypes: tru
   yes(tap({ openedAt: 5000 - T.OPENED_REST_MS }), '…a tap a moment later does')
   yes(T.isMeantTap({ press: null, x: 0, y: 0, scrolled: 9, openedAt: 4999, scrolledAt: 4999 }), 'the keyboard and a screen reader have no finger to slip')
   const progress = code('features/games/popup/GameProgress.tsx'), hook = code('features/games/popup/useTapGuard.ts')
-  yes(/<div ref=\{box\} \{\.\.\.guard\}/.test(progress) && progress.indexOf('{...guard}') < progress.indexOf('stage-option') && progress.indexOf('{...guard}') < progress.indexOf('<TgStars'), 'the status and the stars stand inside the guard')
+  yes(/<div ref=\{box\} \{\.\.\.guard\}/.test(progress) && progress.indexOf('{...guard}') < progress.indexOf('stage-option') && progress.indexOf('{...guard}') < progress.indexOf('<StarRating'), 'the status and the stars stand inside the guard')
   yes(/onClickCapture/.test(hook) && /e\.stopPropagation\(\)/.test(hook), 'a tap not meant never reaches a control')
   yes(/useDetailState\(game\)/.test(progress) && !/mutate|supabase/.test(progress), 'they save through the hooks they always did')
 }

@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import { Check, CornerUpLeft, GripVertical, ListOrdered, MapPin, Sparkles, Trash2 } from 'lucide-react'
+import { Check, CornerUpLeft, GripVertical, ListOrdered, MapPin, Sparkles } from 'lucide-react'
 import type { DevRequest } from '../types'
 import { descriptionPreview, parseDescription, pickMarks, plainText } from '../devRequestMarks'
 import { cleanText } from '../devRequestContext'
 import { isReviewable, reviewProgress, requestPoints } from '../points'
 import { ReviewMeter } from './ReviewMeter'
-import { IconButton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { DeleteButton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { awaitingCheck, cardTimeline } from '../devRequestRules'
 import { CATEGORY_TONE, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE } from './devRequestMeta'
 
@@ -125,13 +125,11 @@ export function DevRequestCard({ request, hasDraft, selected, dragging, onDragSt
         {timeline && <span className="text-meta tabular-nums text-fg-faint">{timeline}</span>}
       </button>
 
-      <IconButton
+      <DeleteButton
         label="Delete request"
         onClick={onDelete}
-        className="shrink-0 text-fg-faint hover:!text-danger [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
-      >
-        <Trash2 />
-      </IconButton>
+        className="shrink-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+      />
     </div>
   )
 }

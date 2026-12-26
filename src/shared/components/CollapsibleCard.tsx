@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Card, SkeletonText } from '../../../shared/ui'
+import { Card, FoldArrow, SkeletonText } from '../ui'
 
 /**
  * A card whose body opens on demand (closed by default). `loading` (the
@@ -28,7 +27,7 @@ export function CollapsibleCard({ title, icon, badge, loading = false, children 
         </span>
         <span className="flex-1 text-lead font-semibold text-fg">{title}</span>
         {!loading && badge}
-        <ChevronDown aria-hidden className={`h-4 w-4 text-fg-faint transition-transform ${open ? '' : '-rotate-90'}`} />
+        <FoldArrow open={open} />
       </button>
       {open && <div className="px-4 pb-4 sm:px-5 sm:pb-5">{loading ? <SkeletonText lines={3} /> : children}</div>}
     </Card>

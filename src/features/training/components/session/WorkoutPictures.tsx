@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Play } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
-import { Button } from '../../../../shared/ui'
 import { useHevyWorkoutPictures } from '../../hooks/useHevyWorkouts'
 import { workoutPictureKinds, type WorkoutPicture } from '../../hevyPictures'
 import { HevyPicture } from '../HevyPicture'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 const SQUARE = 'relative block h-20 w-20 overflow-hidden rounded-row border border-line bg-surface-2'
 
@@ -37,8 +37,7 @@ export function WorkoutPictures({ workoutId, kinds, workoutTitle }: { workoutId:
   if (pictures.isError) {
     return (
       <div className="flex h-20 items-center gap-3">
-        <p className="text-meta text-fg-muted">Couldn’t load this workout’s pictures.</p>
-        <Button size="sm" onClick={() => { void pictures.refetch() }}>Try again</Button>
+        <FailedRead what="this workout’s pictures" onRetry={() => { void pictures.refetch() }} retrying={pictures.isFetching} />
       </div>
     )
   }

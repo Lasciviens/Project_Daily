@@ -1,6 +1,7 @@
 import { Clock } from 'lucide-react'
 import { Card, CardHeader } from '../../../../shared/ui'
 import { formatDuration, hourGrid } from '../../readingAggregate'
+import { periodWord } from '../../../../shared/utils/periodWord'
 import type { ReadingEvent } from '../../types'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -13,7 +14,7 @@ export function HoursCard({ events, days }: { events: readonly ReadingEvent[]; d
   const peak = grid.flatMap((row, w) => row.map((v, h) => ({ v, w, h }))).sort((a, b) => b.v - a.v)[0]
   return (
     <Card>
-      <CardHeader title="When you read" variant="label" icon={<Clock />} subtitle={`Last ${days} days`} />
+      <CardHeader title="When you read" icon={<Clock />} subtitle={periodWord(days)} />
       <div className="grid grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-[2px]" role="img"
         aria-label={peak?.v ? `Most reading on ${WEEKDAYS[peak.w]} around ${hh(peak.h)}:00` : 'No reading in this window'}>
         {grid.map((row, w) => [

@@ -5,7 +5,8 @@ import { GameThumb } from '../GameThumb'
 import { isScraped, primaryVariant, scrapedId } from './tgScrapeModel'
 import { romFileName } from '../../../scraper/ssPlan'
 import { ModalShell } from '../../../../../shared/modals/ModalShell'
-import { Button, Truncate, cx } from '../../../../../shared/ui'
+import { ListSearch } from '../../../../../shared/components/ListBar'
+import { Button, EmptyLine, Truncate, cx } from '../../../../../shared/ui'
 import { PagedStrip } from '../../../../../shared/ui/ScrollPager'
 
 type PickFilter = 'todo' | 'no_cover' | 'no_desc' | 'all'
@@ -100,11 +101,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
   return (
     <ModalShell onClose={onClose} title="Pick a game" size="md">
       <div className="sticky top-0 z-[1] -mx-1 bg-surface px-1 pb-2">
-        <label className="relative block">
-          <span className="sr-only">Search your games</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" aria-hidden />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Title or platform" className="input !pl-9" autoComplete="off" />
-        </label>
+        <ListSearch slash={false} name="scrape-game" label="Search your games" placeholder="Title or platform" value={q} onChange={setQ} className="w-full" />
         <PagedStrip noun="filters" role="group" aria-label="Show" wrapClassName="mt-2" className="flex gap-1.5">
           {FILTERS.map(f => (
             <button key={f.key} type="button" data-tone="accent" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className="stage-option shrink-0 whitespace-nowrap">
@@ -117,7 +114,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
         <p className="pb-2 text-meta text-fg-muted">Nothing under “{FILTERS.find(f => f.key === filter)?.label}” — found in your whole library:</p>
       )}
       {list.length === 0 && elsewhere.length === 0 ? (
-        <p className="py-10 text-center text-body text-fg-muted">No games match.</p>
+        <EmptyLine>No games match.</EmptyLine>
       ) : (
         <ul className="flex flex-col">
           {(list.length ? list : elsewhere).slice(0, SHOWN).map(g => (

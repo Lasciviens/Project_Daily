@@ -5,7 +5,6 @@ import { formatPlaytime } from '../../api/playtimeFormat'
 import type { TgaKpis, TgaTile } from './tgAnalyticsModel'
 import { kpiPlaytime, plural } from './tgAnalyticsFormat'
 import { backlogSub, completedSub, ownedShare, playedSub, playingSub } from './tgAnalyticsDrillCopy'
-import { TgStars } from './TgStars'
 
 /**
  * The headline row: six figures, each opening the list of games behind it. With fewer than three ratings an average says
@@ -34,8 +33,7 @@ export function TgAnalyticsKpis({ k, windowed, ready, onOpen }: {
         k.playedGames ? `lifetime · ${plural(k.playedGames, 'game')}` : 'No play time recorded')}
       {k.rated < 3
         ? tile('played', 'Played', <Gamepad2 />, k.played, playedSub(k))
-        : tile('rating', 'Average rating', <Star />, k.avgStars != null ? k.avgStars.toFixed(1) : '—', `from ${plural(k.rated, 'rated game')}`,
-          k.avgStars != null ? <TgStars stars={k.avgStars} size={12} /> : undefined)}
+        : tile('rating', 'Average rating', <Star />, k.avgRating != null ? k.avgRating.toFixed(1) : '—', `from ${plural(k.rated, 'rated game')}`, '/10')}
       {tile('backlog', 'Backlog', <Clock3 />, k.backlog, backlogSub(k, windowed))}
     </ul>
   )

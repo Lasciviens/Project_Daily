@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { PageBoard } from '../../../shared/ui'
+import { ListSearch } from '../../../shared/components/ListBar'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { API_REGISTRY, categoryCounts, filterApis, type ApiCategory } from '../apiRegistry'
 import { APIS_BOARD, type ApisSection } from '../settingsBoards'
@@ -22,12 +23,7 @@ export function ApisTab() {
 
   const toolbar = (
     <div className="flex flex-col gap-3">
-      <label className="relative block w-full max-w-md">
-        <span className="sr-only">Search APIs</span>
-        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" />
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-          placeholder="Search by name, function, secret, table…" className="input min-h-[44px] w-full pl-9" />
-      </label>
+      <ListSearch value={query} onChange={setQuery} label="Search APIs" name="api-search" placeholder="Search by name, function, secret, table…" className="w-full max-w-md" />
       <div role="group" aria-label="Filter by category" className="scroll-x -mx-4 flex gap-1 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         <button type="button" className="pill-tab" aria-pressed={picked.length === 0} onClick={() => setPicked([])}>
           All <span className="font-medium tabular-nums">{API_REGISTRY.length}</span>

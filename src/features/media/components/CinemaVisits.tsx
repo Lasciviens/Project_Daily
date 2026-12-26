@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PencilLine, Plus, Ticket } from 'lucide-react'
+import { Pencil, Plus, Ticket } from 'lucide-react'
 import { Button, RowList } from '../../../shared/ui'
 import { formatDate, toLocalDate } from '../../../shared/utils/dateFormat'
 import { haptic } from '../../../shared/utils/haptics'
@@ -80,7 +80,7 @@ export function CinemaVisits({ entry }: { entry: UserMovieEntry }) {
                   <span className="block text-meta text-fg-2 tabular-nums">{visitLine(v)}</span>
                   {v.note && <span className="block text-micro text-fg-muted">{v.note}</span>}
                 </span>
-                <span className="flex shrink-0 items-center gap-1 text-micro font-semibold text-accent-600"><PencilLine aria-hidden className="h-3.5 w-3.5" /> <span className="max-sm:sr-only">Details</span></span>
+                <span className="flex shrink-0 items-center gap-1 text-micro font-semibold text-accent-600"><Pencil aria-hidden className="h-3.5 w-3.5" /> <span className="max-sm:sr-only">Details</span></span>
               </button>
             </li>
           ))}

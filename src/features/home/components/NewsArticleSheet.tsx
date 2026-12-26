@@ -1,6 +1,7 @@
-import { ExternalLink, RotateCw } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, SkeletonText } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { SkeletonText } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import type { NewsItem } from '../api/newsApi'
 import { useNewsArticle } from '../hooks/useNewsArticle'
@@ -61,10 +62,7 @@ export function NewsArticleSheet({ item, source, onClose }: { item: NewsItem | n
           <div className="mt-4 space-y-3">
             {item.thumbnail && <ArticleImage src={item.thumbnail} />}
             {item.summary && <p className="text-body leading-relaxed text-fg-2">{item.summary}</p>}
-            <p data-tone="warn" className="tone-soft w-fit rounded-control px-3 py-2 text-meta text-fg">
-              The full article couldn’t be loaded here — {(error as Error).message.replace(/\.$/, '')}. Open it on the site to read the rest.
-            </p>
-            <Button size="sm" icon={<RotateCw />} loading={isFetching} onClick={() => refetch()}>Try again</Button>
+            <FailedRead what="the full article" title="Couldn't load the full article. Open it on the site to read the rest." where="news article" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
           </div>
         )}
 

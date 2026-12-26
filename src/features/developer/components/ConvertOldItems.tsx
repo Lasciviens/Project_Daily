@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, Skeleton, ToneDot, Truncate, type Tone } from '../../../shared/ui'
+import { Button, FormFooter, Skeleton, ToneDot, Truncate, type Tone } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useConvertOldItems, useConvertPreview } from '../../items/useItems'
 import type { ConvertPreview } from '../../items/itemTypes'
@@ -48,12 +49,11 @@ export function ConvertOldItemsButton() {
         title="Convert old items"
         subtitle="Nothing changes until you tap Convert"
         footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button onClick={() => setOpen(false)} disabled={convert.isPending}>Cancel</Button>
+          <FormFooter onCancel={() => setOpen(false)} busy={convert.isPending}>
             <Button variant="primary" onClick={() => void apply()} loading={convert.isPending} disabled={!p || count === 0 || preview.isFetching}>
               {count > 0 ? `Convert ${count} ${count === 1 ? 'slot' : 'slots'}` : 'Convert'}
             </Button>
-          </div>
+          </FormFooter>
         }
       >
         <ConvertPreviewBody preview={p} loading={preview.isFetching && !p} error={preview.error} onRetry={() => void preview.refetch()} />
@@ -69,12 +69,7 @@ function ConvertPreviewBody({ preview, loading, error, onRetry }: {
     return <div className="space-y-2">{[1, 2, 3].map(i => <Skeleton key={i} className="h-5" rounded="rounded-md" />)}</div>
   }
   if (!preview) {
-    return (
-      <p role="alert" className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
-        {error ? `Couldn't count the old items: ${error.message}` : "Couldn't count the old items."}
-        <Button variant="ghost" size="sm" onClick={onRetry}>Try again</Button>
-      </p>
-    )
+    return <FailedRead what="the old items" title="Couldn't count the old items." error={error} where="count the old items" onRetry={onRetry} />
   }
   const facts: { tone: Tone; text: string }[] = [
     { tone: preview.futureStandaloneBlocks ? 'accent' : 'neutral', text: preview.futureStandaloneBlocks

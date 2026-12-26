@@ -85,3 +85,11 @@ export function formatMonthYear(d: DateValue | null | undefined): string {
   const x = toLocalDate(d)
   return x ? `${MONTH_LONG[x.getMonth()]} ${x.getFullYear()}` : ''
 }
+
+/** A period with one end open or both set: "01.12.2026 – 28.02.2027", "From …", "Until …" (a task's window, a wish's season). */
+export function windowRangeLabel(start: string | null, end: string | null): string | null {
+  if (!start && !end) return null
+  if (start && !end) return `From ${formatDate(start)}`
+  if (!start && end) return `Until ${formatDate(end)}`
+  return `${formatDate(start)} – ${formatDate(end)}`
+}

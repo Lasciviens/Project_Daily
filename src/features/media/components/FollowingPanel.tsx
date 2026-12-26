@@ -1,7 +1,7 @@
 import { BellRing, Play, RefreshCw } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, SectionLabel, Truncate } from '../../../shared/ui'
+import { Button, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useCheckFollows, useFollowEvents, useFollows, useMarkFollowEventsSeen } from '../hooks/useFollows'
 import { isShowableFollowEvent } from '../trakt/followRules'
@@ -26,7 +26,7 @@ export function FollowingPanel() {
   if (follows.length === 0) {
     return (
       <section className="card p-3">
-        <SectionLabel className="mb-1">What’s new</SectionLabel>
+        <h3 className="mb-1 text-lead font-semibold text-fg">What’s new</h3>
         <p className="text-meta text-fg-muted">Make a list that fills itself (or Follow a franchise, director, studio or actor on a movie’s page): new titles and trailers show up here.</p>
       </section>
     )
@@ -35,7 +35,7 @@ export function FollowingPanel() {
   return (
     <section className="card flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionLabel>What’s new · {unseen.length} unseen</SectionLabel>
+        <h3 className="flex items-center gap-1.5 text-lead font-semibold text-fg">What’s new {unseen.length > 0 && <span className="count-badge" title={`${unseen.length} unseen`}>{unseen.length}</span>}</h3>
         <div className="flex gap-1">
           {unseen.length > 0 && <Button size="sm" variant="ghost" onClick={() => seen.mutate(unseen.map(e => e.id))}>Mark {unseen.length} seen</Button>}
           <Button size="sm" variant="ghost" icon={<RefreshCw />} loading={check.isPending} onClick={() => check.mutate()}>Check now</Button>

@@ -1,5 +1,5 @@
-import { ChevronDown, Trash2 } from 'lucide-react'
-import { IconButton, Truncate, cx } from '../../../../shared/ui'
+import { ChevronDown } from 'lucide-react'
+import { TakeOffButton, IconButton, Truncate, cx } from '../../../../shared/ui'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
 import { complete, gotOf, paidOf } from '../../ownModel'
 import type { DraftStep, FullShopItem, StepProblem, StepView } from '../../chainDraft'
@@ -52,7 +52,7 @@ export function StepCard(p: StepCardProps) {
         <IconButton label={p.open ? `Fold ${title}` : `Open ${title}`} aria-expanded={p.open} onClick={p.onToggle}>
           <ChevronDown className={cx('transition-transform', p.open && 'rotate-180')} />
         </IconButton>
-        <IconButton label={`Remove ${title}`} onClick={p.onRemove} disabled={!p.canRemove} className="disabled:opacity-40"><Trash2 /></IconButton>
+        <TakeOffButton label={`Remove ${title}`} onClick={p.onRemove} disabled={!p.canRemove} className="disabled:opacity-40" />
       </div>
 
       {p.open && (

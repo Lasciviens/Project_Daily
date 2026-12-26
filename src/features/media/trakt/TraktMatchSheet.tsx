@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, Skeleton } from '../../../shared/ui'
+import { ListSearch } from '../../../shared/components/ListBar'
+import { Button, FormFooter, Skeleton } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { useSearchTitles } from '../hooks/useTMDB'
@@ -77,21 +77,17 @@ function Body({ target, onClose }: { target: MatchTarget; onClose: () => void })
           {target.previousName} may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.
         </p>
       )}
-      <div className="relative">
-        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" />
-        <input autoFocus className="input pl-9" value={text} onChange={e => { setText(e.target.value); setSelected(null) }}
-          placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB…`} aria-label="Search TMDB by title" />
-      </div>
+      <ListSearch autoFocus slash={false} name="trakt-match" label="Search TMDB by title" placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB…`}
+        value={text} onChange={words => { setText(words); setSelected(null) }} className="w-full" />
       {search.isError && <ErrorNotice where="Settings → Trakt → pick a match" title="TMDB search failed." error={search.error} onRetry={() => search.refetch()} />}
       {search.isLoading && <div className="flex flex-col gap-2"><Skeleton className="h-[72px]" /><Skeleton className="h-[72px]" /></div>}
       {!search.isLoading && !search.isError && q.trim() && shown.length === 0 && <p className="text-meta text-fg-muted">Nothing found — try fewer words.</p>}
       <div className="flex flex-col gap-2">
         {shown.map(r => <Pick key={r.id} r={r} selected={r.id === selected} onSelect={() => setSelected(r.id)} />)}
       </div>
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose} disabled={save.isPending}>Cancel</Button>
-        <Button variant="primary" onClick={submit} loading={save.isPending} disabled={!picked}>Save match</Button>
-      </div>
+      <FormFooter onCancel={onClose} busy={save.isPending}>
+        <Button variant="primary" onClick={submit} loading={save.isPending} disabled={!picked}>Save</Button>
+      </FormFooter>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Search } from 'lucide-react'
-import { SegmentedControl, Skeleton, Truncate } from '../../../shared/ui'
+import { ListSearch } from '../../../shared/components/ListBar'
+import { EmptyLine, SegmentedControl, Skeleton, Truncate } from '../../../shared/ui'
 import type { FollowKind } from '../api/followsApi'
 import { useCreateAutoList } from '../hooks/useAutoLists'
 import { QUEUE_NAME_TAKEN, isQueueName } from '../trakt/traktQueue'
@@ -37,11 +37,7 @@ export function AutoListPicker({ onCreated }: { onCreated: (kind: FollowKind, tm
       <div className="flex flex-col gap-3">
         <SegmentedControl<SourceKind> value={kind} onChange={k => { setKind(k); setQuery('') }} options={KINDS.map(k => ({ value: k.value, label: k.label }))} />
         <p className="text-meta text-fg-muted">{meta.hint}.</p>
-        <label className="relative w-full max-w-md">
-          <span className="sr-only">Search {meta.label.toLowerCase()}</span>
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-          <input autoFocus className="input pl-9" value={query} onChange={e => setQuery(e.target.value)} placeholder={`Search a ${meta.label.toLowerCase()}…`} />
-        </label>
+        <ListSearch autoFocus slash={false} name="list-source" label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search a ${meta.label.toLowerCase()}…`} value={query} onChange={setQuery} className="w-full max-w-md" />
         {query.trim().length < 2 ? (
           <div className="flex flex-wrap gap-1.5">
             {meta.examples.map(e => <button key={e} type="button" className="chip press-feedback min-h-[44px] sm:min-h-[36px]" onClick={() => setQuery(e)}>{e}</button>)}
@@ -49,7 +45,7 @@ export function AutoListPicker({ onCreated }: { onCreated: (kind: FollowKind, tm
         ) : results.isLoading ? (
           <div className="space-y-1.5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
         ) : (results.data ?? []).length === 0 ? (
-          <p className="text-body text-fg-muted">Nothing found on TMDB.</p>
+          <EmptyLine>Nothing found on TMDB.</EmptyLine>
         ) : (
           <ul className="-mx-1 flex flex-col">
             {(results.data ?? []).map(r => (

@@ -228,8 +228,8 @@ check('Football: the lists keep their room only while ESPN answers or a failed r
   /const listsLoading = loading \|\| retrying/.test(football) && (football.match(/loading=\{listsLoading\}/g) || []).length === 2
     && (football.match(/remember=\{failed\.length === 0\}/g) || []).length === 2 && !/MATCH_LIST_ROOM/.test(football))
 check('Football: neither list says it has nothing when ESPN failed',
-  /: failed\.length === 0 && <p className="text-body text-fg-muted">No matches in the next 30 days\.<\/p>/.test(football)
-    && /: failed\.length === 0 && <p className="text-body text-fg-muted">No results in the last 10 days\.<\/p>/.test(football))
+  /: failed\.length === 0 && <EmptyLine>No matches in the next 30 days\.<\/EmptyLine>/.test(football)
+    && /: failed\.length === 0 && <EmptyLine>No results in the last 10 days\.<\/EmptyLine>/.test(football))
 check('Football: the lists\' memory is keyed by a follow the owner has, never by the raw ?f= of a link',
   /const listKey = current \? filterKey\(current\) : 'all'/.test(football) && /`football:coming:\$\{listKey\}`/.test(football)
     && /`football:results:\$\{listKey\}`/.test(football) && !/football:(coming|results):\$\{picked/.test(football))
@@ -237,13 +237,13 @@ const food = code('src/features/recipes/components/FoodTodayTab.tsx')
 check('Food: the macro bar and each slot\'s rows keep their room only where a day had them last time (an empty day has neither)',
   /useRememberedFlag\('food:macros', macrosShown, ready\)/.test(food) && /rememberedLayout\(`food:slot:\$\{slot\}`\) === true/.test(food))
 check('Food: a failed day read is one line with Try again — never rings at zero, empty slots or loading rows that stay',
-  /const failed = !ready && nutError/.test(food) && /Couldn't load the day's food\./.test(food) && /\{failed \? null : loading \? \(/.test(food)
+  /const failed = !ready && nutError/.test(food) && /<FailedRead what="the day's food"/.test(food) && /\{failed \? null : loading \? \(/.test(food)
     && /\{loading && macrosRoom && \(/.test(food))
 {
   const filters = code('src/features/developer/components/ActivityLogFilters.tsx')
   const tab = code('src/features/developer/components/ActivityLogTab.tsx')
-  check('Developer: the Type select has one width that keeps the bar on one line with Clear all (9.5rem, ~12px to spare), and Clear all keeps its room only when the log had entries last time',
-    /typeSelect\('w-\[9\.5rem\]'\)/.test(filters) && /\(hasLogs \|\| clearRoom\) &&/.test(filters)
+  check('Developer: nothing in the bar grows with the log\'s types (they are chips in the filter sheet), and Clear all keeps its room only when the log had entries last time',
+    !/<Select\b/.test(filters) && /<FilterSheet\b/.test(filters) && /<FiltersButton\b/.test(filters) && /\(hasLogs \|\| clearRoom\) &&/.test(filters)
       && /useRememberedFlag\('developer:log', logs\.length > 0, !isLoading && !error\) && isLoading/.test(tab) && /clearRoom=\{clearRoom\}/.test(tab))
 }
 const wishlist = code('src/features/shop/components/WishlistView.tsx')

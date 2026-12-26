@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { BookOpen, Copy, ListOrdered, Plus } from 'lucide-react'
-import { Button, Card, CardHeader, RowList, Skeleton, Truncate } from '../../../../shared/ui'
+import { Button, Card, CardHeader, EmptyLine, FoldArrow, ProgressBar, RowList, Skeleton, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useCreateBook, useMergeBooks } from '../../hooks/useLibrary'
@@ -17,7 +17,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
   const modal = useEntityModal()
   return (
     <Card>
-      <CardHeader title="Reading now" variant="label" icon={<BookOpen />} />
+      <CardHeader title="Reading now" icon={<BookOpen />} />
       <RowList as="ul" className="grid grid-cols-1 gap-3 @container @[34rem]:grid-cols-2">
         {books.slice(0, READING_NOW_MAX).map(b => (
           <li key={b.id}>
@@ -27,9 +27,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Truncate as="p" className="text-body font-semibold text-fg">{b.title}</Truncate>
                 {b.author && <Truncate as="p" className="text-meta text-fg-muted">{b.author}</Truncate>}
-                <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                  <div className="bar-fill h-full rounded-full bg-accent-500" style={{ width: `${Math.min(b.progress_pct ?? 0, 100)}%` }} />
-                </div>
+                <ProgressBar value={(b.progress_pct ?? 0) / 100} label={`${b.title}, read`} />
                 <p className="text-micro tabular-nums text-fg-muted">
                   {Math.round(b.progress_pct ?? 0)}%
                   {b.read_seconds ? ` · ${formatDuration(b.read_seconds)} read` : ''}
@@ -51,7 +49,7 @@ export function ReadingNow({ books }: { books: Book[] }) {
 export function ReadingNowSkeleton({ books }: { books: number }) {
   return (
     <Card>
-      <CardHeader title="Reading now" variant="label" icon={<BookOpen />} />
+      <CardHeader title="Reading now" icon={<BookOpen />} />
       <ul aria-hidden className="grid grid-cols-1 gap-3 @container @[34rem]:grid-cols-2">
         {Array.from({ length: Math.min(books, READING_NOW_MAX) }, (_, i) => (
           <li key={i} className="flex items-center gap-3 p-1">
@@ -82,9 +80,9 @@ export function UpNext({ books, limit = 12, title = 'Up next' }: { books: Book[]
   const open = (b: Book) => modal.open({ kind: 'book', id: b.id })
   return (
     <Card>
-      <CardHeader title={title} variant="label" icon={<ListOrdered />} subtitle={queue.length ? `${queue.length} want to read` : undefined} />
+      <CardHeader title={title} icon={<ListOrdered />} subtitle={queue.length ? `${queue.length} want to read` : undefined} />
       {queue.length === 0 ? (
-        <p className="text-meta text-fg-muted">Mark a book “Want to read” and it lines up here.</p>
+        <EmptyLine>Mark a book “Want to read” and it lines up here.</EmptyLine>
       ) : (
         <div className="@container">
           <Suspense fallback={
@@ -106,7 +104,7 @@ export function AddBook() {
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
   const create = useCreateBook()
-  if (!open) return <Button size="sm" icon={<Plus />} onClick={() => setOpen(true)} tip="Add a book">Add</Button>
+  if (!open) return <Button size="sm" icon={<Plus />} onClick={() => setOpen(true)} tip="Add a book"><span className="hidden @[40rem]:inline">Add</span></Button>
   const submit = () => {
     if (!title.trim()) return
     create.mutate({ title: title.trim(), author: author.trim() || null, read_status: 'want' }, {
@@ -117,8 +115,8 @@ export function AddBook() {
     <form className="flex w-full flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); submit() }}>
       <input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" className="input min-h-[44px] min-w-[10rem] max-w-md flex-1" />
       <input value={author} onChange={e => setAuthor(e.target.value)} placeholder="Author (optional)" aria-label="Author" className="input min-h-[44px] min-w-[10rem] max-w-xs flex-1" />
+      <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" variant="primary" size="sm" loading={create.isPending} disabled={!title.trim()}>Add</Button>
-      <Button type="button" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
     </form>
   )
 }
@@ -141,10 +139,10 @@ export function Duplicates({ books }: { books: Book[] }) {
   if (pairs.length === 0) return null
   return (
     <div className="rounded-control border border-line bg-surface-2 px-3 py-1">
-      <button type="button" onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta text-fg">
-        <Copy className="h-4 w-4 text-fg-muted" aria-hidden />
-        {pairs.length === 1 ? 'Two books look like the same book' : `${pairs.length} pairs look like the same book`}
-        <span className="ml-auto font-semibold text-accent-600">{open ? 'Hide' : 'Review'}</span>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta text-fg">
+        <Copy className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
+        <span className="min-w-0 flex-1">{pairs.length === 1 ? 'Two books look like the same book' : `${pairs.length} pairs look like the same book`}</span>
+        <FoldArrow open={open} />
       </button>
       {open && (
         <RowList as="ul" className="mt-2 flex flex-col gap-2">

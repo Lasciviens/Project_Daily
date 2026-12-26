@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Truncate, useChartColors } from '../../../../shared/ui'
+import { ShowAll, Truncate, useChartColors } from '../../../../shared/ui'
 import { complete } from '../../ownModel'
 import { orderStores, type StoreOrder, type StoreRow, type StoreScore } from '../../statsModel'
 import { AmountText } from '../shopKit'
@@ -64,9 +64,7 @@ export function StoresCard({ rows: given, scores, year, onPick }: { rows: StoreR
               ))}
             </ul>
             {rows.length > SHOWN && (
-              <button type="button" onClick={() => setAll(v => !v)} className="mt-1 self-start text-meta font-semibold text-accent-600 [@media(pointer:coarse)]:min-h-[44px]">
-                {all ? 'Show fewer' : `All · ${rows.length}`}
-              </button>
+              <ShowAll className="mt-1 self-start" open={all} onToggle={() => setAll(v => !v)} total={rows.length} what="stores" />
             )}
           </>
         )}

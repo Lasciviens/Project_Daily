@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowDown, Plus, RotateCcw } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../../shared/modals'
-import { Button, Truncate, cx } from '../../../../shared/ui'
+import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { isPendingCategory } from '../../shopModel'
 import { complete, type MoneyCtx } from '../../ownModel'
@@ -102,13 +102,14 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
       mobile="fullscreen"
       dismissible={!save.isPending}
       footer={
-        <div className="flex flex-wrap items-center gap-2">
-          <p className={cx('min-w-0 basis-full text-ui font-semibold tabular-nums sm:basis-auto sm:flex-1', head.sign == null ? 'text-fg-muted' : 'text-fg')} aria-live="polite">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <p className={cx('min-w-0 text-ui font-semibold tabular-nums sm:flex-1', head.sign == null ? 'text-fg-muted' : 'text-fg')} aria-live="polite">
             <Truncate as="span" className="block">{head.short}</Truncate>
           </p>
-          {tried && problems.length > 0 && <p className="basis-full text-meta text-danger sm:basis-auto">Fill the marked fields first</p>}
-          <Button onClick={() => { void close() }} disabled={save.isPending} className="ml-auto">Cancel</Button>
-          <Button variant="primary" onClick={() => { void submit() }} loading={save.isPending}>Save chain</Button>
+          <FormFooter onCancel={() => { void close() }} busy={save.isPending}
+            note={tried && problems.length > 0 && <span className="text-danger">Fill the marked fields first</span>}>
+            <Button variant="primary" onClick={() => { void submit() }} loading={save.isPending}>Save</Button>
+          </FormFooter>
         </div>
       }
     >

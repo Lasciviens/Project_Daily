@@ -1,5 +1,4 @@
 import { useId, type ReactNode } from 'react'
-import { Minus, Plus } from 'lucide-react'
 import { BODY_TARGET_UNITS, type BodyTargetField } from '../../health/goal/goalSettings'
 
 // Building blocks of the goal editor (DayTargetsEditor).
@@ -12,61 +11,6 @@ export function EditorSection({ title, hint, children }: { title: string; hint?:
       {children}
       {hint && <p className="text-meta text-fg-muted">{hint}</p>}
     </section>
-  )
-}
-
-// −/+ stepper: targets move in meaningful steps (kcal by 50, protein by 10)
-// instead of a native ±1 spinner; the field stays typeable. Clamped at 0.
-export function GoalStepper({ label, value, step, suffix, onChange }: {
-  label: string; value: number; step: number; suffix: string; onChange: (v: number) => void
-}) {
-  const set = (v: number) => onChange(Math.max(0, v))
-  return (
-    <div className="flex items-center gap-1">
-      <button type="button" aria-label={`${label} −${step}`} onClick={() => set(value - step)} className="icon-btn-bordered">
-        <Minus className="h-4 w-4" aria-hidden />
-      </button>
-      <div className="relative">
-        <input
-          type="number" value={value} min={0} step={step} aria-label={label}
-          onChange={e => set(Number(e.target.value) || 0)}
-          // The native spinner would duplicate the −/+ buttons flanking it.
-          className="input w-24 pr-10 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        />
-        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{suffix}</span>
-      </div>
-      <button type="button" aria-label={`${label} +${step}`} onClick={() => set(value + step)} className="icon-btn-bordered">
-        <Plus className="h-4 w-4" aria-hidden />
-      </button>
-    </div>
-  )
-}
-
-/** A goal that may be left empty ("worked out for you"): the worked-out
- *  number shows as the placeholder, and −/+ start from it. */
-export function OptionalGoalStepper({ label, value, workedOut, step, suffix, onChange }: {
-  label: string; value: number | null; workedOut: number; step: number; suffix: string; onChange: (v: number | null) => void
-}) {
-  const from = value ?? workedOut
-  const set = (v: number) => onChange(Math.max(0, v))
-  return (
-    <div className="flex items-center gap-1">
-      <button type="button" aria-label={`${label} −${step}`} onClick={() => set(from - step)} className="icon-btn-bordered">
-        <Minus className="h-4 w-4" aria-hidden />
-      </button>
-      <div className="relative">
-        <input
-          type="number" value={value ?? ''} min={0} step={step} aria-label={`${label} (empty = worked out, ${workedOut} ${suffix})`}
-          placeholder={String(workedOut)}
-          onChange={e => (e.target.value === '' ? onChange(null) : set(Math.round(Number(e.target.value)) || 0))}
-          className="input w-24 pr-10 text-center tabular-nums placeholder:text-fg-faint [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        />
-        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{suffix}</span>
-      </div>
-      <button type="button" aria-label={`${label} +${step}`} onClick={() => set(from + step)} className="icon-btn-bordered">
-        <Plus className="h-4 w-4" aria-hidden />
-      </button>
-    </div>
   )
 }
 

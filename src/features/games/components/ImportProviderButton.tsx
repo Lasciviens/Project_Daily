@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
+import { Plus, RefreshCw } from 'lucide-react'
+import { Button } from '../../../shared/ui'
 import { importProviderGames, fetchProviderRefs, type ProviderGameInput } from '../api/gamesApi'
 import { toast } from '../../../app/store'
 import { logError } from '../../../shared/utils/logError'
@@ -59,18 +61,15 @@ export function ImportProviderButton({ library, source, games }: {
 
   // Running with nothing new is still useful — it refreshes playtime on every
   // row — so the button stays enabled and simply says what it will do.
-  const label = busy ? 'Importing…'
-    : newCount == null ? '＋ Add'
-    : newCount > 0 ? `＋ Add ${newCount} new`
-    : '🔄 Refresh playtime'
+  const nothingNew = newCount === 0
+  const label = nothingNew ? 'Refresh playtime' : newCount == null ? 'Add' : `Add ${newCount} new`
 
   return (
-    <button type="button" onClick={run} disabled={busy || !games.length}
+    <Button size="sm" icon={nothingNew ? <RefreshCw /> : <Plus />} onClick={() => { void run() }} disabled={!games.length} loading={busy}
       title={newCount === 0
         ? `All ${games.length} are already in your library. Running again refreshes playtime and last-played, fills a missing title, cover, genres or year, and never touches your status, rating, notes or anything you corrected.`
-        : `Adds ${newCount ?? games.length} new game${newCount === 1 ? '' : 's'} to your library and refreshes the rest. It never overwrites your status, rating, notes or anything you corrected — it only fills what is empty.`}
-      className="btn-secondary btn-sm">
+        : `Adds ${newCount ?? games.length} new game${newCount === 1 ? '' : 's'} to your library and refreshes the rest. It never overwrites your status, rating, notes or anything you corrected — it only fills what is empty.`}>
       {label}
-    </button>
+    </Button>
   )
 }

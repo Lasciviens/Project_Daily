@@ -122,7 +122,7 @@ export function SubscriptionSummary() {
       <div className="min-w-0">
         {/* min-h-6: the ⓘ's height, so the row doesn't grow when it arrives with the subscriptions. */}
         <div className="flex min-h-6 items-center gap-2">
-          <p className="text-micro text-fg-faint">Subscriptions · per month</p>
+          <p className="section-label">Subscriptions a month</p>
           {perCurrency.length > 0 && (
             <InfoBubble label="About the exchange rates">
               {converted
@@ -133,7 +133,7 @@ export function SubscriptionSummary() {
             </InfoBubble>
           )}
         </div>
-        <p className="text-lead font-semibold tabular-nums text-fg">{total}</p>
+        <p className="text-title font-bold tabular-nums text-fg">{total}</p>
         {converted && converted.amount > 0 && (
           <ApproxLine amount={converted.amount} currency={target} rates={rates} />
         )}
@@ -152,13 +152,13 @@ export function SubscriptionSummary() {
         </label>
       )}
       <div>
-        <p className="text-micro text-fg-faint">Next renewal</p>
-        <p className="text-body font-medium text-fg-2">
+        <p className="section-label flex min-h-6 items-center">Next renewal</p>
+        <p className="text-lead font-semibold text-fg">
           {next ? `${serviceLabel(next.service)} · ${formatDay(next.renews_on!)}` : 'None scheduled'}
         </p>
       </div>
       {attention > 0 && <TonePill tone="warn">{attention} required {attention === 1 ? 'subscription needs' : 'subscriptions need'} attention</TonePill>}
-      <Button size="sm" className="ml-auto" icon={<Plus />} onClick={() => edit({ sub: null })}>Add subscription</Button>
+      <Button size="sm" className="ml-auto" icon={<Plus />} onClick={() => edit({ sub: null })}>New subscription</Button>
       {sheet}
     </Card>
   )
@@ -178,7 +178,7 @@ export function OtherSubscriptions({ cardKeys }: { cardKeys: readonly string[] }
         {other.length === 0
           ? <p className="text-meta text-fg-muted">Services without an integration here (ScreenScraper, Supabase…) are listed once you add one.</p>
           : <RowList as="ul" className="space-y-0.5">{other.map(s => <SubscriptionRow key={s.id} sub={s} today={today} rates={rates} showService onEdit={() => edit({ sub: s })} />)}</RowList>}
-        <Button size="sm" variant="ghost" className="mt-1" icon={<Plus />} onClick={() => edit({ sub: null })}>Add subscription</Button>
+        <Button size="sm" variant="ghost" className="mt-1" icon={<Plus />} onClick={() => edit({ sub: null })}>New subscription</Button>
       </Card>
       {sheet}
     </section>

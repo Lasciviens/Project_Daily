@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Button, RowList, Struck, Tick, cx } from '../../../shared/ui'
+import { useState } from 'react'
+import { AddLine } from '../../../shared/components/AddLine'
+import { DeleteButton, RowList, Struck, Tick, cx } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import {
@@ -37,19 +37,11 @@ export default function WeeklyGoalsWidget() {
   const deleteGoal = useDeleteWeeklyGoal()
   const ticked = useTickHold()
 
-  const [showAdd, setShowAdd] = useState(false)
   const [newTitle, setNewTitle] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (showAdd) inputRef.current?.focus()
-  }, [showAdd])
 
   function handleCreate() {
-    const title = newTitle.trim()
+    createGoal.mutate({ weekStart, title: newTitle.trim() })
     setNewTitle('')
-    setShowAdd(false)
-    if (title) createGoal.mutate({ weekStart, title })
   }
 
   function toggle(id: string, done: boolean) {
@@ -72,36 +64,13 @@ export default function WeeklyGoalsWidget() {
                 <Struck done={goal.done} now={ticked.has(goal.id)}>{goal.title}</Struck>
               </span>
             </label>
-            <button
-              type="button"
-              onClick={() => void deleteGoal.run([goal.id], { title: 'Delete this goal?', message: goal.title, done: 'Goal deleted' })}
-              aria-label={`Delete goal ${goal.title}`}
-              className="grid min-h-[44px] min-w-[44px] place-items-center rounded-control text-fg-faint transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-danger"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <DeleteButton label={`Delete goal ${goal.title}`} onClick={() => void deleteGoal.run([goal.id], { title: 'Delete this goal?', message: goal.title, done: 'Goal deleted' })}
+              className="focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100" />
           </li>
         ))}
       </RowList>
 
-      {showAdd ? (
-        <input
-          ref={inputRef}
-          type="text"
-          value={newTitle}
-          onChange={e => setNewTitle(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter') handleCreate()
-            if (e.key === 'Escape') { setShowAdd(false); setNewTitle('') }
-          }}
-          onBlur={handleCreate}
-          placeholder="New goal…"
-          aria-label="New goal"
-          className="input mt-1"
-        />
-      ) : (
-        <Button variant="ghost" size="sm" icon={<Plus />} onClick={() => setShowAdd(true)} className="self-start">Add goal</Button>
-      )}
+      <AddLine value={newTitle} onChange={setNewTitle} onAdd={handleCreate} busy={createGoal.isPending} label="New goal" placeholder="Add a goal" addLabel="Add goal" name="weekly-goal" className="mt-1" />
     </div>
   )
 }

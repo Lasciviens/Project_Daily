@@ -2,7 +2,7 @@ import { confirmDelete } from '../../../shared/modals'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
-import { SectionLabel, Truncate } from '../../../shared/ui'
+import { SectionLabel, ShowAll, Truncate } from '../../../shared/ui'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { useTmdbBasic } from '../hooks/useTMDB'
 import { libraryKey } from '../listModel'
@@ -49,12 +49,14 @@ function Tile({ item, posters, inLibrary, onOpen, onRemove }: {
 
 /** A playback paused longer ago than this is old news; it stays one tap away. */
 const STALE_DAYS = 60
+/** The strip's longest. */
+const MOST = 12
 const isStale = (i: TraktPlaybackItem, now: number) => !!i.pausedAt && now - Date.parse(i.pausedAt) > STALE_DAYS * 864e5
 
 /**
  * Trakt's paused playbacks (a film or episode stopped part-way in Plex,
  * Infuse, a TV app…), newest first. Titles you finished or dropped here are
- * left out, and so are ones paused over STALE_DAYS ago (behind "Show N older",
+ * left out, and so are ones paused over STALE_DAYS ago (behind "All · N",
  * and no card at all when only old ones are left);
  * ✕ removes a playback on Trakt. Hidden when there is nothing to resume.
  */
@@ -69,7 +71,7 @@ export function ContinueWatching({ posters, onOpenDetail }: { posters: Map<strin
     .filter(i => i.tmdb)
     .filter(i => { const b = entry(i)?.bucket; return b !== 'completed' && b !== 'dropped' })
   const older = relevant.filter(i => isStale(i, now)).length
-  const items = relevant.filter(i => showOld || !isStale(i, now)).slice(0, 12)
+  const items = relevant.filter(i => showOld || !isStale(i, now)).slice(0, MOST)
   // Only old playbacks: no card at all (the owner's call — they are clutter).
   if (items.length === 0) return null
   const sequence = items.map(i => ({ tmdbId: i.tmdb!, mediaType: i.type === 'movie' ? 'movie' as const : 'tv' as const }))
@@ -77,11 +79,7 @@ export function ContinueWatching({ posters, onOpenDetail }: { posters: Map<strin
     <section className="card p-3 sm:p-4">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <SectionLabel>Continue watching</SectionLabel>
-        {older > 0 && (
-          <button type="button" onClick={() => setShowOld(v => !v)} className="-my-2 min-h-[44px] text-meta font-semibold text-accent-600">
-            {showOld ? 'Hide older' : `Show ${older} older`}
-          </button>
-        )}
+        {older > 0 && <ShowAll open={showOld} onToggle={() => setShowOld(v => !v)} total={Math.min(MOST, relevant.length)} what="paused titles" className="-my-2 -mr-2" />}
       </div>
       <PagedStrip noun="titles" className="flex gap-2.5 pb-1">
         {items.map(i => (

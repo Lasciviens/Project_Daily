@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Layers } from 'lucide-react'
+import { Layers } from 'lucide-react'
 import { Card, CardHeader, Skeleton, TonePill, Truncate } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useTrainingHistory } from '../../hooks/useTrainingProgress'
@@ -9,7 +9,8 @@ import { restrictionsBySlug } from '../../muscleMap'
 import { limitationNote, weeklyMuscleSets, type MuscleSets } from '../../plan/results'
 import { VOLUME_BANDS, wholeSets } from '../../plan/volumeBands'
 import { WorkedMuscles } from '../WorkedMuscles'
-import { FailedRead } from './FailedRead'
+import { FailedRead } from '../../../../shared/components/FailedRead'
+import { FoldRow } from '../FoldRow'
 
 function Row({ m }: { m: MuscleSets }) {
   const note = limitationNote(m)
@@ -70,11 +71,7 @@ export function WeeklySetsCard() {
         ? <p className="py-3 text-body text-fg-muted">No workouts in the last 4 weeks.</p>
         : <ul className="flex flex-col">{rows.map(m => <Row key={m.slug} m={m} />)}</ul>}
       <div className="mt-2 border-t border-line pt-2">
-        <button type="button" aria-expanded={showMap} onClick={() => setShowMap(v => !v)} className="btn-ghost btn-sm gap-1.5 text-meta"
-          title="Body map: each muscle by colour, any period, with what it took">
-          <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${showMap ? 'rotate-180' : ''}`} />
-          Body map
-        </button>
+        <FoldRow open={showMap} onClick={() => setShowMap(v => !v)} tip="Body map: each muscle by colour, any period, with what it took">Body map</FoldRow>
         {showMap && <div className="mt-2"><WorkedMuscles /></div>}
       </div>
     </Card>

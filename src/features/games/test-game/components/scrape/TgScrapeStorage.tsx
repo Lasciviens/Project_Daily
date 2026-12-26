@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useCleanupStorage, useRefreshSystems, useScraperStatus, useStorageUsage } from '../../../scraper/useScrape'
 import { formatBytes } from './tgScrapeModel'
+import { FailedRead } from '../../../../../shared/components/FailedRead'
 import { Button } from '../../../../../shared/ui'
 import type { Tone } from '../../../../../shared/ui/Tone'
 
@@ -29,10 +30,11 @@ export function TgScrapeStorage({ budgetMb, enabled }: { budgetMb: number; enabl
   const budget = Math.min(budgetMb, storage.data?.hard_cap_mb ?? 850) * 1024 * 1024
 
   if (storage.isLoading) return <div className="skeleton h-24 !rounded-row" aria-label="Loading storage" />
-  if (storage.error || !storage.data) {
+  if (storage.error) return <FailedRead what="how full the storage is" error={storage.error} where="Games → What to save" onRetry={() => { void storage.refetch() }} retrying={storage.isFetching} />
+  if (!storage.data) {
     return (
       <p data-tone="danger" className="tone-soft rounded-row p-3 text-body text-danger">
-        {storage.error ? storage.error.message : 'Storage usage cannot be read until migration 104 is applied — and until then nothing is copied to storage (images are shown online instead).'}
+        Storage usage cannot be read until migration 104 is applied — and until then nothing is copied to storage (images are shown online instead).
       </p>
     )
   }
@@ -82,20 +84,20 @@ export function TgScrapeStorage({ budgetMb, enabled }: { budgetMb: number; enabl
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!preview ? (
-          <Button size="sm" icon={<Trash2 />} title="Find unused ScreenScraper copies" onClick={findLeftovers} disabled={cleanup.isPending}>{cleanup.isPending ? 'Checking…' : 'Find unused'}</Button>
+          <Button size="sm" icon={<Trash2 />} title="Find unused ScreenScraper copies" onClick={findLeftovers} loading={cleanup.isPending}>Find unused</Button>
         ) : preview.files === 0 ? (
           <p className="text-meta text-fg-muted">Nothing unused to delete.</p>
         ) : (
           <>
             <p className="text-meta text-fg">{preview.files} unused cop{preview.files === 1 ? 'y' : 'ies'} · {formatBytes(preview.bytes)}</p>
-            <Button size="sm" variant="danger" onClick={deleteLeftovers} disabled={cleanup.isPending}>{cleanup.isPending ? 'Deleting…' : 'Delete them'}</Button>
+            <Button size="sm" variant="danger" onClick={deleteLeftovers} loading={cleanup.isPending}>Delete them</Button>
             <Button size="sm" onClick={() => setPreview(null)}>Cancel</Button>
           </>
         )}
       </div>
       <p className="flex flex-wrap items-center gap-x-2 text-meta tabular-nums text-fg-muted">
         {status.data?.systems_known != null ? `${status.data.systems_known.toLocaleString('en-GB')} ScreenScraper systems known` : 'ScreenScraper systems'}
-        <Button size="sm" variant="ghost" title="Refresh the list" onClick={() => refreshSystems.mutate()} disabled={refreshSystems.isPending}>{refreshSystems.isPending ? 'Refreshing…' : 'Refresh'}</Button>
+        <Button size="sm" variant="ghost" title="Refresh the list" onClick={() => refreshSystems.mutate()} loading={refreshSystems.isPending}>Refresh</Button>
       </p>
       {account && (
         <p className="text-meta tabular-nums text-fg-muted">

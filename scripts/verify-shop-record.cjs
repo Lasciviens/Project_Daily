@@ -309,16 +309,12 @@ console.log('the record\'s one row of actions')
 
 console.log('Owned\'s filter bar: one line wherever it fits')
 {
-  const { filterRowMode, FILTER_ROW: F } = R
-  const none = { chains: false, clear: false }, chains = { chains: true, clear: false }
-  check('not measured yet: the whole bar (nothing is folded on a guess)', filterRowMode(null, chains) === 'full')
-  check('a monitor (93rem, a money chain present): every control in one line', filterRowMode(93, chains) === 'full')
-  check('the laptop (73rem) with a money chain: one line, the selects behind Filters', filterRowMode(73, chains) === 'line')
-  check('a wide bar without a money chain takes the category select inline sooner', filterRowMode(65, none) === 'full' && filterRowMode(65, chains) === 'line')
-  check('a phone sideways (52rem) takes two rows, a phone (23rem) three', filterRowMode(52, chains) === 'roomy' && filterRowMode(23, chains) === 'narrow')
-  check('a Clear filters button counts against the room', filterRowMode(62, none) === 'full' && filterRowMode(62, { chains: false, clear: true }) === 'line')
-  check('the modes never need more than the row has: full ≥ line ≥ roomy ≥ narrow as the width shrinks', [100, 90, 80, 70, 60, 55, 45, 38, 30, 20].map(w => filterRowMode(w, chains))
-    .every((m, i, all) => i === 0 || ['full', 'line', 'roomy', 'narrow'].indexOf(m) >= ['full', 'line', 'roomy', 'narrow'].indexOf(all[i - 1])) && F.roomy === 38)
+  const { filterRowMode } = R
+  check('not measured yet: one line (nothing is folded on a guess)', filterRowMode(null) === 'line')
+  check('a monitor (93rem), the laptop (73rem) and a phone sideways (52rem): every control in one line', [93, 73, 52].every(w => filterRowMode(w) === 'line'))
+  check('a phone (23rem) takes two lines', filterRowMode(23) === 'two')
+  const bar = require('fs').readFileSync(require('path').join(__dirname, '../src/features/shop/components/owned/OwnedFilters.tsx'), 'utf8')
+  check('every filter is behind Filters, in the sheet (category, money chain, To sell)', bar.includes('<FiltersButton') && /<FilterSheet[\s\S]*aria-label="Category"[\s\S]*aria-label="Money chain"[\s\S]*label="To sell"/.test(bar))
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

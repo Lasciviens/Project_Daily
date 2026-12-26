@@ -1,4 +1,5 @@
 import { SegmentedControl } from '../../../shared/ui'
+import { periodWord } from '../../../shared/utils/periodWord'
 
 import type { Period } from './period'
 
@@ -14,10 +15,10 @@ export function PeriodToggle({ value, onChange, dayLabel = 'Day' }: { value: Per
       onChange={onChange}
       options={[
         { value: 'day',     label: dayLabel  },
-        { value: 'week',    label: '7 days'  },
-        { value: 'month',   label: '30 days' },
-        { value: 'quarter', label: '90 days' },
-        { value: 'year',    label: '1 year'  },
+        { value: 'week',    label: periodWord(7)   },
+        { value: 'month',   label: periodWord(30)  },
+        { value: 'quarter', label: periodWord(90)  },
+        { value: 'year',    label: periodWord(365) },
       ]}
     />
   )

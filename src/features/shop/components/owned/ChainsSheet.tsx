@@ -8,6 +8,7 @@ import { useShopLinks, useShopMoney } from '../../hooks/useShopMoney'
 import { chainsOf } from '../../chainModel'
 import { chainsWithThings } from '../../statsModel'
 import { ChainRow } from '../stats/ChainsCard'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 /**
  * Every money chain in one list (owner, 23.11.2026: "Money chains" in the Shop header's ⋯): the name or the path, what
@@ -36,10 +37,7 @@ export function ChainsSheet({ onClose }: { onClose: () => void }) {
         ? <div aria-busy="true" className="flex flex-col gap-3"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>
         : failed
           ? (
-            <p className="text-body text-fg-muted">
-              Couldn't load your money chains.{' '}
-              <button type="button" onClick={() => { void itemsQ.refetch(); void linksQ.refetch() }} className="font-semibold text-accent-600 hover:underline">Try again</button>
-            </p>
+            <FailedRead what="your money chains" retrying={itemsQ.isFetching || linksQ.isFetching} onRetry={() => { void itemsQ.refetch(); void linksQ.refetch() }} />
           )
           : chains.length === 0
             ? <p className="text-body text-fg-muted">No money chain yet. A chain starts when you sell a thing and pay for the next one with the money.</p>

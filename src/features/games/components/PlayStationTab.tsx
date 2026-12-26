@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { Gamepad2 } from 'lucide-react'
 import {
   usePsnStatus, usePsnProfile, usePsnPlayedGames, usePsnPurchasedGames, usePsnTitles,
 } from '../hooks/usePlayStation'
@@ -21,8 +22,9 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import type { ProviderGameInput } from '../api/gamesApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
-import { Select } from '../../../shared/components/Select'
-import { SwitchLine } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
+import { EmptyState, ProgressBar, RefreshButton, SwitchLine } from '../../../shared/ui'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
 // PlayStation integration — the community npsso-cookie flow (Sony has no
@@ -40,10 +42,10 @@ import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 type View = 'library' | 'trophies'
 type SortKey = 'playtime' | 'recent' | 'name'
 
-const SORTS: { v: SortKey; label: string }[] = [
-  { v: 'playtime', label: 'By playtime' },
-  { v: 'recent', label: 'Last played' },
-  { v: 'name', label: 'A → Z' },
+const SORTS: readonly SortChoice<SortKey>[] = [
+  { value: 'playtime', label: 'By playtime' },
+  { value: 'recent', label: 'Last played' },
+  { value: 'name', label: 'A → Z' },
 ]
 
 function relativeDay(iso?: string): string | null {
@@ -111,9 +113,7 @@ function TrophyCard({ title, onOpen }: { title: PsnTrophyTitle; onOpen: () => vo
           {t.platinum > 0 && <span title="Platinum">🏆{t.platinum}</span>}
           <span>🥇{t.gold}</span><span>🥈{t.silver}</span><span>🥉{t.bronze}</span>
         </div>
-        <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden mt-1.5">
-          <div className="h-full bg-success" style={{ width: `${title.progress}%` }} />
-        </div>
+        <ProgressBar value={(title.progress ?? 0) / 100} tone="success" label={`${title.trophyTitleName}, trophies earned`} className="mt-1.5" />
       </div>
     </button>
   )
@@ -122,7 +122,7 @@ function TrophyCard({ title, onOpen }: { title: PsnTrophyTitle; onOpen: () => vo
 // A dead session can also surface from a LIST call rather than from the gate:
 // the profile query may still be serving a cached success when the library
 // call is the first to hit Sony's rejection. Wherever it lands, it reads as
-// the same actionable sentence rather than a red error string.
+// the same actionable sentence rather than one more "couldn't load".
 function LoadError({ error, what }: { error: unknown; what: string }) {
   if (isPsnReauthRequired(error)) {
     return (
@@ -135,7 +135,7 @@ function LoadError({ error, what }: { error: unknown; what: string }) {
     )
   }
   return (
-    <div className="text-body text-danger py-8 text-center">Couldn't load {what}: {(error as Error).message}</div>
+    <FailedRead what={what} error={error} where="Games → PlayStation" />
   )
 }
 
@@ -246,10 +246,7 @@ function ConnectedView() {
         </div>
         <div className="flex items-center gap-2">
           <ImportProviderButton library="playstation" source="psn" games={importRows} />
-          <button onClick={() => qc.invalidateQueries({ queryKey: ['psn'] })}
-            className="btn-secondary btn-sm">
-            🔄 Refresh
-          </button>
+          <RefreshButton what="your PlayStation games" onClick={() => { void qc.invalidateQueries({ queryKey: ['psn'] }) }} busy={played.isFetching} />
         </div>
       </div>
 
@@ -263,9 +260,9 @@ function ConnectedView() {
           {played.isLoading && sourceGames.length === 0 && (
             <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>
           )}
-          {played.error && sourceGames.length === 0 && <LoadError error={played.error} what="games" />}
+          {played.error && sourceGames.length === 0 && <LoadError error={played.error} what="your PlayStation games" />}
           {!played.isLoading && !played.error && games.length === 0 && sourceGames.length === 0 && (
-            <div className="text-center py-12 text-fg-muted text-body">No played games found.</div>
+            <EmptyState bordered icon={<Gamepad2 />} title="No played games found" />
           )}
           {sourceGames.length > 0 && (
             <>
@@ -305,12 +302,8 @@ function ConnectedView() {
                 </div>
               )}
               <div className="flex items-center gap-2 mb-3 flex-wrap">
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
-                  className="input min-w-[9rem] max-w-xs flex-1" />
-                <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
-                  className="select w-auto">
-                  {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
-                </Select>
+                <ListSearch name="psn-games" label="Search games" placeholder="Search games…" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
+                <SortPick value={sort} options={SORTS} onChange={setSort} />
                 {/* Only offered when Sony actually flagged something as not a
                     game — a toggle that would change nothing is noise. */}
                 {hiddenCount > 0 && (
@@ -350,7 +343,7 @@ function ConnectedView() {
       {view === 'trophies' && (
         <>
           {titles.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading trophies…</div>}
-          {titles.error && <LoadError error={titles.error} what="trophies" />}
+          {titles.error && <LoadError error={titles.error} what="your trophies" />}
           {(titles.data?.length ?? 0) > 0 && (
             <>
               <p className="text-meta text-fg-muted mb-3">{titles.data!.length} games</p>

@@ -265,10 +265,11 @@ console.log('\n== 7. D8: hidden in the view, never in a query ==')
 console.log('\n== 8. Source checks ==')
 {
   const MARKED = [
-    'src/features/todo/components/ToDoItem.tsx', 'src/features/daily/components/DayAgendaRows.tsx', 'src/features/daily/pages/DailyPage.tsx',
-    'src/features/work/components/WorkTaskCard.tsx', 'src/features/work/components/WorkListView.tsx', 'src/shared/components/plan-modal/OptionsSection.tsx',
+    'src/features/todo/components/TaskRowParts.tsx', 'src/features/daily/components/DayAgendaRows.tsx', 'src/features/daily/pages/DailyPage.tsx',
+    'src/shared/components/plan-modal/OptionsSection.tsx',
   ]
   for (const f of MARKED) ok(/ImportBadge|ItemImportMark/.test(src(f)), `${f}: the one mark component`)
+  for (const f of ['todo/components/ToDoItem', 'work/components/WorkTaskCard', 'work/components/WorkListView', 'projects/components/ProjectTaskRow']) ok(/<TaskTitle task=\{task\}/.test(src(`src/features/${f}.tsx`)), `${f}: its title is the task row's (TaskRowParts), mark included`)
   ok(!/tone-pill[^\n]*Shared|MarkIcon goes="apple"/.test(MARKED.map(src).join('\n')), 'no list draws a mark of its own')
   const browser = [
     'src/features/calendar/imports/ImportMark.tsx', 'src/shared/components/plan-modal/UnifiedPlanModal.tsx', 'src/shared/components/plan-modal/ItemForm.tsx',
@@ -290,7 +291,7 @@ console.log('\n== 8. Source checks ==')
     ok(form.lastIndexOf('<Locked', at) < form.lastIndexOf('</Locked>', at) || form.lastIndexOf('<Locked', at) === -1, `${part}: stays editable (the app's own)`)
   }
   ok(/idle=\{phone\?\.header/.test(modal), 'its heading says "Read-only · change it on the iPhone" instead of "Changes save by themselves"')
-  ok(/!movesToToday\(|movesToToday\(task, todayStr\(\), lastDay\) && !act\.readOnly\(task\)/.test(src('src/features/todo/components/ToDoItem.tsx')), 'no Move to today on a read-only event')
+  ok(/movesToToday\(task, todayStr\(\), lastDay\) && !act\.readOnly\(task\)/.test(src('src/features/todo/hooks/useTaskRowActions.tsx')), 'no Move to today on a read-only event')
   ok(/readOnly \? \[\{ key: 'edit'/.test(src('src/features/daily/components/DayAgendaRows.tsx')) && /mark\?\.readOnly \? null/.test(src('src/features/daily/components/DayAgendaRows.tsx')), 'the Day plan\'s slot and repeat rows offer no move or skip on a read-only event')
   ok(/!importMark && appleArea/.test(modal), 'no red dot for an iPhone event (it is never an area copy)')
   ok(!/supabase/.test(src('src/features/calendar/imports/ImportMark.tsx')), 'the mark component reads no table itself')

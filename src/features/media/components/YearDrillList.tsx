@@ -17,7 +17,7 @@ function DrillPoster({ row }: { row: DrillRow }) {
 export function YearDrillList({ heading, rows, onOpenDetail }: { heading: string; rows: DrillRow[]; onOpenDetail: OpenMediaDetail }) {
   return (
     <section className="card p-3 sm:p-4">
-      <h3 className="mb-2 text-body font-semibold text-fg">{heading} <span className="font-normal text-fg-muted tabular-nums">· {rows.length}</span></h3>
+      <h3 className="mb-2 flex items-center gap-1.5 text-lead font-semibold text-fg">{heading} <span className="count-badge">{rows.length}</span></h3>
       {rows.length === 0 ? <p className="text-meta text-fg-muted">Nothing here.</p> : (
         <ul className="grid grid-cols-1 gap-1 @[40rem]:grid-cols-2 @[70rem]:grid-cols-3">
           {rows.map(r => (

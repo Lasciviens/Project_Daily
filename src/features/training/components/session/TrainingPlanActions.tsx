@@ -1,6 +1,6 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { MoreHorizontal } from 'lucide-react'
-import { Button, IconButton, Truncate, cx } from '../../../../shared/ui'
+import { Button, Truncate, cx } from '../../../../shared/ui'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 import { useSessionActionItems, type ExtraAction, type SessionActionItem } from '../../hooks/useSessionActionItems'
 import type { SessionStatus } from '../../plan/sessionState'
 import type { TrainingPlanRef } from '../../api/trainingPlanApi'
@@ -16,7 +16,7 @@ export function SessionMenu({ items, label = 'Session actions', busy = false }: 
     // behind the menu would open too.
     <div className="shrink-0" onClick={e => e.stopPropagation()}>
       <Menu>
-        <MenuButton as={IconButton} label={label}><MoreHorizontal /></MenuButton>
+        <MenuButton as={MoreButton} label={label} />
         <MenuItems anchor="bottom end" className="menu w-60 [--anchor-gap:4px]">
           {items.map((i, n) => (
             <div key={i.key} className="contents">

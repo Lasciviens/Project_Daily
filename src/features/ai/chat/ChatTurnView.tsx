@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
+import { Check, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../../app/store'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { Button, Truncate, cx } from '../../../shared/ui'
+import { Button, FoldArrow, Truncate, cx } from '../../../shared/ui'
 import { easeHeight } from '../../../shared/ui/controlMotion'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -97,7 +97,7 @@ function Steps({ steps, streaming }: { steps: ChatStep[]; streaming: boolean }) 
                 <>
                   {' '}
                   <button type="button" onClick={() => setSqlOpen(o => (o === i ? null : i))} aria-expanded={sqlOpen === i} className="inline-flex items-center gap-0.5 font-semibold text-accent-600 hover:text-accent-700">
-                    <ChevronRight className={cx('h-3 w-3 transition-transform', sqlOpen === i && 'rotate-90')} aria-hidden />SQL
+                    SQL<FoldArrow open={sqlOpen === i} />
                   </button>
                   {sqlOpen === i && <code className="mt-1 block whitespace-pre-wrap break-words rounded-control border border-line bg-surface-2 px-2 py-1 font-mono text-micro text-fg-2">{sql.value}</code>}
                 </>
@@ -256,7 +256,7 @@ export function ChatTurnView({ turn, onDecide, onUndo, onReport, reportOff }: { 
         {!turn.streaming && turn.thinking && (
           <div className="px-1">
             <button title="Reasoning — how it reasoned" type="button" onClick={() => setReasoning(r => !r)} aria-expanded={reasoning} className="inline-flex items-center gap-0.5 text-micro font-semibold text-accent-600 hover:text-accent-700">
-              <ChevronRight className={cx('h-3 w-3 transition-transform', reasoning && 'rotate-90')} aria-hidden />Reasoning
+              Reasoning<FoldArrow open={reasoning} />
             </button>
             {reasoning && <p className="mt-1 whitespace-pre-wrap break-words rounded-control border border-line bg-surface-2 px-2.5 py-1.5 text-meta text-fg-2">{turn.thinking}</p>}
           </div>

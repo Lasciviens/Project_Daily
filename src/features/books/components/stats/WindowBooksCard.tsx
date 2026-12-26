@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BookOpen, Newspaper } from 'lucide-react'
-import { Button, Card, CardHeader, Truncate } from '../../../../shared/ui'
+import { Card, CardHeader, EmptyLine, ShowAll, Truncate } from '../../../../shared/ui'
+import { periodWord } from '../../../../shared/utils/periodWord'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDuration, windowBooks, type WindowBook } from '../../readingAggregate'
 import type { Book, ReadingEvent } from '../../types'
@@ -16,19 +17,15 @@ export function WindowBooksCard({ events, byId, days }: { events: readonly Readi
   const shown = all ? books : books.slice(0, FIRST)
   return (
     <Card>
-      <CardHeader title="Books in this window" variant="label" icon={<BookOpen />} subtitle={`Last ${days} days · by time`} />
+      <CardHeader title="Books in this window" icon={<BookOpen />} subtitle={`${periodWord(days)} · by time`} />
       {books.length === 0 && !news ? (
-        <p className="text-meta text-fg-muted">Nothing read in the last {days} days. Pick a longer window on the chart, or read on the Kobo and let it sync.</p>
+        <EmptyLine>Nothing read in the last {days} days. Pick a longer window on the chart, or read on the Kobo and let it sync.</EmptyLine>
       ) : (
         <div className="flex flex-col gap-1">
           <ul className="flex flex-col">
             {shown.map(r => <WindowRow key={r.bookId} row={r} book={byId.get(r.bookId)} />)}
           </ul>
-          {books.length > FIRST && (
-            <Button size="sm" variant="ghost" className="self-start" onClick={() => setAll(v => !v)}>
-              {all ? 'Show fewer' : `Show all ${books.length}`}
-            </Button>
-          )}
+          {books.length > FIRST && <ShowAll open={all} onToggle={() => setAll(v => !v)} total={books.length} what="books" className="self-start" />}
           {news && (
             <div className="flex min-h-[44px] items-center gap-2.5 border-t border-line px-1 pt-2">
               <span className="grid w-8 shrink-0 place-items-center text-fg-muted" aria-hidden><Newspaper className="h-4 w-4" /></span>

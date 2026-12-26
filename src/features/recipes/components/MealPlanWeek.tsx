@@ -10,7 +10,8 @@ import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useFoodLogRange } from '../hooks/useFoodLog'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, IconButton, RowList, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, IconButton, RowList, Truncate, cx, dayCircle } from '../../../shared/ui'
+import { DayStrip } from '../../../shared/components/DayStrip'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot, MealPlanEntry } from '../types'
 import type { RangeFood } from '../api/foodLogApi'
@@ -121,27 +122,9 @@ export function MealPlanWeek() {
 
       {/* ── A narrow plan (phones, sideways phones, tablets): one day at a time ── */}
       <div className="@[64rem]:hidden">
-        <div role="tablist" aria-label="Day" className="scroll-x -mx-1 mb-3 flex gap-1.5 px-1">
-          {days.map((day, i) => {
-            const active = i === dayIdx
-            return (
-              <button key={day.toISOString()} type="button" role="tab" aria-selected={active} onClick={() => setDayIdx(i)}
-                className={cx(
-                  'slide-tab press-feedback min-h-[48px] min-w-[46px] shrink-0 rounded-row border px-2 py-1 text-center transition-colors',
-                  active ? 'border-accent-500 text-on-accent'
-                    : cx('bg-surface text-fg-2', isToday(day) ? 'border-accent-500/50' : 'border-line'),
-                )}>
-                <div className="text-micro font-semibold uppercase opacity-80">{formatWeekday(day)}</div>
-                <div className="text-ui font-bold leading-tight tabular-nums">{day.getDate()}</div>
-                {/* The kcal line keeps its room on a day with nothing planned: the row of days grew 12px when
-                    the week's plans arrived (a layout shift). */}
-                <div className="text-micro tabular-nums opacity-80">
-                  {kcalByDay.get(formatLocalDate(day)) ? Math.round(kcalByDay.get(formatLocalDate(day))!) : ' '}
-                </div>
-              </button>
-            )
-          })}
-        </div>
+        {/* The week's own ‹ › is the bar above, so the strip has none. */}
+        <DayStrip className="mb-3" days={days} chosen={formatLocalDate(days[dayIdx])} onPick={d => setDayIdx(days.findIndex(x => formatLocalDate(x) === d))}
+          note={d => (kcalByDay.get(d) ? Math.round(kcalByDay.get(d)!) : null)} />
         {/* Two column stacks once there is room (sideways phone), never a stretched row. */}
         <div data-step-view={formatLocalDate(days[dayIdx])} className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
           {SLOT_OPTIONS.map(({ id: slot, icon, label }) => {
@@ -198,9 +181,9 @@ export function MealPlanWeek() {
         <div className="grid gap-1.5 p-3" style={{ gridTemplateColumns: '5.5rem repeat(7, minmax(0, 1fr))' }}>
           <div />
           {days.map(day => (
-            <div key={day.toISOString()} className={cx('rounded-row py-1.5 text-center', isToday(day) && 'bg-accent-50')}>
+            <div key={day.toISOString()} className="flex flex-col items-center py-1.5 text-center">
               <p className="section-label">{formatWeekday(day)}</p>
-              <p className={cx('text-ui font-bold tabular-nums', isToday(day) ? 'text-accent-600' : 'text-fg')}>{day.getDate()}</p>
+              <p className={dayCircle({ today: isToday(day) }, cx('w-7 text-ui font-bold', !isToday(day) && 'text-fg'))}>{day.getDate()}</p>
               <p className="text-micro normal-case tracking-normal tabular-nums text-fg-muted">
                 {kcalByDay.get(formatLocalDate(day)) ? `${Math.round(kcalByDay.get(formatLocalDate(day))!)} kcal` : '—'}
               </p>

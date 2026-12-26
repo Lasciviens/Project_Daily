@@ -172,7 +172,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
             {`${summaryText(summary, copyBlock)}${snapshot ? ' · raw answer kept' : ''}`}
           </Truncate>
         </div>
-        <Button variant="primary" icon={<WandSparkles className={cx(apply.isPending && 'animate-pulse')} />} onClick={save} disabled={apply.isPending || nothing} className="shrink-0">{apply.isPending ? 'Saving…' : 'Save'}</Button>
+        <Button variant="primary" icon={<WandSparkles />} onClick={save} disabled={nothing} loading={apply.isPending} className="shrink-0">Save</Button>
       </div>
     </div>
   )

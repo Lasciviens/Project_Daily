@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { X, Plus } from 'lucide-react'
-import { Button, RowList } from '../../../shared/ui'
+import { Plus } from 'lucide-react'
+import { Button, DeleteButton, RowList } from '../../../shared/ui'
 import {
   useAthleteLimitations, useCreateLimitation, useUpdateLimitation, useDeleteLimitation,
 } from '../hooks/useAthleteProfile'
@@ -53,14 +53,7 @@ function LimitationRow({ item, onDeleteRequest }: { item: AthleteLimitation; onD
           >
             {item.active ? 'Active' : 'Reactivate'}
           </button>
-          <button
-            type="button"
-            onClick={onDeleteRequest}
-            aria-label="Delete limitation"
-            className="icon-btn text-fg-faint hover:!bg-danger-soft hover:!text-danger"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
+          <DeleteButton label="Delete limitation" onClick={onDeleteRequest} />
         </div>
       </div>
       <SeverityPills value={item.severity} onChange={severity => update.mutate({ id: item.id, patch: { severity } })} />
@@ -122,7 +115,7 @@ export function LimitationsList() {
           placeholder="Note (optional) — e.g. how it was diagnosed, what to avoid"
           className="input"
         />
-        <Button className="self-start" icon={<Plus />} loading={create.isPending} onClick={add}>Add limitation</Button>
+        <Button className="self-start" icon={<Plus />} loading={create.isPending} onClick={add}>Add</Button>
       </div>
 
     </div>

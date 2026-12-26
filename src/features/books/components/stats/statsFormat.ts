@@ -1,11 +1,12 @@
 // Small formatting helpers and constants shared by the Stats cards.
+import { periodWord } from '../../../../shared/utils/periodWord'
 import type { Book } from '../../types'
 
 export const WINDOWS = [
-  { value: '7', label: '7 d' },
-  { value: '30', label: '30 d' },
-  { value: '90', label: '90 d' },
-  { value: '365', label: '1 y' },
+  { value: '7', label: periodWord(7) },
+  { value: '30', label: periodWord(30) },
+  { value: '90', label: periodWord(90) },
+  { value: '365', label: periodWord(365) },
 ] as const
 export type WindowValue = typeof WINDOWS[number]['value']
 

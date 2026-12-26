@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Clapperboard, Film, Tv } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Skeleton, EmptyState, Truncate } from '../../../shared/ui'
+import { Skeleton, EmptyLine, Truncate } from '../../../shared/ui'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { useRecentlyWatched, type RecentlyWatchedItem } from '../../media/hooks/useRecentlyWatched'
 import { useWidgetState } from '../hooks/useWidgetState'
@@ -27,7 +27,7 @@ function openMedia(modal: ReturnType<typeof useEntityModal>, item: RecentlyWatch
 export function RecentMediaWidget() {
   const ws = useWidgetState('recentMedia', { mobileCollapsed: true })
   return (
-    <WidgetShell title="Recently watched" icon={<Clapperboard />} ws={ws} to="/media">
+    <WidgetShell title="Recently watched" icon={<Clapperboard />} ws={ws} link={{ to: '/media', page: 'Media' }}>
       <RecentMediaGrid enabled={!ws.collapsed} />
     </WidgetShell>
   )
@@ -44,7 +44,7 @@ function RecentMediaGrid({ enabled }: { enabled: boolean }) {
       {isLoading ? (
         <div className="grid grid-cols-3 gap-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[2/3] w-full" rounded="rounded-md" />)}</div>
       ) : data.length === 0 ? (
-        <EmptyState title="Nothing watched yet" description="Mark a film or an episode as watched in Media." className="py-4" />
+        <EmptyLine>Nothing watched yet. Mark a film or an episode as watched in Media.</EmptyLine>
       ) : (
         <div className="grid grid-cols-3 gap-2">
           {data.map(item => (

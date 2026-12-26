@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, Clapperboard, Clock, Repeat, Tv } from 'lucide-react'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { AnimatedNumber, EmptyState, Skeleton, StatTile } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useYearReview } from '../../hooks/useYearReview'
@@ -41,8 +42,8 @@ export function MediaStatsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
   }, [movieEntries, tvEntries])
 
   if (loading) return <Skeleton className="h-64 w-full" />
-  if (error) return <p className="text-body text-danger">{error.message}</p>
-  if (r.minutes === 0 && years.length === 0) return <EmptyState title="Nothing watched yet" description="Titles you mark watched (or that come from Trakt) show up here." bordered />
+  if (error) return <FailedRead what="your stats" error={error} where="Media → Stats" />
+  if (r.minutes === 0 && years.length === 0) return <EmptyState icon={<Clapperboard />} title="Nothing watched yet" description="Titles you mark watched (or that come from Trakt) show up here." bordered />
 
   const pick = (p: Period) => { setPeriod(p); setDrill({ kind: 'all' }) }
   const allTime = r.year == null

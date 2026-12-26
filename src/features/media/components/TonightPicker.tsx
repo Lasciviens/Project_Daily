@@ -16,6 +16,7 @@ import { useTraktListItems, useTraktLists } from '../trakt/useTraktExtras'
 import { useTraktStatus } from '../trakt/useTrakt'
 import type { MediaType, UserMovieEntry, UserTVEntry, OpenMediaDetail } from '../types'
 import { ServicesPicker } from './DiscoverFilters'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { Select } from '../../../shared/components/Select'
 
 type Source = 'mylist' | 'trending' | 'popular' | 'list'
@@ -240,7 +241,7 @@ export function TonightPicker({ movieEntries, tvEntries, onOpenDetail }: Tonight
       {picking ? (
         <div className="mt-3"><ServicesPicker type="movie" onDone={() => { setPicking(false); setTonightMine(true) }} /></div>
       ) : unread ? (
-        <p role="alert" className="mt-3 text-body text-fg-muted">Your services couldn't be read. <button type="button" onClick={() => { watch.movie.retry(); watch.tv.retry() }} className="font-semibold text-accent-600">Try again</button></p>
+        <FailedRead what="your services" onRetry={() => { watch.movie.retry(); watch.tv.retry() }} className="mt-3" />
       ) : mine && !known ? (
         <div aria-busy="true" className="mt-3 space-y-2"><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /></div>
       ) : (

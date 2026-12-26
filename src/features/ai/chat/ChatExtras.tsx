@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Camera, ChevronRight, Mic, Square, X } from 'lucide-react'
-import { IconButton } from '../../../shared/ui'
+import { Camera, Mic, Square, X } from 'lucide-react'
+import { FoldArrow, IconButton } from '../../../shared/ui'
 import { PhotoButton } from '../claude/components/PhotoButton'
 import type { PhotoInput } from '../claude/featureRules'
 import { toolLabel, VOICE_LANGUAGES, voiceLanguageOf, type ChatMode, type VoiceLanguageId } from './chatRules'
@@ -63,8 +63,8 @@ export function ChatSetupNote({ mode, toolNames, ownerInstructions, planned }: {
   return (
     <div className="px-1 text-meta text-fg-faint">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="inline-flex items-center gap-1 text-left [@media(hover:hover)]:hover:text-fg-muted">
-        <ChevronRight className={`h-3 w-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden />
         {mode === 'coach' ? 'Coach chat' : 'Chat'} · {toolNames.length} {toolNames.length === 1 ? 'tool' : 'tools'}{ownerInstructions ? ' · your instructions' : ''}
+        <FoldArrow open={open} />
       </button>
       {open && (
         <div className="mt-0.5 flex flex-col gap-1 pl-4 text-fg-muted">

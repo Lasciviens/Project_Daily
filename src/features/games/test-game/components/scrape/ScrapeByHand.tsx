@@ -154,11 +154,11 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
         <ReplaceNote none="fields only fill empty ones" />.
       </p>
       <div className="grid grid-cols-2 gap-2 @[40rem]:flex">
-        <Button icon={<Search className={cx(finding && 'animate-pulse')} />} onClick={() => findNext()} disabled={!next.length || finding || queueBusy} title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'}>
-          {finding ? 'Looking…' : next.length ? `Find · ${next.length}` : 'All matched'}
+        <Button icon={<Search />} onClick={() => findNext()} disabled={!next.length || queueBusy} loading={finding} title={next.length ? `Find matches for the next ${next.length}` : 'All shown games looked up'}>
+          {next.length ? `Find · ${next.length}` : 'All matched'}
         </Button>
-        <Button variant={toSave.length ? 'primary' : 'secondary'} icon={<WandSparkles className={cx(saving && 'animate-pulse')} />} onClick={() => { void saveTicked() }} disabled={!toSave.length || saving || queueBusy} title={`Save the ${toSave.length} ticked`}>
-          {saving ? 'Saving…' : `Save · ${toSave.length}`}
+        <Button variant={toSave.length ? 'primary' : 'secondary'} icon={<WandSparkles />} onClick={() => { void saveTicked() }} disabled={!toSave.length || queueBusy} loading={saving} title={`Save the ${toSave.length} ticked`}>
+          Save · {toSave.length}
         </Button>
         {earlierMisses.length > 0 && (
           <Button variant="ghost" icon={<RotateCcw />} title={`Retry misses — look ${Math.min(earlierMisses.length, FIND_CHUNK)} of the games not found last time up again`} onClick={() => findNext(earlierMisses.slice(0, FIND_CHUNK).map(g => g.id))} disabled={finding || queueBusy}>

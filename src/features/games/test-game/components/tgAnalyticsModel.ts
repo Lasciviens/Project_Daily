@@ -8,9 +8,10 @@
 // it (played, started or finished) and shows their lifetime figures; it cannot
 // say how many hours fell inside the window. The screen says so on its face.
 
+import { periodWord } from '../../../../shared/utils/periodWord'
 import { hasPlayData, isRealSession } from '../../gameStats'
 import {
-  NO_PLATFORM, foldGenres, lastPlayedIso, platformCounts, platformLabels, playSeconds, starsFromRating,
+  NO_PLATFORM, foldGenres, lastPlayedIso, platformCounts, platformLabels, playSeconds, ratingOf,
   type PlatformCount, type TgGame,
 } from '../testGameModel'
 
@@ -28,11 +29,11 @@ export const TGA_TABS: { key: TgaTab; label: string; short?: string }[] = [
 
 export const TGA_WINDOWS: { key: TgaWindow; label: string }[] = [
   { key: 'all', label: 'All time' },
-  { key: '12m', label: 'Last 12 months' },
+  { key: '12m', label: periodWord(365) },
   { key: 'year', label: 'This year' },
-  { key: '90d', label: 'Last 90 days' },
-  { key: '30d', label: 'Last 30 days' },
-  { key: '7d', label: 'Last 7 days' },
+  { key: '90d', label: periodWord(90) },
+  { key: '30d', label: periodWord(30) },
+  { key: '7d', label: periodWord(7) },
 ]
 
 export const TGA_LIBRARIES: { key: TgaLibrary; label: string }[] = [
@@ -118,7 +119,8 @@ export interface TgaKpis {
   completionBase: number
   playtimeSeconds: number
   playedGames: number
-  avgStars: number | null
+  /** 0–10. */
+  avgRating: number | null
   rated: number
   backlog: number
   backlogUnplayed: number
@@ -156,8 +158,8 @@ export function tileGames(kind: TgaTile, scoped: TgGame[], start: number | null,
       return scoped.filter(g => (playSeconds(g) ?? 0) > 0)
         .sort((a, b) => (playSeconds(b) ?? 0) - (playSeconds(a) ?? 0) || byTitle(a, b))
     case 'rating':
-      return scoped.filter(g => starsFromRating(g.rating) != null)
-        .sort((a, b) => (starsFromRating(b.rating) ?? 0) - (starsFromRating(a.rating) ?? 0) || byTitle(a, b))
+      return scoped.filter(g => ratingOf(g.rating) != null)
+        .sort((a, b) => (ratingOf(b.rating) ?? 0) - (ratingOf(a.rating) ?? 0) || byTitle(a, b))
     case 'played': return scoped.filter(g => hasPlayData(g)).sort(recency)
   }
 }
@@ -178,7 +180,7 @@ export function computeKpis(scoped: TgGame[], start: number | null, end?: number
   const played = tileGames('playtime', scoped, null)
   const rated = tileGames('rating', scoped, null)
   const backlog = tileGames('backlog', scoped, null)
-  const starSum = rated.reduce((n, g) => n + (starsFromRating(g.rating) ?? 0), 0)
+  const points = rated.reduce((n, g) => n + (ratingOf(g.rating) ?? 0), 0)
   const wishlist = scoped.filter(g => g.play_status === 'wishlist').length
   return {
     games: scoped.length,
@@ -193,7 +195,7 @@ export function computeKpis(scoped: TgGame[], start: number | null, end?: number
     playtimeSeconds: played.reduce((n, g) => n + (playSeconds(g) ?? 0), 0),
     playedGames: played.length,
     rated: rated.length,
-    avgStars: rated.length ? Math.round((starSum / rated.length) * 100) / 100 : null,
+    avgRating: rated.length ? Math.round((points / rated.length) * 100) / 100 : null,
     played: tileGames('played', scoped, null).length,
     started: scoped.filter(isStarted).length,
     stalePlaying: today == null ? 0 : whole.filter(g => isStalePlaying(g, today)).length,

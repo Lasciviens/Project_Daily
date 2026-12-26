@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCheck, Gamepad2, ListChecks, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
 import { FieldSelect } from '../../../../../shared/components/FieldSelect'
 import { LIST_PICK, PickChevron } from '../../../../../shared/components/ListBar'
-import { Button, Card, EmptyState, PageBoard, SkeletonText, Truncate, cx } from '../../../../../shared/ui'
+import { Button, Card, EmptyState, PageBoard, ProgressBar, ShowMore, SkeletonText, Truncate, cx } from '../../../../../shared/ui'
 import { platformInfo, type TgGame } from '../../testGameModel'
 import { useIgdbBatch, type IgdbFilter, type IgdbLibraryFilter } from '../../../igdb/igdbBatchStore'
 import { useIgdbRunner } from '../../../igdb/useIgdbRunner'
@@ -81,7 +81,6 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
   const show = (f: IgdbFilter) => { set({ filter: f, focusId: null }); setShown(PAGE); resetStay() }
   // Rows line up: once one has a tick box, each keeps its room.
   const ticks = list.slice(0, shown).some(g => rows[g.id]?.pick && !rows[g.id]?.saved && !isIgdbMatched(g))
-  const more = Math.min(PAGE, list.length - shown)
   const tools = (
     <TgScrapeCard>
       <div className="flex gap-2">
@@ -108,9 +107,7 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
       )}
       {running && progress && (
         <div className="mt-2" aria-live="polite">
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
-          </div>
+          <ProgressBar value={progress.done / Math.max(1, progress.total)} label="Looked up" />
           <p className="mt-1 text-meta text-fg-muted">Looked up {progress.done} of {progress.total} · {progress.saved} saved as exact</p>
         </div>
       )}
@@ -155,7 +152,7 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
       sections={{
         tools, about,
         list: list.length === 0 ? (
-          <Card><EmptyState icon={<Gamepad2 />} title={filter === 'review' ? 'Nothing to review' : 'No games here'} description="Pick another filter or library." /></Card>
+          <EmptyState bordered icon={<Gamepad2 />} title={filter === 'review' ? 'Nothing to review' : 'No games here'} description="Pick another filter or library." />
         ) : (
           <Card padded={false}>
             <ul className="divide-y divide-line">
@@ -167,7 +164,7 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
             </ul>
             {list.length > shown && (
               <div className="border-t border-line p-2.5 text-center">
-                <Button size="sm" onClick={() => setShown(x => x + PAGE)} tip={`Show ${more} more of ${n(list.length - shown)}`}>More · {more}</Button>
+                <ShowMore onMore={() => setShown(x => x + PAGE)} left={list.length - shown} what="games" />
               </div>
             )}
           </Card>

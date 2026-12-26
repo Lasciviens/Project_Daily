@@ -1,29 +1,19 @@
-import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
-import { useState } from 'react'
-import { ChevronDown, EyeOff, Search } from 'lucide-react'
 import { Button, Skeleton, SwitchLine } from '../../../shared/ui'
+import { FilterChips, FilterSheet, type ChipChoice } from '../../../shared/components/FilterSheet'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import { useGenreChoices, useServiceChoices } from '../hooks/useTypeChoices'
 import { useMediaPrefs } from '../mediaPrefsStore'
-import { DISCOVER_LANGUAGES, ignoredFilters, type DiscoverSort, type DiscoverTab } from '../discoverModel'
-import { clearedPicks, pickCount, samePicks, type DiscoverPicks } from '../discoverPicks'
-import { hiddenNames, hiddenOnlyIn, withHidden } from '../genres'
+import { DISCOVER_LANGUAGES } from '../discoverModel'
+import { clearedPicks, pickCount, type DiscoverPicks } from '../discoverPicks'
+import { hiddenNames, hiddenOnlyIn, withHidden, type GenreChoice } from '../genres'
 import { TYPE_NAME } from '../typePick'
 import type { TypePick } from '../types'
 import { POSTER_GRID } from './PosterTile'
-import { Select } from '../../../shared/components/Select'
 
 const YEARS = [2025, 2020, 2010, 2000, 1990, 1980]
 const RATINGS = [6, 7, 8]
 // IMDb's own advanced search offers a minimum number of votes; these are its steps.
 const VOTES = [100, 1000, 10000, 100000]
-const SORTS: { value: DiscoverSort; label: string }[] = [
-  { value: 'popularity', label: 'Popular' },
-  { value: 'rating', label: 'Best rated' },
-  { value: 'newest', label: 'Newest' },
-]
-// A compact select: the field's name is its first option, so no label takes room.
-const SELECT = 'input w-auto min-h-[36px] py-0 pl-2.5 pr-7 text-meta'
 const shortVotes = (v: number) => (v >= 1000 ? `${v / 1000}k+` : `${v}+`)
 
 export function SkeletonGrid({ count = 12 }: { count?: number }) {
@@ -39,92 +29,57 @@ export function SkeletonGrid({ count = 12 }: { count?: number }) {
   )
 }
 
-/** A "never show these" checklist: several picks, saved on this device. */
-function HideChecklist<T extends string | number>({ label, options, picked, onChange }: {
-  label: string
-  options: { value: T; label: string }[]
-  picked: T[]
-  onChange: (next: T[]) => void
-}) {
-  const toggle = (v: T) => onChange(picked.includes(v) ? picked.filter(x => x !== v) : [...picked, v])
+/** One choice of a few: "Any", or a second tap on it, takes it off again. */
+function OneOf({ label, options, picked, onPick }: { label: string; options: readonly ChipChoice[]; picked: string | null; onPick: (value: string | null) => void }) {
+  return <FilterChips label={label} all="Any" onClear={() => onPick(null)} options={options} picked={picked === null ? [] : [picked]} onToggle={v => onPick(v === picked ? null : v)} />
+}
+/** "At least this much" out of a few steps. */
+const AtLeast = ({ label, steps, say, tip, value, onPick }: { label: string; steps: readonly number[]; say: (n: number) => string; tip: (n: number) => string; value: number | null; onPick: (value: number | null) => void }) => (
+  <OneOf label={label} options={steps.map(n => ({ value: String(n), label: say(n), tip: `${say(n)} — ${tip(n)}` }))} picked={value === null ? null : String(value)} onPick={v => onPick(v === null ? null : Number(v))} />
+)
+
+export interface TitlePicks { genre: string | null; fromYear: number | null; minRating: number | null; notInLibrary: boolean }
+
+/** What Discover's lists and the search are both filtered by. */
+export function TitleChips({ genres, picks, onChange }: { genres: readonly GenreChoice[]; picks: TitlePicks; onChange: (change: Partial<TitlePicks>) => void }) {
   return (
-    <Popover className="relative">
-      <PopoverButton title={`Hide ${label.toLowerCase()}`} aria-label={`Hide ${label.toLowerCase()}${picked.length ? ` (${picked.length})` : ''}`} className={`btn-ghost btn-sm min-h-[44px] gap-1.5 sm:min-h-[36px] ${picked.length ? 'text-accent-700' : ''}`}>
-        <EyeOff aria-hidden className="h-3.5 w-3.5" />
-        {label}{picked.length ? ` · ${picked.length}` : ''}
-        <ChevronDown aria-hidden className="h-3.5 w-3.5" />
-      </PopoverButton>
-      <PopoverPanel anchor="bottom start" className="z-popover mt-1 max-h-80 w-60 overflow-y-auto glass glass-text rounded-menu p-1.5">
-        {picked.length > 0 && (
-          <button title="Show all again" type="button" onClick={() => onChange([])} className="mb-1 min-h-[40px] w-full rounded-control px-2 text-left text-meta font-semibold text-accent-600 hover:bg-surface-hover">
-            Show all
-          </button>
-        )}
-        {options.map(o => (
-          <label key={o.value} className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-control px-2 text-body text-fg hover:bg-surface-hover">
-            <input type="checkbox" checked={picked.includes(o.value)} onChange={() => toggle(o.value)} />
-            {o.label}
-          </label>
-        ))}
-      </PopoverPanel>
-    </Popover>
+    <>
+      <SwitchLine on={picks.notInLibrary} onChange={notInLibrary => onChange({ notInLibrary })} label="Not in library" tip="Not in library — hide titles already in my library" />
+      {genres.length > 0 && <OneOf label="Genre" options={genres.map(g => ({ value: g.name }))} picked={picks.genre} onPick={genre => onChange({ genre })} />}
+      <AtLeast label="Released" steps={YEARS} say={y => `${y}+`} tip={y => `released in ${y} or later`} value={picks.fromYear} onPick={fromYear => onChange({ fromYear })} />
+      <AtLeast label="TMDB score" steps={RATINGS} say={r => `${r}+`} tip={r => `scored ${r} of 10 or more`} value={picks.minRating} onPick={minRating => onChange({ minRating })} />
+    </>
   )
 }
 
-/**
- * The filters as a draft: picking changes nothing until Search, so a run of
- * changes sends one request with all of them (each pick used to refetch the
- * list at once). Remount it (key) to start from the applied filters again.
- */
-export function FilterRow({ type, filters, onApply, tab, trending }: { type: TypePick; filters: DiscoverPicks; onApply: (f: DiscoverPicks) => void; tab: DiscoverTab; trending: boolean }) {
+/** Discover's filters; what is never shown (genres, languages) is kept on this device. */
+export function DiscoverFilterSheet({ type, filters, onChange, onClose }: { type: TypePick; filters: DiscoverPicks; onChange: (f: DiscoverPicks) => void; onClose: () => void }) {
   const genres = useGenreChoices(type)
-  const [draft, setDraft] = useState(filters)
-  const set = (patch: Partial<DiscoverPicks>) => setDraft(d => ({ ...d, ...patch }))
-  const num = (v: string) => (v ? Number(v) : null)
-  const dirty = !samePicks(draft, filters)
-  const ignored = ignoredFilters(tab, draft)
+  const set = (patch: Partial<DiscoverPicks>) => onChange({ ...filters, ...patch })
+  const hidden = hiddenNames(filters.hideGenres, genres, type)
+  const toggled = (list: readonly string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
+  const hide = (names: string[]) => set({ hideGenres: withHidden(filters.hideGenres, genres, type, names) })
+  // The order stands beside the button, so Reset leaves it.
   return (
-    <form
-      className="flex flex-col gap-1.5 rounded-row border border-line bg-surface-2/50 p-2"
-      onSubmit={e => { e.preventDefault(); onApply(draft) }}
-    >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Select aria-label="Genre" className={SELECT} value={draft.genre?.name ?? ''} onChange={e => set({ genre: genres.find(g => g.name === e.target.value) ?? null })}>
-          <option value="">Genre</option>
-          {genres.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
-        </Select>
-        <Select aria-label="Released from" className={SELECT} value={draft.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
-          <option value="">Year</option>
-          {YEARS.map(y => <option key={y} value={y}>{y}+</option>)}
-        </Select>
-        <Select aria-label="TMDB score" className={SELECT} value={draft.minRating ?? ''} onChange={e => set({ minRating: num(e.target.value) })}>
-          <option value="">Score</option>
-          {RATINGS.map(r => <option key={r} value={r}>{r}+</option>)}
-        </Select>
-        <Select aria-label="Minimum votes" title="Ignore titles only a few people rated" className={SELECT} value={draft.minVotes ?? ''} onChange={e => set({ minVotes: num(e.target.value) })}>
-          <option value="">Votes</option>
-          {VOTES.map(v => <option key={v} value={v}>{shortVotes(v)} votes</option>)}
-        </Select>
-        {!trending && (
-          <Select aria-label="Sort" className={SELECT} value={draft.sort ?? ''} onChange={e => set({ sort: (e.target.value || null) as DiscoverSort | null })}>
-            <option value="">Order</option>
-            {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </Select>
-        )}
-        <SwitchLine dense on={draft.hideLibrary} onChange={on => set({ hideLibrary: on })} label="Not in library" tip="Hide titles already in my library" />
-        <HideChecklist label="Genres" options={genres.map(g => { const only = hiddenOnlyIn(draft.hideGenres, g, type); return { value: g.name, label: only ? `${g.name} · ${TYPE_NAME[only]} only` : g.name } })}
-          picked={hiddenNames(draft.hideGenres, genres, type)} onChange={names => set({ hideGenres: withHidden(draft.hideGenres, genres, type, names) })} />
-        <HideChecklist label="Languages" options={DISCOVER_LANGUAGES.map(l => ({ value: l.code, label: l.label }))} picked={draft.hideLanguages} onChange={hideLanguages => set({ hideLanguages })} />
-        <Button type="submit" size="sm" variant="primary" icon={<Search />} disabled={!dirty}>Search</Button>
-        {dirty && <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(filters)}>Undo</Button>}
-        {(pickCount(draft, type) > 0 || pickCount(filters, type) > 0) && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => { const none = clearedPicks(draft, type); setDraft(none); onApply(none) }}>Clear</Button>
-        )}
-      </div>
-      <p className="text-micro text-fg-muted empty:hidden" aria-live="polite">
-        {dirty ? 'Changes apply when you press Search.' : ignored.length ? `This list ignores: ${ignored.join(', ')}.` : ''}
-      </p>
-    </form>
+    <FilterSheet picked={pickCount({ ...filters, sort: null }, type) > 0} resetTip="Reset every filter, the hidden genres and languages too" onReset={() => onChange({ ...clearedPicks(filters, type), sort: filters.sort })} onClose={onClose}>
+      <TitleChips
+        genres={genres} picks={{ genre: filters.genre?.name ?? null, fromYear: filters.fromYear, minRating: filters.minRating, notInLibrary: filters.hideLibrary }}
+        onChange={({ genre, notInLibrary, ...rest }) => set({
+          ...rest, ...(genre !== undefined && { genre: genres.find(g => g.name === genre) ?? null }), ...(notInLibrary !== undefined && { hideLibrary: notInLibrary }),
+        })}
+      />
+      <AtLeast label="Votes" steps={VOTES} say={shortVotes} tip={v => `rated by ${v.toLocaleString('en-GB')} people or more`} value={filters.minVotes} onPick={minVotes => set({ minVotes })} />
+      {genres.length > 0 && (
+        <FilterChips
+          label="Hide genres" all="None" onClear={() => hide([])} picked={hidden} onToggle={v => hide(toggled(hidden, v))}
+          options={genres.map(g => { const only = hiddenOnlyIn(filters.hideGenres, g, type); return { value: g.name, label: only ? `${g.name} · ${TYPE_NAME[only]} only` : g.name } })}
+        />
+      )}
+      <FilterChips
+        label="Hide languages" all="None" onClear={() => set({ hideLanguages: [] })} picked={filters.hideLanguages} onToggle={v => set({ hideLanguages: toggled(filters.hideLanguages, v) })}
+        options={DISCOVER_LANGUAGES.map(l => ({ value: l.code, label: l.label }))}
+      />
+    </FilterSheet>
   )
 }
 
@@ -149,4 +104,3 @@ export function ServicesPicker({ type, onDone }: { type: TypePick; onDone?: () =
     </div>
   )
 }
-

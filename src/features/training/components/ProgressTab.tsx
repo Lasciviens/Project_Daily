@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { PageBoard } from '../../../shared/ui'
 import { RESULTS_BOARD } from '../trainingBoards'
 import { ExerciseProgressChart } from './ExerciseProgressChart'
@@ -21,6 +20,7 @@ import { MainLiftsCard } from './results/MainLiftsCard'
 import { WeeklySetsCard } from './results/WeeklySetsCard'
 import { ConsistencyCard } from './results/ConsistencyCard'
 import { BlockReviewLine, BlockReviewTop } from './results/BlockReviewCard'
+import { FoldRow } from './FoldRow'
 
 // The Results tab (was Progress; owner, 27.11.2026: "make this page more understandable … Scientific results but not
 // confusing!" and "My results, what they are how they are"): three plain cards — main lifts, weekly sets per muscle,
@@ -39,10 +39,7 @@ function Disclosure({ label, openLabel, tip, children }: { label: string; openLa
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} title={tip} className="btn-ghost btn-sm gap-1.5 self-start text-meta">
-        <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
-        {open ? openLabel : label}
-      </button>
+      <FoldRow open={open} onClick={() => setOpen(v => !v)} tip={tip}>{open ? openLabel : label}</FoldRow>
       {open && children}
     </>
   )

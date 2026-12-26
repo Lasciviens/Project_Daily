@@ -98,7 +98,7 @@ export async function deleteTransitStop(id: string, promoteId: string | null): P
   if (error) throw error
   if (promoteId) {
     const { error: promoteError } = await supabase.from('user_transit_stops').update({ is_default: true }).eq('id', promoteId)
-    if (promoteError) throw new Error('Stop removed, but the default stop could not be updated')
+    if (promoteError) throw new Error('Stop deleted, but the default stop could not be updated')
   }
 }
 

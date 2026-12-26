@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useCreateGame } from '../hooks/useGames'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { ModalShell } from '../../../shared/modals'
-import { Button, SwitchLine } from '../../../shared/ui'
+import { Button, FormFooter, SwitchLine } from '../../../shared/ui'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import type { PlayStatus } from '../types'
 import { Select } from '../../../shared/components/Select'
 
-// Manual "add a game" flow — a genuinely NEW capability. The old RP5 site had
+// Manual "new game" flow — a genuinely NEW capability. The old RP5 site had
 // no add-game UI reachable from this app at all (games arrived via RP5's own
 // admin.html / IGDB Bridge, both retired). Covers every field the schema
 // actually has (not just title/system) per the real complaint that this
@@ -72,17 +72,14 @@ export function AddGameModal({ open, onClose }: Props) {
     <ModalShell
       open={open}
       onClose={onClose}
-      title="Add a game"
+      title="New game"
       size="md"
       dismissible={!create.isPending}
       bodyClassName="px-4 py-4 sm:px-5"
       footer={(
-        <div className="flex gap-3">
-          <Button variant="ghost" onClick={onClose} disabled={create.isPending}>Cancel</Button>
-          <Button variant="primary" block onClick={handleSave} disabled={!title.trim()} loading={create.isPending}>
-            {create.isPending ? 'Adding…' : 'Add game'}
-          </Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={create.isPending}>
+          <Button variant="primary" onClick={handleSave} disabled={!title.trim()} loading={create.isPending}>Add</Button>
+        </FormFooter>
       )}
     >
       <div className="flex flex-col gap-4">

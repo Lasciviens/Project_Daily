@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, Truncate } from '../../../shared/ui'
+import { Button, StatTile, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { formatLength, igdbPageUrl } from '../igdb/igdbMatch'
 import { useIgdbData, useUnlinkIgdb } from '../igdb/useIgdb'
@@ -14,11 +14,7 @@ const n = (v: number) => v.toLocaleString('en-GB')
 
 function Tile({ label, value, sub, title }: { label: string; value: string; sub?: string; title: string }) {
   return (
-    <div title={title} className="min-w-0 rounded-control bg-surface-2 px-2 py-1.5">
-      <Truncate className="text-micro text-fg-muted">{label}</Truncate>
-      <span className="block text-lead font-bold tabular-nums text-fg">{value}</span>
-      {sub && <Truncate className="text-micro text-fg-muted">{sub}</Truncate>}
-    </div>
+    <div title={title} className="flex min-w-0"><StatTile inset label={label} value={value} hint={sub} className="flex-1 !px-2.5 !py-2" /></div>
   )
 }
 

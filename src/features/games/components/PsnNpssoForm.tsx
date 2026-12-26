@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Plug } from 'lucide-react'
 import { useConnectPsn } from '../hooks/usePlayStation'
 import { parseNpssoPaste } from '../api/psnTokenLifetime'
+import { Button } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 
 // The npsso paste flow, in ONE place so the first-time connect and the
@@ -61,16 +63,15 @@ export function PsnNpssoForm({ compact, onConnected }: { compact?: boolean; onCo
             : 'No expiry in this paste, so the app may not be able to count down to it. Paste the whole response to get the date.'}
         </p>
       )}
-      <button
-        type="button"
+      <Button
+        size="sm" variant="primary" icon={<Plug />} className="mt-2"
         onClick={() => connect.mutate(npsso.trim(), {
           onSuccess: () => { setNpsso(''); onConnected?.() },
         })}
-        disabled={!npsso.trim() || connect.isPending}
-        className="btn-primary btn-sm mt-2"
+        disabled={!npsso.trim()} loading={connect.isPending}
       >
-        {connect.isPending ? 'Connecting…' : '🔌 Connect'}
-      </button>
+        Connect
+      </Button>
     </div>
   )
 }

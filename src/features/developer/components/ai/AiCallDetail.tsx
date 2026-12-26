@@ -9,7 +9,8 @@ import {
 import type { AiCall, Describe } from '../../../ai/claude/types'
 import { Term } from './aiBits'
 import { agoLabel } from '../activityLogMeta'
-import { OutcomePill, PlainText, ReadFailed } from './aiBits'
+import { OutcomePill, PlainText } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 
 // Everything on one row of the ledger: the call's numbers (from the list's own read), what its cost is made of (each
@@ -148,7 +149,7 @@ function CostLines({ cost }: { cost: CostBreakdown }) {
 function CallText({ id }: { id: string }) {
   const q = useAiCall(id)
   if (q.isLoading) return <Skeleton rounded="rounded-row" className="h-24 w-full" />
-  if (q.isError) return <ReadFailed what="this call’s text" error={q.error} onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
+  if (q.isError) return <FailedRead what="this call’s text" error={q.error} onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
   if (!q.data) return <p className="text-meta text-fg-muted">This call is no longer in the ledger.</p>
   const request = relabel(logParts(q.data.request), REQUEST_LABELS), response = logParts(q.data.response)
   const thinking = q.data.thinking

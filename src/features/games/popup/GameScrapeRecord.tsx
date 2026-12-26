@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ExternalLink, FileText, Film, Play } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, SkeletonText, Truncate } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button, ShowAll, SkeletonText, Truncate } from '../../../shared/ui'
 import { ssGamePage, ssMediaUrl, type GameScrapeData } from '../scraper/ssApi'
 import { SsAttribution } from '../scraper/SsAttribution'
 import { SsImage } from '../scraper/SsImage'
@@ -28,7 +29,7 @@ interface Tile { key: string; type: string; label: string; entry: SsMediaEntry; 
 export function GameScrapeRecord({ game, onScrape }: { game: TgGame; onScrape: () => void }) {
   const q = useGameScrapeData(game.id)
   if (q.isLoading) return <SkeletonText lines={4} />
-  if (q.error) return <p className="text-body text-fg-muted">Couldn't read what was saved from ScreenScraper.</p>
+  if (q.error) return <FailedRead what="what was saved from ScreenScraper" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
   const data = q.data
   if (data?.provider && data.summary) return <Record game={game} data={data} onScrape={onScrape} />
   return (
@@ -124,7 +125,7 @@ function Record({ game, data, onScrape }: { game: TgGame; data: GameScrapeData; 
       <TgScrapeRecord candidate={candidate} storedRaw={data.raw ?? undefined} byHash={savedByHash(p, game)} />
       <div className="flex flex-wrap items-center gap-2">
         {(tiles.length > visible.length || all || total > tiles.length) && (
-          <Button size="sm" tip={all ? 'Fewer files' : `All ${total} files they have`} onClick={() => setAll(a => !a)}>{all ? 'Fewer' : `All ${total}`}</Button>
+          <ShowAll open={all} onToggle={() => setAll(a => !a)} total={total} what="files they have" />
         )}
         <a href={ssGamePage(p.jeu_id)} target="_blank" rel="noreferrer" title={`Open #${p.jeu_id} on ScreenScraper`} className="btn-secondary btn-sm">Open <ExternalLink className="h-3.5 w-3.5" aria-hidden /></a>
         <Button size="sm" tip="Scrape again" onClick={onScrape}>Scrape</Button>

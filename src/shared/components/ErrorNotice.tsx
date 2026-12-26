@@ -2,6 +2,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { CopyLater } from './CopyLater'
 import { Button } from '../ui'
 import { errorReport } from '../utils/errorReport'
+import { errorText } from '../utils/errorText'
 
 /**
  * A failure shown in place: what went wrong in plain words, Try again, and
@@ -9,7 +10,7 @@ import { errorReport } from '../utils/errorReport'
  * paste to Claude so it can be investigated.
  */
 export function ErrorNotice({ where, error, onRetry, title }: { where: string; error: unknown; onRetry?: () => void; title?: string }) {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorText(error)
   return (
     <div role="alert" data-tone="danger" className="tone-soft flex w-full max-w-2xl flex-col gap-2 rounded-row p-3">
       <p className="flex items-start gap-2 text-body text-fg">

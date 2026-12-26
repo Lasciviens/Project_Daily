@@ -24,7 +24,7 @@ function Count({ value, room, tone }: { value: string | null; room: string; tone
 
 /**
  * The page's header, as Media's: the four tabs, and what adds or opens the rest. On a phone the tabs and ⋯ share one
- * card and Add game is the menu's first line; on a wide screen Add game stands at the end.
+ * card and New game is the menu's first line; on a wide screen New game stands at the end.
  */
 export function GamesHeader({ phone, queued, toFix, more }: {
   phone: boolean
@@ -55,7 +55,7 @@ export function GamesHeader({ phone, queued, toFix, more }: {
   return (
     <PageHeader
       title={<span data-games-heading tabIndex={-1}>{`Games — ${NAME[section]}`}</span>}
-      actions={phone ? undefined : <>{more}<Button variant="primary" size="sm" icon={<Plus />} tip="Add game — by hand" onClick={() => openAdd(true)}>Add game</Button></>}
+      actions={phone ? undefined : <>{more}<Button variant="primary" size="sm" icon={<Plus />} tip="New game — add one by hand" onClick={() => openAdd(true)}>New game</Button></>}
     >
       <div className={phone ? 'card flex items-center gap-1 p-1.5' : undefined}>
         <div className="min-w-0 flex-1">

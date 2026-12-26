@@ -218,25 +218,16 @@ export const subColumns = (subs: number, stacks: number): number => Math.max(1, 
 
 
 // ── The filter bar's one row ─────────────────────────────────────────────────
-// The bar above Owned's things is ONE line wherever it can be (owner, 23.11.2026): it measures its own width and
-// folds what does not fit behind Filters, as `fitActions` does for the record's buttons. Widths in rem.
+// The bar above Owned's things is ONE line wherever it fits (owner, 23.11.2026): it measures its own width. Widths in rem.
 
-/** What each control of the bar takes (search at its smallest, the selects at their cap) and the gap between them. */
-export const FILTER_ROW = { search: 12, seg: 11.5, sort: 10.5, tools: 9.5, filters: 7.5, select: 12, check: 2.75, clear: 5, gap: 0.5, roomy: 38 } as const
+/** What each control of the bar takes (search at its smallest) and the gap between them. */
+export const FILTER_ROW = { search: 12, seg: 11.5, sort: 10.5, filters: 2.75, tools: 9.5, gap: 0.5 } as const
 
-/**
- * `full`: every control in one line. `line`: one line with the category, money chain and Bought to sell (an icon) behind
- * Filters. `roomy`: two rows (search, Mine · Gone · All and the icons; then Sort and Filters) — a phone turned
- * sideways. `narrow`: three rows (a phone). Unmeasured: `full`.
- */
-export type FilterRowMode = 'full' | 'line' | 'roomy' | 'narrow'
+/** `line`: every control in one line. `two`: search, the order and Filters; then Mine · Gone · All and the icons (a phone). Unmeasured: `line`. */
+export type FilterRowMode = 'line' | 'two'
 
-export function filterRowMode(widthRem: number | null, o: { chains: boolean; clear: boolean }): FilterRowMode {
-  if (widthRem == null || !(widthRem > 0)) return 'full'
+export function filterRowMode(widthRem: number | null): FilterRowMode {
+  if (widthRem == null || !(widthRem > 0)) return 'line'
   const F = FILTER_ROW
-  const base = F.search + F.seg + F.sort + F.tools + 3 * F.gap
-  const extras = F.select + (o.chains ? F.select : 0) + F.check + (o.clear ? F.clear : 0) + (o.chains ? 4 : 3) * F.gap
-  if (widthRem >= base + extras + (o.clear ? F.gap : 0)) return 'full'
-  if (widthRem >= base + F.filters + (o.clear ? F.clear + F.gap : 0) + F.gap) return 'line'
-  return widthRem >= F.roomy ? 'roomy' : 'narrow'
+  return widthRem >= F.search + F.seg + F.sort + F.filters + F.tools + 4 * F.gap ? 'line' : 'two'
 }

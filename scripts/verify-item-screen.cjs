@@ -418,10 +418,11 @@ console.log('\n== 10. Step 3: one screen for everything ==')
     /act\.setStatus\(task, on \? 'waiting' : 'open', \{ waitingFor: on \? shown\.trim\(\) : '' \}\)/.test(rows) && /<ParentPicker task=\{task\}/.test(rows) && /useSetParentTask\(\)/.test(src('src/features/todo/components/ParentPicker.tsx')))
   check('…only on an edit of a task (not a repeat\'s rule or its day)', /taskId=\{repeating \|\| day \? null : taskId\}/.test(src('src/shared/components/plan-modal/ItemForm.tsx'))
     && /taskId=\{scheduleBlock \? null : task\?\.id\}/.test(sheet))
-  const item = src('src/features/todo/components/ToDoItem.tsx')
+  const item = src('src/features/todo/hooks/useTaskRowActions.tsx')
   check('"Set parent…" and "Move to list…" open the screen at the row; Work\'s Waiting chip too',
     /onSetParent: \(\) => act\.edit\(task, 'parent'\)/.test(item) && /opensListRow\(task, googleConnected\) \? act\.edit\(task, 'list'\) : setPickingList\(true\)/.test(item)
-    && /onEdit\(task, 'waiting'\)/.test(src('src/features/work/components/WorkTaskCard.tsx'))
+    && ['todo/components/ToDoItem', 'work/components/WorkListView', 'work/components/WorkTaskCard', 'projects/components/ProjectTaskRow'].every(f => /useTaskRowActions\(task, act,/.test(src(`src/features/${f}.tsx`)))
+    && /act\.edit\(task, 'waiting'\)/.test(src('src/features/work/components/WorkTaskCard.tsx'))
     && !fs.existsSync(path.join(__dirname, '../src/features/todo/components/SetParentTaskSheet.tsx')))
   check('the List row opens only where the screen shows it: a task on Google Tasks, Google here',
     R.opensListRow({ google_target: 'tasks' }, true) && R.opensListRow({ google_target: 'both' }, true) && R.opensListRow({ google_target: null, google_sync_enabled: true }, true)
@@ -637,7 +638,7 @@ console.log('\n== 13. Every dropdown on the item screen is the shared field list
     && /\{repeating && REPEAT_EDITED\.has\(form\.recurrence\) && \(/.test(time) && /lists kind=\{false\}/.test(time) && !/TapRow label="Repeat"/.test(time)
     && /\{kind && \(\n\s*<ChoiceSelect lists=\{lists\}/.test(fields))
   check('…End Repeat is one row: its kind, and an end\'s value beside it (the date pill, or − count + said once), then the next dates and the last, or the problem',
-    /after=\{until !== null \? \(/.test(end) && /<TimesField count=\{count\}/.test(end) && /shown=\{kind === 'never' \? undefined : null\}/.test(end)
+    /after=\{until !== null \? \(/.test(end) && /<Stepper inRow raw label="Times" invalid=\{!!problem\} value=\{count\} min=\{1\} max=\{MAX_REPEAT_COUNT\}/.test(end) && /shown=\{kind === 'never' \? undefined : null\}/.test(end)
     && /`Next \$\{preview\.next\.map/.test(end) && /\{problem \? <NoteRow tone="danger">\{problem\}<\/NoteRow> : preview && \(/.test(end) && !/<Row label="Times">|<Row label="Last day">/.test(end))
   check('…a row\'s spoken value says what the eye reads: the List row "Pick one" when empty, the Calendar row its refused or warned state',
     /spoken=\{name \? `\$\{name\}\$\{isNew \? ', new' : ''\}` : 'Pick one'\}/.test(opts) && /refused && `not sent — \$\{refused\}`/.test(opts)

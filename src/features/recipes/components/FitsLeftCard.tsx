@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Plus, Target } from 'lucide-react'
-import { AnimatedNumber, Card, CardHeader, IconButton, Truncate, cx } from '../../../shared/ui'
+import { ProgressBar, AnimatedNumber, Card, CardHeader, IconButton, Truncate, cx } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
@@ -41,9 +41,7 @@ function LeftFigure({ m, ready, judgedOver }: { m: MacroLeft; ready: boolean; ju
         </span>
         <span className="text-meta text-fg-muted"> {over ? 'over' : 'left'}</span>
       </p>
-      <div aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
-        <div className="bar-fill h-full rounded-full" style={{ width: `${Math.round(m.share * 100)}%`, backgroundColor: toned ? OVER_BAR[m.key] : COLOR[m.key] }} />
-      </div>
+      <ProgressBar className="mt-1" value={m.share} label={`${LABEL[m.key]}: share of the day's goal`} color={toned ? OVER_BAR[m.key] : COLOR[m.key]} />
     </div>
   )
 }
@@ -107,7 +105,7 @@ export function FitsLeftCard({ date, goal, eaten, fatFloorG }: {
 
   return (
     <Card>
-      <CardHeader title="What's left" variant="label" icon={<Target />}
+      <CardHeader title="What's left" icon={<Target />}
         action={(
           <InfoBubble label="How these are worked out">
             What your goal leaves for the rest of the day. Kcal ({targets.kcal}) and protein ({targets.protein} g) are your goal.

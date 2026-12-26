@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { CloudRain, CloudSun, Droplets, Wind } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, Skeleton, ToneDot, Truncate } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Skeleton, ToneDot, Truncate } from '../../../shared/ui'
 import { hoursFromNow, weatherIcon, weatherLabel, type WeatherData, type WeatherHour } from '../api/weatherApi'
 import type { AirQuality } from '../api/airQuality'
 import { feelsLike } from '../briefRules'
@@ -26,14 +27,7 @@ function WeatherSkeleton() {
   )
 }
 
-function WeatherError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
-      <span>Forecast unavailable — {message || 'could not load it'}.</span>
-      <Button size="sm" onClick={onRetry}>Retry</Button>
-    </div>
-  )
-}
+const WeatherError = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => <FailedRead what="the forecast" where="weather" error={error} onRetry={onRetry} />
 
 /** Desktop side-column card. Collapsing it stops its forecast query. */
 export function WeatherWidget() {
@@ -42,7 +36,7 @@ export function WeatherWidget() {
   return (
     <WidgetShell title="Weather" icon={<CloudSun />} ws={ws} onRefresh={refresh} refreshing={isFetching}>
       {isLoading && <WeatherSkeleton />}
-      {error && !data && <WeatherError message={(error as Error).message} onRetry={() => refetch()} />}
+      {error && !data && <WeatherError error={error} onRetry={() => refetch()} />}
       {data && <WeatherDetails mode="widget" data={data} fallbackLocation={geo?.source === 'default'} />}
     </WidgetShell>
   )
@@ -243,7 +237,7 @@ export function WeatherPopup({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <ModalShell open={open} onClose={onClose} title="Weather" size="sm">
       {isLoading && <WeatherSkeleton />}
-      {error && !data && <><WeatherAlerts list /><WeatherError message={(error as Error).message} onRetry={() => refetch()} /></>}
+      {error && !data && <><WeatherAlerts list /><WeatherError error={error} onRetry={() => refetch()} /></>}
       {data && <WeatherDetails data={data} fallbackLocation={geo?.source === 'default'} />}
     </ModalShell>
   )

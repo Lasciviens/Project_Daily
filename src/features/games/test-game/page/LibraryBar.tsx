@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ToneDot, Truncate, cx } from '../../../../shared/ui'
 import { FieldMultiSelect, FieldSelect, type FieldChoice } from '../../../../shared/components/FieldSelect'
-import { FiltersButton, LIST_PICK, ListSearch, PickChevron } from '../../../../shared/components/ListBar'
+import { FiltersButton, LIST_PICK, ListSearch, PickChevron, SortPick, type SortChoice } from '../../../../shared/components/ListBar'
 import { PLAY_STATUS_TONE } from '../../playStatusTones'
 import type { PlayStatus } from '../../types'
 import { ALL_PLATFORMS, SORT_LABEL, STATUS_FILTERS, STATUS_TEXT, multiLabel, platformLabels, type PlatformGroup, type StatusCounts, type TgSort } from '../testGameModel'
@@ -11,7 +11,9 @@ import { PlatformIcon } from '../components/platformArt'
 import { GameFilterSheet } from './GameFilterSheet'
 
 const n = (x: number) => x.toLocaleString('en-GB')
-const SORTS: FieldChoice<TgSort>[] = (Object.keys(SORT_LABEL) as TgSort[]).map(value => ({ value, label: SORT_LABEL[value] }))
+/** A long name's word on a phone's button. */
+const SHORT: Partial<Record<TgSort, string>> = { 'recent-asc': 'Longest ago', 'rating-asc': 'Lowest', added: 'Added', length: 'Shortest', 'length-desc': 'Longest', 'igdb-rating': 'IGDB' }
+const SORTS: readonly SortChoice<TgSort>[] = (Object.keys(SORT_LABEL) as TgSort[]).map(value => ({ value, label: SORT_LABEL[value], short: SHORT[value] }))
 const STATUSES = STATUS_FILTERS.filter((s): s is PlayStatus => s !== 'all')
 function StatusPick({ counts }: { counts: StatusCounts }) {
   const statuses = useTestGameStore(s => s.statuses)
@@ -25,11 +27,11 @@ function StatusPick({ counts }: { counts: StatusCounts }) {
       label="Status" spoken={all ? 'all' : statuses.map(s => STATUS_TEXT[s]).join(', ')}
       buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:flex-none')}
     >
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1.5">
         {statuses.length === 1 && <ToneDot tone={PLAY_STATUS_TONE[statuses[0]]} />}
         {all ? <><span className="@[40rem]:hidden">All</span><span className="hidden @[40rem]:inline">All statuses</span></> : <Truncate>{multiLabel(statuses, '', 'statuses', s => STATUS_TEXT[s as PlayStatus])}</Truncate>}
         {/* The number stands beside "All" on a phone and beside a pick on a wide card: never both words and number in a phone's half row. */}
-        <span className={cx('shrink-0 tabular-nums text-fg-muted', all ? '@[40rem]:hidden' : 'hidden @[40rem]:inline')}>{count > 0 || !all ? `· ${n(count)}` : ''}</span>
+        <span className={cx('shrink-0 tabular-nums text-fg-muted', all ? '@[40rem]:hidden' : 'hidden @[40rem]:inline')}>{count > 0 || !all ? n(count) : ''}</span>
       </span>
       <PickChevron />
     </FieldMultiSelect>
@@ -59,19 +61,6 @@ function PlatformPick({ groups, platform, excluded }: { groups: PlatformGroup[];
   )
 }
 
-function SortPick() {
-  const sort = useTestGameStore(s => s.sort)
-  const setSort = useTestGameStore(s => s.setSort)
-  return (
-    <FieldSelect
-      value={sort} options={SORTS} onChange={setSort} label="Sort" align="end" long
-      buttonClassName={cx(LIST_PICK, '!w-auto min-w-[9.5em] max-w-[12em] shrink-0 @[40rem]:order-last @[40rem]:ml-auto')}
-    >
-      {shown => <><Truncate>{shown?.label ?? SORT_LABEL.recent}</Truncate><PickChevron /></>}
-    </FieldSelect>
-  )
-}
-
 /**
  * What the open list is narrowed by: the search, the status, the platform and the sort, and behind Filters the genres
  * and studios. Two rows on a phone, one on a wide card. The Queue (`queue`) keeps its own order and every platform, so
@@ -93,6 +82,8 @@ export function LibraryBar({ lib, groups, platform, counts, total, shown, phone,
   const picked = useTestGameStore(s => s.genres.length + s.studios.length)
   const search = useTestGameStore(s => s.search)
   const setSearch = useTestGameStore(s => s.setSearch)
+  const sort = useTestGameStore(s => s.sort)
+  const setSort = useTestGameStore(s => s.setSort)
   const filters = <FiltersButton picked={picked} label={picked ? `Filters — genre and studio (${picked} picked)` : 'Filters — genre and studio'} onClick={() => setOpen(true)} />
   return (
     <div className="flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
@@ -102,7 +93,7 @@ export function LibraryBar({ lib, groups, platform, counts, total, shown, phone,
           value={search} onChange={setSearch} label="Search games" name="games-query"
           placeholder={!phone && total ? `Search ${n(total)} games…` : 'Search games…'}
         />
-        {queue ? filters : <SortPick />}
+        {queue ? filters : <SortPick value={sort} options={SORTS} onChange={setSort} className="@[40rem]:order-last @[40rem]:ml-auto" />}
       </div>
       {!queue && (
         <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">

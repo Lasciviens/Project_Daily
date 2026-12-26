@@ -89,9 +89,9 @@ export function useTransitStops() {
     return target?.is_default ? stops.find(s => s.id !== id)?.id ?? null : null
   }
 
-  /** Asks, removes, "Stop removed · Undo". */
-  function removeStop(id: string, question: { title: string; message?: string }) {
-    return remove.run([id], { ...question, confirmLabel: 'Remove', done: 'Stop removed' })
+  /** Asks, deletes, "Stop deleted · Undo". */
+  function removeStop(id: string, question: { title: string; message?: string; confirmLabel?: string }) {
+    return remove.run([id], { confirmLabel: 'Remove', ...question, done: 'Stop deleted' })
   }
 
   /** Drops a place's old stop once its new one saved (no question, no Undo). */

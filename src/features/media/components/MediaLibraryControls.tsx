@@ -24,7 +24,7 @@ import { cacheWatches, firstWatch, firstWatchedWords, isPlaceholder, rewatchStar
 import { airedUnwatched, allAiredWatched, atTheirTime, completedMovie, completedShow, movieStep, regularEpisodes, showStep } from '../statusRules'
 import { PlanThisButton } from './PlanThisButton'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
-import { StarRating } from './StarRating'
+import { StarRating } from '../../../shared/components/StarRating'
 import { MovieWatchedControls } from './MovieWatchedControls'
 import { MovieWatchHistory } from './MovieWatchHistory'
 import { CinemaVisits } from './CinemaVisits'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { useUpdateMemory } from '../../ai/hooks/useMemory'
 import { MemoryFields } from './MemoryFields'
 import { draftOf, draftValid } from './memoryMeta'
@@ -32,10 +32,9 @@ export function MemoryEditSheet({ memory, onClose }: Props) {
       size="sm"
       dismissible={!update.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" className="ml-auto" onClick={handleSave} loading={update.isPending} disabled={!draftValid(draft)}>Save memory</Button>
-        </div>
+        <FormFooter onCancel={onClose}>
+          <Button variant="primary" onClick={handleSave} loading={update.isPending} disabled={!draftValid(draft)}>Save</Button>
+        </FormFooter>
       }
     >
       <MemoryFields draft={draft} onChange={setDraft} idPrefix="memory-sheet" />

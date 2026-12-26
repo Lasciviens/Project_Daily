@@ -12,7 +12,7 @@ import { cx } from '../ui'
  * anywhere, and on Enter/Space; Esc or a press elsewhere closes it. The panel
  * renders only while open, through Headless UI's Portal, so a tap inside it
  * never counts as a click outside an open popup (the TruncateBubble rule).
- * `HelpTip` is this with a "?" button.
+ * `HelpTip` is this with the ⓘ.
  */
 export function HoverPeek({ trigger, children, label, className, panelClassName = 'w-72', placement = 'bottom-start' }: {
   /** The button's content; a function gets whether the panel is open. */

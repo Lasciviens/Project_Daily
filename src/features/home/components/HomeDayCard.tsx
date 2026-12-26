@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
 import { startOfWeek, addDays, addWeeks, getISOWeek, parseISO } from 'date-fns'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { CardHeader, IconButton, cx } from '../../../shared/ui'
-import { formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
+import { CardHeader } from '../../../shared/ui'
+import { AddLine } from '../../../shared/components/AddLine'
+import { DayStrip } from '../../../shared/components/DayStrip'
+import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { usePrefetchWeek } from '../hooks/usePrefetchWeek'
 import { DayAgenda } from '../../daily/components/DayAgenda'
 import { useSaveItem } from '../../items/useItems'
@@ -14,53 +14,8 @@ import { ReadAsLine } from '../../items/components/ReadAsLine'
 import { useCalendarStore } from '../../../app/store'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 
-/**
- * The week, Monday first. A day is picked in place (the card below shows it);
- * the chevrons beside Monday and Sunday step a week back or forward. Nothing
- * here leaves Home — "Open Daily" in the header does that.
- */
-function WeekStrip({ monday, selected, onSelect, onWeek }: {
-  monday: Date
-  selected: string
-  onSelect: (date: string) => void
-  onWeek: (delta: number) => void
-}) {
-  const today = todayStr()
-  return (
-    <div className="flex items-center gap-0.5">
-      <IconButton label="Previous week" onClick={() => onWeek(-1)} className="shrink-0 text-fg-faint hover:text-fg-2"><ChevronLeft /></IconButton>
-      <nav aria-label="Week" data-step-view={formatLocalDate(monday)} className="grid min-w-0 flex-1 grid-cols-7 gap-1">
-        {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(day => {
-          const date = formatLocalDate(day)
-          const isToday = date === today
-          const isSelected = date === selected
-          return (
-            <button
-              key={date}
-              type="button"
-              onClick={() => onSelect(date)}
-              aria-pressed={isSelected}
-              aria-current={isToday ? 'date' : undefined}
-              aria-label={formatWeekdayDate(day, 'long')}
-              className={cx(
-                'flex min-h-[48px] flex-col items-center justify-center rounded-control transition-colors duration-100',
-                isToday ? 'bg-accent-500 text-on-accent' : date < today ? 'text-fg-faint hover:bg-surface-hover' : 'text-fg-2 hover:bg-surface-hover',
-                isSelected && !isToday && 'bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-500/40',
-                isSelected && isToday && 'ring-2 ring-accent-500/30 ring-offset-1 ring-offset-surface',
-              )}
-            >
-              <span className={cx('text-micro font-semibold uppercase', !isToday && !isSelected && 'text-fg-muted')}>{formatWeekday(day)[0]}</span>
-              <span className="text-body font-semibold tabular-nums">{day.getDate()}</span>
-            </button>
-          )
-        })}
-      </nav>
-      <IconButton label="Next week" onClick={() => onWeek(1)} className="shrink-0 text-fg-faint hover:text-fg-2"><ChevronRight /></IconButton>
-    </div>
-  )
-}
-
-/** The week of the picked day, with ‹ › to step weeks (back on this week: today). */
+/** The week of the picked day, with ‹ › to step weeks (back on this week: today). A day is picked in place: the card
+ *  below shows it; only "Personal ›" leaves Home. */
 function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void }) {
   const today = todayStr()
   const thisMonday = startOfWeek(new Date(), { weekStartsOn: 1 })
@@ -74,12 +29,11 @@ function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void 
   return (
     <div className="px-4 pt-3 sm:px-5">
       <CardHeader
-        variant="label"
         title={`Week ${getISOWeek(monday)}`}
-        action={<Link to={day === today ? '/daily' : `/daily?date=${day}`} className="inline-flex min-h-[44px] items-center gap-0.5 px-1 text-meta font-semibold text-accent-600">Open Daily <ChevronRight aria-hidden className="h-3.5 w-3.5" /></Link>}
+        action={<HeadingLink to={day === today ? '/daily' : `/daily?date=${day}`} tip="Open this day on Personal">Personal</HeadingLink>}
         className="-mt-2 mb-1"
       />
-      <WeekStrip monday={monday} selected={day} onSelect={onDay} onWeek={changeWeek} />
+      <DayStrip days={Array.from({ length: 7 }, (_, i) => addDays(monday, i))} chosen={day} onPick={onDay} onWeek={changeWeek} faded={d => d < today} />
     </div>
   )
 }
@@ -97,8 +51,7 @@ function HomeQuickAdd({ day }: { day: string }) {
   const [keepText, setKeepText] = useState(false)
   const parse = keepText ? null : parseQuickAdd(title, day)
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  function add() {
     // With no Google connection here, a timed item in an area on Apple Calendar still goes there (03.11.2026).
     const input = itemFromQuickAdd(title, parse, day, googleConnected, calendarApp === 'apple')
     if (!input) return
@@ -109,22 +62,13 @@ function HomeQuickAdd({ day }: { day: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-1.5 border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
-      <div className="flex items-center gap-2">
-        <input
-          value={title}
-          onChange={e => { setTitle(e.target.value); if (!e.target.value.trim()) setKeepText(false) }}
-          placeholder={day === todayStr() ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
-          aria-label="New item"
-          autoComplete="off"
-          className="input min-w-0 flex-1"
-        />
-        <IconButton type="submit" label="Add" bordered disabled={!(parse ? parse.title : title).trim() || save.isPending}>
-          <Plus />
-        </IconButton>
-      </div>
+    <AddLine
+      value={title} onChange={t => { setTitle(t); if (!t.trim()) setKeepText(false) }} onAdd={add} busy={save.isPending} disabled={!(parse ? parse.title : title).trim()}
+      label="New item" placeholder={day === todayStr() ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
+      className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5"
+    >
       {parse && <ReadAsLine parse={parse} start={day} onKeepText={() => setKeepText(true)} />}
-    </form>
+    </AddLine>
   )
 }
 

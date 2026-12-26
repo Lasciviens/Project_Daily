@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { BookOpen, Trash2 } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { STAGE_TONE } from '../../../shared/theme/stage'
 import { DateInput } from '../../../shared/components/DateInput'
 import { formatDate, formatDateTime } from '../../../shared/utils/dateFormat'
-import { StarRating } from '../../media/components/StarRating'
+import { StarRating } from '../../../shared/components/StarRating'
 import { READ_STATUS_LABEL, READ_STATUSES } from '../bookTones'
 import { useKoboFeedState } from '../hooks/useBooks'
 import { statusPatch, useBookEvents, useDeleteBook, useLibrary, useUpdateBook } from '../hooks/useLibrary'
@@ -105,11 +105,9 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
   return (
     <ModalShell onClose={onClose} title={news ? 'News issue' : 'Book'} size="lg" dismissible={!update.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <IconButton label="Delete book" onClick={() => { void del() }} className="text-danger"><Trash2 /></IconButton>
-          <Button className="ml-auto" onClick={onClose}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={() => { void del() }} deleteLabel="Delete book" busy={update.isPending}>
           <Button variant="primary" onClick={save} loading={update.isPending} disabled={!d.title.trim() || !!problem}>Save</Button>
-        </div>
+        </FormFooter>
       }>
       <div className="grid gap-5 md:grid-cols-[11rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">

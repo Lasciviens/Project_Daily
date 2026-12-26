@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { Hourglass, MoreHorizontal, Pencil, Search, Trash2, Zap } from 'lucide-react'
+import { Hourglass, Pencil, Search, Trash2, Zap } from 'lucide-react'
 import { MetaLine, Skeleton, Struck, Tick, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -10,6 +10,7 @@ import { useShopTick } from '../../hooks/useQuickList'
 import { chainName, chainPrices, cheapestStore, priceStory, storyMark, webPicture, type GroceryPrice } from '../../groceryModel'
 import { currencyOf, isNoRush, priceLabel } from '../../shopModel'
 import type { ShopItem } from '../../types'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 
 /**
  * A matched row's price: still loading, unavailable (the basket says why), or
@@ -100,9 +101,7 @@ export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: 
       {/* mt-1 centres the 36px picture on the 44px tick beside it. */}
       <RowPicture src={item.image_url} className="mt-1" />
       <Menu as="div" className="shrink-0">
-        <MenuButton className="icon-btn text-fg-muted" aria-label={`More for ${item.title}`} title="More">
-          <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-        </MenuButton>
+        <MenuButton as={MoreButton} label={`More for ${item.title}`} />
         <MenuItems anchor="bottom end"
           className="menu w-52 [--anchor-gap:4px]">
           <MenuItem>

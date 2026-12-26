@@ -361,7 +361,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Counting number | `<AnimatedNumber value decimals format ready>` (tabular; counts on first appearance and on a real change) |
 | Progress ring | `<ProgressRing value size stroke color ready ghost ghostColor>` (sweeps with "More"); `ghost` is a lighter arc (40 %) behind the value for what is still to come — Food's planned meals |
 | Menus | Headless UI `Menu` with `.menu` / `.menu-item` / `.menu-sep` / `.menu-label` |
-| Explain a term | `<InfoBubble label>` (`shared/components`) — the ⓘ popover; never a hand-rolled tooltip. `<HelpTip label>` is the "?" that also opens on hover |
+| Explain a term | `<InfoBubble label>` (`shared/components`) — the ⓘ popover; never a hand-rolled tooltip. `<HelpTip label>` is the same ⓘ, which also opens on hover |
 | Detail on demand (W5 peek) | `<HoverPeek trigger label? panelClassName>` (`shared/components`) — a button whose panel opens on hover with a mouse (and stays while the pointer moves into it), on tap, click or Enter; Esc or a press elsewhere closes. The panel renders only while open, through Headless UI's `Portal`. A value that opens one wears a dotted underline (Food's macro totals) |
 | Contain a render crash | `<ErrorBoundary label action>` around surfaces whose data shape isn't guaranteed |
 | Dates and times | `DateInput`, `DateTimeInput`, `TimeInput`, `DateNav` (‹ day ›, tap the day to pick), `WindowChips` (season chips) in `shared/components`: the one date picker (§3) |
@@ -464,6 +464,47 @@ decision, not the owner's words): the Month's emoji for its kinds, and one per D
 ✖️ not done), each with its words read aloud in its place. Emoji marks go nowhere else.
 
 ---
+
+### One look per job
+
+Owner, 26.12.2026: "Also seek for same thing with different visuals they should look identical in order to have consistency
+all around the app", then "Look for more and fix them all". A job in the left column is drawn by the component in the middle,
+on every page. A new screen uses it; a look of its own needs the owner's word (written here, with the reason).
+
+| Job | Drawn by | So |
+|---|---|---|
+| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`) | one tap on the ring is done; the other status steps stand in ⋯ |
+| Save, Cancel, Delete in a popup | `FormFooter` | a bin on the left; Cancel (ghost) and the one main button on the right; content-sized on a phone too |
+| Filters | `FiltersButton` → `FilterSheet` | an icon with the number that is on; a tap opens the sheet |
+| The order of a list | `SortPick` (`components/ListBar.tsx`) | ⇅ and the order's name |
+| Search over a list | `ListSearch` | magnifier in front, × to clear, "/" |
+| Opens and closes in place | `FoldArrow` (`CollapsibleCard` for a card) | ⌄ closed, ⌃ open, at the right end; › only opens another page or popup |
+| Your rating | `StarRating` | five stars in halves, "8/10"; under a cover ★ and the number out of 10 |
+| Where a film, game or book stands | `CoverMark` | a round icon in the status's tone on the cover |
+| How far back | the glass switch with `periodWord` | "7 days", "30 days", "90 days", "1 year"; a list with the same words from six choices on |
+| Taking a row away | ⋯ (`RowMenu`) from two actions on; else `DeleteButton` or `TakeOffButton` | a bin deletes the thing, × only takes it off this list |
+| Type a line and add it | `AddLine` | a field and a round +; other ways in stand before the + |
+| A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak is `star` (§2.4), never green |
+| Something didn't load | `FailedRead` | one line and Try again, with the reason and Copy where there is one |
+| A number with − and + | `Stepper` | typed too, its unit in the box |
+| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3); a week is a `DayStrip` |
+| A card's heading | `CardHeader` | the title; small capitals (`section-label`) name a part inside a card or a popup |
+| The way from a heading to its page | `HeadingLink` | the page's own name and ›: "Food ›" |
+| The name over a form field | `.field-label` | small capitals, above the field |
+| The rest of a list | `ShowAll` · `ShowMore` (pages) | "All · 12" / "Fewer" · "More · 40" |
+| Nothing here | `EmptyState` for a page, `EmptyLine` inside a card or popup | a box with an icon · one quiet line with its action |
+| A button that is working | `Button loading` | its words stay, the spinner covers them |
+| Ask for the newest | `RefreshButton` | an icon without a box; it turns |
+| ⋯ | `RowMenu`, or `MoreButton` in a menu of its own (`ui/RowMenu.tsx`) | one size, one grey |
+| From one title to the next in a popup | `TitleSteps` | "3 / 28" and ‹ › in one pill beside × |
+| Edit · explain a word | `Pencil` · `HelpTip` / `InfoBubble` (ⓘ) | never another pencil, never "?" |
+| A count beside a heading | `.count-badge` | the number alone |
+| How far something is | `ProgressBar` | one bar, 6 px |
+
+The words for the same act (§11): a popup is titled "New X" or "Edit X"; its button says "Add" or "Save". "Delete" ends a
+thing, "Remove" only takes it off a list.
+
+`verify-one-look` keeps these: no second look comes back by hand.
 
 ### Drag to reorder (every list the owner orders)
 
@@ -940,7 +981,7 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
   (`heroToEdge`: the art reaches the sheet's top edge, the handle and the × lie on it in white, and the whole
   hero drags — a game);
   no title → pass `ariaLabel`. Body padding defaults to `p-4 sm:p-5` (`bodyClassName` overrides).
-  Sticky footer for actions: primary on the right, full-width buttons on phones.
+  Sticky footer for actions: `FormFooter` (§5, One look per job). A lone button that closes a sheet ("Show 12") is `block`.
 - `grouped` — the sheet is the canvas (`bg-canvas`) and its body holds surface groups: the item screen's
   grouped rows (below).
 - `compact` — a lighter chrome for a form sheet (the item screen): a `text-lead` title with no hairline
@@ -1117,10 +1158,10 @@ and a file that moves comes off its list. **Migration backlog** — today's scre
 time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
-  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
+  `CurrencyConverter`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
 - native `<select>`: done 25.12.2026. A plain list is `<Select value onChange>` with `<option>`s
   (`shared/components/Select.tsx`), written like the browser's own; it opens the shared field list, and stays the browser's
-  own while its code isn't there (offline). Left: the invisible select over a chip (`plan-modal/fields.tsx`, `shopKit`);
+  own while its code isn't there (offline). Left: the invisible select over a chip (`plan-modal/fields.tsx`);
 - action menus (`MenuItems`, 32 files): decide with the owner when the move is planned.
 
 Reference files: `src/shared/modals/ModalShell.tsx` + `SideDrawer.tsx`,

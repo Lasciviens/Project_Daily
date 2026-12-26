@@ -1,7 +1,8 @@
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowDown, ArrowUp, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { MenuItem, MenuItems } from '@headlessui/react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Button, Card, CardHeader, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
 import { useDeleteBlock } from '../hooks/useProjects'
@@ -29,7 +30,6 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
     <Card id={`block-${block.id}`} className="@container scroll-mt-24">
       <div {...row.handleProps} className={row.handleClassName}>
       <CardHeader
-        variant="label"
         icon={<Icon />}
         title={block.title}
         action={
@@ -37,10 +37,7 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
             <Button variant="ghost" size="sm" icon={<Plus />} onClick={add} aria-label={`Add a ${ADD_LABEL[block.kind].toLowerCase()} to ${block.title}`}>
               <span className="sr-only @[26rem]:not-sr-only">{ADD_LABEL[block.kind]}</span>
             </Button>
-            <Menu as="div">
-              <MenuButton className="icon-btn" aria-label={`More for ${block.title}`} title={`More for ${block.title}`}>
-                <MoreHorizontal className="h-4 w-4" aria-hidden />
-              </MenuButton>
+            <RowMenu label={`More for ${block.title}`}>{() => (
               <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
                   <button title={block.kind === 'table' ? 'Columns — the name and columns' : 'Rename'} type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-block', projectId: block.project_id, id: block.id })}>
@@ -74,7 +71,7 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
                   </button>
                 </MenuItem>
               </MenuItems>
-            </Menu>
+            )}</RowMenu>
           </div>
         }
       />

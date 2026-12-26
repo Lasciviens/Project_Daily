@@ -1,27 +1,22 @@
-import type { ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
-import { Button, TonePill, cx } from '../../../../shared/ui'
+import { useState, type ReactNode } from 'react'
+import { FoldArrow, TonePill, cx } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { callOutcomeMeta } from '../../../ai/claude/ledgerRules'
 import { glossaryOf } from './aiGlossary'
 
 // Small parts every view of Developer → AI shares.
 
-/** A read that failed: what it was and Try again, on one compact line (THEME.md §5) — never an empty answer. */
-export function ReadFailed({ what, error, onRetry, retrying, className }: {
-  what: string
-  error: unknown
-  onRetry: () => void
-  retrying?: boolean
-  className?: string
-}) {
-  const why = error instanceof Error ? error.message : ''
+/** A part that opens in place: its words, the fold arrow at the right end. Closed until tapped. */
+export function Fold({ title, className, children }: { title: ReactNode; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <p role="alert" className={cx('flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-muted', className)}>
-      <span data-tone="danger" className="tone-text inline-flex shrink-0"><AlertTriangle aria-hidden className="h-4 w-4" /></span>
-      <span className="min-w-0 break-words">Couldn’t load {what}{why ? ` — ${why}` : ''}</span>
-      <Button variant="ghost" size="sm" loading={retrying} onClick={onRetry}>Try again</Button>
-    </p>
+    <div className={className}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-meta font-medium text-fg-2 [@media(pointer:coarse)]:min-h-[36px]">
+        {title}
+        <FoldArrow open={open} className="ml-auto" />
+      </button>
+      {open && children}
+    </div>
   )
 }
 

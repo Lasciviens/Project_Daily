@@ -33,7 +33,7 @@ export function AiDiagnose() {
   const verdict = steps ? diagnoseVerdict(steps) : null
   return (
     <Card className="flex flex-col gap-3">
-      <CardHeader variant="label" title="Check the connection to Anthropic" />
+      <CardHeader title="Check the connection to Anthropic" />
       <p className="text-body text-fg-2">
         Is a slow or failed call the connection, the key, the shape of the request or Anthropic’s own answer time? Four checks, each timed, using ✨’s request as the example, then a fifth: the chat’s own first request (its real tools). The last three are real calls: together they cost a fraction of a cent.
       </p>

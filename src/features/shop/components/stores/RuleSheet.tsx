@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, cx, SwitchLine } from '../../../../shared/ui'
+import { FormFooter, Button, cx, SwitchLine } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useAddStoreRule, useEditStoreRule } from '../../hooks/useShopStores'
@@ -25,12 +25,12 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
   )
 }
 
-/** One labelled row of the form: a short label beside its field. */
+/** One labelled row of the form: a short label over its field. */
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <label htmlFor={htmlFor} className="w-24 shrink-0 text-meta font-medium text-fg-muted">{label}</label>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+    <div>
+      <label htmlFor={htmlFor} className="field-label">{label}</label>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
 }
@@ -95,11 +95,9 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
   return (
     <ModalShell onClose={onClose} title={rule ? 'Edit rule' : `New rule for ${store.name}`} subtitle={rule ? store.name : undefined} size="sm" compact dismissible={!busy}
       footer={
-        <div className="flex items-center gap-2">
-          {problem && <span data-tone="warn" className="tone-text min-w-0 flex-1 text-meta">{problem}</span>}
-          <Button variant="ghost" size="sm" onClick={onClose} className="ml-auto" disabled={busy}>Cancel</Button>
-          <Button variant="primary" size="sm" onClick={save} disabled={!!problem || !changed} loading={busy}>{rule ? 'Save' : 'Add rule'}</Button>
-        </div>
+        <FormFooter small onCancel={onClose} busy={busy} note={problem && <span data-tone="warn" className="tone-text">{problem}</span>}>
+          <Button variant="primary" size="sm" onClick={save} disabled={!!problem || !changed} loading={busy}>{rule ? 'Save' : 'Add'}</Button>
+        </FormFooter>
       }>
       <div className="flex flex-col gap-2.5">
         {/* A rule nobody checked decides nothing until it is the owner's (storeRules.unchecked). */}

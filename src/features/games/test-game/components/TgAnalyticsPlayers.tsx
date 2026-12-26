@@ -1,4 +1,3 @@
-import { Users } from 'lucide-react'
 import type { playerRows } from './tgAnalyticsMore'
 import { plural } from './tgAnalyticsFormat'
 import { unknownPlayersNote } from './tgAnalyticsCollection'
@@ -19,7 +18,7 @@ export function TgAnalyticsPlayers({ players, className = '' }: { players: Retur
         </>
       ) : (
         <TgAnalyticsEmpty
-          icon={Users} title="No player counts recorded"
+          title="No player counts recorded"
           hint="How many can play arrives with ES-DE and ScreenScraper metadata, or from a game's Edit form."
         />
       )}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FilterChips, FilterSheet, type ChipChoice } from '../../../../shared/components/FilterSheet'
+import { ListSearch } from '../../../../shared/components/ListBar'
 import { genreKey } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
@@ -41,9 +42,9 @@ export function GameFilterSheet({ lib, queue, shown, onClose }: { lib: TestGameL
       {allStudios.length > 0 && (
         <FilterChips label="Studio" all="All studios" options={studioList} picked={studios} onToggle={toggleStudio} onClear={() => setStudios([])}>
           {allStudios.length > STUDIOS && (
-            <input
-              type="search" autoComplete="off" name="studio-query" value={query} onChange={e => setQuery(e.target.value)}
-              placeholder={`Find one of ${allStudios.length} studios`} aria-label="Find a developer or publisher" className="input mt-3 max-w-md"
+            <ListSearch
+              slash={false} name="studio-query" label="Find a developer or publisher" placeholder={`Find one of ${allStudios.length} studios`}
+              value={query} onChange={setQuery} className="mt-3 w-full max-w-md"
             />
           )}
         </FilterChips>

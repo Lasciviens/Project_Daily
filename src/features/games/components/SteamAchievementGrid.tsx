@@ -3,6 +3,10 @@ import { useSteamAchievements } from '../hooks/useSteam'
 import type { SteamAchievement } from '../api/steamApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ProgressBar, SegmentedControl, type SegmentedOption } from '../../../shared/ui'
+
+const SHOW: SegmentedOption<'all' | 'earned'>[] = [{ value: 'all', label: 'All' }, { value: 'earned', label: 'Earned', tip: 'Earned — only the ones you have' }]
 
 // Achievement list for ONE game, shown inside the Steam detail modal.
 // Three Steam endpoints feed this (unlock state + schema for icons/names +
@@ -71,11 +75,11 @@ export function SteamAchievementGrid({ appid }: { appid: number }) {
     return () => io.disconnect()
   }, [inView])
 
-  const { data, isLoading, error } = useSteamAchievements(inView ? appid : null)
+  const { data, isLoading, isFetching, error, refetch } = useSteamAchievements(inView ? appid : null)
 
   if (!inView) return <div ref={anchor} className="h-16" />
   if (isLoading) return <div ref={anchor}><p className="text-body text-fg-muted py-4">Loading achievements…</p></div>
-  if (error) return <div ref={anchor}><p className="text-body text-danger py-4">Couldn't load achievements: {(error as Error).message}</p></div>
+  if (error) return <div ref={anchor}><FailedRead what="the achievements" error={error} where="Games → Steam achievements" onRetry={() => { void refetch() }} retrying={isFetching} /></div>
 
   const all = data?.achievements ?? []
   if (!all.length) {
@@ -98,14 +102,9 @@ export function SteamAchievementGrid({ appid }: { appid: number }) {
             <span className="text-body font-bold text-fg">{unlocked.length}/{all.length}</span>
             <span className="text-meta text-fg-muted">{pct}% complete</span>
           </div>
-          <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden mt-1">
-            <div className="h-full bg-success rounded-full transition-all" style={{ width: `${pct}%` }} />
-          </div>
+          <ProgressBar value={pct / 100} tone="success" label="Achievements earned" className="mt-1" />
         </div>
-        <button onClick={() => setShowLocked(v => !v)}
-          className="btn-secondary btn-sm">
-          {showLocked ? 'Unlocked only' : 'Show all'}
-        </button>
+        <SegmentedControl size="sm" label="Show" value={showLocked ? 'all' : 'earned'} onChange={v => setShowLocked(v === 'all')} options={SHOW} />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[360px] overflow-y-auto pr-1">
         {shown.map(a => <AchievementRow key={a.apiname} a={a} />)}

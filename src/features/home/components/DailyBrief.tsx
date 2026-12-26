@@ -3,15 +3,16 @@ import { Link } from 'react-router-dom'
 import { getISOWeek } from 'date-fns'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { ChevronRight } from 'lucide-react'
-import { Button, Card, KeepRoom, PageHeroArt, SectionLabel, Skeleton, ToneDot, Truncate, cx, useHeroArt } from '../../../shared/ui'
+import { Card, KeepRoom, PageHeroArt, SectionLabel, ShowAll, Skeleton, ToneDot, Truncate, cx, useHeroArt } from '../../../shared/ui'
 import { rememberLayout, rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { useDailyBrief, type BriefFailure } from '../hooks/useDailyBrief'
 import { BRIEF_SECTION_ORDER, BRIEF_SECTION_TITLE, alwaysShown, type BriefLine, type BriefSectionId } from '../briefRules'
 import { HomeHeroArt } from './HomeHeroArt'
 
-/** Tasks · Schedule · Training · Weather on a phone; the rest behind Show all. */
+/** Tasks · Schedule · Training · Weather on a phone; the rest behind All. */
 const PHONE_SECTIONS = 4
 
 function Line({ line, lead }: { line: BriefLine; lead?: boolean }) {
@@ -56,10 +57,7 @@ function SectionSkeleton() {
 /** A section whose read failed: what failed and Try again, on the section's one line. */
 function FailedLine({ failure }: { failure: BriefFailure }) {
   return (
-    <p className={cx(LINE_BOX, 'flex-wrap gap-x-2 text-body text-fg-muted')}>
-      {failure.text}
-      <Button variant="ghost" size="sm" loading={failure.retrying} onClick={failure.retry}>Try again</Button>
-    </p>
+    <FailedRead what="this part of the brief" title={failure.text} onRetry={failure.retry} retrying={failure.retrying} className="!py-0" />
   )
 }
 
@@ -76,7 +74,7 @@ function expected(id: BriefSectionId, always: ReadonlySet<BriefSectionId>): bool
 /**
  * The rule-based morning brief (no AI): greeting and date, the one headline
  * that matters most right now, then compact labelled sections. Phones show
- * the headline plus the first few sections, the rest behind a "Show all".
+ * the headline plus the first few sections, the rest behind "All".
  * A media line opens that title's popup; other lines link to their page.
  * Home has no header controls, so its header art (THEME.md §6.5) sits
  * behind the top of this card, the page's first, placed beside the greeting.
@@ -90,7 +88,7 @@ export function DailyBrief() {
   // Every section in its place as its own data lands (a failed read: its line); one still loading keeps its place
   // when it will most likely show.
   const slots = BRIEF_SECTION_ORDER.filter(id => failed.has(id) || (pending.has(id) ? expected(id, always) : byId.has(id)))
-  // A phone shows the first four, the rest behind Show all. On a first visit a section that only some data shows
+  // A phone shows the first four, the rest behind All. On a first visit a section that only some data shows
   // keeps no room, so when Training and Weather land they can still fold Food away (outside data fills in where it
   // is); after that the memory gives them their places from the start. Keeping Food folded until they had answered
   // measured worse (a light account's first visit 0.009 → 0.055) and changed nothing at night.
@@ -158,14 +156,7 @@ export function DailyBrief() {
         )}
 
         {isPhone && (hidden > 0 || expanded) && (
-          <button
-            type="button"
-            onClick={() => setExpanded(v => !v)}
-            aria-expanded={expanded}
-            className="mt-2 inline-flex min-h-[44px] items-center text-meta font-semibold text-accent-600"
-          >
-            {expanded ? 'Show less' : `All · ${hidden} more`}
-          </button>
+          <ShowAll open={expanded} onToggle={() => setExpanded(v => !v)} total={slots.length} what="parts of the brief" className="-ml-3 mt-2" />
         )}
       </div>
     </Card>

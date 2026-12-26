@@ -1,6 +1,6 @@
 import { confirmDelete } from '../../../shared/modals'
-import { BookOpen, Inbox, X } from 'lucide-react'
-import { Card, CardHeader, EmptyState, IconButton, RowList, SkeletonText, TonePill, Truncate } from '../../../shared/ui'
+import { Inbox } from 'lucide-react'
+import { Card, CardHeader, EmptyLine, RowList, TakeOffButton, TonePill, Truncate } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { displayTitle } from '../opdsFeed'
 import { useCancelDelivery, useDeleteDeliveryRow } from '../hooks/useBooks'
@@ -13,10 +13,10 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
   const remove = useDeleteDeliveryRow()
   return (
     <Card padded={false}>
-      <div className="px-4 pt-4"><CardHeader title="Inbox" variant="label" icon={<Inbox />} subtitle="Kept until the Kobo has it, then 24 hours" /></div>
-      {/* As tall as the empty inbox (the usual answer) or three deliveries: it pushed the setup card down. */}
-      {loading ? <div aria-hidden className="flex min-h-[12.25rem] flex-col justify-center gap-3 px-4"><SkeletonText lines={3} /></div> : rows.length === 0 ? (
-        <EmptyState icon={<BookOpen />} title="Nothing sent yet" description="Books you send appear here until the Kobo has them." />
+      <div className="px-4 pt-4"><CardHeader title="Inbox" icon={<Inbox />} subtitle="Kept until the Kobo has it, then 24 hours" /></div>
+      {/* While it loads, the empty inbox's own line in grey: the usual answer, so the card under it doesn't move. */}
+      {loading || rows.length === 0 ? (
+        <EmptyLine className="px-4 pb-4"><span aria-hidden={loading || undefined} className={loading ? 'skeleton text-transparent' : undefined}>Nothing sent yet. Books you send appear here until the Kobo has them.</span></EmptyLine>
       ) : (
         <RowList as="ul" className="divide-y divide-line">
           {rows.map(d => {
@@ -33,10 +33,10 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
                   </p>
                 </div>
                 {d.status === 'queued' && (
-                  <IconButton label={`Cancel ${displayTitle(d)}`} onClick={() => void confirmDelete({ title: `Take “${displayTitle(d)}” out of the Kobo inbox?`, message: 'The file is deleted before the Kobo fetches it.', confirmLabel: 'Take out', remove: () => cancel.mutateAsync(d), done: 'Removed from the Kobo inbox' })}><X /></IconButton>
+                  <TakeOffButton label={`Cancel ${displayTitle(d)}`} onClick={() => void confirmDelete({ title: `Take “${displayTitle(d)}” out of the Kobo inbox?`, message: 'The file is deleted before the Kobo fetches it.', confirmLabel: 'Take out', remove: () => cancel.mutateAsync(d), done: 'Removed from the Kobo inbox' })} />
                 )}
                 {done && (
-                  <IconButton label={`Remove ${displayTitle(d)} from the list`} onClick={() => void confirmDelete({ title: `Remove “${displayTitle(d)}” from the list?`, confirmLabel: 'Remove', remove: () => remove.mutateAsync(d.id), done: 'Removed from the list' })} className="text-fg-faint"><X /></IconButton>
+                  <TakeOffButton label={`Remove ${displayTitle(d)} from the list`} onClick={() => void confirmDelete({ title: `Remove “${displayTitle(d)}” from the list?`, confirmLabel: 'Remove', remove: () => remove.mutateAsync(d.id), done: 'Removed from the list' })} />
                 )}
               </li>
             )

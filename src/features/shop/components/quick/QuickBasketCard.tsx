@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Store } from 'lucide-react'
-import { Rolling, Button, Card, CardHeader, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { ShowAll, Rolling, Card, CardHeader, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { Peek } from '../shopKit'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { basketByChain, basketLines, leftOutNote, wholeList, wholeListWords, type BasketLine, type GroceryPrice } from '../../groceryModel'
 import { KassalQuotaError } from '../../kassalQuota'
 import type { ShopItem } from '../../types'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 /** Chains shown before "Show all": the full baskets lead, so these are the ones that matter. */
 const SHOWN = 4
@@ -54,10 +55,8 @@ export function QuickBasketCard({ rows, prices, today, loading, error, onRetry }
   const body = matched === 0 ? (
     <p className="text-body text-fg-muted">Find a price on an item to compare chains — it’s in the item’s ⋯ menu.</p>
   ) : error ? (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-body text-danger">Couldn’t load the prices: {error.message}</p>
-      {!(error instanceof KassalQuotaError) && <Button size="sm" onClick={onRetry}>Try again</Button>}
-    </div>
+    error instanceof KassalQuotaError ? <p className="text-body text-danger">{error.message}</p>
+      : <FailedRead what="the prices" error={error} onRetry={onRetry} />
   ) : loading ? (
     <div className="flex flex-col gap-3" aria-busy>
       {Array.from({ length: Math.min(3, matched + 1) }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}
@@ -82,10 +81,7 @@ export function QuickBasketCard({ rows, prices, today, loading, error, onRetry }
         ))}
       </ul>
       {lines.length > SHOWN && (
-        <button type="button" onClick={() => setAll(a => !a)} aria-expanded={all}
-          className="mt-1 inline-flex min-h-[36px] items-center text-meta font-semibold text-accent-600 hover:underline [@media(pointer:coarse)]:min-h-[44px]">
-          {all ? 'Fewer' : `All chains · ${lines.length}`}
-        </button>
+        <ShowAll className="mt-1" open={all} onToggle={() => setAll(a => !a)} total={lines.length} what="chains" />
       )}
     </>
   )

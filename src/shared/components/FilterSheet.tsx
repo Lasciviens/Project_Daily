@@ -8,8 +8,8 @@ export interface ChipChoice {
   label?: string
   /** What short words stand for ("< 90 min"): the tooltip, a long press and a screen reader say it. */
   tip?: string
-  /** How many of the list's titles it would leave. */
-  count: number
+  /** How many of the list's titles it would leave; absent where nothing is counted (a list that comes in pages). */
+  count?: number
 }
 
 const CHIP = 'pill-tab !gap-1.5 !px-3 border border-line [&[aria-pressed=true]]:border-transparent'
@@ -31,8 +31,8 @@ export function FilterChips({ label, all, onClear, options, picked, onToggle, ch
       <div role="group" aria-label={label} className="flex flex-wrap gap-2">
         {all && <button type="button" aria-pressed={picked.length === 0} onClick={onClear} className={CHIP}>{all}</button>}
         {options.map(o => (
-          <button key={o.value} type="button" aria-pressed={picked.includes(o.value)} title={o.tip} aria-label={o.tip && `${o.tip}, ${o.count}`} onClick={() => onToggle(o.value)} className={cx(CHIP, o.count === 0 && !picked.includes(o.value) && 'opacity-50')}>
-            {o.label ?? o.value}<span className="font-medium tabular-nums">{o.count.toLocaleString('en-GB')}</span>
+          <button key={o.value} type="button" aria-pressed={picked.includes(o.value)} title={o.tip} aria-label={o.tip && (o.count === undefined ? o.tip : `${o.tip}, ${o.count}`)} onClick={() => onToggle(o.value)} className={cx(CHIP, o.count === 0 && !picked.includes(o.value) && 'opacity-50')}>
+            {o.label ?? o.value}{o.count !== undefined && <span className="font-medium tabular-nums">{o.count.toLocaleString('en-GB')}</span>}
           </button>
         ))}
       </div>
@@ -43,8 +43,8 @@ export function FilterChips({ label, all, onClear, options, picked, onToggle, ch
 
 /** A long list's filters that have no place in its bar (Games' library, Media's). They act at once; the button only closes. */
 export function FilterSheet({ shown, picked, resetTip, onReset, onClose, children }: {
-  /** How many titles the filters leave now. */
-  shown: number
+  /** How many rows the filters leave now; absent where nothing is counted ("Done"). */
+  shown?: number
   /** Something is picked: Reset shows. */
   picked: boolean
   resetTip: string
@@ -56,7 +56,7 @@ export function FilterSheet({ shown, picked, resetTip, onReset, onClose, childre
     <ModalShell
       onClose={onClose} title="Filters"
       headerActions={picked && <Button size="sm" variant="ghost" tip={resetTip} onClick={onReset}>Reset</Button>}
-      footer={<Button variant="primary" block onClick={onClose}>{`Show ${shown.toLocaleString('en-GB')}`}</Button>}
+      footer={<Button variant="primary" block onClick={onClose}>{shown === undefined ? 'Done' : `Show ${shown.toLocaleString('en-GB')}`}</Button>}
     >
       <div className="flex flex-col gap-5">{children}</div>
     </ModalShell>

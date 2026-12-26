@@ -69,7 +69,7 @@ export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: 
       ) : (write.isPending && !text) || loading ? (
         <div className="flex flex-col gap-2" aria-busy="true"><Skeleton className="h-4" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-2/3" /></div>
       ) : write.isError && !text ? (
-        <Button size="sm" onClick={() => run(false)}>Try again</Button>
+        <Button size="sm" icon={<RefreshCw />} onClick={() => run(false)}>Try again</Button>
       ) : (
         <div className="flex flex-col gap-1.5">
           <textarea value={text} onChange={e => setText(e.target.value)} rows={9} maxLength={1500} aria-label="The week's status text" className="input w-full resize-y py-2" aria-busy={write.isPending || undefined} />

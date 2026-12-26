@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Target } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard, SkeletonCard } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Card, CardHeader, PageBoard, SkeletonCard } from '../../../shared/ui'
 import { STATS_BOARD } from '../booksBoard'
 import { useKoboFeedState } from '../hooks/useBooks'
 import { READING_HISTORY_DAYS as HISTORY_DAYS, useLibrary, useReadingEvents, useReadingSettings } from '../hooks/useLibrary'
@@ -43,6 +44,7 @@ export function StatsTab() {
   const byId = useMemo(() => new Map(books.map(b => [b.id, b])), [books])
 
   if (events.isLoading) return <SkeletonCard />
+  if (events.isError && !events.data) return <Card><FailedRead what="your reading" error={events.error} where="Books → Stats" onRetry={() => { void events.refetch() }} retrying={events.isFetching} /></Card>
   const empty = all.length === 0
 
   return (
@@ -60,8 +62,7 @@ export function StatsTab() {
       hours: empty ? null : <HoursCard events={windowEvents} days={days} />,
       // Seeded from the SAVED goal only (never the placeholder), so one tap cannot overwrite it.
       goal: settings.isError
-        ? <Card><CardHeader title="Goal" variant="label" icon={<Target />} /><p className="text-meta text-fg-muted">Could not load your reading goal.</p>
-            <Button size="sm" className="mt-2" onClick={() => { void settings.refetch() }}>Try again</Button></Card>
+        ? <Card><CardHeader title="Goal" icon={<Target />} /><FailedRead what="your reading goal" onRetry={() => { void settings.refetch() }} retrying={settings.isFetching} /></Card>
         : settings.isPlaceholderData ? <SkeletonCard /> : <GoalCard key={`${s.daily_minutes_goal}-${s.streak_min_minutes}`} settings={s} />,
     }} />
   )

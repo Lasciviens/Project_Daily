@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { EntityModalPending, ModalShell } from '../../../shared/modals'
-import { Button, SkeletonText, SwitchLine } from '../../../shared/ui'
+import { Button, FormFooter, SkeletonText, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { FieldSelect } from '../../../shared/components/FieldSelect'
+import { StarRating } from '../../../shared/components/StarRating'
 import { dateInputToIso, diffPatch, isoToDateInput } from '../api/gameEdit'
 import { STATUSES, STATUS_LABEL } from '../gamesMeta'
 import { useGameDetail, useUpdateGame } from '../hooks/useGames'
@@ -67,10 +68,9 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
     <ModalShell
       onClose={onClose} dismissible={!update.isPending} size="lg" title="Edit game" subtitle={game.title}
       footer={(
-        <div className="flex gap-2 sm:justify-end">
-          <Button className="flex-1 sm:flex-none" disabled={update.isPending} onClick={onClose}>Cancel</Button>
-          <Button className="flex-1 sm:flex-none" variant="primary" loading={update.isPending} onClick={save}>Save</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={update.isPending}>
+          <Button variant="primary" loading={update.isPending} onClick={save}>Save</Button>
+        </FormFooter>
       )}
     >
       <div className="flex flex-col gap-6">
@@ -99,7 +99,10 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
               {shown => <><span className="truncate">{shown?.label}</span><ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-fg-faint" /></>}
             </FieldSelect>
           </div>
-          <Field label="Rating, 0–10"><input type="number" min={0} max={10} step={0.5} value={f.rating} onChange={e => set('rating', e.target.value)} placeholder="—" className={TEXT} /></Field>
+          <div>
+            <span className="field-label">Your rating</span>
+            <StarRating value={f.rating === '' ? null : Number(f.rating)} onChange={v => set('rating', String(v))} onClear={() => set('rating', '')} />
+          </div>
           <Field label="Started"><DateInput optional value={f.started_at} onChange={v => set('started_at', v)} aria-label="Started" className={TEXT} /></Field>
           <Field label="Finished"><DateInput optional value={f.finished_at} onChange={v => set('finished_at', v)} aria-label="Finished" className={TEXT} /></Field>
           <div className="flex flex-wrap gap-x-5 sm:col-span-2">

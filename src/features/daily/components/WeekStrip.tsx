@@ -1,15 +1,13 @@
 import { useState } from 'react'
+import { addDays, addWeeks, startOfWeek, getISOWeek } from 'date-fns'
+import { DayStrip } from '../../../shared/components/DayStrip'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { cx } from '../../../shared/ui'
-import { addDays, addWeeks, startOfWeek, isToday, isSameDay, getISOWeek } from 'date-fns'
-import { formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { useTasksByWeek } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  WeekStrip — the hero surface's top band: 7 fixed day cells for the week
-//  containing the viewed date — the one week view since the Week tab and its
+//  WeekStrip — the hero surface's top band: the week containing the viewed
+//  date (DayStrip, as on Home) — the one week view since the Week tab and its
 //  week card went (owner, 23.11.2026). Chevrons
 //  browse weeks WITHOUT changing the viewed day; clicking a cell commits it.
 //  Fixed-slot by construction: always 7 cells, always the same geometry.
@@ -38,57 +36,15 @@ export function WeekStrip({ viewDate, onDayClick }: Props) {
   // follows it): a day's number is its open tasks with a time that day plus the repeat days with a time still to
   // do (useCalendarTasks). Anytime tasks — dated, undated or overdue — are the Day plan's ANYTIME rows only.
   const calendar = useCalendarTasks(formatLocalDate(weekStart), formatLocalDate(weekEnd), tasks)
-  const openCount = (d: Date) => (tasks && calendar.answered ? calendar.countsOn(formatLocalDate(d)).open : 0)
-
-  const chevron = 'grid min-h-[44px] min-w-[32px] place-items-center rounded-control text-fg-faint transition-colors duration-150 hover:bg-surface-hover hover:text-fg'
+  const openCount = (d: string) => (tasks && calendar.answered ? calendar.countsOn(d).open : 0)
 
   return (
-    <div className="flex items-center gap-1 border-b border-line px-2 py-1.5 sm:px-3">
-      <button type="button" onClick={() => setNav({ key: viewKey, offset: offset - 1 })} className={chevron} aria-label="Previous week">
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-      </button>
-
-      <div data-step-view={formatLocalDate(days[0])} className="grid max-w-[25rem] flex-1 grid-cols-7 gap-1">
-        {days.map(d => {
-          const viewed = isSameDay(d, viewDate)
-          const today  = isToday(d)
-          const count  = openCount(d)
-          return (
-            <button
-              key={d.toISOString()}
-              type="button"
-              onClick={() => onDayClick(d)}
-              aria-pressed={viewed}
-              aria-label={formatWeekdayDate(d, 'long')}
-              className={cx(
-                'slide-tab flex min-h-[48px] flex-col items-center justify-center rounded-control px-1 py-1 transition-colors duration-150',
-                viewed ? 'text-on-accent'
-                  : today ? 'ring-1 ring-inset ring-accent-500/60 hover:bg-surface-hover'
-                  : 'hover:bg-surface-hover',
-              )}
-            >
-              <span className={cx('text-micro font-semibold uppercase leading-none', viewed ? 'opacity-80' : 'text-fg-faint')}>
-                {formatWeekday(d)}
-              </span>
-              <span className={cx('text-ui font-bold leading-tight tabular-nums', !viewed && 'text-fg')}>
-                {d.getDate()}
-              </span>
-              <span className="flex h-3 items-center gap-0.5 leading-none">
-                {count > 0 && (
-                  // The soft badge on the filled day too: white on accent-700 is 2.1:1 in dark.
-                  <span className="rounded-sm bg-accent-50 px-1 text-micro font-semibold leading-none tabular-nums text-accent-700">
-                    {count}
-                  </span>
-                )}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      <button type="button" onClick={() => setNav({ key: viewKey, offset: offset + 1 })} className={chevron} aria-label="Next week">
-        <ChevronRight className="h-4 w-4" aria-hidden />
-      </button>
+    <div className="flex items-center gap-1 border-b border-line px-1 py-1 sm:px-3">
+      <DayStrip
+        className="min-w-0 flex-1 sm:max-w-[30rem]" days={days} chosen={viewKey}
+        onPick={d => onDayClick(new Date(`${d}T00:00:00`))} onWeek={step => setNav({ key: viewKey, offset: offset + step })}
+        note={d => { const n = openCount(d); return n > 0 && <span title={`${n} open with a time`} className="rounded-sm bg-accent-50 px-1 font-semibold text-accent-700">{n}</span> }}
+      />
       <span className="ml-auto hidden whitespace-nowrap pr-1 text-micro font-semibold tabular-nums text-fg-faint sm:block">
         Wk {getISOWeek(weekStart)}
       </span>

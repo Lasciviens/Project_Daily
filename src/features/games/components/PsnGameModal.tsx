@@ -7,6 +7,8 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import { LibraryControls } from './LibraryControls'
 import { useLibraryEntry } from '../hooks/useGames'
 import { ModalShell } from '../../../shared/modals'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { StatTile } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 
 // Detail popup for one PSN game. Opens from either view:
@@ -22,15 +24,6 @@ const CATEGORY_LABEL: Record<string, string> = {
 }
 
 const fmtDate = (iso?: string | null) => (iso ? formatDate(iso) : '—')
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="group-box px-2.5 py-2">
-      <p className="section-label">{label}</p>
-      <p className="text-body font-semibold text-fg mt-0.5">{value}</p>
-    </div>
-  )
-}
 
 interface Props {
   game?: PsnPlayedGame
@@ -119,10 +112,10 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
 
         {game && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <Stat label="Total playtime" value={minutes > 0 ? formatPlaytime(minutes) : '—'} />
-            <Stat label="Times launched" value={game.playCount != null ? String(game.playCount) : '—'} />
-            <Stat label="First played" value={fmtDate(game.firstPlayedDateTime)} />
-            <Stat label="Last played" value={fmtDate(game.lastPlayedDateTime)} />
+            <StatTile inset label="Total playtime" value={minutes > 0 ? formatPlaytime(minutes) : '—'} />
+            <StatTile inset label="Times launched" value={game.playCount != null ? String(game.playCount) : '—'} />
+            <StatTile inset label="First played" value={fmtDate(game.firstPlayedDateTime)} />
+            <StatTile inset label="Last played" value={fmtDate(game.lastPlayedDateTime)} />
           </div>
         )}
 
@@ -150,9 +143,7 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
           <h3 className="section-label mb-2 mt-3">Trophies</h3>
           {bridged.isLoading && <p className="text-body text-fg-muted py-2">Looking up the trophy set…</p>}
           {bridged.error && (
-            <p className="text-body text-danger py-2">
-              Couldn't look up the trophy set: {(bridged.error as Error).message}
-            </p>
+            <FailedRead what="the trophy set" error={bridged.error} where="Games → PlayStation trophies" onRetry={() => { void bridged.refetch() }} retrying={bridged.isFetching} />
           )}
           {!bridged.isLoading && !bridged.error && !trophyTitle && (
             <p className="text-body text-fg-muted py-2">

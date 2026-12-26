@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { useUpdateWish } from '../hooks/useWishes'
 import { WishForm, type WishDraft } from './WishForm'
 import type { WishItem } from '../types'
@@ -59,12 +59,9 @@ export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => vo
       size="md"
       dismissible={!update.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" className="ml-auto" onClick={save} loading={update.isPending} disabled={!draft.title.trim()}>
-            Save wish
-          </Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={update.isPending}>
+          <Button variant="primary" onClick={save} loading={update.isPending} disabled={!draft.title.trim()}>Save</Button>
+        </FormFooter>
       }
     >
       <WishForm draft={draft} onChange={patch => setDraft(d => ({ ...d, ...patch }))} />

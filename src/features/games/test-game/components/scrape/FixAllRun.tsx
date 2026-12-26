@@ -55,7 +55,8 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
         <span className="ml-auto shrink-0 text-title text-fg-muted tabular-nums"><b className="font-bold text-fg">{nf(c.done)}</b> / {nf(c.total)}</span>
       </header>
 
-      <div role="progressbar" aria-label="Fix all progress" aria-valuemin={0} aria-valuemax={c.total} aria-valuenow={c.done} className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-line">
+      {/* What became of the games done, in parts: not a ProgressBar, but as high. */}
+      <div role="img" aria-label={`${nf(c.done)} of ${nf(c.total)} done`} className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
         {parts.map(p => p.n > 0 && <span key={p.key} data-tone={p.tone} className="tone-solid h-full min-w-[3px] transition-[width] motion-reduce:transition-none" style={{ width: share(p.n) }} />)}
       </div>
 
@@ -138,8 +139,8 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
 
 function Figure({ label, n, tone }: { label: string; n: number; tone: Parameters<typeof ToneDot>[0]['tone'] }) {
   return (
-    <div className="flex flex-col-reverse">
-      <dt className="text-meta text-fg-muted">{label}</dt>
+    <div className="flex flex-col">
+      <dt className="order-last text-meta text-fg-muted">{label}</dt>
       <dd className={cx('flex items-center gap-1.5 text-title font-bold tabular-nums', n > 0 ? 'text-fg' : 'text-fg-faint')}><ToneDot tone={tone} />{nf(n)}</dd>
     </div>
   )

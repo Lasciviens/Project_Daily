@@ -58,7 +58,7 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: Ton
 export function GamesHomeWidget() {
   const ws = useWidgetState('games', { mobileCollapsed: true })
   return (
-    <WidgetShell title="Games" icon={<Gamepad2 />} ws={ws} to="/games">
+    <WidgetShell title="Games" icon={<Gamepad2 />} ws={ws} link={{ to: '/games', page: 'Games' }}>
       <GamesSummary enabled={!ws.collapsed} />
     </WidgetShell>
   )

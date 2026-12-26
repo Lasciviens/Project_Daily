@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Lightbulb } from 'lucide-react'
-import { Button, Card, CardHeader, Skeleton, ToneDot } from '../../../../shared/ui'
+import { Card, CardHeader, ShowAll, Skeleton, ToneDot } from '../../../../shared/ui'
 import { buildHealthInsights, type Insight } from '../../benchmarks/healthGuidance'
 import { insightInput } from './insightInput'
 import type { HealthHero } from './useHealthHero'
 import { SourceList } from './MetricExplainer'
 import { useMuscleWatch } from '../../goal/useMuscleWatch'
 import { GOAL_SRC } from '../../goal/goalSources'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 
 // Plain-language insights from the hero's numbers (healthGuidance.ts —
 // deterministic, association-not-diagnosis wording). Needs-attention first.
@@ -24,7 +24,7 @@ function InsightRow({ insight }: { insight: Insight }) {
         <p className="text-meta text-fg-2">{insight.text}</p>
         {insight.action && <p className="text-meta text-fg"><span className="font-semibold">Try:</span> {insight.action}</p>}
         {insight.href && (
-          <Link to={insight.href} className="btn-ghost btn-sm -ml-2 self-start px-2 text-meta font-semibold text-accent-600">Open Goal progress</Link>
+          <span className="-ml-1.5 self-start"><HeadingLink to={insight.href}>Goal progress</HeadingLink></span>
         )}
         <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="btn-ghost btn-sm -ml-2 self-start px-2 text-meta">
           {open ? 'Hide why' : 'Why?'}
@@ -66,9 +66,7 @@ export function HealthInsightsCard({ hero }: { hero: HealthHero }) {
           : shown.map(i => <InsightRow key={i.id} insight={i} />)}
       </ul>
       {!loading && insights.length > SHOW && (
-        <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(a => !a)}>
-          {all ? 'Show fewer' : `Show all ${insights.length}`}
-        </Button>
+        <ShowAll open={all} onToggle={() => setAll(a => !a)} total={insights.length} what="insights" className="mt-2" />
       )}
     </Card>
   )

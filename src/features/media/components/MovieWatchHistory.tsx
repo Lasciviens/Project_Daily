@@ -31,12 +31,12 @@ export function MovieWatchHistory({ entry, disabled, className }: {
     // The database puts a Completed movie with no watch back on the Wishlist; one being watched stays Watching.
     const back = entry.status === 'completed'
     await remove.run([w.id], {
-      title: 'Remove this watch?',
+      title: 'Delete this watch?',
       message: last
         ? `${watchDate(w)} is its only watch: ${back ? 'the film goes back to your Wishlist' : 'the film has no watch left'}. On Trakt only this play goes.`
         : `${watchDate(w)} — on Trakt only this play goes; the other watches stay.`,
-      confirmLabel: 'Remove',
-      done: last && back ? 'Watch removed · back on the Wishlist' : 'Watch removed',
+      confirmLabel: 'Delete',
+      done: last && back ? 'Watch deleted · back on the Wishlist' : 'Watch deleted',
     })
   }
 

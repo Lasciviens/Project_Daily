@@ -123,7 +123,7 @@ console.log('\n4. Numbers and bars')
   check('the text on screen is always the real one, at once; the rolling copy is not read out', /\{text\}<\/span>/.test(r) && /over\.setAttribute\('aria-hidden', 'true'\)/.test(engine))
   check('another day\'s number is another number, not a change', /was\.of === of/.test(r) && ['daily/components/summary/WaterTracker', 'daily/components/summary/FoodBand', 'recipes/components/FoodTodayTab'].every(f => !/<Rolling>/.test(code(`src/features/${f}.tsx`))))
   check('the 0 shown until the read has answered never rolls to the real number', /of=\{data == null \? null : date\}/.test(code('src/features/daily/components/summary/WaterTracker.tsx')) && /of=\{nut \? date : null\}/.test(code('src/features/recipes/components/FoodTodayTab.tsx')))
-  check('bars ease to their new length', /\.bar-fill \{ transition: width 400ms/.test(css) && app.filter(([, s]) => /\bbar-fill\b/.test(s)).length >= 14)
+  check('bars ease to their new length', /\.bar-fill \{ transition: width 400ms/.test(css) && /bar-fill/.test(code('src/shared/ui/ProgressBar.tsx')) && app.filter(([, s]) => /\bbar-fill\b|<ProgressBar\b/.test(s)).length >= 14)
 }
 
 console.log('\n5. Loading and Reduce Motion')
@@ -175,7 +175,7 @@ console.log('\n7. Steps, finish, copy, what came in')
 {
   // A row's ⋯ is a plain button until its first tap: its keys are its own, or Enter would open the row behind it.
   const menu = code('src/shared/ui/RowMenu.tsx'), rows = ['src/features/daily/components/DayAgendaRows.tsx', 'src/features/todo/components/ToDoItemActions.tsx'].map(code)
-  check('a day\'s rows and the To do rows build their menu at the first tap', rows.every(r => /<RowMenu className="[^"]*">\{\(\) => \(/.test(r) && !/<MenuButton/.test(r)) && /built\s*\? <Menu>/.test(menu))
+  check('a day\'s rows and the To do rows build their menu at the first tap', rows.every(r => /<RowMenu className=(?:"[^"]*"|\{cx\('shrink-0', className\)\})>\{\(\) => \(/.test(r) && !/<MenuButton/.test(r)) && /built\s*\? <Menu>/.test(menu))
   check('…opened by that tap, and by the keys a menu button has, which go no further than the button', /if \(built\) button\.current\?\.click\(\)/.test(menu) && /\['Enter', ' ', 'ArrowDown', 'ArrowUp'\]/.test(menu) && /e\.preventDefault\(\); e\.stopPropagation\(\); setBuilt\(true\)/.test(menu) && /aria-haspopup="menu"/.test(menu))
 }
 

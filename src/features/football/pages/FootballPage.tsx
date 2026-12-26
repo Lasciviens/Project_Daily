@@ -2,7 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, Trophy } from 'lucide-react'
-import { Button, Card, CardHeader, EmptyState, KeepRoom, PageBoard, PageContainer, PageHeader, Skeleton, ToneDot, cx } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button, Card, CardHeader, EmptyLine, EmptyState, KeepRoom, PageBoard, PageContainer, PageHeader, Skeleton, ToneDot, cx } from '../../../shared/ui'
 import { rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
 import { useEntityModal } from '../../../shared/modals'
@@ -74,10 +75,7 @@ export function FootballPage() {
   const resultsKey = `football:results:${listKey}`
 
   const problem = failed.length > 0 && (
-    <p className="text-meta text-fg-muted">
-      Couldn't read {failed.join(', ')} from ESPN.{' '}
-      <button type="button" className="font-semibold text-accent-600" onClick={retry}>Try again</button>
-    </p>
+    <FailedRead what={`${failed.join(', ')} from ESPN`} onRetry={retry} />
   )
 
   return (
@@ -110,10 +108,7 @@ export function FootballPage() {
           <Skeleton rounded="rounded-card" className="h-40" />
         </div>
       ) : followsQ.isError ? (
-        <EmptyState
-          className="max-w-md" bordered title="Couldn't load what you follow"
-          action={<Button size="sm" onClick={() => { void followsQ.refetch() }}>Try again</Button>}
-        />
+        <Card className="max-w-[56rem]"><FailedRead what="what you follow" error={followsQ.error} where="Football" onRetry={() => { void followsQ.refetch() }} retrying={followsQ.isFetching} /></Card>
       ) : follows.length === 0 ? (
         <FirstFollow onSearch={openFollow} />
       ) : (
@@ -123,20 +118,20 @@ export function FootballPage() {
             sections={{
               live: live.length > 0 && (
                 <Card>
-                  <CardHeader title={<span className="flex items-center gap-2"><ToneDot tone="success" className="motion-safe:animate-pulse" />Live</span>} variant="label" />
+                  <CardHeader title={<span className="flex items-center gap-2"><ToneDot tone="success" className="motion-safe:animate-pulse" />Live</span>} />
                   <MatchList matches={live} planned={planned} featured={followed} keep={keep} />
                 </Card>
               ),
               next: (
                 <Card>
-                  <CardHeader title="Coming up" variant="label" />
+                  <CardHeader title="Coming up" />
                   <KeepRoom
                     ids={comingKey} loading={listsLoading} first={FIRST_ROOM.coming} remember={failed.length === 0}
                     className="flex flex-col gap-2"
                     skeleton={coming.length ? undefined : <MatchListSkeleton rem={listRoom(comingKey, FIRST_ROOM.coming)} />}
                   >
                     {coming.length ? <MatchList matches={coming} planned={planned} featured={followed} keep={keep} />
-                      : failed.length === 0 && <p className="text-body text-fg-muted">No matches in the next 30 days.</p>}
+                      : failed.length === 0 && <EmptyLine>No matches in the next 30 days.</EmptyLine>}
                     {/* Once every read answered: shown under the loading copy, it grew the card for a moment. */}
                     {!listsLoading && problem}
                   </KeepRoom>
@@ -146,14 +141,14 @@ export function FootballPage() {
               // empty Results card under it read as "no results" (owner-critic, 07.11.2026).
               results: (results.length > 0 || failed.length === 0 || listsLoading) && (
                 <Card>
-                  <CardHeader title="Results" subtitle="Last 10 days" variant="label" />
+                  <CardHeader title="Results" subtitle="Last 10 days" />
                   <KeepRoom
                     ids={resultsKey} loading={listsLoading} first={FIRST_ROOM.results} remember={failed.length === 0}
                     skeleton={results.length ? undefined : <MatchListSkeleton rem={listRoom(resultsKey, FIRST_ROOM.results)} rows={2} />}
                   >
                     {/* A failed read never says "no results": Coming up's card has the one error line. */}
                     {results.length ? <MatchList matches={results} planned={planned} featured={followed} keep={keep} days={4} />
-                      : failed.length === 0 && <p className="text-body text-fg-muted">No results in the last 10 days.</p>}
+                      : failed.length === 0 && <EmptyLine>No results in the last 10 days.</EmptyLine>}
                   </KeepRoom>
                 </Card>
               ),

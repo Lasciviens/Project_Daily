@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, EmptyState, Truncate } from '../../../shared/ui'
+import { Button, EmptyState, FormFooter, Truncate } from '../../../shared/ui'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -115,12 +115,9 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
       mobile="fullscreen"
       dismissible={!logWorkout.isPending}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
-          <Button variant="primary" onClick={handleSave} loading={logWorkout.isPending} className="w-full sm:w-auto">
-            Log workout
-          </Button>
-        </div>
+        <FormFooter onCancel={onClose}>
+          <Button variant="primary" onClick={handleSave} loading={logWorkout.isPending}>Log workout</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-4">
@@ -156,7 +153,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
         </div>
 
         <div>
-          <p className="field-label">Exercises ({form.exercises.length})</p>
+          <p className="field-label flex items-center gap-1.5">Exercises <span className="count-badge">{form.exercises.length}</span></p>
           <div className="mb-3 max-w-md">
             <ExerciseSearch templates={templates} onSelect={addExercise} />
           </div>

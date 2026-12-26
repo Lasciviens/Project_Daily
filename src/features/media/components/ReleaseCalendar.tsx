@@ -1,5 +1,5 @@
 import { CalendarClock, Film, Tv } from 'lucide-react'
-import { CollapsibleCard } from './CollapsibleCard'
+import { CollapsibleCard } from '../../../shared/components/CollapsibleCard'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import type { UserMovieEntry, UserTVEntry, OpenMediaDetail } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'

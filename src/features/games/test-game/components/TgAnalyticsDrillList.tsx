@@ -1,21 +1,14 @@
-import { formatDay, lastPlayedIso, platformInfo, starsFromRating, type TgGame } from '../testGameModel'
+import { formatDay, formatRating, lastPlayedIso, platformInfo, ratingOf, type TgGame } from '../testGameModel'
 import type { TgaTile } from './tgAnalyticsModel'
 import { hoursOf } from './tgAnalyticsDrillCopy'
 import { GameThumb } from './GameThumb'
-import { TgStars } from './TgStars'
+import { StarIcon } from '../../../../shared/components/StarRating'
 import { Truncate } from '../../../../shared/ui/Truncate'
-
 
 /** The right-hand figure for a row: what this tile is about. */
 function Figure({ kind, game }: { kind: TgaTile; game: TgGame }) {
   if (kind === 'rating') {
-    const stars = starsFromRating(game.rating) ?? 0
-    return (
-      <span className="flex flex-col items-end gap-1">
-        <span className="text-body font-semibold tabular-nums text-fg">{stars.toFixed(1)}</span>
-        <TgStars stars={stars} size={11} />
-      </span>
-    )
+    return <span className="flex items-center gap-1 text-body font-semibold tabular-nums text-fg"><StarIcon size={12} />{formatRating(ratingOf(game.rating))}</span>
   }
   if (kind === 'completed') {
     return <span className="text-body font-semibold tabular-nums text-fg">{game.finished_at ? formatDay(game.finished_at) : 'No date'}</span>

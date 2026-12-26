@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, IconButton, RowList, SwitchLine } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { isUnknownWatchedAt } from '../trakt/traktDates'
@@ -44,12 +46,12 @@ function WatchDateEditor({ start, target, saveLabel, onSave, onCancel }: {
 
 /**
  * Every watch of one episode or movie with its own date (migration 149): change
- * one's date, remove one (the one delete flow, with Undo), add one. Each
+ * one's date, delete one (the one delete flow, with Undo), add one. Each
  * change reaches Trakt as that one play — the others keep theirs. Before 149
  * (`editable` false) it only shows the plays at the one date the app kept. A
  * placeholder — the one date the app kept, copied once per play, not linked to
  * Trakt's play yet — says it waits for Trakt's dates and can't be changed or
- * removed until Trakt's whole history has been read (which play it stands
+ * deleted until Trakt's whole history has been read (which play it stands
  * for isn't known; the database refuses it too).
  */
 export function WatchesSheet({ title, target, watches, editable, traktWaits = false, busy, onClose, onAdd, onSetDate, onRemove }: {
@@ -97,10 +99,12 @@ export function WatchesSheet({ title, target, watches, editable, traktWaits = fa
               {isPlaceholder(w, traktWaits) && <span className="ml-2 text-meta text-fg-muted">waiting for Trakt's dates</span>}
             </span>
             {editable && !isPlaceholder(w, traktWaits) && (
-              <>
-                <IconButton label={`Change the date of watch ${i + 1}`} disabled={busy} onClick={() => setEditing(w.id)} className="text-fg-muted"><Pencil /></IconButton>
-                <IconButton label={`Remove watch ${i + 1}`} disabled={busy} onClick={() => { void onRemove(w) }} className="text-fg-muted hover:text-danger"><Trash2 /></IconButton>
-              </>
+              <RowMenu label={`More for watch ${i + 1}`} className="-mr-1 shrink-0">{() => (
+                <MenuItems anchor="bottom end" className="menu w-44 [--anchor-gap:4px]">
+                  <MenuItem disabled={busy}><button type="button" onClick={() => setEditing(w.id)} className="menu-item data-[disabled]:opacity-40"><Pencil aria-hidden className="h-4 w-4" />Change date</button></MenuItem>
+                  <MenuItem disabled={busy}><button type="button" onClick={() => { void onRemove(w) }} className="menu-item is-danger data-[disabled]:opacity-40"><Trash2 aria-hidden className="h-4 w-4" />Delete</button></MenuItem>
+                </MenuItems>
+              )}</RowMenu>
             )}
           </div>
         ))}

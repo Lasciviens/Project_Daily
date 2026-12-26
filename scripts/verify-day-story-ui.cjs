@@ -171,7 +171,7 @@ check('opening the screen never writes: the one write is a button\'s onClick, in
 check('the refresh icon only on Rewrite and Try again (never Write or Write anyway)', /icon=\{view === 'ready' \|\| view === 'failed' \? <RefreshCw \/> : undefined\}/.test(card) && (card.match(/<RefreshCw/g) ?? []).length === 1)
 check('the button is off while all AI or the job is switched off; no card on today (no read either)',
   /ai_enabled === false/.test(card) && /j\.job === DAY_STORY_JOB && j\.enabled === false/.test(card) && /const past = day < today/.test(card) && /useDayStory\(day, past\)/.test(card))
-check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /Couldn’t load the day notes/.test(card) && /Try again/.test(card))
+check('a missing table shows nothing; a failed read is one line with Try again', /read\.data\?\.table === true/.test(card) && /<FailedRead what="the day notes" onRetry=\{onRetry\}/.test(card))
 const hook = code('src/features/diary/hooks/useWriteDayStory.ts'), readHook = code('src/features/diary/hooks/useDayStory.ts')
 check('Write goes through useMutationWithFeedback (its answer is the toast), logPayload false, refreshing the stories and the ledger',
   /useMutationWithFeedback\(/.test(hook) && /successMessage: \(message: string\) => message/.test(hook) && /logPayload: false/.test(hook) && /invalidates: \['aiDayStories'\]/.test(hook)

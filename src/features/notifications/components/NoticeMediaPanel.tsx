@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Clapperboard, Play } from 'lucide-react'
 import { Button, MetaLine, SectionLabel, Skeleton, Truncate } from '../../../shared/ui'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useMotion } from '../../../shared/hooks/useMotion'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import { useMovieFull, useTVFull } from '../../media/hooks/useTMDB'
@@ -65,10 +66,7 @@ function PanelBody({ n, today, onOpen }: { n: Notice; today: string; onOpen: () 
   if (q.isError) {
     return (
       <div className="flex flex-col gap-1">
-        <p role="alert" className="flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">
-          The title’s details could not be read.
-          <Button size="sm" variant="ghost" tip="Try again: read the title’s details from TMDB" onClick={() => void q.refetch()}>Try again</Button>
-        </p>
+        <FailedRead what="the title’s details" onRetry={() => void q.refetch()} retrying={q.isFetching} />
         {credit && <Credit />}
       </div>
     )

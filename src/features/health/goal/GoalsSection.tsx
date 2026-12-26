@@ -1,5 +1,5 @@
 import { Pencil } from 'lucide-react'
-import { Button, cx, type Tone } from '../../../shared/ui'
+import { Button, ProgressBar, type Tone } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { fmtDayMonth } from '../components/healthFormat'
 import { noDateReason, type GoalProgress } from './bodyGoal'
@@ -11,7 +11,6 @@ import { GoalBlock } from './GoalBlock'
 const STATUS_TONE: Record<GoalProgress['status'], Tone> = {
   reached: 'success', moving_toward: 'success', moving_away: 'warn', flat: 'neutral', no_trend: 'neutral', no_data: 'neutral',
 }
-const BAR: Partial<Record<Tone, string>> = { success: 'bg-success', warn: 'bg-warn', neutral: 'bg-neutral' }
 
 /** No date yet: the real change since the start and why there is no date. */
 function flatLine(g: GoalProgress, unit: string): string {
@@ -55,10 +54,7 @@ function GoalRow({ g }: { g: GoalProgress }) {
         <span className="text-fg-muted"> → {g.goal.toFixed(m.dp)} {m.unit}</span>
       </p>
       {g.progress != null && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={`${m.label} goal progress`}
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(g.progress * 100)}>
-          <div className={cx('bar-fill h-full rounded-full', BAR[tone] ?? 'bg-neutral')} style={{ width: `${Math.round(g.progress * 100)}%` }} />
-        </div>
+        <ProgressBar value={g.progress} tone={tone} label={`${m.label} goal progress`} />
       )}
       <p className="text-meta text-fg-2">
         {g.remaining != null && g.status !== 'reached' && <span className="tabular-nums">{signed(g.remaining, m.dp, ` ${m.unit}`)} to go · </span>}

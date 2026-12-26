@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { Minus, Plus } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { IconButton, SegmentedControl } from '../../../shared/ui'
+import { SegmentedControl } from '../../../shared/ui'
+import { Stepper } from '../../../shared/ui/Stepper'
 import { useAthleteProfile, useUpsertAthleteProfile } from '../hooks/useAthleteProfile'
 import type { Equipment, ExperienceLevel, TrainingGoal } from '../types.athlete'
 import { LimitationsList } from './LimitationsList'
@@ -48,14 +48,7 @@ function Field({ label, hint, children }: { label: string; hint?: ReactNode; chi
 
 function DaysStepper({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
   const v = value ?? 3
-  const set = (n: number) => onChange(Math.min(7, Math.max(1, n)))
-  return (
-    <div className="flex items-center gap-2">
-      <IconButton label="Fewer days" bordered onClick={() => set(v - 1)} disabled={v <= 1} className="disabled:opacity-40"><Minus /></IconButton>
-      <span className="w-20 text-center text-ui font-semibold tabular-nums text-fg">{v} {v === 1 ? 'day' : 'days'}</span>
-      <IconButton label="More days" bordered onClick={() => set(v + 1)} disabled={v >= 7} className="disabled:opacity-40"><Plus /></IconButton>
-    </div>
-  )
+  return <Stepper label="Training days" value={v} min={1} max={7} unit={v === 1 ? 'day' : 'days'} onChange={n => { if (n !== null) onChange(n) }} />
 }
 
 interface Props {

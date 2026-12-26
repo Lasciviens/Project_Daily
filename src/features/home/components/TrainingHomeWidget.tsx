@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Dumbbell, ChevronRight, Flame } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Skeleton, EmptyState, Truncate, AnimatedNumber } from '../../../shared/ui'
+import { Skeleton, EmptyLine, Truncate, AnimatedNumber } from '../../../shared/ui'
 import { Arrived } from '../../../shared/ui/Arrived'
 import { formatDurationSeconds } from '../../../shared/utils/formatDuration'
 import { useTrainingWeekStreak, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
@@ -32,7 +32,7 @@ const dayLabel = (iso: string) => formatWeekdayDate(iso)
 export function TrainingHomeWidget() {
   const ws = useWidgetState('training', { mobileCollapsed: true })
   return (
-    <WidgetShell title="Training" icon={<Dumbbell />} ws={ws} to="/training">
+    <WidgetShell title="Training" icon={<Dumbbell />} ws={ws} link={{ to: '/training', page: 'Training' }}>
       <TrainingSummary />
     </WidgetShell>
   )
@@ -54,7 +54,7 @@ function TrainingSummary() {
           <Skeleton className="h-11" rounded="rounded-row" />
         </div>
       ) : !stats.hasData ? (
-        <EmptyState title="No training yet" description="Sync Hevy or connect Strava in Settings → Subscriptions." className="py-4" />
+        <EmptyLine>No training yet. Sync Hevy or connect Strava in Settings → Subscriptions.</EmptyLine>
       ) : (
         <div className="space-y-3">
           <div className="flex gap-2">
@@ -116,7 +116,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
 
   const streakBody = (
     <div className="flex min-w-0 items-center gap-2.5">
-      <Flame aria-hidden className={streak.weeks > 0 ? 'h-10 w-10 shrink-0 fill-warn/25 text-warn' : 'h-10 w-10 shrink-0 text-fg-faint'} strokeWidth={2.25} />
+      <Flame aria-hidden className={streak.weeks > 0 ? 'h-10 w-10 shrink-0 fill-star/25 text-star' : 'h-10 w-10 shrink-0 text-fg-faint'} strokeWidth={2.25} />
       <div className="min-w-0">
         <p className="flex items-baseline gap-1 leading-none">
           <span className="text-kpi font-bold tabular-nums text-fg"><AnimatedNumber value={streak.weeks} />{streak.capped ? '+' : ''}</span>

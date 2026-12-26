@@ -1,6 +1,12 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { forwardRef, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { Menu, MenuButton } from '@headlessui/react'
 import { MoreHorizontal } from 'lucide-react'
+import { cx } from './cx'
+
+/** The ⋯ itself, one size and one grey: a row's (RowMenu), or the button of a menu of its own (`<MenuButton as={MoreButton} label=…>`). */
+export const MoreButton = forwardRef<HTMLButtonElement, { label?: string; className?: string } & ButtonHTMLAttributes<HTMLButtonElement>>(function MoreButton({ label = 'More actions', className, ...rest }, ref) {
+  return <button ref={ref} type="button" {...rest} title={label} aria-label={label} className={cx('icon-btn text-fg-faint', className)}><MoreHorizontal className="h-[18px] w-[18px]" aria-hidden /></button>
+})
 
 /** The keys that open a menu button. */
 const OPENS: ReadonlySet<string> = new Set(['Enter', ' ', 'ArrowDown', 'ArrowUp'])
@@ -16,14 +22,13 @@ export function RowMenu({ label = 'More actions', className, children }: { label
   useLayoutEffect(() => { if (built) button.current?.click() }, [built])
   // They are the button's own, as on the real one: the row behind opens on Enter too.
   const onKeyDown = (e: KeyboardEvent) => { if (OPENS.has(e.key)) { e.preventDefault(); e.stopPropagation(); setBuilt(true) } }
-  const look = { className: 'icon-btn text-fg-faint', title: label, 'aria-label': label, children: <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden /> }
   return (
     // A plain element stops the tap: Headless UI skips a handler on its own parts when the tap is a finger's, and the row
     // behind the menu would open too.
     <div className={className} onClick={e => e.stopPropagation()}>
       {built
-        ? <Menu><MenuButton ref={button} {...look} />{children()}</Menu>
-        : <button type="button" aria-haspopup="menu" aria-expanded={false} onClick={() => setBuilt(true)} onKeyDown={onKeyDown} {...look} />}
+        ? <Menu><MenuButton as={MoreButton} ref={button} label={label} />{children()}</Menu>
+        : <MoreButton label={label} aria-haspopup="menu" aria-expanded={false} onClick={() => setBuilt(true)} onKeyDown={onKeyDown} />}
     </div>
   )
 }

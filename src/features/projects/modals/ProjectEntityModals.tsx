@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Button, IconButton, SegmentedControl, cx } from '../../../shared/ui'
+import { Button, FormFooter, SegmentedControl, cx } from '../../../shared/ui'
 import {
   useAllPhases, useCreatePhase, useCreateProject, useDeletePhase, useDeleteProject, useProjects, useUpdatePhase, useUpdateProject,
 } from '../hooks/useProjects'
@@ -50,10 +49,9 @@ function NewProjectSheet({ onClose }: { onClose: () => void }) {
       size="md"
       dismissible={!create.isPending}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={create.isPending}>Cancel</Button>
-          <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name.trim()}>Create project</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={create.isPending}>
+          <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name.trim()}>Add</Button>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
@@ -140,16 +138,13 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
   return (
     <ModalShell
       onClose={onClose}
-      title="Project details"
+      title="Edit project"
       size="md"
       dismissible={!update.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <IconButton label="Delete project" onClick={() => { void remove() }} className="hover:text-danger"><Trash2 /></IconButton>
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={onClose} disabled={update.isPending}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={() => { void remove() }} deleteLabel="Delete project" busy={update.isPending}>
           <Button variant="primary" onClick={save} loading={update.isPending} disabled={!name.trim() || linkBad}>Save</Button>
-        </div>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
@@ -262,12 +257,9 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
       size="sm"
       dismissible={!saving}
       footer={
-        <div className="flex items-center gap-2">
-          {phase && <IconButton label="Delete phase" onClick={() => { void remove() }} className="hover:text-danger"><Trash2 /></IconButton>}
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!name.trim()}>{phase ? 'Save' : 'Add phase'}</Button>
-        </div>
+        <FormFooter onCancel={onClose} onDelete={phase ? () => { void remove() } : undefined} deleteLabel="Delete phase" busy={saving}>
+          <Button variant="primary" onClick={save} loading={saving} disabled={!name.trim()}>{phase ? 'Save' : 'Add'}</Button>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Building2, CalendarOff, House } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { Button, cx } from '../../../shared/ui'
+import { Button, FormFooter, cx } from '../../../shared/ui'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useImportSend } from '../../calendar/imports/useImportMarks'
@@ -68,11 +68,10 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
       subtitle={question}
       // The footer only with Skip day (On leave picked): otherwise an answer is one tap and the × closes.
       footer={leave ? (
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button block className="sm:w-auto" onClick={onClose} disabled={busy} tip="Cancel — leave the day as it is">Cancel</Button>
-          <Button block className="sm:w-auto" variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy || !!problem}
+        <FormFooter onCancel={onClose} busy={busy}>
+          <Button variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy || !!problem}
             tip="Skip day — mark the day skipped: on leave" onClick={() => void send('leave')}>Skip day</Button>
-        </div>
+        </FormFooter>
       ) : undefined}
     >
       <div className="flex flex-col gap-4">

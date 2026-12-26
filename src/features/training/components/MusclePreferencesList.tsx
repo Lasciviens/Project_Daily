@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { X, Plus } from 'lucide-react'
-import { Button, RowList } from '../../../shared/ui'
+import { Plus } from 'lucide-react'
+import { Button, DeleteButton, RowList } from '../../../shared/ui'
 import { useMusclePreferences, useUpsertMusclePreference, useDeleteMusclePreference } from '../hooks/useAthleteProfile'
 import { MAJOR_MUSCLES, labelForSlug } from '../muscleMap'
 import type { AthleteMusclePreference, MusclePreference } from '../types.athlete'
@@ -34,14 +34,7 @@ function PrefRow({ item, onDeleteRequest }: { item: AthleteMusclePreference; onD
       <span className="text-body font-semibold text-fg">{labelForSlug(item.muscle_slug)}</span>
       <div className="flex items-center gap-1.5 shrink-0">
         <PrefPills value={item.preference} onChange={preference => upsert.mutate({ muscle_slug: item.muscle_slug, preference })} />
-        <button
-          type="button"
-          onClick={onDeleteRequest}
-          aria-label={`Remove ${labelForSlug(item.muscle_slug)} preference`}
-          className="icon-btn text-fg-faint hover:!bg-danger-soft hover:!text-danger"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </button>
+        <DeleteButton label={`Delete ${labelForSlug(item.muscle_slug)} preference`} onClick={onDeleteRequest} />
       </div>
     </li>
   )
@@ -58,7 +51,7 @@ export function MusclePreferencesList() {
   const [pref, setPref] = useState<MusclePreference>('priority')
 
   function confirmDelete(item: AthleteMusclePreference) {
-    void del.run([item.id], { title: 'Remove this preference?', message: labelForSlug(item.muscle_slug), confirmLabel: 'Remove', done: 'Preference removed' })
+    void del.run([item.id], { title: 'Delete this preference?', message: labelForSlug(item.muscle_slug), done: 'Preference deleted' })
   }
 
   function add() {
@@ -96,7 +89,7 @@ export function MusclePreferencesList() {
             </Select>
             <PrefPills value={pref} onChange={setPref} />
           </div>
-          <Button className="self-start" icon={<Plus />} loading={upsert.isPending} onClick={add}>Add preference</Button>
+          <Button className="self-start" icon={<Plus />} loading={upsert.isPending} onClick={add}>Add</Button>
         </div>
       )}
 

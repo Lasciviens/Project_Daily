@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalendarCog, CalendarPlus, Pencil, Trash2 } from 'lucide-react'
 import { ModalShell, useEntityModal } from '../../../../shared/modals'
-import { Button, SegmentedControl, SkeletonText, TonePill, Truncate } from '../../../../shared/ui'
+import { SegmentedControl, SkeletonText, TonePill, Truncate } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
 import { lazyPart } from '../../../../shared/utils/lazyPage'
 import { ItemScreenEmbedContext, type ItemScreenHandle } from '../../../../shared/components/plan-modal/itemScreenEmbed'
@@ -27,6 +27,7 @@ import { useSessionActionItems, type SessionActionItem } from '../../hooks/useSe
 import { WorkoutSessionBody } from './WorkoutSessionBody'
 import { WorkoutPictures } from './WorkoutPictures'
 import { PlannedSessionBody } from './PlannedSessionBody'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 function StatusLine({ pill, children }: { pill: ReactNode; children?: ReactNode }) {
   return (
@@ -188,7 +189,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
     const failed = anchor.query.isError
     title = shown.workoutId ? 'Can’t open this workout' : 'Can’t open this session'
     body = failed
-      ? <div className="flex flex-col items-start gap-3"><p className="text-body text-fg-2">Couldn’t load it.</p><Button size="sm" onClick={() => { void anchor.query.refetch() }}>Try again</Button></div>
+      ? <FailedRead what={shown.workoutId ? 'this workout' : 'this session'} onRetry={() => { void anchor.query.refetch() }} retrying={anchor.query.isFetching} />
       : <p className="text-body text-fg-2">{shown.workoutId ? 'This workout no longer exists.' : 'This planned session no longer exists.'}</p>
   } else if (resolved?.kind === 'missing') {
     title = 'Can’t open this session'
@@ -218,7 +219,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
     }
     actions = <SessionMenu items={items} />
     if (workoutQ.isError) {
-      body = <div className="flex flex-col items-start gap-3"><p className="text-body text-fg-2">Couldn’t load this workout.</p><Button size="sm" onClick={() => { void workoutQ.refetch() }}>Try again</Button></div>
+      body = <FailedRead what="this workout" onRetry={() => { void workoutQ.refetch() }} retrying={workoutQ.isFetching} />
     } else if (workout) {
       const note = coveredPlanNote(plans, workout, plannedElsewhere)
       body = (

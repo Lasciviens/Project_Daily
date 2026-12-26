@@ -354,7 +354,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
   const calendarHook = src('src/features/daily/hooks/useCalendarTasks.ts')
   const strip = src('src/features/daily/components/WeekStrip.tsx')
   ok(/useTasksByMonth\(monthStart, monthEnd, \{ enabled: !hidden\.includes\('tasks'\) \}\)/.test(widget) && /useCalendarTasks\(fromStr, toStr, tasksQ\.data, \{ withoutTraining: trainingShown/.test(widget)
-    && /useCalendarTasks\(formatLocalDate\(weekStart\), formatLocalDate\(weekEnd\), tasks\)/.test(strip) && /calendar\.countsOn\(formatLocalDate\(d\)\)\.open/.test(strip),
+    && /useCalendarTasks\(formatLocalDate\(weekStart\), formatLocalDate\(weekEnd\), tasks\)/.test(strip) && /calendar\.countsOn\(d\)\.open/.test(strip) && /openCount\(d\)/.test(strip),
     'the month and the week strip count through one rule (useCalendarTasks) over their one task read')
   ok(/timedEntriesByDay\(/.test(calendarHook) && /calendarTaskCounts\(/.test(calendarHook) && /open: c\.open \+ repeats\.toDoOn\(day\), missed: c\.missed \+ repeats\.missedOn\(day\)/.test(calendarHook),
     'a day counts its tasks with a time plus the repeat days with a time to do, or missed')
@@ -403,7 +403,7 @@ console.log('Reads: once per month, never per day; the choice is per device and 
       '…from the month\'s own reads (the same keys: no read of its own, never one per day)')
     ok(/<HappenedList rows=/.test(side) && /<HappenedList highlights=\{highlightLines\(highlights, room\.highlights\)\} rows=/.test(src('src/features/diary/components/DiaryView.tsx')) && !/<ol\b/.test(src('src/features/diary/components/DiaryView.tsx')),
       'the Diary\'s What happened and the picked day\'s render through the one row list (HappenedList)')
-    ok(/role="alert"[\s\S]{0,400}>Try again</.test(side), '…a failed read is one compact line with Try again')
+    ok(/<FailedRead what=\{failed\.map\([^\n]*onRetry=\{retry\}/.test(side), '…a failed read is one compact line with Try again')
     ok(/<KeepRoom ids="dailyMonthDay"/.test(side), '…and it keeps the room the part took last time while the reads come, under one key (never one per picked day)')
     ok(/const shown = shownActivities\(data\)/.test(hook) && (hook.match(/shown\.map\(/g) || []).length === 2
         && JSON.stringify(H.shownActivities({ openPlans: [{ session: { doneBy: 'activity' } }, { session: { doneBy: 'activity' } }], activities: ['a', 'b'] })) === '["b"]'

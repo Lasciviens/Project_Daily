@@ -8,7 +8,8 @@ import { toolLabel } from '../../../ai/chat/chatRules'
 import type { Describe, DescribeJob } from '../../../ai/claude/types'
 import { AI_HOW_BOARD, type AiHowSection } from '../../developerBoards'
 import { AI_GLOSSARY } from './aiGlossary'
-import { PlainText, ReadFailed } from './aiBits'
+import { PlainText } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { AiDiagnose } from './AiDiagnose'
 
 // Developer → AI → Learn → How it works: what the `claude` function says about itself (`describe`) — whether its key
@@ -125,7 +126,7 @@ function AskAiSetup({ about }: { about: Describe }) {
   const lim = about.chat.limits
   return (
     <Card>
-      <CardHeader variant="label" title="Ask AI: what a new chat starts with" />
+      <CardHeader title="Ask AI: what a new chat starts with" />
       <dl className="flex flex-col gap-2 text-meta text-fg-2">
         <div>
           <dt className="text-body font-semibold text-fg">Your instructions</dt>
@@ -162,7 +163,7 @@ export function AiHowItWorks() {
     return (
       <div className="flex max-w-4xl flex-col gap-3">
         <AiDiagnose />
-        <ReadFailed what="the function’s description of itself" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
+        <FailedRead what="the function’s description of itself" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
       </div>
     )
   }
@@ -174,7 +175,7 @@ export function AiHowItWorks() {
     status: d ? <StatusCard about={d} /> : wait('h-60'),
     steps: !d ? wait('h-96') : (
       <Card>
-        <CardHeader variant="label" title="The path of one request" />
+        <CardHeader title="The path of one request" />
         {d.steps.length === 0
           ? <p className="text-body text-fg-muted">The function lists no steps.</p>
           : (
@@ -200,7 +201,7 @@ export function AiHowItWorks() {
       : <div className="flex flex-col gap-3">{d.jobs.map(j => <JobCard key={j.name} job={j} about={d} />)}</div>,
     parts: !d ? wait('h-80') : (
       <Card>
-        <CardHeader variant="label" title="The function’s parts" />
+        <CardHeader title="The function’s parts" />
         <ul className="-my-2 divide-y divide-line">
           {d.parts.map(p => (
             <li key={p.name} className="py-2">
@@ -214,7 +215,7 @@ export function AiHowItWorks() {
     ),
     rules: !d ? wait('h-56') : (
       <Card>
-        <CardHeader variant="label" title="Fixed rules (they are code)" />
+        <CardHeader title="Fixed rules (they are code)" />
         <ul className="flex list-disc flex-col gap-1.5 pl-4 text-body text-fg-2 marker:text-fg-faint">
           {d.safetyRules.map((r, i) => <li key={i}>{r}</li>)}
         </ul>
@@ -222,7 +223,7 @@ export function AiHowItWorks() {
     ),
     glossary: (
       <Card>
-        <CardHeader variant="label" title="Glossary" />
+        <CardHeader title="Glossary" />
         <dl className="flex flex-col gap-2">
           {AI_GLOSSARY.map(g => (
             <div key={g.term}>

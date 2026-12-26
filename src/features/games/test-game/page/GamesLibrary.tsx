@@ -25,10 +25,10 @@ function Nothing() {
   const otherFilters = useTestGameStore(s => s.genres.length > 0 || s.studios.length > 0 || s.libraryScope != null)
   const all = <Button tip="All games — clear the search and the filters" onClick={() => { setSearch(''); openWhole() }}>All games</Button>
   if (search || otherFilters) {
-    return <EmptyState icon={<SearchX aria-hidden />} title="No games match" description={search ? `Nothing here matches “${search}”.` : 'The filters leave nothing.'} action={all} />
+    return <EmptyState bordered icon={<SearchX />} title="No games match" description={search ? `Nothing here matches “${search}”.` : 'The filters leave nothing.'} action={all} />
   }
   const what = statuses.map(s => STATUS_TEXT[s].toLowerCase()).join(' or ')
-  return <EmptyState icon={<Inbox aria-hidden />} title="Nothing here yet" description={what ? `No ${what} games here. A game shows up once you give it that status.` : 'No games on this platform.'} action={all} />
+  return <EmptyState bordered icon={<Inbox />} title="Nothing here yet" description={what ? `No ${what} games here. A game shows up once you give it that status.` : 'No games on this platform.'} action={all} />
 }
 
 /** Under the bar only while it says something the bar doesn't: the list is narrowed, some of its games count nowhere, or it is a Steam / PlayStation list, which syncs from here. */

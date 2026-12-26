@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarDays, Dumbbell, Flame, Plus, Target, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, CellHeader, CellLink, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { localDayOf, shiftDateStr, todayStr } from '../../../../shared/utils/dateUtils'
@@ -113,7 +114,7 @@ export function TrainingBand({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<Dumbbell />} title="Training" action={<CellLink to="/training">Open</CellLink>} />
+      <CellHeader icon={<Dumbbell />} title="Training" action={<HeadingLink to="/training">Training</HeadingLink>} />
       {(workouts.isError || plans.isError) && <p className="text-meta text-fg-muted">Couldn't load all of your training — some numbers below may be missing.</p>}
       <div className="@container">
         <div className="grid grid-cols-2 gap-2 @[34rem]:grid-cols-3 @[62rem]:grid-cols-6">

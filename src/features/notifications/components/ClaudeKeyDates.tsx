@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Eraser, Save } from 'lucide-react'
 import { Button, SegmentedControl } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { keyEndDay, keyHint, MAX_DURATION, type DurationUnit } from '../keyExpiry'
@@ -16,7 +17,7 @@ import { useClaudeKeyDates, useClearClaudeKeyDates, useSaveClaudeKeyDates } from
 export function ClaudeKeyDates() {
   const stored = useClaudeKeyDates()
   if (stored.isLoading) return <div aria-busy="true" className="h-[7.5rem]" />
-  if (stored.isError) return <p role="alert" className="text-meta text-fg-muted">The key dates could not be read.</p>
+  if (stored.isError) return <FailedRead what="the key dates" onRetry={() => { void stored.refetch() }} retrying={stored.isFetching} />
   // Keyed on the stored row, so the form starts again from what was saved.
   return <KeyDatesForm key={stored.data ? `${stored.data.id}:${stored.data.ends_on}:${stored.data.key_hint}` : 'new'} stored={stored.data ?? null} />
 }
@@ -44,12 +45,12 @@ function KeyDatesForm({ stored }: { stored: KeyDates | null }) {
     <div className="flex flex-col gap-2.5 border-t border-line pt-3">
       <p className="text-meta text-fg-2">Warns 14, 7 and 1 days before it ends. The key itself is never stored.</p>
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-        <label className="flex flex-col items-start gap-1">
-          <span className="text-micro font-semibold text-fg-muted">Made on</span>
+        <label className="flex flex-col items-start">
+          <span className="field-label">Made on</span>
           <DateInput value={startsOn} onChange={setStartsOn} aria-label="Made on: the day the key was made" className="input w-[8.5rem]" />
         </label>
-        <label className="flex flex-col items-start gap-1">
-          <span className="text-micro font-semibold text-fg-muted">Lasts</span>
+        <label className="flex flex-col items-start">
+          <span className="field-label">Lasts</span>
           <span className="flex items-center gap-1.5">
             <input className="input w-16 text-center tabular-nums" inputMode="numeric" value={count} aria-label={`Lasts: how many ${unit}`}
               onChange={e => setCount(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
@@ -57,8 +58,8 @@ function KeyDatesForm({ stored }: { stored: KeyDates | null }) {
               options={[{ value: 'days', label: 'Days', tip: 'Days: the duration in days' }, { value: 'months', label: 'Months', tip: 'Months: the duration in months' }]} />
           </span>
         </label>
-        <label className="flex flex-col items-start gap-1">
-          <span className="text-micro font-semibold text-fg-muted">Last 4</span>
+        <label className="flex flex-col items-start">
+          <span className="field-label">Last 4</span>
           <input className="input w-20 font-mono" value={hint} maxLength={4} autoComplete="off" spellCheck={false}
             aria-label="Last 4: the key's last 4 characters (optional, to tell keys apart)" placeholder="optional"
             onChange={e => setHint(e.target.value.slice(0, 4))} />

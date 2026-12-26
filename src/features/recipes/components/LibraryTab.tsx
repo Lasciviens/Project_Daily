@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChefHat, Plus } from 'lucide-react'
+import { ChefHat, Plus, SearchX } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -79,7 +79,7 @@ export function LibraryTab() {
     return (
       <EmptyState bordered icon={<ChefHat />} title="No recipes yet"
         description="Search your foods, tap to add, type the grams — the macros add up as you go."
-        action={<Button icon={<Plus />} onClick={addRecipe}>Add recipe</Button>} />
+        action={<Button icon={<Plus />} onClick={addRecipe}>New recipe</Button>} />
     )
   }
 
@@ -101,7 +101,7 @@ export function LibraryTab() {
       {summary && <p className="text-meta text-fg-muted">{summary}</p>}
 
       {shown.length === 0 && foodHits.length === 0 ? (
-        <EmptyState title={flags.includes('fits') && kcalLeft != null && kcalLeft <= 0 ? 'Nothing fits — today’s calories are used' : 'Nothing matches'}
+        <EmptyState bordered icon={<SearchX />} title={flags.includes('fits') && kcalLeft != null && kcalLeft <= 0 ? 'Nothing fits — today’s calories are used' : 'Nothing matches'}
           description={narrowed ? 'Try fewer filters, or make it a recipe.' : flags.includes('saved') ? 'No saved meals.' : 'Nothing here yet.'}
           action={narrowed ? <Button onClick={clearFilters}>Clear filters</Button> : undefined} />
       ) : (

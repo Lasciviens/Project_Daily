@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Beef, Droplet, Flame, Nut, UtensilsCrossed, Wheat } from 'lucide-react'
 import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { FoodDayPopup } from './FoodDayPopup'
-import { Rolling, cx, type Tone } from '../../../../shared/ui'
+import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
 import { useDayTargets } from '../../hooks/useDayTargets'
@@ -21,14 +21,7 @@ import { MACRO_COLOR } from '../../../recipes/macroColors'
 
 // Food's colours (food rules): a macro's own colour only on that macro
 // (MACRO_COLOR), calories over the goal danger, protein reached success.
-function Bar({ value, tone, color }: { value: number; tone?: Tone; color?: string }) {
-  return (
-    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
-      <div data-tone={tone} className={cx('h-full rounded-full bar-fill', tone ? 'tone-solid' : !color && 'bg-fg-faint')}
-        style={{ width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`, ...(!tone && color ? { background: color } : {}) }} />
-    </div>
-  )
-}
+const BAR = 'mt-1 !bg-line' // the box is the bar's own grey
 
 export function FoodBand({ date }: { date: string }) {
   const [open, setOpen] = useState(false)
@@ -61,7 +54,7 @@ export function FoodBand({ date }: { date: string }) {
               <>
                 <StatValue tone={kcalLeft < 0 ? 'danger' : undefined}><Rolling of={date}>{totals.calories}</Rolling></StatValue>
                 <StatNote>of {goal.kcal} kcal</StatNote>
-                <Bar value={goal.kcal ? totals.calories / goal.kcal : 0} tone={kcalLeft < 0 ? 'danger' : undefined} color={MACRO_COLOR.calories} />
+                <ProgressBar className={BAR} label="Calories of the goal" value={goal.kcal ? totals.calories / goal.kcal : 0} tone={kcalLeft < 0 ? 'danger' : undefined} color={MACRO_COLOR.calories} />
               </>
             )}
           </StatBox>
@@ -70,7 +63,7 @@ export function FoodBand({ date }: { date: string }) {
               <>
                 <StatValue tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined}><Rolling of={date}>{totals.protein_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.protein} g</StatNote>
-                <Bar value={goal.protein ? totals.protein_g / goal.protein : 0} tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined} color={MACRO_COLOR.protein} />
+                <ProgressBar className={BAR} label="Protein of the goal" value={goal.protein ? totals.protein_g / goal.protein : 0} tone={goal.protein > 0 && totals.protein_g >= goal.protein ? 'success' : undefined} color={MACRO_COLOR.protein} />
               </>
             )}
           </StatBox>
@@ -79,7 +72,7 @@ export function FoodBand({ date }: { date: string }) {
               <>
                 <StatValue><Rolling of={date}>{totals.carbs_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.carbs} g</StatNote>
-                <Bar value={goal.carbs ? totals.carbs_g / goal.carbs : 0} color={MACRO_COLOR.carbs} />
+                <ProgressBar className={BAR} label="Carbs of the goal" value={goal.carbs ? totals.carbs_g / goal.carbs : 0} color={MACRO_COLOR.carbs} />
               </>
             )}
           </StatBox>
@@ -88,7 +81,7 @@ export function FoodBand({ date }: { date: string }) {
               <>
                 <StatValue><Rolling of={date}>{totals.fat_g}</Rolling> g</StatValue>
                 <StatNote>of {goal.fat} g</StatNote>
-                <Bar value={goal.fat ? totals.fat_g / goal.fat : 0} color={MACRO_COLOR.fat} />
+                <ProgressBar className={BAR} label="Fat of the goal" value={goal.fat ? totals.fat_g / goal.fat : 0} color={MACRO_COLOR.fat} />
               </>
             )}
           </StatBox>
@@ -98,7 +91,7 @@ export function FoodBand({ date }: { date: string }) {
               <>
                 <StatValue tone={ml >= waterGoal ? 'success' : undefined}><Rolling of={date}>{litres(ml)}</Rolling> L</StatValue>
                 <StatNote>of {litres(waterGoal)} L</StatNote>
-                <Bar value={ml / waterGoal} tone={ml >= waterGoal ? 'success' : 'info'} />
+                <ProgressBar className={BAR} label="Water of the goal" value={ml / waterGoal} tone={ml >= waterGoal ? 'success' : 'info'} />
               </>
             )}
           </StatBox>

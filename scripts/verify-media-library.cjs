@@ -191,9 +191,17 @@ yes(/const found = useMemo\(\(\) => findTitles\(sorted, now\.words\)/.test(viewC
 yes(/lazyPart\('media-library-filters'/.test(media('components/mediaParts.ts')) && src.filter(f => /from '[^']*LibraryFilterSheet'/.test(code(f))).length === 0, 'the filters\' sheet is no part of the first download')
 yes(/<FilterSheet\b/.test(media('components/LibraryFilterSheet.tsx')) && /<FilterSheet\b/.test(code('src/features/games/test-game/page/GameFilterSheet.tsx')), 'one filter sheet, Games\' and this one')
 for (const f of ['components/LibraryFilterSheet.tsx', 'components/LibraryView.tsx', 'components/TonightPicker.tsx']) yes(/\{JUSTWATCH_CREDIT\}/.test(media(f)) && /not checked yet/.test(media(f)), `${f}: JustWatch is credited, and what nobody checked yet is said`)
-ok(src.filter(f => /poster-belt/.test(code(f)) && /features\/media\//.test(f)), ['src/features/media/components/StatusMark.tsx'], 'one component draws a status on a cover')
+ok(src.filter(f => /poster-belt/.test(code(f)) && !/features\/shop\//.test(f)), ['src/shared/ui/CoverMark.tsx'], 'one component draws a status on a cover, Media\'s, Games\' and Books\' alike')
 ok(src.filter(f => /<StatusMark\b/.test(code(f))), ['src/features/media/components/PosterTile.tsx'], '… and every cover has it from the one tile')
-yes(/word = markWord\(bucket, rewatch\)/.test(media('components/StatusMark.tsx')) && /title=\{word\}/.test(media('components/StatusMark.tsx')) && /className="sr-only">\{word\}/.test(media('components/StatusMark.tsx')) && /<Icon /.test(media('components/StatusMark.tsx')), 'never the colour alone: an icon, the word as its tip and spoken')
+const mark = code('src/shared/ui/CoverMark.tsx')
+yes(/<CoverMark icon=\{rewatch \? Repeat : ICON\[bucket\]\} tone=\{BUCKET_TONE\[bucket\]\} word=\{markWord\(bucket, rewatch\)\}/.test(media('components/StatusMark.tsx')) && /title=\{word\}/.test(mark) && /className="sr-only">\{word\}/.test(mark) && /<Icon /.test(mark), 'never the colour alone: an icon, the word as its tip and spoken')
+{
+  // The same state has the same icon on a film's, a game's and a book's cover.
+  const icons = (file, name) => Object.fromEntries([...new RegExp(`${name}[^=]*= \\{([^}]*)\\}`).exec(code(file))[1].matchAll(/(\w+): (\w+)/g)].map(m => [m[1], m[2]]))
+  const film = icons('src/features/media/components/StatusMark.tsx', 'ICON'), game = icons('src/features/games/test-game/components/TgStatusMeta.ts', 'STATUS_ICON'), book = icons('src/features/books/components/BookTile.tsx', 'ICON')
+  ok([game.completed, game.playing, game.wishlist, game.dropped], [film.completed, film.watching, film.wishlist, film.dropped], 'a game\'s mark is a film\'s for the same state')
+  ok([book.finished, book.reading, book.want, book.paused, book.dropped], [film.completed, film.watching, film.wishlist, film.paused, film.dropped], '… and so is a book\'s')
+}
 ok([...M.BUCKET_ORDER.map(b => M.markWord(b)), M.markWord('watching', true)], [...M.BUCKET_ORDER.map(b => M.BUCKET_LABEL[b]), 'Rewatching'], '… the status\'s own word, or Rewatching')
 yes(!/\b(X|Plus|ListPlus|Trash2?|Bookmark|Heart|Ticket)\b/.test(/import \{([^}]*)\} from 'lucide-react'/.exec(media('components/StatusMark.tsx'))?.[1] ?? 'X'), '… and none that reads as a button (a plus, a cross) or is one on a cover')
 ok(src.filter(f => /\brating=\{/.test(code(f)) && /<PosterTile\b/.test(code(f))), ['src/features/media/components/LibraryGrid.tsx'], 'your own rating stands under a cover in the library only')

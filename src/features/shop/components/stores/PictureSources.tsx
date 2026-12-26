@@ -5,6 +5,7 @@ import { Button, Truncate } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { fetchPictureSources, type PictureSource } from '../../api/shopPictureApi'
 import { useSetPictureSourceState } from '../../hooks/useSetPictureSourceState'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 /** What the last failed read of a host says, in the shared words ("apps", never "robots"). */
 const WHY: Record<string, string> = {
@@ -34,10 +35,9 @@ export function PictureSources() {
   const rows = (sources.data ?? []).filter(s => s.state === 'on')
   if (sources.isError) {
     return (
-      <p className="mt-4 border-t border-line pt-3 text-body text-fg-muted">
-        Couldn't load the picture sources.{' '}
-        <button type="button" onClick={() => { void sources.refetch() }} className="font-semibold text-accent-600 hover:underline">Try again</button>
-      </p>
+      <div className="mt-4 border-t border-line pt-3">
+        <FailedRead what="the picture sources" retrying={sources.isFetching} onRetry={() => { void sources.refetch() }} />
+      </div>
     )
   }
   if (sources.isLoading || rows.length === 0) return null

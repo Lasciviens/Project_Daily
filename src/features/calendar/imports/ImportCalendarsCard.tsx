@@ -20,6 +20,7 @@ import { useHeldRelease, useImportCategory, useImportList, usePickImportCalendar
 import { useHeldDelete, useUndoHeldDelete } from './useHeldDelete'
 import { useSeriesAnswer } from './useSeriesAnswer'
 import { SeriesSheet } from './SeriesSheet'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // Settings → Calendar → iPhone calendars: the iPhone calendars that come into the app (docs/features/icloud-import.md
 // §7; owner, 07.12.2026: "take everything from apple calendar, it should be editible"). Here a calendar is picked, its
@@ -286,10 +287,7 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
           </div>
         )}>
         {q.isError || !list ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-meta text-danger">{q.error instanceof Error ? q.error.message : 'The iPhone calendars could not be read'}</p>
-            <Button size="sm" onClick={() => q.refetch()} tip="Retry reading the iPhone calendars">Retry</Button>
-          </div>
+          <FailedRead what="the iPhone calendars" error={q.error} onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
         ) : (
           <>
             {needFresh && !needFresh.at && (

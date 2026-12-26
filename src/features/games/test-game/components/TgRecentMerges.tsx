@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Undo2 } from 'lucide-react'
-import { Button, Truncate, cx } from '../../../../shared/ui'
+import { Undo2 } from 'lucide-react'
+import { Button, FoldArrow, Truncate } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { useMergeJournal, useUndoGameMerges, type UndoTarget } from '../../hooks/useMergeGames'
 import type { MergeJournalRow } from '../../api/gameMerge'
@@ -67,8 +67,8 @@ export function TgRecentMerges({ games }: { games: TgGame[] }) {
                   title={open[run.key] ? 'Hide the merges of this run' : 'Show the merges of this run'}
                   className="row row-interactive min-w-0 flex-1 !gap-2 !px-2 text-left"
                 >
-                  <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', !open[run.key] && '-rotate-90')} />
                   <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{`${run.rows.length} merges · ${formatDateTime(run.rows[0].created_at)}`}</Truncate>
+                  <FoldArrow open={!!open[run.key]} />
                 </button>
                 <Button size="sm" variant="ghost" icon={<Undo2 />} className="shrink-0" disabled={undo.isPending} onClick={() => undo.mutate(targets(run.rows))} tip={`Undo all ${run.rows.length} merges of this run`}>Undo all</Button>
               </div>

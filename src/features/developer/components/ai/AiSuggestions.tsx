@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Lightbulb, RefreshCw, Send, Undo2, X } from 'lucide-react'
+import { Check, Lightbulb, RefreshCw, Send, Undo2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button, Skeleton, TonePill, Truncate } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
@@ -13,7 +13,8 @@ import { useDevRequestDrafts } from '../../../devRequests/devRequestDraftStore'
 import { isDraftEmpty } from '../../../devRequests/devRequestRules'
 import { parseDescription } from '../../../devRequests/devRequestMarks'
 import { PAGE_OPTIONS } from '../../../devRequests/components/devRequestMeta'
-import { ReadFailed } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
+import { Fold } from './aiBits'
 
 // Developer → AI → Learn → Suggestions: suggestions for needing AI less. Found three ways (a count over the ledger, one optional note in an
 // Ask AI answer, one small batch a week) and always only RECOMMENDED: a suggestion is a row of plain text that a model wrote, so it is
@@ -73,7 +74,7 @@ function Group({ title, list, onState, busy }: { title: string; list: readonly A
   if (list.length === 0) return null
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="field-label px-1">{title} · {list.length}</h3>
+      <h3 className="field-label flex items-center gap-1.5 px-1">{title} <span className="count-badge">{list.length}</span></h3>
       <ul className="card divide-y divide-line overflow-hidden">
         {list.map(s => <Card key={s.id} s={s} busy={busy} onState={state => onState(s.id, state)} />)}
       </ul>
@@ -103,7 +104,7 @@ export function AiSuggestions() {
         </div>
       </section>
       {suggestions.isLoading && <Skeleton rounded="rounded-card" className="h-24 w-full" />}
-      {suggestions.isError && <ReadFailed what="the suggestions" error={suggestions.error} onRetry={() => { void suggestions.refetch() }} retrying={suggestions.isFetching} />}
+      {suggestions.isError && <FailedRead what="the suggestions" error={suggestions.error} onRetry={() => { void suggestions.refetch() }} retrying={suggestions.isFetching} />}
       {!suggestions.isLoading && !suggestions.isError && total === 0 && (
         <p className="text-body text-fg-muted">No suggestions yet. Ask AI notes one when it is obvious the app could show something without AI, and a small look runs every Monday at 05:00.</p>
       )}
@@ -111,24 +112,20 @@ export function AiSuggestions() {
       <Group title="Kept" list={groups.kept} onState={change} busy={setState.isPending} />
       <Group title="Built" list={groups.built} onState={change} busy={setState.isPending} />
       {groups.dismissed.length > 0 && (
-        <details className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-1 px-1 text-meta font-medium text-fg-2">
-            <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180" />Dismissed · {groups.dismissed.length}
-          </summary>
+        <Fold className="px-1" title={<>Dismissed <span className="count-badge">{groups.dismissed.length}</span></>}>
           <p className="mb-1.5 mt-1 px-1 text-meta text-fg-muted">A dismissed suggestion never comes back by itself. It stays here so it is not suggested again.</p>
           <ul className="card divide-y divide-line overflow-hidden">
             {groups.dismissed.map(s => <Card key={s.id} s={s} busy={setState.isPending} onState={state => change(s.id, state)} />)}
           </ul>
-        </details>
+        </Fold>
       )}
-      <details className="text-meta text-fg-muted">
-        <summary className="cursor-pointer font-medium text-fg-2">What the kinds mean</summary>
+      <Fold title="What the kinds mean" className="text-meta text-fg-muted">
         <dl className="mt-1 flex flex-col gap-1">
           {Object.entries(SUGGESTION_KIND_MEANING).map(([kind, meaning]) => (
             <div key={kind}><dt className="inline font-semibold text-fg">{SUGGESTION_KIND_LABEL[kind as keyof typeof SUGGESTION_KIND_LABEL]}</dt> <dd className="inline">— {meaning}</dd></div>
           ))}
         </dl>
-      </details>
+      </Fold>
     </div>
   )
 }

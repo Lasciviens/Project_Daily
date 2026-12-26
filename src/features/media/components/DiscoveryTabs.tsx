@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useScrollEdges } from '../../../shared/hooks/useScrollEdges'
-import { ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react'
-import { Button, IconButton, SegmentedControl } from '../../../shared/ui'
+import { ChevronRight } from 'lucide-react'
+import { EmptyLine, IconButton, RefreshButton, SegmentedControl, ShowMore } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { FiltersButton, SortPick, type SortChoice } from '../../../shared/components/ListBar'
 import { useDiscoverTitles } from '../hooks/useDiscoverTitles'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { useMediaPrefs } from '../mediaPrefsStore'
 import { libraryKey } from '../listModel'
-import { isTrending, type DiscoverTab } from '../discoverModel'
+import { ignoredFilters, isTrending, type DiscoverSort, type DiscoverTab } from '../discoverModel'
 import { NO_PICKS, pickCount, tabsOf, type DiscoverPicks } from '../discoverPicks'
 import { kindMark } from '../typePick'
-import { FilterRow, ServicesPicker, SkeletonGrid } from './DiscoverFilters'
+import { DiscoverFilterSheet, ServicesPicker, SkeletonGrid } from './DiscoverFilters'
 import type { OpenMediaDetail, TypePick } from '../types'
 import { DISCOVER_GRID, PosterTile } from './PosterTile'
 import { MixedLine } from './MixedLine'
@@ -24,6 +26,11 @@ const AUTO_STEPS = 6
 /** 1.2k, 34k — how many people the TMDB score comes from. */
 const votes = (n?: number) => (!n ? '' : n >= 1000 ? `(${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k)` : `(${n})`)
 
+/** Each list has an order of its own until one is picked. */
+const SORTS: readonly SortChoice<'list' | DiscoverSort>[] = [
+  { value: 'list', label: 'List order' }, { value: 'popularity', label: 'Popular' }, { value: 'rating', label: 'Best rated' }, { value: 'newest', label: 'Newest' },
+]
+
 interface Props {
   type: TypePick
   onOpenDetail: OpenMediaDetail
@@ -32,7 +39,7 @@ interface Props {
 /**
  * Discover: trending, popular, top rated, in cinemas / on the air, upcoming,
  * Norway and your streaming services — filtered by genre, year and score,
- * 40 more of each type per "Show more", each cover with its library status. On
+ * 40 more of each type per "More", each cover with its library status. On
  * All the films and the shows stand in turns.
  */
 export function DiscoveryTabs({ type, onOpenDetail }: Props) {
@@ -56,7 +63,8 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
   const list = useDiscoverTitles(type, current, filters, services, !picking)
   const { items } = list
   const sequence = useMemo(() => items.map(x => ({ tmdbId: x.id, mediaType: x.type })), [items])
-  const count = pickCount(filters, type, current)
+  const count = pickCount({ ...filters, sort: null }, type, current)
+  const ignored = ignoredFilters(current, filters)
   // The tab row scrolls sideways on a phone; a › button says more lists sit beyond the edge.
   const tabsRef = useRef<HTMLDivElement>(null)
   const edges = useScrollEdges(tabsRef)
@@ -72,37 +80,36 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
 
   return (
     <section className="@container">
-      <div className="mb-3 flex items-center gap-2">
-        <TabTrack ref={tabsRef} role="tablist" aria-label="Discover">
-          {tabs.map(t => {
-            const on = t.key === 'today' ? isTrending(current) : current === t.key
-            return (
-              <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.key === 'today' && isTrending(current) ? current : t.key)} className="pill-tab press-feedback shrink-0">
-                {t.key === 'today' ? 'Trending' : t.label}
-              </button>
-            )
-          })}
-        </TabTrack>
-        {edges.right && (
-          <IconButton label="More lists" onClick={() => tabsRef.current?.scrollBy({ left: tabsRef.current.clientWidth * 0.7, behavior: 'smooth' })}>
-            <ChevronRight />
-          </IconButton>
-        )}
-        {/* Icon (+ count) on a narrow board, so more tabs fit beside it. */}
-        <Button size="sm" variant={count ? 'primary' : 'ghost'} icon={<SlidersHorizontal />} aria-expanded={showFilters} aria-label={`Filters${count ? ` (${count} on)` : ''}`} onClick={() => setShowFilters(v => !v)}>
-          <span className="hidden @[36rem]:inline">Filters</span>{count ? <span className="tabular-nums"><span className="hidden @[36rem]:inline"> · </span>{count}</span> : null}
-        </Button>
-        <IconButton label="Refresh now" onClick={list.refetch}>
-          <RefreshCw className={list.isFetching ? 'animate-spin' : ''} />
-        </IconButton>
-      </div>
-
-      {isTrending(current) && (
-        <div className="mb-3">
-          <SegmentedControl<DiscoverTab> value={current} onChange={setTab} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: 'This week' }]} />
+      <div className="mb-3 flex flex-col gap-2 @[64rem]:flex-row @[64rem]:items-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <TabTrack ref={tabsRef} role="tablist" aria-label="Discover">
+            {tabs.map(t => {
+              const on = t.key === 'today' ? isTrending(current) : current === t.key
+              return (
+                <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.key === 'today' && isTrending(current) ? current : t.key)} className="pill-tab press-feedback shrink-0">
+                  {t.key === 'today' ? 'Trending' : t.label}
+                </button>
+              )
+            })}
+          </TabTrack>
+          {edges.right && (
+            <IconButton label="More lists" onClick={() => tabsRef.current?.scrollBy({ left: tabsRef.current.clientWidth * 0.7, behavior: 'smooth' })}>
+              <ChevronRight />
+            </IconButton>
+          )}
         </div>
-      )}
-      {showFilters && <div className="mb-3"><FilterRow key={type} type={type} filters={filters} onApply={changeFilters} tab={current} trending={isTrending(current)} /></div>}
+        {/* The list's own choice: which days trend, else its order (Trending has none to pick). The same height on every list. */}
+        <div className="flex shrink-0 items-center gap-2 @[64rem]:ml-auto">
+          {isTrending(current)
+            ? <SegmentedControl<DiscoverTab> value={current} onChange={setTab} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: 'This week' }]} />
+            : <SortPick value={filters.sort ?? 'list'} options={SORTS} onChange={by => changeFilters({ ...filters, sort: by === 'list' ? null : by })} />}
+          <span className="flex-1" />
+          <FiltersButton picked={count} label={count ? `Filters (${count} on)` : 'Filters'} onClick={() => setShowFilters(true)} />
+          <RefreshButton what="this list" onClick={list.refetch} busy={list.isFetching} />
+        </div>
+      </div>
+      {showFilters && <DiscoverFilterSheet type={type} filters={filters} onChange={changeFilters} onClose={() => setShowFilters(false)} />}
+      {ignored.length > 0 && <p className="mb-2 text-meta text-fg-muted">This list ignores: {ignored.join(', ')}.</p>}
 
       {current === 'services' && !picking && (
         <p className="mb-2 text-meta text-fg-muted">
@@ -116,13 +123,13 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
       ) : list.isLoading ? (
         <SkeletonGrid />
       ) : list.isError ? (
-        <p className="text-body text-fg-muted">Couldn't load this list. {(list.error as Error)?.message} <button type="button" className="font-semibold text-accent-600" onClick={list.refetch}>Try again</button></p>
+        <FailedRead what="this list" error={list.error} where="Media → Discover" onRetry={list.refetch} retrying={list.isFetching} />
       ) : (
         <>
           {list.missing.map(t => <TypeMissing key={t} type={t} onRetry={list.retry} />)}
           {items.length === 0 ? (
             lookingFurther || list.isFetchingNextPage ? <SkeletonGrid count={6} />
-              : <p className="text-body text-fg-muted">{list.hasNextPage ? `Nothing in the first ${list.looked} titles matches — try Show more, or loosen the filters.` : 'Nothing matches — loosen the filters.'}</p>
+              : <EmptyLine>{list.hasNextPage ? `Nothing in the first ${list.looked} titles matches — try More, or loosen the filters.` : 'Nothing matches — loosen the filters.'}</EmptyLine>
           ) : (
           <ul className={DISCOVER_GRID}>
             {items.map(item => {
@@ -153,7 +160,7 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
           )}
           {list.hasNextPage && (
             <div className="mt-4 flex justify-center">
-              <Button onClick={list.fetchMore} loading={list.isFetchingNextPage}>Show more</Button>
+              <ShowMore onMore={list.fetchMore} what="titles" loading={list.isFetchingNextPage} />
             </div>
           )}
         </>

@@ -8,7 +8,8 @@ import { bookmarkDate, sortBookmarks } from '../bookmarks/bookmarkRules'
 import { useBookmarkStates, useBookmarks, useRemoveBookmark } from '../bookmarks/useBookmarks'
 import { useTmdbBasics } from '../hooks/useTMDB'
 import type { OpenMediaDetail } from '../types'
-import { CollapsibleCard } from './CollapsibleCard'
+import { CollapsibleCard } from '../../../shared/components/CollapsibleCard'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 /**
  * The films bookmarked for the weekly report (owner, 03.12.2026), nearest date first: poster, title, the Norwegian
@@ -22,9 +23,7 @@ export function BookmarkedList({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
     <CollapsibleCard title="Bookmarked" icon={<Bookmark />} loading={list.isLoading}
       badge={count > 0 ? <span className="count-badge"><Rolling>{count}</Rolling></span> : undefined}>
       {list.isError ? (
-        <p className="text-body text-fg-muted">
-          Couldn't load the bookmarks: {(list.error as Error)?.message} <button type="button" className="font-semibold text-accent-600" onClick={() => { void list.refetch() }}>Try again</button>
-        </p>
+        <FailedRead what="the bookmarks" error={list.error} where="Media → Bookmarked" onRetry={() => { void list.refetch() }} retrying={list.isFetching} />
       ) : count === 0 ? null : (
         <BookmarkRows onOpenDetail={onOpenDetail} />
       )}

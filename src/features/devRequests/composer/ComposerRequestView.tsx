@@ -216,7 +216,7 @@ export function ComposerRequestView({ target, readPage, onPick, onQuote, mouse, 
             <span className="sr-only @[26rem]:not-sr-only">Prompt</span>
           </Button>
           <Button variant="primary" size="sm" icon={target.kind === 'new' ? <Plus /> : <Check />} loading={pending} disabled={!fields.title.trim() || (target.kind === 'edit' && !editDraft)} onClick={save} title={mouse ? `${target.kind === 'new' ? 'Add request' : 'Save'} (Ctrl/⌘+Enter)` : undefined}>
-            {target.kind === 'new' ? 'Add request' : 'Save'}
+            {target.kind === 'new' ? 'Add' : 'Save'}
           </Button>
         </span>
       </footer>

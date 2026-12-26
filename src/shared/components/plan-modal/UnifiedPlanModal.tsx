@@ -539,7 +539,7 @@
 //  2026-10-13 · v14 · One delete flow + faster saves (migration 144):
 //                    Delete goes through the shared delete hooks' run(): it
 //                    asks, deletes with one call that returns what went with
-//                    the row, and says "Task deleted · Undo" (Undo puts back
+//                    the row, and says "Item deleted · Undo" (Undo puts back
 //                    the same rows — slot, skip, links — and makes the Calendar
 //                    event again). Save is no longer "Saving…" while the
 //                    question is open. Unscheduling deletes the slot in the
@@ -764,7 +764,6 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertCircle } from 'lucide-react'
 import { toast, useCalendarStore } from '../../../app/store'
 import { useItemCalendarApp } from '../../../features/calendar/areas/useItemCalendarApp'
 import { useCalendarPrefs } from '../../../features/calendar/areas/useCalendarPrefs'
@@ -795,7 +794,8 @@ import { cleanDetails } from '../../../features/items/categoryDetails'
 import { useLibraryEntryForPlan } from '../../../features/items/useItemDetails'
 import { useRepeatDayDetails } from '../../../features/items/useWorkLog'
 import { entityModal } from '../../modals/useEntityModal'
-import { Button, SegmentedControl, Skeleton } from '../../ui'
+import { Button, EmptyLine, SegmentedControl, Skeleton } from '../../ui'
+import { FailedRead } from '../FailedRead'
 import { todayStr } from '../../utils/dateUtils'
 import { ItemForm } from './ItemForm'
 import { FillButton, FillPanel, FillWaitLine } from './ItemFill'
@@ -1359,11 +1359,7 @@ export function UnifiedPlanModal({
   const body = (
     <>
       {loadError ? (
-        <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <AlertCircle className="h-6 w-6 text-danger" aria-hidden />
-          <p className="text-body text-fg-2">{loadError.message}</p>
-          {loadError.onRetry && <Button size="sm" onClick={loadError.onRetry}>Try again</Button>}
-        </div>
+        loadError.onRetry ? <FailedRead what="this item" title={loadError.message} onRetry={loadError.onRetry} /> : <EmptyLine>{loadError.message}</EmptyLine>
       ) : loading ? (
         <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
           <Skeleton className="h-12 w-full" rounded="rounded-row" />

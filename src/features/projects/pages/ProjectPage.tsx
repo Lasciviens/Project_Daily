@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, FolderKanban } from 'lucide-react'
-import { Button, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton, useBoardStep } from '../../../shared/ui'
-import { ErrorNotice } from '../../../shared/components/ErrorNotice'
+import { EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton, useBoardStep } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
 import type { Task } from '../../todo/types'
 import { useAllPhases, useBlocks, useEntries, useMoveBlock, useProjectTasks, useProjects } from '../hooks/useProjects'
@@ -40,14 +40,10 @@ export function ProjectPage() {
     return (
       <PageContainer>
         <PageHeader title="Project" />
-        <EmptyState
-          className="max-w-md" bordered icon={<FolderKanban />}
-          title={projectsQ.isError ? "Couldn't load this project" : 'This project isn’t here any more'}
-          description={projectsQ.isError ? undefined : 'It may have been deleted.'}
-          action={projectsQ.isError
-            ? <Button size="sm" onClick={() => { void projectsQ.refetch() }}>Try again</Button>
-            : <Link to="/projects" className="btn-secondary btn-sm">All projects</Link>}
-        />
+        {projectsQ.isError
+          ? <FailedRead what="this project" error={projectsQ.error} onRetry={() => { void projectsQ.refetch() }} className="max-w-md" />
+          : <EmptyState className="max-w-md" bordered icon={<FolderKanban />} title="This project isn’t here any more" description="It may have been deleted."
+              action={<Link to="/projects" className="btn-secondary btn-sm">All projects</Link>} />}
       </PageContainer>
     )
   }
@@ -98,7 +94,7 @@ function ProjectBoardView({ project, phases, tasks, blocks, entries, loading, er
     header: <ProjectHeaderCard project={project} summary={summary} current={current} logBlock={logBlock} onNewTask={onNewTask} />,
     main: (
       <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
-        {error && <ErrorNotice where="project page" error={error.error} onRetry={error.retry} title="Part of this project didn’t load." />}
+        {error && <FailedRead what="part of this project" where="project page" error={error.error} onRetry={error.retry} />}
         {loading ? <Skeleton rounded="rounded-card" className="h-72" /> : (
           <MainTrack project={project} phases={ordered} tasks={tasks} blocks={blocks} entriesOf={entriesOf}
             currentId={current?.id ?? null} focusAdd={focusAdd} />

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { AddLine } from '../../../shared/components/AddLine'
 import { Sheet } from '../../../shared/components/Sheet'
 import { confirmDelete } from '../../../shared/modals'
-import { Button, IconButton, TonePill, Truncate } from '../../../shared/ui'
+import { DeleteButton, TonePill, Truncate } from '../../../shared/ui'
 import {
   useGoogleTaskLists, useCreateGoogleTaskList, useRenameGoogleTaskList, useDeleteGoogleTaskList,
   type GoogleTaskListRow,
@@ -62,9 +62,7 @@ function ListRow({ list }: { list: GoogleTaskListRow }) {
       )}
       {list.is_default && <TonePill tone="accent" className="shrink-0">Default</TonePill>}
       {!list.is_default && (
-        <IconButton label="Delete list" onClick={deleteList} disabled={remove.isPending} className="text-fg-faint hover:text-danger">
-          <X aria-hidden />
-        </IconButton>
+        <DeleteButton label={`Delete ${list.title}`} onClick={deleteList} disabled={remove.isPending} />
       )}
     </div>
   )
@@ -80,9 +78,7 @@ export function GoogleTaskListsSheet({ open, onClose }: Props) {
   const [newTitle, setNewTitle] = useState('')
 
   function addList() {
-    const trimmed = newTitle.trim()
-    if (!trimmed) return
-    create.mutate(trimmed, { onSuccess: () => setNewTitle('') })
+    create.mutate(newTitle.trim(), { onSuccess: () => setNewTitle('') })
   }
 
   return (
@@ -96,19 +92,7 @@ export function GoogleTaskListsSheet({ open, onClose }: Props) {
         )}
         {lists.map(l => <ListRow key={l.id} list={l} />)}
 
-        <div className="mt-2 flex items-center gap-2">
-          <input
-            value={newTitle}
-            aria-label="New list name"
-            onChange={e => setNewTitle(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') addList() }}
-            placeholder="New list name…"
-            className="input flex-1"
-          />
-          <Button variant="primary" onClick={addList} loading={create.isPending} disabled={!newTitle.trim()}>
-            Add list
-          </Button>
-        </div>
+        <AddLine value={newTitle} onChange={setNewTitle} onAdd={addList} busy={create.isPending} label="New list name" placeholder="New list name" addLabel="Add list" name="google-list" className="mt-2" />
       </div>
     </Sheet>
   )

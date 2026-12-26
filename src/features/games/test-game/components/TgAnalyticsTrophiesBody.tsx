@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { Trophy } from 'lucide-react'
 import type { PsnTrophyTitle } from '../../api/psnApi'
 import { TGA_BAR, TGA_TINT, fmtInt, plural } from './tgAnalyticsFormat'
 import { TGA_TROPHY_GRADES, titlePlatform, titleProgress, trophyStats } from './tgAnalyticsTrophiesModel'
@@ -31,7 +30,7 @@ export function TgAnalyticsTrophiesSkeleton() {
 export function TgAnalyticsTrophiesBody({ titles }: { titles: PsnTrophyTitle[] }) {
   const s = useMemo(() => trophyStats(titles), [titles])
   if (!s.titles) {
-    return <TgAnalyticsEmpty icon={Trophy} title="No trophy sets yet" hint="Trophy sets appear here once PlayStation reports a game you’ve played." />
+    return <TgAnalyticsEmpty title="No trophy sets yet" hint="Trophy sets appear here once PlayStation reports a game you’ve played." />
   }
   return (
     <div className="grid gap-6 @[40rem]:grid-cols-2 @[40rem]:gap-8">

@@ -28,7 +28,7 @@ const RAW_LISTS = [
   'src/features/devRequests/components/PropertyPills.tsx',
   'src/features/home/components/CurrencyConverter.tsx',
   'src/features/home/components/ruter/StopSearchInput.tsx', 'src/features/recipes/components/AssignMealModal.tsx',
-  'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/RecipeModalFoodLink.tsx',
+  'src/features/recipes/components/RecipeModalFoodLink.tsx',
   'src/features/recipes/components/foodLogKit.tsx', 'src/features/supplements/components/WhatField.tsx',
   'src/features/training/components/ExerciseProgressChart.tsx', 'src/features/training/components/RelativeStrengthChart.tsx',
   'src/features/training/components/RoutineFormParts.tsx', 'src/shared/components/CommandPalette.tsx',
@@ -38,10 +38,9 @@ const RAW_LISTS = [
 const SELECT = 'src/shared/components/Select.tsx'
 
 /** The native selects left. plan-modal/fields.tsx's ChipSelect serves the sheets outside the item screen (the supplements'
- *  schedule, Food's amount rows) and shopKit's chip is the same: the select lies unseen over a chip. */
+ *  schedule, Food's amount rows): the select lies unseen over a chip. */
 const NATIVE_SELECTS = [
   SELECT,
-  'src/features/shop/components/shopKit.tsx',
   'src/shared/components/plan-modal/fields.tsx',
 ]
 

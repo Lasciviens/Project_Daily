@@ -666,28 +666,21 @@ export function queueInsights(games: readonly TgGame[]): QueueInsights {
 // ─── Rating ──────────────────────────────────────────────────────────────────
 
 /**
- * `games.rating` is 0–10 (migration 089); the design shows it out of 5.
- * Exact, not rounded to a half star: a 9.5 is 4.75 stars and reads "4.75/5" —
- * rounding it to 5 would claim a rating nobody gave. Two decimals at most.
+ * The owner's rating as `games.rating` holds it, 0–10 (migration 089). Exact: a 9.5 reads "9.5", never rounded into a
+ * rating nobody gave; two decimals at most. Null: not rated, or nothing a number can be read from.
  */
-export function starsFromRating(rating: number | null | undefined): number | null {
+export function ratingOf(rating: number | null | undefined): number | null {
   if (rating == null) return null
   const r = Number(rating)
   if (!Number.isFinite(r)) return null
-  return Math.round(Math.min(10, Math.max(0, r)) * 50) / 100
+  return Math.round(Math.min(10, Math.max(0, r)) * 100) / 100
 }
 
-/** Clicks set whole or half stars, written back on the 0–10 scale. */
-export function ratingFromStars(stars: number): number {
-  return Math.min(10, Math.max(0, Math.round(stars * 2)))
-}
+/** What the stars write: whole points, half a star each. */
+export const ratingToSave = (rating: number): number => Math.min(10, Math.max(0, Math.round(rating)))
 
-/** "4.0" · "4.5" · "4.75" — whole stars keep one decimal like the design. */
-export function formatStars(stars: number | null): string {
-  if (stars == null || !Number.isFinite(stars)) return '—'
-  const s = Math.round(stars * 100) / 100
-  return Number.isInteger(s) ? s.toFixed(1) : String(s)
-}
+/** "8" · "9.5" */
+export const formatRating = (rating: number | null): string => (rating == null || !Number.isFinite(rating) ? '—' : String(Math.round(rating * 100) / 100))
 
 // ─── Images ──────────────────────────────────────────────────────────────────
 
@@ -935,7 +928,7 @@ export function cardMeta(g: TgGame, sort: TgSort, playtime: (minutes: number) =>
 }
 
 /**
- * The sort's own number for a cover's line, where the stars stand otherwise: a list sorted by play time, year, length
+ * The sort's own number for a cover's line, where the owner's rating stands otherwise: a list sorted by play time, year, length
  * or IGDB score shows it. Null for the sorts a cover answers already (title, rating) or has no room for (a date, a
  * series' name: those are in the cover's tooltip, cardMeta).
  */
@@ -943,7 +936,7 @@ export function sortFigure(g: TgGame, sort: TgSort): string | null {
   switch (sort) {
     case 'playtime':
     case 'playtime-asc': {
-      // Its largest unit only: beside "Completed" on a phone's cover there is room for "9d", not "9d 12h 56m".
+      // Its largest unit only: "9d" is read at a glance over a wall of covers, not "9d 12h 56m".
       const m = Math.round((playSeconds(g) ?? 0) / 60)
       return m <= 0 ? '—' : m >= 1440 ? `${Math.floor(m / 1440)}d` : m >= 60 ? `${Math.floor(m / 60)}h` : `${m}m`
     }

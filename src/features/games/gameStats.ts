@@ -177,12 +177,13 @@ export function sortByRecentlyPlayed<T extends PlayStatRow>(games: T[]): T[] {
 
 export type StatsWindow = '7d' | '30d' | '90d' | '365d' | 'all'
 
+/** The words of shared/utils/periodWord (this file imports nothing). */
 export const STATS_WINDOWS: { key: StatsWindow; label: string; days: number | null }[] = [
-  { key: '7d',   label: 'Last week',    days: 7 },
-  { key: '30d',  label: 'Last 30 days', days: 30 },
-  { key: '90d',  label: 'Last 3 months', days: 90 },
-  { key: '365d', label: 'Last year',    days: 365 },
-  { key: 'all',  label: 'All time',     days: null },
+  { key: '7d',   label: '7 days',   days: 7 },
+  { key: '30d',  label: '30 days',  days: 30 },
+  { key: '90d',  label: '90 days',  days: 90 },
+  { key: '365d', label: '1 year', days: 365 },
+  { key: 'all',  label: 'All time',      days: null },
 ]
 
 /**

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { wishPeriodLabel } from '../../wishes/wishRules'
-import { Skeleton, ToneDot, Truncate, cx } from '../../../shared/ui'
+import { FoldArrow, Skeleton, ToneDot, Truncate } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import type { WishItem } from '../../wishes/types'
 
@@ -76,11 +76,8 @@ export function UndatedThisWeek({ floating }: { floating: readonly Task[] }) {
         aria-expanded={open}
         className="flex min-h-[44px] w-full items-center justify-between rounded-row px-1 text-left"
       >
-        <span className="section-label">This week — no date</span>
-        <span className="flex items-center gap-1 text-meta tabular-nums text-fg-muted">
-          {floating.length}
-          <ChevronDown className={cx('h-4 w-4 transition-transform duration-150', open && 'rotate-180')} aria-hidden />
-        </span>
+        <span className="flex items-center gap-2"><span className="section-label">This week — no date</span><span className="count-badge">{floating.length}</span></span>
+        <FoldArrow open={open} />
       </button>
       {open && (
         <div className="mt-1">

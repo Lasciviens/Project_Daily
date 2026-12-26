@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FolderKanban, Plus } from 'lucide-react'
 import { Button, EmptyState, PageContainer, PageHeader, SegmentedControl, Skeleton } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useEntityModal } from '../../../shared/modals'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useAllPhases, useOpenQuestions, useProjectTasks, useProjects } from '../hooks/useProjects'
@@ -102,10 +103,7 @@ export function ProjectsPage() {
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} rounded="rounded-card" className="h-[9.625rem]" />)}
         </div>
       ) : projectsQ.isError ? (
-        <EmptyState
-          className="max-w-md" bordered title="Couldn't load your projects"
-          action={<Button size="sm" onClick={() => { void projectsQ.refetch() }}>Try again</Button>}
-        />
+        <FailedRead what="your projects" error={projectsQ.error} onRetry={() => { void projectsQ.refetch() }} className="max-w-md" />
       ) : projects.length === 0 ? (
         <EmptyState
           className="max-w-md" bordered icon={<FolderKanban />}

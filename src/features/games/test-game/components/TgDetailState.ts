@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { create } from 'zustand'
 import { useSetPlayStatus, useUpdateGame } from '../../hooks/useGames'
-import { isUndecidedStatus, starsFromRating, ratingFromStars, type TgGame } from '../testGameModel'
+import { isUndecidedStatus, ratingOf, ratingToSave, type TgGame } from '../testGameModel'
 import type { PlayStatus } from '../../types'
 
 // Instant feedback for the detail panel's status and rating controls.
@@ -50,9 +50,10 @@ export interface DetailState {
   /** Hidden automatically: a Steam app whose store type is not a game, with
    *  no deliberate status yet (see `isHiddenRow`). */
   autoHidden: boolean
-  stars: number | null
+  /** 0–10. */
+  rating: number | null
   setStatus: (next: PlayStatus) => void
-  setStars: (stars: number | null) => void
+  setRating: (rating: number | null) => void
 }
 
 export function useDetailState(game: TgGame): DetailState {
@@ -88,8 +89,8 @@ export function useDetailState(game: TgGame): DetailState {
     statusMutate({ id, status: next }).catch(() => drop(id, 'status', stamp))
   }, [id, stamp, status, statusOverride, game, patch, drop, statusMutate])
 
-  const setStars = useCallback((stars: number | null) => {
-    const next = stars == null ? null : ratingFromStars(stars)
+  const setRating = useCallback((picked: number | null) => {
+    const next = picked == null ? null : ratingToSave(picked)
     if (next === rating) return
     patch(id, { rating: { value: next, stamp } })
     updateMutate({ id, patch: { rating: next } }).catch(() => drop(id, 'rating', stamp))
@@ -99,8 +100,8 @@ export function useDetailState(game: TgGame): DetailState {
     status,
     hiddenByStatus: status === 'hidden',
     autoHidden,
-    stars: starsFromRating(rating),
+    rating: ratingOf(rating),
     setStatus,
-    setStars,
+    setRating,
   }
 }

@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { SectionLabel } from '../../../shared/ui'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import type { useInYourLibrary } from '../hooks/useInYourLibrary'
@@ -12,9 +12,9 @@ export function InYourLibrary({ strip, all, closest, type, onLibrary, onOpenDeta
   const sequence = strip.map(i => ({ tmdbId: i.tmdbId, mediaType: i.mediaType }))
   return (
     <div className="mb-3 border-b border-line pb-3">
-      <div className="mb-1 flex items-center justify-between gap-2">
+      <div className="-mb-0.5 -mr-1.5 -mt-1.5 flex items-center justify-between gap-2">
         <SectionLabel>In your library · {closest ? 'closest match' : all.toLocaleString('en-GB')}</SectionLabel>
-        <button type="button" title="Library — open it with the same words" onClick={onLibrary} className="flex min-h-[32px] items-center text-meta font-semibold text-accent-600">Library<ChevronRight aria-hidden className="h-4 w-4" /></button>
+        <HeadingLink tip="Library — open it with the same words" onClick={onLibrary}>Library</HeadingLink>
       </div>
       <PagedStrip noun="titles" className="flex gap-2.5 pb-1">
         {strip.map(i => (

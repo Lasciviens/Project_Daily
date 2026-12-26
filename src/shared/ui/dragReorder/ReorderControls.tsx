@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowDown, ArrowUp, ChevronsUp, MoreHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUp } from 'lucide-react'
 import { IconButton } from '../Button'
 import { cx } from '../cx'
+import { MoreButton } from '../RowMenu'
 
 interface Props {
   /** The row's name, for the buttons' descriptions. */
@@ -44,9 +45,7 @@ export function ReorderControls({ name, index: n, count, onMove, children, wide 
       <IconButton label={`Move ${name} down`} disabled={disabled || n === count - 1} onClick={e => onMove(n + 1, e.currentTarget)} className={inRow}><ArrowDown /></IconButton>
       {(children || (count > 1 && !disabled)) && (
         <Menu as="div" className={cx(!children && narrowOnly)}>
-          <MenuButton className="icon-btn" aria-label={`More for ${name}`} title={`More for ${name}`}>
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </MenuButton>
+          <MenuButton as={MoreButton} label={`More for ${name}`} />
           <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             {!disabled && top && n > 1 && (
               <MenuItem>

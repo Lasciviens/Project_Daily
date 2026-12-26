@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { useCreateHevyRoutineFolder } from '../hooks/useHevyRoutines'
 import { HEVY_TITLE_MAX, routineFolderTitle } from '../hevyEnums'
 
@@ -30,10 +30,9 @@ export function CreateRoutineFolderModal({ open, onClose }: { open: boolean; onC
       size="xs"
       dismissible={!create.isPending}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={close} disabled={create.isPending} className="w-full sm:w-auto">Cancel</Button>
-          <Button variant="primary" onClick={submit} loading={create.isPending} className="w-full sm:w-auto">Create folder</Button>
-        </div>
+        <FormFooter onCancel={close} busy={create.isPending}>
+          <Button variant="primary" onClick={submit} loading={create.isPending}>Add</Button>
+        </FormFooter>
       }
     >
       <form onSubmit={e => { e.preventDefault(); void submit() }}>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, SwitchLine } from '../../../shared/ui'
+import { Button, FormFooter, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useDeleteSubscription, useSaveSubscription } from '../hooks/useSubscriptions'
 import {
@@ -61,7 +61,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
 
   async function handleDelete() {
     if (!sub) return
-    const result = await remove.run([sub.id], { title: 'Remove this subscription?', message: sub.name ?? undefined, confirmLabel: 'Remove', done: 'Subscription removed' })
+    const result = await remove.run([sub.id], { title: 'Delete this subscription?', message: sub.name ?? undefined, confirmLabel: 'Delete', done: 'Subscription deleted' })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
@@ -71,13 +71,11 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
       onClose={onClose}
       size="sm"
       dismissible={!busy}
-      title={sub ? 'Edit subscription' : 'Add subscription'}
+      title={sub ? 'Edit subscription' : 'New subscription'}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          {sub && <Button block className="sm:mr-auto sm:w-auto" variant="danger" onClick={() => { void handleDelete() }} disabled={busy}>Remove</Button>}
-          <Button block className="sm:w-auto" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button block className="sm:w-auto" type="submit" form={FORM_ID} variant="primary" loading={save.isPending} disabled={!valid || priceBad}>Save</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={busy} onDelete={sub ? () => { void handleDelete() } : undefined} deleteLabel="Delete subscription">
+          <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending} disabled={!valid || priceBad}>Save</Button>
+        </FormFooter>
       }
     >
       <form id={FORM_ID} className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>

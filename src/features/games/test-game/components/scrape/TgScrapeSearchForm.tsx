@@ -1,11 +1,11 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, Pencil, Search, X } from 'lucide-react'
+import { Pencil, Search, X } from 'lucide-react'
 import { useSsSystems } from '../../../scraper/useScrape'
 import type { SsSystem } from '../../../scraper/ssApi'
 import { searchableLength } from '../../../scraper/ssPlan'
 import { fieldErrors, formProblem, romFilled, searchBy, withSearchBy, type SearchBy, type SearchForm } from './tgScrapeModel'
 import { TgChip, TgSegmented } from './TgScrapeParts'
-import { Button, IconButton, Truncate, cx } from '../../../../../shared/ui'
+import { Button, FoldArrow, IconButton, Truncate } from '../../../../../shared/ui'
 import { Select } from '../../../../../shared/components/Select'
 
 /** ES-DE folder → the ScreenScraper system it means (lowest id wins, the rule
@@ -20,7 +20,7 @@ function resolveFolder(systems: SsSystem[], folder: string): SsSystem | null {
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-meta font-medium text-fg-2">{label}{hint && <span className="ml-1 font-normal text-fg-muted">{hint}</span>}</span>
+      <span className="field-label !mb-0">{label}{hint && <span className="ml-1.5 text-meta font-normal normal-case tracking-normal text-fg-muted">{hint}</span>}</span>
       {children}
       {error && <span className="text-meta text-danger">{error}</span>}
     </label>
@@ -134,7 +134,7 @@ export function TgScrapeSearchForm({ form, onChange, onSearch, searching, hasTar
                 : 'A hash finds the exact dump, even under another name'}
             </Truncate>
           </span>
-          <ChevronDown className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', !romOpen && '-rotate-90')} aria-hidden />
+          <FoldArrow open={romOpen} />
         </button>
         {romOpen && (
           <div id={romId} className="grid grid-cols-1 gap-3 border-t border-line p-3 sm:grid-cols-2">
@@ -165,7 +165,7 @@ export function TgScrapeSearchForm({ form, onChange, onSearch, searching, hasTar
         )}
       </div>
 
-      <Button type="submit" variant="primary" block icon={<Search className={cx(searching && 'animate-pulse')} />} disabled={!!problem || searching}>{searching ? 'Searching…' : 'Search'}</Button>
+      <Button type="submit" variant="primary" block icon={<Search />} disabled={!!problem} loading={searching}>Search</Button>
       {problem && <p className="-mt-1 text-center text-meta text-fg-muted">{problem}</p>}
       {!hasTarget && <p className="-mt-1 text-center text-meta text-fg-muted">No game picked — you can look at results, just not save them.</p>}
     </form>

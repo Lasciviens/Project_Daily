@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Plus, ShoppingBag, Undo2 } from 'lucide-react'
-import { Rolling, Button, EmptyState, PageBoard, RowList, Skeleton, cx } from '../../../shared/ui'
+import { Plus, ShoppingBag, Undo2 } from 'lucide-react'
+import { FoldArrow, Rolling, Button, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useTasksByIds } from '../../todo/hooks/useTodos'
 import { usePlanThis } from '../../items/usePlanThis'
-import { useFoldedFilters } from '../hooks/useFoldedFilters'
 import { useBuyNow, useDeleteShopItems, useShopItems, useUpdateShopItem } from '../hooks/useShop'
 import { useShopRates } from '../hooks/useShopRates'
 import { useShopLinks, useShopMoney } from '../hooks/useShopMoney'
@@ -42,7 +41,6 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
   const update = useUpdateShopItem()
   const remove = useDeleteShopItems()
   const today = todayStr()
-  const folded = useFoldedFilters()
   const [filters, setFilters] = useState<WishlistFilters>(NO_FILTERS)
   const [sort, setSort] = useState<ShopSort>('priority')
   const [showDropped, setShowDropped] = useState(false)
@@ -176,9 +174,9 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
       {dropped.length > 0 && (
         <section>
           <button title="Dropped — not any more" type="button" aria-expanded={showDropped} onClick={() => setShowDropped(s => !s)}
-            className="flex min-h-[44px] items-center gap-1.5 text-body font-semibold text-fg-muted transition-colors hover:text-fg-2">
-            <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', showDropped && 'rotate-180')} />
+            className="flex min-h-[44px] w-full items-center gap-1.5 text-body font-semibold text-fg-muted transition-colors hover:text-fg-2">
             Dropped <span className="count-badge"><Rolling>{dropped.length}</Rolling></span>
+            <FoldArrow open={showDropped} className="ml-auto" />
           </button>
           {showDropped && (
             <RowList as="ul" className="mt-1 flex max-w-2xl flex-col divide-y divide-line group-box rounded-card">
@@ -204,7 +202,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
       stackGap="gap-4"
       sections={{
         filters: showFilters && (
-          <ShopFilters filters={filters} onChange={setFilters} sort={sort} onSort={setSort} categories={categories} collapsible={folded}
+          <ShopFilters filters={filters} onChange={setFilters} sort={sort} onSort={setSort} categories={categories} shown={shown.length}
             fold={<FoldAll keys={groups.map(g => g.key)} collapsed={fold.collapsed} onSet={fold.setAll} pending={tilesLoading} />} />
         ),
         groups: groupsSection,

@@ -1,4 +1,3 @@
-import { Sparkles } from 'lucide-react'
 import type { TgGame } from '../testGameModel'
 import { fmtScore, worthNextSubline } from './tgAnalyticsCollection'
 import { openGame } from '../../openGame'
@@ -53,7 +52,7 @@ export function TgAnalyticsWorthNext({ items, windowed = false, className = '' }
         </>
       ) : (
         <TgAnalyticsEmpty
-          icon={Sparkles} title="Nothing to suggest"
+          title="Nothing to suggest"
           hint="Nothing unplayed scores 80 or more — or scores haven’t been scraped yet."
         />
       )}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { CalendarCheck, CalendarPlus } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, MetaLine, SectionLabel, SkeletonText } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { EmptyLine, MetaLine, SectionLabel, ShowAll, SkeletonText } from '../../../shared/ui'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { osloParts } from '../footballModel'
 import { usePlanIt, usePlannedTasks, useTeamFixtures } from '../hooks/useFootball'
@@ -28,13 +29,8 @@ export function TeamFixtures({ teamId }: { teamId: string }) {
     <section className="flex flex-col gap-1">
       <SectionLabel>Coming up</SectionLabel>
       {fixtures.isLoading ? <SkeletonText lines={3} />
-        : fixtures.isError ? (
-          <p className="text-body text-fg-muted">
-            The fixtures couldn't be read from ESPN.{' '}
-            <button type="button" className="font-semibold text-accent-600" onClick={() => { void fixtures.refetch() }}>Try again</button>
-          </p>
-        )
-        : coming.length === 0 ? <p className="text-body text-fg-muted">ESPN has no coming matches for this club yet.</p>
+        : fixtures.isError ? <FailedRead what="the fixtures" onRetry={() => { void fixtures.refetch() }} retrying={fixtures.isFetching} />
+        : coming.length === 0 ? <EmptyLine>ESPN has no coming matches for this club yet.</EmptyLine>
         : (
           <ul className="-mx-1 flex flex-col">
             {shown.map(m => {
@@ -62,11 +58,7 @@ export function TeamFixtures({ teamId }: { teamId: string }) {
             })}
           </ul>
         )}
-      {coming.length > FIRST && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(v => !v)}>
-          {all ? 'Show fewer' : `Show all ${coming.length}`}
-        </Button>
-      )}
+      {coming.length > FIRST && <ShowAll open={all} onToggle={() => setAll(v => !v)} total={coming.length} what="matches" className="self-start" />}
     </section>
   )
 }

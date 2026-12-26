@@ -9,6 +9,7 @@ import { RoutesTab } from './ruter/RoutesTab'
 import { SettingsTab } from './ruter/SettingsTab'
 import { fmtMinsAgo } from './ruter/transitUtils'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { Button } from '../../../shared/ui'
 
 type Tab = 'routes' | 'departures' | 'settings'
 
@@ -90,24 +91,14 @@ function LocationAge({ now }: { now: number }) {
   // The phone is never asked on opening the app: a tap asks it (and its prompt, once).
   if (geo && geo.source !== 'gps') {
     return (
-      <button title="Use my location" type="button" onClick={() => void askLocation()} disabled={isFetching}
-        className="ml-auto inline-flex min-h-[44px] items-center gap-1 px-2 text-micro font-semibold text-accent-600 disabled:opacity-50">
-        <MapPin aria-hidden className="h-3 w-3" />{isFetching ? 'Locating…' : 'My location'}
-      </button>
+      <Button size="sm" variant="ghost" tip="My location — use it as the start" icon={<MapPin />} loading={isFetching} onClick={() => void askLocation()} className="ml-auto text-accent-600">My location</Button>
     )
   }
   if (geo?.source !== 'gps') return null
   return (
     <p className="ml-auto flex items-center gap-1.5 text-micro text-fg-muted" title={`Location from ${fmtMinsAgo(dataUpdatedAt, now)}`}>
       <MapPin aria-hidden className="h-3 w-3" /><span className="hidden sm:inline">Location from</span> {fmtMinsAgo(dataUpdatedAt, now)}
-      <button
-        type="button"
-        onClick={() => void refetch()}
-        disabled={isFetching}
-        className="min-h-[44px] min-w-[44px] px-2 font-semibold text-accent-600 disabled:opacity-50"
-      >
-        {isFetching ? 'Updating…' : 'Update'}
-      </button>
+      <Button size="sm" variant="ghost" loading={isFetching} onClick={() => void refetch()} className="text-accent-600">Update</Button>
     </p>
   )
 }

@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
+import { Gamepad2 } from 'lucide-react'
 import { useSteamProfile, useSteamOwnedGames, useSteamLevelBadges } from '../hooks/useSteam'
 import { SteamGameModal } from './SteamGameModal'
 import { steamGameHeaderUrl, fetchSteamAppTypes, type SteamGame } from '../api/steamApi'
@@ -13,8 +14,9 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import { useLibraryGames } from '../hooks/useGames'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
-import { Select } from '../../../shared/components/Select'
-import { SwitchLine } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
+import { EmptyState, RefreshButton, SwitchLine } from '../../../shared/ui'
 
 // Steam integration — read-only proxy through the `steam-api` edge function
 // (personal Web API key + SteamID64 in Vault). Everything about the user is a
@@ -29,10 +31,10 @@ const PERSONA_STATE: Record<number, string> = {
 
 type SortKey = 'playtime' | 'recent' | 'name'
 
-const SORTS: { v: SortKey; label: string }[] = [
-  { v: 'playtime', label: 'By playtime' },
-  { v: 'recent', label: 'Last played' },
-  { v: 'name', label: 'A → Z' },
+const SORTS: readonly SortChoice<SortKey>[] = [
+  { value: 'playtime', label: 'By playtime' },
+  { value: 'recent', label: 'Last played' },
+  { value: 'name', label: 'A → Z' },
 ]
 
 function relativeDay(unix?: number): string | null {
@@ -206,10 +208,7 @@ export function SteamTab() {
         </div>
         <div className="flex items-center gap-2">
           <ImportProviderButton library="steam" source="steam" games={importRows} />
-          <button onClick={() => qc.invalidateQueries({ queryKey: ['steam'] })}
-            className="btn-secondary btn-sm">
-            🔄 Refresh
-          </button>
+          <RefreshButton what="your Steam games" onClick={() => { void qc.invalidateQueries({ queryKey: ['steam'] }) }} busy={owned.isFetching} />
         </div>
       </div>
 
@@ -217,23 +216,17 @@ export function SteamTab() {
 
       {owned.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>}
       {owned.error && (owned.error as Error).message !== 'not_configured' && (
-        <div className="text-body text-danger py-8 text-center">Couldn't load games: {(owned.error as Error).message}</div>
+        <FailedRead what="your Steam games" error={owned.error} where="Games → Steam" onRetry={() => { void owned.refetch() }} retrying={owned.isFetching} />
       )}
       {!owned.isLoading && !owned.error && (owned.data?.games.length ?? 0) === 0 && (
-        <div className="text-center py-12 text-fg-muted text-body">
-          No games found — "Game details" may be private on your Steam profile.
-        </div>
+        <EmptyState bordered icon={<Gamepad2 />} title="No games found" description="“Game details” may be private on your Steam profile." />
       )}
 
       {(owned.data?.games.length ?? 0) > 0 && (
         <>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
-              className="input min-w-[9rem] max-w-xs flex-1" />
-            <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
-              className="select w-auto">
-              {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
-            </Select>
+            <ListSearch name="steam-games" label="Search games" placeholder="Search games…" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
+            <SortPick value={sort} options={SORTS} onChange={setSort} />
             {/* Only offered once something is actually hidden: a toggle that
                 would change nothing is noise. */}
             {hiddenCount > 0 && (
