@@ -4,7 +4,7 @@ import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, s
 import { formatMonthYear, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, Checkbox, KeepRoom, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, Checkbox, KeepRoom, TonePill, Truncate, cx, dayCircle } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { useRememberedCount } from '../../../shared/hooks/useLayoutMemory'
@@ -185,17 +185,16 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
                   withLines ? 'items-stretch border px-1.5 pb-1.5 pt-1' : 'items-center py-1',
                   // A day of another month is its number only: it never stretches to its week's room.
                   !inMonth && 'self-start',
-                  selected ? 'border-transparent bg-accent-50 ring-2 ring-inset ring-accent-500'
-                    : clickable ? 'border-line hover:bg-surface-hover'
+                  clickable ? 'border-line hover:bg-surface-hover'
                     : inMonth ? 'border-line'
                     : 'cursor-default border-transparent opacity-50',
                 )}
               >
                 <span className={cx(
-                  'grid h-7 min-w-[1.75rem] place-items-center rounded-full px-1 font-semibold',
+                  dayCircle({ chosen: selected, today: current }, 'h-7 min-w-[1.75rem] font-semibold'),
                   withLines ? 'self-start' : 'self-center',
                   big ? 'text-ui' : 'text-body',
-                  current ? 'bg-accent-500 text-on-accent' : selected ? 'text-accent-700' : inMonth ? 'text-fg' : 'text-fg-faint',
+                  !selected && !current && (inMonth ? 'text-fg' : 'text-fg-faint'),
                 )}>
                   {day.getDate()}
                 </span>

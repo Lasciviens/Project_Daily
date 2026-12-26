@@ -1,6 +1,7 @@
 import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Cell, CellHeader, CellLink } from './cellKit'
+import { Cell, CellHeader } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { RowList, Struck, Tick, Truncate, cx } from '../../../../shared/ui'
 import { useTickHold } from '../../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../../shared/modals'
@@ -29,7 +30,7 @@ export function ShopCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<ShoppingCart />} title="Shopping" action={<CellLink to="/shop?view=quick">Quick list</CellLink>} />
+      <CellHeader icon={<ShoppingCart />} title="Shopping" action={<HeadingLink to="/shop?view=quick">Quick list</HeadingLink>} />
 
       <RowList scope={scope}>
         <RowList as="ul" key="rows" scope={scope} className="flex flex-col">

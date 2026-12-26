@@ -28,17 +28,33 @@ job('opens and closes in place: FoldArrow, never a › that turns', /-?rotate-90
   [`${C}plan-modal/ItemRows.tsx`]: 'a settings-style row whose editor opens under it (THEME §8)',
   'src/features/settings/components/CalendarTab.tsx': 'the same kind of row',
   [`${C}DateCalendar.tsx`]: 'the month\'s ›, from the owner\'s own picture of the date picker',
+  [`${UI}ProgressRing.tsx`]: 'a ring that starts at the top, not an arrow',
 })
 job('…never the browser\'s own <details>', /<details\b/, [])
 job('how far something is: ProgressBar', /role="progressbar"/, [`${UI}ProgressBar.tsx`])
-job('the ⋯: RowMenu or MoreButton', /\bMoreHorizontal\b/, [`${UI}RowMenu.tsx`])
-job('ask for the newest: RefreshButton', /RefreshCw[^/]*animate-spin/, [`${UI}RefreshButton.tsx`])
-job('search over a list: ListSearch', /<Search\b[^>]*\babsolute\b/, [`${C}ListBar.tsx`])
-job('filters: FiltersButton', /<SlidersHorizontal\b/, [`${C}ListBar.tsx`])
-job('the order of a list: SortPick', /<ArrowDownUp\b|<ArrowUpDown\b/, [`${C}ListBar.tsx`])
-job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [])
+job('the ⋯: RowMenu or MoreButton', /\bMoreHorizontal\b/, [`${UI}RowMenu.tsx`], { 'src/app/shell/BottomTabBar.tsx': 'the tab bar\'s More, a page of its own' })
+job('ask for the newest: RefreshButton', /RefreshCw[^/]*animate-spin/, [`${UI}RefreshButton.tsx`], {
+  'src/features/games/test-game/page/GamesMore.tsx': 'a line of the ⋯ menu, with its word',
+  'src/features/training/components/HevySyncButton.tsx': 'Sync: it asks an outside service and writes what it answers',
+  'src/features/training/components/StravaWidget.tsx': 'a line that says it is loading, nothing to press',
+})
+job('search over a list: ListSearch', /<Search\b[^>]*\babsolute\b/, [`${C}ListBar.tsx`], { 'src/features/recipes/components/FoodSearchField.tsx': 'picks one food, with the scanner and the online search in the field' })
+job('filters: FiltersButton', /<SlidersHorizontal\b/, [`${C}ListBar.tsx`], {
+  'src/features/notifications/components/NotificationList.tsx': 'one choice only (Type): a FieldSelect (THEME §5)',
+  'src/features/recipes/components/QuickGuessCard.tsx': 'a preset that asks its options first, nothing is filtered',
+  'src/features/training/components/RoutineModals.tsx': 'opens an exercise\'s set details',
+})
+job('the order of a list: SortPick', /<ArrowDownUp\b|<ArrowUpDown\b/, [`${C}ListBar.tsx`], {
+  'src/features/home/components/CurrencyConverter.tsx': 'swaps the two currencies',
+  'src/features/home/components/ruter/RoutesTab.tsx': 'swaps from and to',
+})
+job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [], {
+  'src/features/diary/components/DiaryChecksCard.tsx': 'writes a new note, it edits nothing',
+  'src/features/work/components/WorkToolbar.tsx': 'opens a new item\'s full screen',
+  [`${C}CommandPalette.tsx`]: 'the same, from the search bar',
+})
 job('Save, Cancel, Delete: FormFooter, never stacked bars', /flex-col-reverse/, [])
 job('your rating: StarRating', />★<|text-2xl text-star/, [`${C}StarRating.tsx`])
-job('a number with − and +: Stepper', /<Minus\b/, [`${UI}Stepper.tsx`])
+job('a number with − and +: Stepper', /<Minus\b/, [`${UI}Stepper.tsx`], { 'src/features/devRequests/composer/ComposerFrame.tsx': 'makes the window small' })
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

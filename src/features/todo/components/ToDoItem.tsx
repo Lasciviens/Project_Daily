@@ -1,28 +1,16 @@
 import { useState } from 'react'
-import { AlertTriangle, CalendarArrowUp, ChevronDown, ChevronRight, CornerDownRight, Dumbbell } from 'lucide-react'
+import { CalendarArrowUp, CornerDownRight } from 'lucide-react'
 import type { Task } from '../types'
 import { useTaskById, useSubtasks } from '../hooks/useTodos'
 import { doneByWorkout, useTaskActions } from '../hooks/useTaskActions'
-import { Struck, Tick, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { useTaskRowActions } from '../hooks/useTaskRowActions'
+import { FoldArrow, Tick, Truncate, cx } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
-import { DOMAIN_LABEL } from '../domainColors'
-import { DOMAIN_TONE, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone } from '../taskTones'
-import { isOverdueOn, isTrainingTask, dueLabel, movesToToday } from '../taskRules'
-import { formatDate } from '../../../shared/utils/dateFormat'
-import { TaskLabelPills } from './TaskLabelPills'
-import { WorkLogPill } from '../../items/components/WorkLogPill'
-import { todayStr, tomorrowStr } from '../../../shared/utils/dateUtils'
-import { windowRangeLabel } from '../../../shared/components/windowChips'
 import { useSwipeToReveal } from '../../../shared/hooks/useSwipeToReveal'
-import { MoveToListSheet } from './MoveToListSheet'
-import { opensListRow } from '../../../shared/components/plan-modal/itemScreenWords'
-import { useCalendarStore } from '../../../app/store'
 import { ToDoItemHoverActions, ToDoItemMenu } from './ToDoItemActions'
-import { weekIsOver } from '../../training/plan/sessionState'
-import { ItemImportMark } from '../../calendar/imports/ImportMark'
+import { TaskPills, TaskTitle, type TaskSpan } from './TaskRowParts'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
-import { spanText } from '../../items/itemRules'
 
 interface Props {
   task:         Task
@@ -34,7 +22,7 @@ interface Props {
    *  says "On today" and has no tick of its own — Mark done and every other action stay in its menu. */
   carried?:     boolean
   /** One day of an iPhone event over several days (Daily, dayItems: "Day 2 of 5"; 220, D9) — said instead of its due. */
-  span?:        { n: number; of: number; last: string } | null
+  span?:        TaskSpan
 }
 
 export function ToDoItem(props: Props) {
@@ -46,7 +34,6 @@ export function ToDoItem(props: Props) {
 
 function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried = false, span = null }: Props) {
   const [hovered, setHovered] = useState(false)
-  const [pickingList, setPickingList] = useState(false)
   const [subtasksOpen, setSubtasksOpen] = useState(false)
   // Ticked here a moment ago: the row waits in its place, ticked, then its list moves it (useTickHold).
   const justDone = useTickedNow(task.id)
@@ -54,13 +41,9 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
   // session popup: a planned training session's tick, Move, Skip and Delete
   // are the session's own (Skip asks why, Delete asks and offers Undo).
   const act = useTaskActions()
-  const googleConnected = !!useCalendarStore(s => s.accessToken)
-  // An iPhone event over several days is never overdue while it lasts (220, D9).
   const lastDayOf = useSpanLastDays()
-  const lastDay = span?.last ?? lastDayOf(task.id)
-  const late = isOverdueOn(task, todayStr(), lastDay)
-  const isDone      = task.status === 'done'
-  const isCancelled = task.status === 'cancelled'
+  const row = useTaskRowActions(task, act, span?.last ?? lastDayOf(task.id))
+  const isDone = task.status === 'done'
   // Mobile-only affordance (lg:hidden on the reveal panel below) — desktop
   // already has hover-revealed action buttons including delete.
   const swipe = useSwipeToReveal()
@@ -71,7 +54,6 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
   // expanded, and react-query dedupes this against the expanded view's key.
   const { data: subtasks = [] } = useSubtasks(task.id)
 
-  const training         = isTrainingTask(task)
   const trainedByWorkout = doneByWorkout(task)
   const handleToggle = () => {
     if (isDone) releaseTick(task.id)
@@ -80,40 +62,11 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
   }
 
   const actions = {
-    onEdit: () => act.edit(task),
-    // The item screen at its row (step 3); a task not on Google Tasks keeps the list sheet (opensListRow).
-    onSetParent: () => act.edit(task, 'parent'),
-    onMoveToList: () => (opensListRow(task, googleConnected) ? act.edit(task, 'list') : setPickingList(true)),
-    onCancel: () => { void act.cancel(task) },
-    onReopen: () => { void act.reopen(task) },
-    onDelete: () => { void act.remove(task) },
-    // Not on a read-only iPhone calendar's event (IT021: its day is the iPhone's).
-    onMoveToToday: movesToToday(task, todayStr(), lastDay) && !act.readOnly(task) ? () => { void act.moveToToday(task, lastDay) } : undefined,
+    ...row.actions,
     // No tick on a carried row: Mark done is in its menu.
     onMarkDone: carried && !isDone ? handleToggle : undefined,
     onMoveUp, onMoveDown, canMoveUp, canMoveDown,
-    busy: act.busy,
-    training: training ? {
-      onMove: () => act.move(task),
-      onSkip: () => act.skip(task),
-      // After its week a reopened session is skipped again by the hourly job (167): Move instead.
-      onUndoSkip: weekIsOver(task.first_plan_date ?? task.due_date, todayStr()) ? undefined : () => { void act.reopen(task) },
-    } : undefined,
   }
-
-  const today = todayStr()
-  const tomorrow = tomorrowStr()
-  const due = task.due_date
-    ? {
-        tone: dueTone(task.due_date, isDone, today, tomorrow),
-        // A windowed task (start_date + due_date) shows ONE range chip INSTEAD
-        // of the due chip — never both (a second chip starves the title on a
-        // 393px screen). Colour and the overdue mark still come from due_date.
-        text: task.start_date ? windowRangeLabel(task.start_date, task.due_date) : dueLabel(task)?.text,
-      }
-    : null
-  // A span still on: which of its days this is (the day plan), else "Until 12.12.2026" — never "2d overdue".
-  const spanWords = span ? spanText(span) : lastDay && !late && task.due_date && task.due_date < today ? `Until ${formatDate(lastDay)}` : null
 
   return (
     <>
@@ -168,39 +121,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           />}
 
           <div className="min-w-0 flex-1 py-0.5">
-            {/* items-start keeps the priority dot beside a wrapped title's FIRST line. */}
-            <div className="flex items-start gap-2">
-              <span className="mt-[6px] flex" title={`${PRIORITY_LABEL[task.priority]} priority`}>
-                <ToneDot tone={PRIORITY_TONE[task.priority]} />
-              </span>
-              <span className={cx('text-body leading-snug transition-colors duration-200', isDone || isCancelled ? 'text-fg-faint' : 'text-fg')}>
-                <Struck done={isDone || isCancelled} now={isDone && justDone}>{task.title}</Struck>
-              </span>
-              {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
-              <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />
-            </div>
-            <div className="ml-4 mt-1 flex flex-wrap items-center gap-1.5">
-              {isCancelled && (!training && task.closed_reason === 'missed'
-                // 220 (D5): an iPhone event whose last day passed unticked closes as missed — as a repeat's day reads.
-                ? <TonePill tone="danger">Missed</TonePill>
-                : <TonePill tone="neutral">{training ? 'Skipped' : 'Cancelled'}</TonePill>)}
-              {/* Waiting and In progress (set on Work) show here too: a waiting
-                  task counts as open everywhere (taskRules). */}
-              {(task.status === 'waiting' || task.status === 'in_progress') && (
-                <TonePill tone={STATUS_TONE[task.status]}>{STATUS_LABEL[task.status]}</TonePill>
-              )}
-              {training
-                ? <TonePill tone={DOMAIN_TONE[task.domain]}><Dumbbell className="h-3 w-3" aria-hidden />Training</TonePill>
-                : <TonePill tone={DOMAIN_TONE[task.domain]}>{DOMAIN_LABEL[task.domain]}</TonePill>}
-              {carried ? <TonePill tone="warn">On today</TonePill> : spanWords ? <TonePill tone="neutral" className="tabular-nums">{spanWords}</TonePill> : due?.text && (
-                <TonePill tone={due.tone} className="tabular-nums">
-                  {late && <AlertTriangle className="h-3 w-3" aria-label="Overdue" />}
-                  {due.text}
-                </TonePill>
-              )}
-              <TaskLabelPills task={task} />
-              <WorkLogPill details={task.details} />
-            </div>
+            <TaskTitle task={task} justDone={justDone} />
+            <TaskPills task={task} carried={carried} span={span} />
             {/* Description gets its OWN line — sharing the chip row squeezed it
                 to a 1px-wide slot that rendered nothing on a phone. */}
             {task.description && (
@@ -219,8 +141,8 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
                 aria-expanded={subtasksOpen}
                 className="ml-4 mt-1 inline-flex items-center gap-0.5 text-meta font-semibold text-accent-600"
               >
-                {subtasksOpen ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
                 {subtasks.length} subtask{subtasks.length === 1 ? '' : 's'}
+                <FoldArrow open={subtasksOpen} />
               </button>
             )}
           </div>
@@ -238,11 +160,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
         </div>
       )}
 
-      <MoveToListSheet
-        open={pickingList}
-        onClose={() => setPickingList(false)}
-        task={task}
-      />
+      {row.sheet}
     </>
   )
 }

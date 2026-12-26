@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, Flame, Timer } from 'lucide-react'
-import { Cell, CellHeader, CellLink, StatBox, StatNote, StatValue } from './cellKit'
+import { Cell, CellHeader, StatBox, StatNote, StatValue } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { useKoboFeedState } from '../../../books/hooks/useBooks'
@@ -42,7 +43,7 @@ export function ReadingCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<BookOpen />} title="Reading" action={<CellLink to="/books?tab=stats">Books</CellLink>} />
+      <CellHeader icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>} />
       {books.length === 0 && !events.data?.length ? (
         <Link to="/books" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           No books synced yet — set up the Kobo

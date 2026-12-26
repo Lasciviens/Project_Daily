@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { CalendarPlus, Gamepad2 } from 'lucide-react'
-import { Cell, CellHeader, CellLink } from './cellKit'
+import { Cell, CellHeader } from './cellKit'
+import { FailedRead } from '../../../../shared/components/FailedRead'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
 import { useLastPlayed, usePlayQueue } from '../../../games/hooks/useGameLibrary'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -20,13 +22,11 @@ export function GamesCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<Gamepad2 />} title="Play next" action={<CellLink to="/games">Queue</CellLink>} />
+      <CellHeader icon={<Gamepad2 />} title="Play next" action={<HeadingLink to="/games">Queue</HeadingLink>} />
       {last && <Truncate as="p" className="-mt-1 text-meta tabular-nums text-fg-muted">Last played {formatDate(last.last_played_at)} · {last.title}</Truncate>}
 
-      {isError || top.length === 0 ? (
-        <Link to="/games" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
-          {isError ? 'Games library unavailable' : 'Play queue is empty — add games'}
-        </Link>
+      {isError ? <FailedRead what="your games" /> : top.length === 0 ? (
+        <Link to="/games" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">Play queue is empty — add games</Link>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {top.map((g, i) => (

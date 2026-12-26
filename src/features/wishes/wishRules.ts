@@ -1,4 +1,4 @@
-import { windowRangeLabel } from '../../shared/components/windowChips'
+import { windowRangeLabel } from '../../shared/utils/dateFormat'
 import type { WishItem } from './types'
 
 // Pure window logic — no React, no Supabase, so it can be exercised by a

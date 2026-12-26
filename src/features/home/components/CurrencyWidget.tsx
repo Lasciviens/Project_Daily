@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Banknote } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, Skeleton, AnimatedNumber, Truncate } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Skeleton, AnimatedNumber, Truncate } from '../../../shared/ui'
 import { useCurrencyRates } from '../hooks/useCurrencyRates'
 import { useWidgetState } from '../hooks/useWidgetState'
 import { WidgetShell } from './WidgetShell'
@@ -15,14 +16,7 @@ function CurrencySkeleton() {
   return <div className="space-y-3"><Skeleton className="h-9 w-48" /><Skeleton className="h-16 w-full" /><Skeleton className="h-4 w-3/4" /></div>
 }
 
-function CurrencyError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
-      <span>Rates unavailable.</span>
-      <Button size="sm" onClick={onRetry}>Retry</Button>
-    </div>
-  )
-}
+const CurrencyError = ({ onRetry }: { onRetry: () => void }) => <FailedRead what="the exchange rates" onRetry={onRetry} />
 
 /** Desktop side-column card. Every fetch costs two OXR calls, so collapsing it stops the query. */
 export function CurrencyWidget() {

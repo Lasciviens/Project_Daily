@@ -30,8 +30,11 @@ export function FailedRead({ what, title, error, where, onRetry, retrying, class
         <p className="text-body text-fg-muted">{title ?? `Couldn't load ${what}.`}</p>
         {error != null && <Truncate as="p" lines={2} className="text-meta text-fg-faint">{errorText(error)}</Truncate>}
       </div>
-      {error != null && <CopyLater size="sm" variant="ghost" text={() => errorReport(where ?? what, error)} next="Details copied — paste them to Claude">Copy</CopyLater>}
-      <Button size="sm" icon={<RefreshCw />} tip={`Try again: load ${what} again`} loading={retrying} onClick={again}>Try again</Button>
+      {/* Together on the next line where the words need this one (a phone). */}
+      <span className="ml-auto flex items-center gap-2">
+        {error != null && <CopyLater size="sm" variant="ghost" text={() => errorReport(where ?? what, error)} next="Details copied — paste them to Claude">Copy</CopyLater>}
+        <Button size="sm" icon={<RefreshCw />} tip={`Try again: load ${what} again`} loading={retrying} onClick={again}>Try again</Button>
+      </span>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, RefreshCw, Sparkles } from 'lucide-react'
-import { Button, Card, CardHeader, KeepRoom, Skeleton, cx } from '../../../shared/ui'
+import { RefreshCw, Sparkles } from 'lucide-react'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button, Card, CardHeader, FoldArrow, KeepRoom, Skeleton, cx } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useAiJobSettings, useAiSettings } from '../../ai/claude/hooks/useClaude'
 import { useDayStory, useDayStoryCosts } from '../hooks/useDayStory'
@@ -42,8 +43,8 @@ export function DayStoryCard({ day }: { day: string }) {
 function StoryReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Day notes" subtitle="Couldn’t load the day notes" className="mb-0"
-        action={<Button size="sm" loading={retrying} onClick={onRetry} tip="Try again — load the day’s notes again">Try again</Button>} />
+      <CardHeader icon={<Sparkles />} title="Day notes" className="!mb-1" />
+      <FailedRead what="the day notes" onRetry={onRetry} retrying={retrying} />
     </Card>
   )
 }
@@ -95,7 +96,7 @@ export function DayStoryBody({ day, today, story, mode = 'card', extra }: { day:
             <button type="button" aria-expanded={earlierOpen} title="Earlier version — the text a rewrite replaced" aria-label="Earlier version — the text a rewrite replaced"
               onClick={() => setEarlierOpen(o => !o)} className="inline-flex items-center gap-1 text-meta font-medium text-fg-2 [@media(hover:hover)]:hover:text-fg">
               Earlier version
-              <ChevronDown aria-hidden className={cx('h-3.5 w-3.5 transition-transform motion-reduce:transition-none', earlierOpen && 'rotate-180')} />
+              <FoldArrow open={earlierOpen} />
             </button>
           )}
           {!inHeader && action && <span className="ml-auto">{action}</span>}

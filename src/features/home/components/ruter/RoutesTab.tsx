@@ -1,12 +1,13 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { ArrowUpDown, LocateFixed, Plus, RefreshCw, Save, X } from 'lucide-react'
+import { ArrowUpDown, LocateFixed, Plus, Save, X } from 'lucide-react'
 import { quayLabel, type StopResult, type TransitPlace, type TripPattern } from '../../api/ruterApi'
 import { useTransitRoutes, type UserTransitRoute } from '../../hooks/useTransitRoutes'
 import { useTransitStops, type UserTransitStop } from '../../hooks/useTransitStops'
 import { useTransitRecentSearches, type RecentSearch } from '../../hooks/useTransitRecentSearches'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTransitQueries'
-import { Button, IconButton, RowList, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { Button, IconButton, RefreshButton, RowList, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
 import { VehicleSlot } from './VehicleSlot'
@@ -468,10 +469,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
               </div>
               <p className="text-micro text-accent-600 pl-3.5">{search.label}</p>
             </div>
-            {/* Refresh button — solid accent, always visible */}
-            <IconButton label="Refresh routes" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshCw className={cx(isFetching && 'animate-spin motion-reduce:animate-none')} />
-            </IconButton>
+            <RefreshButton what="routes" onClick={() => refetch()} busy={isFetching} />
             <button
               onClick={() => setFormCollapsed(false)}
               className="text-meta font-medium text-accent-600 hover:text-accent-700 transition-colors duration-150 flex-shrink-0 min-h-[44px] px-2 flex items-center"
@@ -745,10 +743,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
       )}
 
       {error && (
-        <div className="flex flex-wrap items-center gap-2 py-1 text-meta text-danger">
-          <span>{(error as Error).message?.includes('Rate') ? 'Rate limited — wait a moment and retry.' : (error as Error).message}</span>
-          <button type="button" onClick={() => refetch()} className="min-h-[44px] font-semibold text-accent-600">Retry</button>
-        </div>
+        <FailedRead what="the routes" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
       )}
 
       {filteredData && search && (() => {

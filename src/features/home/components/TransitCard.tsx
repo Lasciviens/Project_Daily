@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bus, MapPin, Navigation } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
 import { Button, SegmentedControl, Skeleton, Truncate } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useTransitStops } from '../hooks/useTransitStops'
 import { useAskLocation, useGeolocation } from '../hooks/useGeolocation'
 import { useDepartures, useNearbyStops } from '../hooks/useTransitQueries'
@@ -56,10 +57,7 @@ export function TransitCard() {
   const geo = useGeolocation()
   const askLocation = useAskLocation()
   const nearMe = geo.data && geo.data.source !== 'gps' && (
-    <button type="button" onClick={() => void askLocation()} disabled={geo.isFetching}
-      className="ml-auto inline-flex min-h-[44px] shrink-0 items-center gap-1 px-1 text-meta font-semibold text-accent-600 disabled:opacity-50">
-      <Navigation aria-hidden className="h-3.5 w-3.5" />{geo.isFetching ? 'Locating…' : 'Near me'}
-    </button>
+    <Button size="sm" variant="ghost" icon={<Navigation />} loading={geo.isFetching} onClick={() => void askLocation()} className="-mr-3 ml-auto shrink-0 text-accent-600">Near me</Button>
   )
   // Around you (EnTur's ≤ 6 stops within 1 km, nearest first): a SAVED stop
   // among them wins, with its saved direction; otherwise the nearest stop;
@@ -71,7 +69,7 @@ export function TransitCard() {
   const stopId = near ? near.id : shown?.stop_id
   const isAddress = !useNearest && !!shown && !shown.stop_id.startsWith('NSR:')
   // Paused while the planner sheet is open — the sheet runs its own board.
-  const { data, isLoading, error } = useDepartures(stopId, { enabled: !ws.collapsed && !open && !isAddress && showDepartures })
+  const { data, isLoading, error, refetch, isFetching } = useDepartures(stopId, { enabled: !ws.collapsed && !open && !isAddress && showDepartures })
 
   const now = useNow(!ws.collapsed && !open)
 
@@ -113,7 +111,7 @@ export function TransitCard() {
             ) : isLoading ? (
               <div className="space-y-2 py-1">{[0, 1, 2].map(i => <Skeleton key={i} className="h-10 w-full" />)}</div>
             ) : error ? (
-              <p className="py-2 text-meta text-danger">Departures unavailable — {(error as Error).message}</p>
+              <FailedRead what="the departures" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
             ) : groups.length === 0 ? (
               <p className="py-2 text-body text-fg-muted">No departures right now.</p>
             ) : (

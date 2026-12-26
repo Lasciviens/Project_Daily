@@ -175,7 +175,7 @@ console.log('\n7. Steps, finish, copy, what came in')
 {
   // A row's ⋯ is a plain button until its first tap: its keys are its own, or Enter would open the row behind it.
   const menu = code('src/shared/ui/RowMenu.tsx'), rows = ['src/features/daily/components/DayAgendaRows.tsx', 'src/features/todo/components/ToDoItemActions.tsx'].map(code)
-  check('a day\'s rows and the To do rows build their menu at the first tap', rows.every(r => /<RowMenu className="[^"]*">\{\(\) => \(/.test(r) && !/<MenuButton/.test(r)) && /built\s*\? <Menu>/.test(menu))
+  check('a day\'s rows and the To do rows build their menu at the first tap', rows.every(r => /<RowMenu className=(?:"[^"]*"|\{cx\('shrink-0', className\)\})>\{\(\) => \(/.test(r) && !/<MenuButton/.test(r)) && /built\s*\? <Menu>/.test(menu))
   check('…opened by that tap, and by the keys a menu button has, which go no further than the button', /if \(built\) button\.current\?\.click\(\)/.test(menu) && /\['Enter', ' ', 'ArrowDown', 'ArrowUp'\]/.test(menu) && /e\.preventDefault\(\); e\.stopPropagation\(\); setBuilt\(true\)/.test(menu) && /aria-haspopup="menu"/.test(menu))
 }
 

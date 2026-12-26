@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, ChevronDown, Link2, NotebookPen, Target } from 'lucide-react'
+import { BarChart3, Link2, NotebookPen, Target } from 'lucide-react'
 import type { Task } from '../../todo/types'
-import { cx } from '../../../shared/ui'
+import { FoldArrow } from '../../../shared/ui'
 import QuickNotesWidget from './QuickNotesWidget'
 import WeeklyGoalsWidget from './WeeklyGoalsWidget'
 import PinnedLinksWidget from './PinnedLinksWidget'
@@ -47,7 +47,7 @@ function RailSection({ id, title, icon, defaultCollapsed, children }: {
       >
         <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
         <span className="flex-1 text-lead font-semibold text-fg">{title}</span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-faint transition-transform', collapsed && '-rotate-90')} />
+        <FoldArrow open={!collapsed} />
       </button>
       {!collapsed && <div className="px-4 pb-4">{children}</div>}
     </section>

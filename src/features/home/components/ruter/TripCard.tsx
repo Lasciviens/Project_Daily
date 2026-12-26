@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, Footprints } from 'lucide-react'
+import { AlertTriangle, Footprints } from 'lucide-react'
 import { TRANSPORT_ICON, type TripPattern, type TripLeg } from '../../api/ruterApi'
-import { Truncate, cx } from '../../../../shared/ui'
+import { FoldArrow, Truncate, cx } from '../../../../shared/ui'
 import { fmtTime, fmtDuration, fmtDistance, lineStyle, modeFallbackStyle, situationTone } from './transitUtils'
 
 interface TripCardProps {
@@ -196,7 +196,7 @@ export function TripCard({ trip, now, tag, action, note }: TripCardProps) {
             {tag && <span className="mr-1.5 rounded bg-accent-50 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-accent-600">{tag}</span>}
             {isNow ? 'Leaving now' : diffMin <= 90 ? `Leave in ${diffMin} min` : `Leave at ${fmtTime(trip.departure)}`}
           </span>
-          <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform duration-150', expanded && 'rotate-180')} />
+          <FoldArrow open={expanded} />
         </div>
 
         {/* Departure/arrival times + duration — secondary detail, smaller */}

@@ -247,6 +247,7 @@ const TILE_CALLERS = {
   'src/features/games/popup/GameIgdb.tsx': [/label: string; value: string;/, 'its values are text (a length, a score, —), never counted'],
   'src/features/games/test-game/components/TgAnalyticsHiddenTitles.tsx': [/value=\{fmtInt\(hidden\.explicit\)\}/, 'its values are text: they grow once more when Steam and PlayStation arrive'],
   'src/features/media/components/stats/StatsParts.tsx': [/value=\{String\(s\.mine\)\}/, 'an average as text, never counted'],
+  'src/features/daily/components/DayQuickRail.tsx': [/value=\{overview\.tasks\.open\} ready=\{!overview\.isLoading\}[^\n]*\n[^\n]*value=\{overview\.tasks\.done\} ready=\{!overview\.isLoading\}/, 'the day\'s two counts wait for its reads'],
   'src/features/games/test-game/components/TgAnalyticsKpis.tsx': [/value=\{value\} ready=\{ready\}/, 'they hold their place until Steam and PlayStation are read'],
   'src/features/health/components/BodyCompStatGrid.tsx': [/value=\{value\.toFixed\(meta\.decimals\)\}/, 'its values are text, never counted'],
   'src/features/health/components/body/HevyMeasurementsCard.tsx': [/value=\{<>\{fmt\(l\.value\)\}<\/>\}/, 'shown as given, never counted'],

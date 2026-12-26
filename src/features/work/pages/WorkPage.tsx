@@ -14,10 +14,10 @@ import WorkSidebar from '../components/WorkSidebar'
 import { WorkHeroArt } from '../components/WorkHeroArt'
 import WorkToolbar, { type PrioFilter, type ViewMode } from '../components/WorkToolbar'
 import { asReal, matchesSearch, sortTasks } from '../components/workMeta'
-import { countTasks, isFocusedOpen, isOverdueOn } from '../../todo/taskRules'
+import { closedOn, countTasks, isFocusedOpen, isOpenTask, isOverdueOn } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { STATUS_TONE } from '../../todo/taskTones'
-import type { Task, TaskStatus } from '../../todo/types'
+import type { Task, TaskPriority, TaskStatus } from '../../todo/types'
 import { railToggleFrom, workLayout, type WorkSection } from '../workBoard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
@@ -51,7 +51,6 @@ export function WorkPage() {
 
   const modal = useEntityModal()
   const openNew  = useCallback(() => modal.open({ kind: 'task', defaults: { domain: 'work', section: 'today' } }), [modal])
-  const openEdit = act.edit
 
   const [search, setSearch]         = useState('')
   const [prioFilter, setPrioFilter] = useState<PrioFilter>('all')
@@ -78,6 +77,9 @@ export function WorkPage() {
   // The same counts as Daily and Home (taskRules): done = closed today.
   const counts = countTasks(tasks, today, today, t => lastDayOf(t.id))
   const overdueRoom = useRememberedFlag('work:overdue', counts.overdue > 0, !isLoading && !isError)
+  // What the page draws of them (a done one only on its day), for the filter's numbers.
+  const onPage = (t: Task) => isOpenTask(t) || closedOn(t, today)
+  const left = (prio: TaskPriority) => tasks.filter(t => t.priority === prio && matchesSearch(t, search) && onPage(t)).length
 
   // Cards and rows hand over an id; the actions take the task.
   const byId = useCallback((id: string) => tasks.find(t => t.id === id), [tasks])
@@ -87,32 +89,25 @@ export function WorkPage() {
     if (task) void act.setStatus(task, status)
   }, [act, byId])
   /** A tap: a task marked done waits in its place first. */
-  const handleStatusChange = useCallback((id: string, status: TaskStatus, waitingFor?: string) => {
+  const handleStatusChange = useCallback((id: string, status: TaskStatus) => {
     const task = byId(id)
     if (!task || (status === 'done' && task.status === 'done')) return
     if (status === 'done') {
       setBefore(new Map(before).set(id, task))
       holdTick(id)
     } else releaseTick(id)
-    void act.setStatus(task, status, { waitingFor })
+    void act.setStatus(task, status)
   }, [act, byId, before])
   const clearFocus = useCallback((id: string) => {
     const task = byId(id)
     if (task?.is_focused) void act.toggleFocus(task)
   }, [act, byId])
-  const handleDelete = useCallback((id: string) => {
-    const task = byId(id)
-    if (task) void act.remove(task)
-  }, [act, byId])
-  const toggleFocus = useCallback((task: Task) => { void act.toggleFocus(task) }, [act])
-
 
   const railOpen = rail === 'open'
-  // Move to today (taskRules.movesToToday: an overdue item) — the same action as Daily's and Home's rows.
-  const moveToToday = useCallback((task: Task) => { void act.moveToToday(task, lastDayOf(task.id)) }, [act, lastDayOf])
   // Another search, priority or view is another list, not rows leaving.
   const scope = `${view}:${prioFilter}:${search}`
-  const cardActions = { onStatusChange: handleStatusChange, onDelete: handleDelete, onEdit: openEdit, onFocus: toggleFocus, onMoveToToday: moveToToday }
+  const cardActions = { act, onStatusChange: handleStatusChange }
+  const clearFilters = search.trim() !== '' || prioFilter !== 'all' ? () => { setSearch(''); setPrioFilter('all') } : undefined
   // The command bar spans the page's content width, so it measures the same
   // step as the board below it: the rail toggle only exists in Board view
   // where the rail sits beside the work. The header band is the page's width, like every page's.
@@ -127,7 +122,7 @@ export function WorkPage() {
       </div>
     ) : (
       <RowList scope={scope} className="flex min-w-0 flex-col gap-4">
-        <FocusStrip tasks={asReal(focusedTasks, tasks)} onMarkDone={id => handleStatusChange(id, 'done')} onClearFocus={clearFocus} onEdit={openEdit} />
+        <FocusStrip tasks={asReal(focusedTasks, tasks)} onMarkDone={id => handleStatusChange(id, 'done')} onClearFocus={clearFocus} onEdit={act.edit} />
         {overdueTasks.length > 0 && <OverdueStrip tasks={asReal(overdueTasks, tasks)} count={filtered.filter(isLate).length} scope={scope} focusedTaskIds={focusedIds} {...cardActions} />}
         <WorkToolbar
           view={view}
@@ -136,10 +131,12 @@ export function WorkPage() {
           onSearchChange={setSearch}
           prio={prioFilter}
           onPrioChange={setPrioFilter}
+          counts={{ high: left('high'), medium: left('medium'), low: left('low') }}
+          shown={filtered.filter(onPage).length}
         />
         {view === 'board'
           ? <WorkBoard tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} onAddTask={openNew} onDropStatus={handleDrop} {...cardActions} />
-          : <WorkListView tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} {...cardActions} />}
+          : <WorkListView tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} onClearFilters={clearFilters} onAddTask={openNew} {...cardActions} />}
       </RowList>
     ),
     rail: isLoading ? null : <aside aria-label="Work side panel" className="min-w-0"><WorkSidebar tasks={tasks} /></aside>,

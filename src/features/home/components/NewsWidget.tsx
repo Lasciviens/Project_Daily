@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Newspaper } from 'lucide-react'
-import { Button, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { NEWS_FEEDS, FEED_CATEGORIES, proxied, type FeedCategory, type NewsItem } from '../api/newsApi'
 import { useNewsArticle } from '../hooks/useNewsArticle'
 import { useNews } from '../hooks/useNews'
@@ -128,10 +129,7 @@ export function NewsWidget({ visible = VISIBLE, layout = 'list' }: { visible?: n
         )
       )}
       {error && !data && (
-        <div className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
-          <span>Feed unavailable — {(error as Error).message}</span>
-          <Button size="sm" onClick={() => refetch()}>Retry</Button>
-        </div>
+        <FailedRead what="this feed" where={`news: ${feed.label}`} error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
       )}
       {data && data.length === 0 && <p className="text-body text-fg-muted">No headlines in this feed right now.</p>}
       {data && data.length > 0 && (

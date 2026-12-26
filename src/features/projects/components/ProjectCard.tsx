@@ -1,10 +1,9 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { MetaLine, Rolling, TonePill, Truncate } from '../../../shared/ui'
+import { MetaLine, ProgressBar, Rolling, TonePill, Truncate } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { AREA_LABEL, KIND_LABEL, progressLine, progressValue, type ProjectSummary } from '../projectModel'
 import { KIND_ICON } from '../projectIcons'
-import { ProgressBar } from './ProgressBar'
 import type { Project } from '../types'
 
 /** One project in the list: what it is, where it stands, what's next. The rest is on its page. */

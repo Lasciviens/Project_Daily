@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Disclosure, DisclosureButton, DisclosurePanel, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ChevronDown, ExternalLink, LayoutGrid, MoreHorizontal, NotebookPen, Pencil, Plus, Settings2, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, LayoutGrid, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, Card, IconButton, MetaLine, ProgressRing, cx } from '../../../shared/ui'
+import { Button, Card, FoldArrow, IconButton, MetaLine, ProgressRing, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { formatDate, formatDateTime } from '../../../shared/utils/dateFormat'
 import type { Task } from '../../todo/types'
 import { useDeleteProject, useUpdateProject } from '../hooks/useProjects'
@@ -92,14 +93,11 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
             <ExternalLink aria-hidden className="h-[18px] w-[18px]" />
           </a>
         )}
-        <Menu as="div" className="shrink-0">
-          <MenuButton className="icon-btn" aria-label="More for this project" title="More for this project">
-            <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-          </MenuButton>
+        <RowMenu label="More for this project" className="shrink-0">{() => (
           <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
               <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project', id: project.id })}>
-                <Settings2 aria-hidden className="h-4 w-4" /> Project details
+                <Pencil aria-hidden className="h-4 w-4" /> Edit project
               </button>
             </MenuItem>
             <MenuItem>
@@ -114,15 +112,15 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
               </button>
             </MenuItem>
           </MenuItems>
-        </Menu>
+        )}</RowMenu>
       </div>
 
       <Disclosure>
         {({ open }) => (
           <div>
             <DisclosureButton className="flex items-center gap-1 text-meta font-semibold text-fg-muted hover:text-fg">
-              <ChevronDown aria-hidden className={cx('h-3.5 w-3.5 transition-transform motion-reduce:transition-none', open ? '' : '-rotate-90')} />
               About
+              <FoldArrow open={open} />
             </DisclosureButton>
             <DisclosurePanel className="mt-1.5 flex flex-col gap-1.5">
               {project.description && <p className="whitespace-pre-line text-body text-fg-2">{project.description}</p>}

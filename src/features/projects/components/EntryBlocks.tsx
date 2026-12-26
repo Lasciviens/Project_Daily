@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
-import { ChevronDown, ChevronRight, ExternalLink, Pencil } from 'lucide-react'
+import { ChevronRight, ExternalLink, Pencil } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, IconButton, RowList, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyLine, FoldArrow, IconButton, RowList, ShowAll, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { linkLabel, orderEntries } from '../projectModel'
 import { firstLine } from '../proseModel'
@@ -20,24 +20,9 @@ function useOpenEntry(block: ProjectBlock) {
   return (entry: ProjectEntry) => modal.open({ kind: 'project-entry', projectId: block.project_id, blockId: block.id, id: entry.id })
 }
 
-function Empty({ text, action, onAdd }: { text: string; action: string; onAdd: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-meta text-fg-muted">{text}</p>
-      <Button size="sm" onClick={onAdd}>{action}</Button>
-    </div>
-  )
-}
-
-/** "Show all 12" / "Show fewer" under a long list. */
-function MoreToggle({ total, all, onToggle }: { total: number; all: boolean; onToggle: () => void }) {
-  if (total <= SHOWN) return null
-  return (
-    <button type="button" onClick={onToggle} className="self-start px-1.5 text-meta font-semibold text-accent-600">
-      {all ? 'Show fewer' : `Show all ${total}`}
-    </button>
-  )
-}
+const Empty = ({ text, action, onAdd }: { text: string; action: string; onAdd: () => void }) => (
+  <EmptyLine action={<Button size="sm" onClick={onAdd}>{action}</Button>}>{text}</EmptyLine>
+)
 
 /** One entry that opens in place: its title; open, its date, its text and Edit. */
 function OpenableEntry({ entry, title, meta, tone, onEdit, children }: {
@@ -47,12 +32,12 @@ function OpenableEntry({ entry, title, meta, tone, onEdit, children }: {
     <Disclosure as="li" className={cx('rounded-row', tone === 'warn' && 'bg-warn-soft')}>
       {({ open }) => (
         <>
-          <DisclosureButton className="flex min-h-[40px] w-full items-center gap-2 px-1.5 text-left">
-            <ChevronRight aria-hidden className={cx('h-3.5 w-3.5 shrink-0 text-fg-faint transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+          <DisclosureButton className={cx('flex min-h-[40px] w-full items-center gap-2 text-left', tone === 'warn' ? 'px-3' : 'px-1.5')}>
             <Truncate className={cx('min-w-0 flex-1 text-body', tone === 'warn' ? 'font-semibold text-fg' : 'text-fg')}>{title}</Truncate>
             {children}
+            <FoldArrow open={open} />
           </DisclosureButton>
-          <DisclosurePanel className="flex flex-col gap-1.5 pb-2 pl-7 pr-1.5">
+          <DisclosurePanel className={cx('flex flex-col gap-1.5 pb-2', tone === 'warn' ? 'px-3' : 'px-1.5')}>
             {meta && <p className="text-meta text-fg-muted">{meta}</p>}
             {entry.body ? <ProseText text={entry.body} /> : null}
             <button type="button" onClick={onEdit} className="flex items-center gap-1 self-start text-meta font-semibold text-accent-600">
@@ -79,7 +64,7 @@ export function LogBody({ block, entries, onAdd }: BodyProps) {
             meta={e.entry_date ? formatDate(e.entry_date) : null} onEdit={() => openEntry(e)} />
         ))}
       </RowList>
-      <MoreToggle total={ordered.length} all={all} onToggle={() => setAll(a => !a)} />
+      {ordered.length > SHOWN && <ShowAll open={all} onToggle={() => setAll(a => !a)} total={ordered.length} what="entries" className="self-start" />}
     </div>
   )
 }
@@ -107,7 +92,7 @@ export function DecisionsBody({ block, entries, onAdd }: BodyProps) {
             meta={e.entry_date ? `Decided ${formatDate(e.entry_date)}` : null} onEdit={() => openEntry(e)} />
         ))}
       </RowList>
-      <MoreToggle total={decisions.length} all={all} onToggle={() => setAll(a => !a)} />
+      {decisions.length > SHOWN && <ShowAll open={all} onToggle={() => setAll(a => !a)} total={decisions.length} what="decisions" className="self-start" />}
     </div>
   )
 }
@@ -124,7 +109,7 @@ export function PagesBody({ block, entries, onAdd }: BodyProps) {
           <button type="button" onClick={() => openEntry(e)}
             className="flex min-h-[44px] w-full items-center gap-2 group-box px-3 py-2 text-left transition-colors hover:bg-surface-hover">
             <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{e.title || 'Untitled page'}</Truncate>
-            <ChevronDown aria-hidden className="h-4 w-4 shrink-0 -rotate-90 text-fg-faint" />
+            <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-fg-faint" />
           </button>
         </li>
       ))}

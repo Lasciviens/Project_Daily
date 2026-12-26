@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { GripVertical, Plus, Trash2, X } from 'lucide-react'
+import { GripVertical, Plus, X } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, cx } from '../../../shared/ui'
+import { Button, FormFooter, IconButton, cx } from '../../../shared/ui'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
 import { moveItem } from '../../../shared/ui/dragReorder/dragReorderModel'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
@@ -119,18 +119,15 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
   return (
     <ModalShell
       onClose={onClose}
-      title={block ? `Edit ${block.title}` : 'Add a block'}
+      title={block ? `Edit ${block.title}` : 'New block'}
       size={isTable ? 'lg' : 'sm'}
       dismissible={!saving}
       footer={
-        <div className="flex items-center gap-2">
-          {block && <IconButton label="Delete block" onClick={() => { void remove() }} className="hover:text-danger"><Trash2 /></IconButton>}
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={block ? () => { void remove() } : undefined} deleteLabel="Delete block" busy={saving}>
           <Button variant="primary" onClick={save} loading={saving} disabled={!kind || !title.trim() || !!columnProblem}>
-            {block ? 'Save' : 'Add block'}
+            {block ? 'Save' : 'Add'}
           </Button>
-        </div>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
