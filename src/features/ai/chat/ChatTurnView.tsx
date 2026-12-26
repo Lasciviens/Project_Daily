@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Check, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, Loader2, X } from 'lucide-react'
+import { Check, ExternalLink, FileText, Globe, ImageIcon, Lightbulb, ListChecks, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../../app/store'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { Button, FoldArrow, Truncate, cx } from '../../../shared/ui'
+import { Button, FoldArrow, Truncate, cx, Spinner } from '../../../shared/ui'
 import { easeHeight } from '../../../shared/ui/controlMotion'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -89,7 +89,7 @@ function Steps({ steps, streaming }: { steps: ChatStep[]; streaming: boolean }) 
         const sql = (st.input ?? []).find(x => x.long)
         return (
           <li key={i} className="flex items-start gap-1.5">
-            {running ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> : <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />}
+            {running ? <Spinner className="mt-0.5 !h-3.5 !w-3.5" /> : <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />}
             <span className="min-w-0">
               {st.label}
               {short.length > 0 && <span className="text-fg-faint"> · {short.map(x => `${x.label}: ${x.value}`).join(' · ')}</span>}
@@ -166,7 +166,7 @@ function ProposalCard({ card, onDecide, onUndo }: { card: ChatCard; onDecide: De
           ))}
         </dl>
       ) : (
-        <p className="mt-0.5 flex items-center gap-1.5 break-words text-meta text-fg-muted"><Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />Reading what would be saved…</p>
+        <p className="mt-0.5 flex items-center gap-1.5 break-words text-meta text-fg-muted"><Spinner className="!h-3.5 !w-3.5" />Reading what would be saved…</p>
       )}
       {waiting && args && (
         <div className="mt-2 flex gap-2">
@@ -177,7 +177,7 @@ function ProposalCard({ card, onDecide, onUndo }: { card: ChatCard; onDecide: De
       {!waiting && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <p className={cx('flex items-center gap-1.5 text-meta', done || card.state === 'failed' ? 'tone-text' : 'text-fg-muted')}>
-            {card.state === 'busy' && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />}{card.state === 'undone' ? (isChangeTool(card.tool) ? 'Put back' : 'Removed') : cardStateLabel(card.state)}
+            {card.state === 'busy' && <Spinner className="!h-3.5 !w-3.5" />}{card.state === 'undone' ? (isChangeTool(card.tool) ? 'Put back' : 'Removed') : cardStateLabel(card.state)}
           </p>
           {done && card.resultId && <Button size="sm" onClick={open}>Open</Button>}
           {done && card.resultId && <Button size="sm" onClick={() => onUndo(card.id)}>Undo</Button>}

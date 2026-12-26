@@ -85,11 +85,11 @@ export function MediaSearchResults({ words, query, pending, type, onOpenDetail, 
   const otherType = other && elsewhere > 0 && <Button variant="primary" tip={`${TYPE_NAME[other]} — ${num(elsewhere)} found there`} onClick={() => onType(other)}>{TYPE_NAME[other]} · {num(elsewhere)}</Button>
 
   if (pending || !q) {
-    return <section aria-label="Search results" className="card @container p-3 sm:p-5">{people}{yours}<SkeletonGrid count={9} /></section>
+    return <section aria-label="Search results" className="card @container p-4 sm:p-5">{people}{yours}<SkeletonGrid count={9} /></section>
   }
 
   return (
-    <section aria-label="Search results" className="card @container p-3 sm:p-5">
+    <section aria-label="Search results" className="card @container p-4 sm:p-5">
       {people}
       <h2 className="sr-only">Results for {q}</h2>
       {yours}

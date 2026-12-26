@@ -174,7 +174,7 @@ export function useCreateGame() {
   const qc = useQueryClient()
   return useMutationWithFeedback<Game, CreateGameInput>({
     action: 'create_game',
-    successMessage: g => `"${g.title}" added ✓`,
+    successMessage: g => `Added · ${g.title}`,
     mutationFn: createGame,
     onSuccess: () => invalidateAllGames(qc),
   })
@@ -215,7 +215,7 @@ export function useSetPlayStatus(scopeId?: string) {
   return useMutationWithFeedback<void, { id: string; status: PlayStatus }, EditCtx>({
     action: 'set_play_status',
     ...(scopeId && { scope: { id: scopeId } }),
-    successMessage: (_d, v) => `Marked as ${v.status} ✓`,
+    successMessage: (_d, v) => `Marked as ${v.status}`,
     mutationFn: ({ id, status }) => setPlayStatus(id, status),
     // The same dates the server stamps (statusPatch), so an auto-promoted
     // Playing that is confirmed leaves the "undecided" group immediately.
@@ -263,7 +263,7 @@ export function useAddToQueue() {
   const qc = useQueryClient()
   return useMutationWithFeedback<number, string, EditCtx>({
     action: 'add_to_play_queue',
-    successMessage: '🎮 Added to Play Queue ✓',
+    successMessage: 'Added to the queue',
     mutationFn: addToQueue,
     onMutate: (id) => {
       const next = nextQueuePosition(qc.getQueriesData({ queryKey: ['games'] }).map(([, d]) => d))
@@ -307,7 +307,7 @@ export function useAddPlatform() {
   const qc = useQueryClient()
   return useMutationWithFeedback<unknown, { gameId: string; input: GamePlatformInput }>({
     action: 'add_game_platform',
-    successMessage: 'Platform added ✓',
+    successMessage: 'Platform added',
     mutationFn: ({ gameId, input }) => addPlatform(gameId, input),
     onSuccess: () => invalidateAllGames(qc),
   })
@@ -336,7 +336,7 @@ export function useSetPrimaryVariant() {
   const qc = useQueryClient()
   return useMutationWithFeedback<void, { gameId: string; platformId: string }>({
     action: 'set_primary_variant',
-    successMessage: 'Primary platform updated ✓',
+    successMessage: 'Main platform saved',
     mutationFn: ({ gameId, platformId }) => setPrimaryVariant(gameId, platformId),
     onSuccess: () => invalidateAllGames(qc),
   })

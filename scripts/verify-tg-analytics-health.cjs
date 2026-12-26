@@ -90,7 +90,7 @@ ok(C.syncAgo(at(26, 9), today), 'Last sync today', 'wording: today')
 ok(C.syncAgo(at(25, 22), today), 'Last sync yesterday', 'wording: yesterday')
 ok(C.syncAgo(at(23, 10), today), 'Last sync 3 days ago', 'wording: days')
 ok(C.syncAgo(new Date(2026, 5, 1, 12).toISOString(), today), 'Last sync 3 months ago', 'wording: months')
-ok(C.syncAgo(new Date(2023, 5, 1, 12).toISOString(), today), 'Last sync over 3 years ago', 'wording: years')
+ok(C.syncAgo(new Date(2023, 5, 1, 12).toISOString(), today), 'Last sync 3 years ago', 'wording: years')
 
 // The tone follows the model's own stale flag.
 const rows = H.freshness([

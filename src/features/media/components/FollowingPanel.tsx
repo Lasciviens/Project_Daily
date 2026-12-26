@@ -25,7 +25,7 @@ export function FollowingPanel() {
 
   if (follows.length === 0) {
     return (
-      <section className="card p-3">
+      <section className="card p-4 sm:p-5">
         <h3 className="mb-1 text-lead font-semibold text-fg">What’s new</h3>
         <p className="text-meta text-fg-muted">Make a list that fills itself (or Follow a franchise, director, studio or actor on a movie’s page): new titles and trailers show up here.</p>
       </section>
@@ -33,7 +33,7 @@ export function FollowingPanel() {
   }
 
   return (
-    <section className="card flex flex-col gap-3 p-3">
+    <section className="card flex flex-col gap-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-lead font-semibold text-fg">What’s new {unseen.length > 0 && <span className="count-badge" title={`${unseen.length} unseen`}>{unseen.length}</span>}</h3>
         <div className="flex gap-1">

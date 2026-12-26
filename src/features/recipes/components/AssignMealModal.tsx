@@ -180,7 +180,7 @@ function WhatSearch({ name, recipes, foods, onPick }: {
   return (
     <Combobox value={null as Option | null} by="key" onChange={o => { if (o) onPick(o.source) }} onClose={() => setQuery('')}>
       <ComboboxInput
-        aria-label="What is planned" placeholder="Search a recipe or food, or type a meal…" autoComplete="off"
+        aria-label="What is planned" placeholder="Search a recipe or food, or type a meal" autoComplete="off"
         displayValue={() => name}
         onChange={e => setQuery(e.target.value)}
         className="input w-full font-semibold"

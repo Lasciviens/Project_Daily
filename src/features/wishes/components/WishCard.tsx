@@ -28,7 +28,7 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
   const planned  = !!useOpenPlan('wish', wish.id).data
 
   return (
-    <div className={`card flex flex-col gap-2 p-3 transition-opacity ${isClosed ? (ticked ? '' : 'opacity-60') : state === 'passed' ? 'opacity-80' : ''}`}>
+    <div className={`card flex flex-col gap-2 p-4 transition-opacity ${isClosed ? (ticked ? '' : 'opacity-60') : state === 'passed' ? 'opacity-80' : ''}`}>
       <div className="flex items-start gap-2">
         <ToneDot tone={WISH_PRIORITY_TONE[wish.priority]} className="mt-[7px]" />
         <div className="min-w-0 flex-1">

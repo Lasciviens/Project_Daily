@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cx } from './cx'
+import { Spinner } from './Spinner'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
@@ -48,7 +49,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={cx(VARIANT_CLASS[variant], size === 'sm' && 'btn-sm', block && 'w-full', loading && 'relative', iconOnly && 'aspect-square justify-center !px-0', className)}
       {...rest}
     >
-      {loading ? <><span data-out="" className="btn-wait inline-flex min-w-0 max-w-full items-center justify-center gap-2">{inside}</span><span aria-hidden className="btn-wait absolute inset-0 grid place-items-center"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /></span></> : inside}
+      {loading ? <><span data-out="" className="btn-wait inline-flex min-w-0 max-w-full items-center justify-center gap-2">{inside}</span><span aria-hidden className="btn-wait absolute inset-0 grid place-items-center"><Spinner /></span></> : inside}
     </button>
   )
 })

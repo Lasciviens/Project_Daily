@@ -1,13 +1,13 @@
 import { Fragment, useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { CalendarClock, Heart, HandCoins, Plus, RotateCcw, ShieldCheck, ShoppingBag, Tag, Wrench } from 'lucide-react'
+import { CalendarClock, Heart, HandCoins, Plus, Undo2, ShieldCheck, ShoppingBag, Tag, Wrench } from 'lucide-react'
 import { cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import type { StoryKind, StoryStep } from '../../recordStory'
 
 const ICON: Record<StoryKind, LucideIcon> = {
   wished: Heart, model: Heart, planned: CalendarClock, bought: ShoppingBag, accessory: Plus, cost: Wrench, value: Tag,
-  gone: HandCoins, return: RotateCcw, complaint: ShieldCheck,
+  gone: HandCoins, return: Undo2, complaint: ShieldCheck,
 }
 
 /**

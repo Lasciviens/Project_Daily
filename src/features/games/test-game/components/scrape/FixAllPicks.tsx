@@ -58,7 +58,7 @@ function PickCard({ pick, game, disabled, held, onAccept, onReject, onOthers }: 
   const name = game?.title ?? 'this game'
   const what = [pick.title, pick.system_name, pick.year].filter(Boolean).join(', ')
   return (
-    <li className="card flex flex-col gap-3 p-3">
+    <li className="card flex flex-col gap-3 p-4 sm:p-5">
       <TgPair
         yours={{
           cover: game && <GameThumb game={game} fit="contain" className="h-full w-full !rounded-md" />,

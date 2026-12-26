@@ -333,7 +333,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (t && t.day !== input.day) continue
     shownWorkouts.add(w.id)
     const span = spanFrom(w.start_time, w.minutes)
-    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: !span && w.minutes ? formatDurationMinutes(w.minutes) : null, span,
+    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '—', title: w.title, detail: !span && w.minutes ? formatDurationMinutes(w.minutes) : null, span,
       compare: workoutVsUsual(history.workouts, w, input.day), open: { kind: 'workout', id: w.id } }, t?.minutes ?? 24 * 60)
   }
 
@@ -375,7 +375,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     const t = local(w.at)
     watchedTitles.push(w.title)
     // The episode as the owner writes it, "S2E11" (owner, 11.12.2026) — the Month's own code (monthLines.episodeCode).
-    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '–', title: w.title, detail: w.kind === 'episode' ? episodeCode(w.season, w.episode) : null,
+    push({ key: `watched:${w.kind}:${w.tmdbId}:${w.at}:${i}`, kind: 'watched', when: t?.hhmm ?? '—', title: w.title, detail: w.kind === 'episode' ? episodeCode(w.season, w.episode) : null,
       ...(Number.isInteger(w.tmdbId) ? { open: { kind: 'media' as const, tmdbId: w.tmdbId, mediaType: w.kind === 'movie' ? 'movie' as const : 'tv' as const } } : {}) }, t?.minutes ?? 24 * 60)
   })
 
@@ -453,7 +453,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     const t = task.completed_at ? local(task.completed_at) : null
     if (t && t.day !== input.day) continue
     rowOf.set(task.id, `task:${task.id}`)
-    push({ key: `task:${task.id}`, kind: 'task', when: t?.hhmm ?? '–', title: task.title, detail: null, open: taskOpen(task) }, t?.minutes ?? 24 * 60)
+    push({ key: `task:${task.id}`, kind: 'task', when: t?.hhmm ?? '—', title: task.title, detail: null, open: taskOpen(task) }, t?.minutes ?? 24 * 60)
   }
 
   // Missed, skipped and cancelled: a missed day's time is the database's close, not the owner's — it has none here.

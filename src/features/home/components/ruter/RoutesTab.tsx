@@ -489,7 +489,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5">
                       <div className="flex-1 min-w-0">
-                        <StopSearchInput placeholder="From — stop or address…" favorites={favoriteStops} widthFrom={placesCard}
+                        <StopSearchInput placeholder="From — stop or address" favorites={favoriteStops} widthFrom={placesCard}
                           onSelect={s => { const p = toTransitPlace(s); if (p) setDraftFrom(p) }} />
                       </div>
                       <button
@@ -535,7 +535,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
               ) : showVia && (
                 <div className="flex items-center gap-1.5 px-3 py-3">
                   <div className="min-w-0 flex-1">
-                    <StopSearchInput placeholder="Via — pass through this stop…" favorites={favoriteStops} widthFrom={placesCard}
+                    <StopSearchInput placeholder="Via — pass through this stop" favorites={favoriteStops} widthFrom={placesCard}
                       onSelect={s => { const p = toTransitPlace(s); if (p) setDraftVia(p) }} />
                   </div>
                   <IconButton label="Remove via stop" onClick={clearVia}><X /></IconButton>
@@ -550,7 +550,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5">
                       <div className="flex-1 min-w-0">
-                        <StopSearchInput placeholder="To — stop or address…" favorites={favoriteStops} widthFrom={placesCard}
+                        <StopSearchInput placeholder="To — stop or address" favorites={favoriteStops} widthFrom={placesCard}
                           onSelect={s => { const p = toTransitPlace(s); if (p) setDraftTo(p) }} />
                       </div>
                       <button
@@ -581,7 +581,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                         ? 'bg-accent-500 text-on-accent border-accent-500'
                         : 'text-fg-2 border-line hover:border-accent-500/40'
                     }`}>
-                    {p === 'now' ? 'Now' : p === 'arriveBy' ? 'Arrive by…' : p === 'custom' ? 'Custom…' : p}
+                    {p === 'now' ? 'Now' : p === 'arriveBy' ? 'Arrive by' : p === 'custom' ? 'Custom' : p}
                   </button>
                 ))}
 
@@ -773,7 +773,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
               <SaveRouteForm
                 label={saveLabel} onLabelChange={setSaveLabel}
                 onSave={handleSaveRoute} onCancel={() => { setShowSaveForm(false); setSaveLabel('') }}
-                saving={saving} placeholder="Name this route…"
+                saving={saving} placeholder="Name this route"
               />
             )}
           </div>

@@ -55,7 +55,7 @@ export function AreaSwitchDialog({ previous, next, switches, icloudConnected, on
             return (
               <li key={s.area} className="text-meta text-fg-2">
                 <span className="font-semibold">{next.areas[s.area].name}</span> → Apple Calendar:{' '}
-                {preview.isLoading ? 'counting…' : p ? itemsText(p.slots, p.plans) : '–'}
+                {preview.isLoading ? 'counting…' : p ? itemsText(p.slots, p.plans) : '—'}
               </li>
             )
           })}

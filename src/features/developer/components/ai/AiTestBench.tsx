@@ -109,7 +109,7 @@ export function AiTestBench() {
           Pick a model, an effort and whether it thinks, count what the question will cost for free, then send it. It has no tools and sees none of your data. A real call costs a fraction of a cent on Haiku.
         </p>
         <textarea
-          value={question} onChange={e => edit(() => setQuestion(e.target.value))} rows={4} maxLength={max} placeholder="Type a question…"
+          value={question} onChange={e => edit(() => setQuestion(e.target.value))} rows={4} maxLength={max} placeholder="Type a question"
           aria-label="The question" className="input resize-y" disabled={busy}
         />
         <p className="-mt-1 text-meta tabular-nums text-fg-muted">{formatCount([...question].length)} of {formatCount(max)} characters</p>

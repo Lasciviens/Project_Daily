@@ -38,7 +38,7 @@ export function DecisionFilterBar({ filters, onChange, muscles, routines }: Prop
   const showRoutine = showsRoutineFilter(routines)
   return (
     <div className="flex flex-col gap-4">
-      <ListSearch value={filters.query} onChange={query => onChange({ query })} label="Search exercise" placeholder="Search exercise…"
+      <ListSearch value={filters.query} onChange={query => onChange({ query })} label="Search exercise" placeholder="Search exercise"
         name="exercise-search" slash={false} className="w-full" />
       <div className="grid grid-cols-2 gap-3">
         {showMuscle && (

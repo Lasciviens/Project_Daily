@@ -69,7 +69,7 @@ export function GamesLibrary({ lib, frame, phone }: {
   // Steam or PlayStation may still bring this list's games: wait for them rather than say "nothing".
   const waiting = lib.isLoading || (list.visible.length === 0 && lib.providersLoading)
   return (
-    <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-3 sm:p-5">
+    <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-4 sm:p-5">
       <LibraryBar lib={lib} groups={frame.groups} platform={list.platform} counts={list.statusCounts} total={lib.isLoading ? 0 : list.total} shown={list.shown} phone={phone} />
       {!lib.isLoading && !lib.isError && <ListLine lib={lib} platform={list.platform} shown={list.shown} total={list.total} uncounted={list.visible.length - list.shown} />}
       {!lib.isError && lib.providerError != null && <ProviderFailed lib={lib} />}

@@ -46,13 +46,13 @@ export function useSessionActionItems(input: {
   const item = (k: SessionAction): SessionActionItem | null => {
     switch (k) {
       case 'done':     return { key: k, label: 'Mark done', icon: <Check />, onSelect: () => { void a.markDone(plan).catch(() => {}) } }
-      case 'move':     return { key: k, label: target.kind === 'task' && !target.blockId ? 'Set a time…' : 'Move…', icon: <CalendarClock />, onSelect: () => a.openMove(plan) }
-      case 'skip':     return { key: k, label: 'Skip…', icon: <SkipForward />, onSelect: () => a.openSkip(plan) }
+      case 'move':     return { key: k, label: target.kind === 'task' && !target.blockId ? 'Set a time' : 'Move', icon: <CalendarClock />, onSelect: () => a.openMove(plan) }
+      case 'skip':     return { key: k, label: 'Skip', icon: <SkipForward />, onSelect: () => a.openSkip(plan) }
       case 'reopen':   return { key: k, label: 'Reopen', icon: <RotateCcw />, onSelect: () => { void a.reopen(plan).catch(() => {}) } }
       case 'undoSkip': return { key: k, label: 'Undo skip', icon: <Undo2 />, onSelect: () => { void a.undoSkip({ taskId: hasTask ? target.taskId : null, skipId }).catch(() => {}) } }
       case 'edit':
-        if (target.kind === 'task') return { key: k, label: 'Edit session…', icon: <Pencil />, onSelect: () => modal.open({ kind: 'task', id: target.taskId }) }
-        if (target.kind === 'block') return { key: k, label: 'Edit plan…', icon: <Pencil />, onSelect: () => modal.open({ kind: 'time-block', id: target.blockId }) }
+        if (target.kind === 'task') return { key: k, label: 'Edit session', icon: <Pencil />, onSelect: () => modal.open({ kind: 'task', id: target.taskId }) }
+        if (target.kind === 'block') return { key: k, label: 'Edit plan', icon: <Pencil />, onSelect: () => modal.open({ kind: 'time-block', id: target.blockId }) }
         return null
       case 'delete':   return { key: k, label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => { void a.deleteSession(plan).then(ok => { if (ok) onGone?.() }) } }
     }
@@ -62,7 +62,7 @@ export function useSessionActionItems(input: {
   const more = items.filter(i => !PRIMARY.has(i.key as SessionAction))
   if (weekly) {
     more.push(
-      { key: 'editWeekly', label: 'Change repeating plan…', icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id: weekly.templateId }) },
+      { key: 'editWeekly', label: 'Change repeating plan', icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id: weekly.templateId }) },
       { key: 'deleteWeekly', label: 'Delete repeating plan', icon: <Trash2 />, danger: true, onSelect: () => { void a.deleteWeekly(weekly.templateId, plan.info.title).then(ok => { if (ok) onGone?.() }) } },
     )
   }

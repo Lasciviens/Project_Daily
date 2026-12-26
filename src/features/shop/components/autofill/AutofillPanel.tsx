@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link2, ScanBarcode } from 'lucide-react'
-import { Button, IconButton } from '../../../../shared/ui'
+import { Button, IconButton, Spinner } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { logError } from '../../../../shared/utils/logError'
 import { BarcodeScanner } from '../../../recipes/components/BarcodeScanner'
@@ -205,7 +205,7 @@ export default function AutofillPanel({ draft, onChange, update, categories, col
           <Button icon={<Link2 />} onClick={() => { setReadFor(''); void read() }} loading={reading} disabled={!draft.url.trim()}>Read</Button>
           <IconButton bordered label="Scan a barcode" onClick={() => setScanOpen(true)} disabled={looking} aria-busy={looking || undefined}>
             {looking
-              ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+              ? <Spinner />
               : <ScanBarcode aria-hidden />}
           </IconButton>
           {photo?.inRow && <PhotoAskButton step={photo.step} />}

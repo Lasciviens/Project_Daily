@@ -232,7 +232,7 @@ export function workoutTimes(startLocal: string, durationMin: string): { startIs
 /** What stops a workout from being logged, in the words the toast shows —
  *  null when the form can be sent. */
 export function validateWorkoutForm(form: WorkoutForm): string | null {
-  if (!form.title.trim()) return 'Give the workout a title.'
+  if (!form.title.trim()) return 'Give it a name'
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(form.startLocal) || Number.isNaN(new Date(form.startLocal).getTime())) return 'Pick the date and time the workout started.'
   const minutes = Number(form.durationMin)
   if (!Number.isFinite(minutes) || minutes < 1 || minutes > MAX_WORKOUT_MINUTES) return 'Duration must be between 1 and 1440 minutes.'

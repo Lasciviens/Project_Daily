@@ -169,7 +169,7 @@ export function DetailsSection({ form, patch, mark, placeMark, daySkipped = fals
       ))}
       {fields.includes('where') && onLeave && (
         <TextRow label="Why" tip="Why: the reason for the leave (optional)" value={form.details.why} max={JOB_REASON_MAX} mark={mark}
-          placeholder="Vacation, sick …" onChange={why => set({ why })} />
+          placeholder="Vacation, sick…" onChange={why => set({ why })} />
       )}
       {fields.includes('in') && !onLeave && (
         <TimeRow label="In" tip="In: when you came to work (HH:MM) — a trip to work fills it" value={form.details.in} mark={mark}

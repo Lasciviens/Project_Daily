@@ -57,7 +57,7 @@ eq(['work', 'media', 'personal'].map(k => A.readCalendarPrefs({ areas: { work: {
   'more than four weeks, a fraction or a negative falls back to the default')
 eq(A.areaProblem({ ...d.areas.training, alertMinutes: 40321 }) !== null && A.areaProblem({ ...d.areas.training, alertMinutes: 45 }) === null, true, 'the form says so before saving')
 eq([A.areaProblem({ ...d.areas.training, name: ' ' }), A.areaProblem(d.areas.training), A.areaProblem({ ...d.areas.training, emoji: '😀'.repeat(13) })],
-  ['Give the calendar a name', null, 'Use one emoji (or none)'], 'the form says what is wrong before saving')
+  ['Give it a name', null, 'Use one emoji (or none)'], 'the form says what is wrong before saving')
 
 console.log('\n== The function ==')
 const fnSrc = fs.readFileSync(path.join(__dirname, '../supabase/functions/icloud-calendar/index.ts'), 'utf8')

@@ -14,7 +14,7 @@ import { BASIS_LABEL } from './tgScrapeModel'
 
 export function TgScrapeCard({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('card p-3 sm:p-4', className)}>
+    <section className={cx('card p-4 sm:p-5', className)}>
       {(title || aside) && (
         <div className="mb-2.5 flex min-h-[28px] flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {title && <h2 className="text-lead font-semibold text-fg">{title}</h2>}

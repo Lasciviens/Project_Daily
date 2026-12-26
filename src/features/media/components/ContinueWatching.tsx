@@ -76,7 +76,7 @@ export function ContinueWatching({ posters, onOpenDetail }: { posters: Map<strin
   if (items.length === 0) return null
   const sequence = items.map(i => ({ tmdbId: i.tmdb!, mediaType: i.type === 'movie' ? 'movie' as const : 'tv' as const }))
   return (
-    <section className="card p-3 sm:p-4">
+    <section className="card p-4 sm:p-5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <SectionLabel>Continue watching</SectionLabel>
         {older > 0 && <ShowAll open={showOld} onToggle={() => setShowOld(v => !v)} total={Math.min(MOST, relevant.length)} what="paused titles" className="-my-2 -mr-2" />}

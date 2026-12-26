@@ -119,7 +119,7 @@ export function RelativeStrengthChart() {
           <ComboboxInput
             displayValue={(e: typeof selected) => e?.title ?? ''}
             onChange={ev => setQuery(ev.target.value)}
-            placeholder="Search a weighted lift you've logged…"
+            placeholder="Search a weighted lift you've logged"
             aria-label="Exercise"
             className="input w-full"
           />

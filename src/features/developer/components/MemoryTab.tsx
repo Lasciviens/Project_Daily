@@ -33,7 +33,7 @@ function QuickAdd() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card flex flex-col gap-2 p-3 sm:flex-row">
+    <form onSubmit={handleSubmit} className="card flex flex-col gap-2 p-4 sm:flex-row sm:p-5">
       <Select value={kind} onChange={e => setKind(e.target.value as AiMemory['kind'])} aria-label="Kind" className="select sm:w-36">
         {KINDS.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
       </Select>

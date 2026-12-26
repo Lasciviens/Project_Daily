@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCheck, Gamepad2, ListChecks, RefreshCw, Search, Square, Wand2 } from 'lucide-react'
+import { CheckCheck, Gamepad2, ListChecks, RefreshCw, Search, Square, WandSparkles } from 'lucide-react'
 import { FieldSelect } from '../../../../../shared/components/FieldSelect'
 import { LIST_PICK, PickChevron } from '../../../../../shared/components/ListBar'
 import { Button, Card, EmptyState, PageBoard, ProgressBar, ShowMore, SkeletonText, Truncate, cx } from '../../../../../shared/ui'
@@ -122,7 +122,7 @@ export function TgIgdbView({ games, counted, loading }: { games: TgGame[]; count
           </Button>
         )}
         {/* Always there, so nothing moves when the first game is ticked. */}
-        <Button size="sm" variant={tickedGames.length ? 'primary' : 'secondary'} icon={<Wand2 />} disabled={!tickedGames.length || running} onClick={() => void runner.saveTicked(list)}
+        <Button size="sm" variant={tickedGames.length ? 'primary' : 'secondary'} icon={<WandSparkles />} disabled={!tickedGames.length || running} onClick={() => void runner.saveTicked(list)}
           tip={`Save the ${tickedGames.length} ticked`}>Save · {tickedGames.length}</Button>
         {/* The one filter with something to do in it is never only inside the list. */}
         {counts.review > 0 && filter !== 'review' && (

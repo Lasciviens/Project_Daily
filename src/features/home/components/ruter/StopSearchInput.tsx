@@ -59,7 +59,7 @@ function PlaceText({ name, line }: { name: string; line?: string }) {
   )
 }
 
-export function StopSearchInput({ placeholder = 'Search stop or address…', onSelect, autoFocus, favorites, stopsOnly, widthFrom }: StopSearchInputProps) {
+export function StopSearchInput({ placeholder = 'Search stop or address', onSelect, autoFocus, favorites, stopsOnly, widthFrom }: StopSearchInputProps) {
   const field = useRef<HTMLInputElement>(null)
   const listWidth = useListWidth(field, widthFrom)
   const [q, setQ]                 = useState('')
@@ -130,7 +130,7 @@ export function StopSearchInput({ placeholder = 'Search stop or address…', onS
                 </ComboboxOption>
               ))}
               <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-micro text-fg-muted">
-                {stopsOnly ? 'Type to search stops…' : 'Type to search stops or addresses…'}
+                {stopsOnly ? 'Type to search stops' : 'Type to search stops or addresses'}
               </div>
             </>
           )}

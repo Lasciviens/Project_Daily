@@ -13,7 +13,7 @@ import type { IngredientLibraryItem } from '../types'
  * A scanned code already in your foods comes back as `onExisting`; a new
  * product or an online pick as `onProduct`, for review before it's saved.
  */
-export function FoodSearchField({ query, onQuery, library, onExisting, onProduct, placeholder = 'Search food…', stickyClassName }: {
+export function FoodSearchField({ query, onQuery, library, onExisting, onProduct, placeholder = 'Search food', stickyClassName }: {
   query: string
   onQuery: (q: string) => void
   library: readonly IngredientLibraryItem[]

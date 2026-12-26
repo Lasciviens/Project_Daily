@@ -87,7 +87,7 @@ export function GoogleListRow({ value, typing, onPick, onNew, onType, onDone, op
   const options = [
     ...lists.map(l => ({ value: l.title, label: l.title })),
     ...(name && !lists.some(l => l.title.toLowerCase() === name.toLowerCase()) ? [{ value: name, label: name, hint: isNew ? 'New — made on Google when saved' : undefined }] : []),
-    { value: NEW_LIST, label: 'New list…' },
+    { value: NEW_LIST, label: 'New list' },
   ]
   const chosen = lists.find(l => l.title.toLowerCase() === name.toLowerCase())?.title ?? name
   return (

@@ -61,7 +61,7 @@ export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose:
           <div>
             <label htmlFor="new-exercise-equipment" className="field-label">Equipment</label>
             <Select id="new-exercise-equipment" value={form.equipment} onChange={e => set({ equipment: e.target.value })} className="select w-full">
-              <option value="" disabled>Pick…</option>
+              <option value="" disabled>Pick</option>
               {HEVY_EQUIPMENT.map(v => <option key={v} value={v}>{equipmentLabel(v)}</option>)}
             </Select>
           </div>
@@ -69,7 +69,7 @@ export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose:
             <label htmlFor="new-exercise-muscle" className="field-label">Main muscle</label>
             <Select id="new-exercise-muscle" value={form.muscleGroup}
               onChange={e => set({ muscleGroup: e.target.value, otherMuscles: form.otherMuscles.filter(m => m !== e.target.value) })} className="select w-full">
-              <option value="" disabled>Pick…</option>
+              <option value="" disabled>Pick</option>
               {HEVY_MUSCLE_GROUPS.map(v => <option key={v} value={v}>{muscleLabel(v)}</option>)}
             </Select>
           </div>

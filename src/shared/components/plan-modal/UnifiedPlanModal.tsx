@@ -1170,7 +1170,7 @@ export function UnifiedPlanModal({
   // A new item: Add. useSaveItem says the result ("Added · 15.10.2026
   // 17:30–18:30 · on Google Calendar"); a throw here only stops the flow.
   async function handleSave() {
-    if (!form.title.trim()) { toast.error('Title is required'); return }
+    if (!form.title.trim()) { toast.error('Give it a name'); return }
     if (repeatIssue) { toast.error(repeatIssue); return }
     if (form.badEnd) { toast.error(END_PROBLEM_TEXT[form.badEnd.problem]); return }
     if (problem) { toast.error(problem); return }

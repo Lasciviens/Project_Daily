@@ -76,7 +76,7 @@ export function StoreNameField({ value, onChange, kinds = SHOPS, label, placehol
         }}>
         <option value="">{placeholder ?? 'Pick a store'}</option>
         {pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        <option value={OTHER}>Somewhere else…</option>
+        <option value={OTHER}>Somewhere else</option>
       </Select>
       {other && (
         <>

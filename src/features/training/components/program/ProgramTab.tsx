@@ -18,11 +18,10 @@ import { WeeklyScheduleCard } from './WeeklyScheduleCard'
 import { RoutineProgramCard } from './RoutineProgramCard'
 import { PlannedVolumeCard } from './PlannedVolumeCard'
 import { BalanceCard } from './BalanceCard'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 function lastDone(last: string | undefined, today: string): string {
-  if (!last) return 'not in 6 months'
-  const d = daysBetween(last, today)
-  return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+  return last ? daysAgo(daysBetween(last, today)) : 'not in the last 6 months'
 }
 
 /** Program: the routines you run, when, what each prescribes, and what that

@@ -169,7 +169,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2">
               <SquarePen className="h-4 w-4" strokeWidth={2} aria-hidden />
             </span>
-            <span className="flex-1">Open in New Item…</span>
+            <span className="flex-1">Open in New Item</span>
           </ComboboxOption>
         )}
 

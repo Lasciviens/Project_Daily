@@ -119,7 +119,7 @@ export function teamGlance(follow: Pick<FootballFollow, 'id' | 'ref' | 'name' | 
       return outcome && score ? [{ ...glanceMatch(m, follow.ref), score, outcome }] : []
     }).slice(0, RESULTS_SHOWN + 1),
     next: next ? glanceMatch(next, follow.ref) : undefined,
-    live: live ? { ...glanceMatch(live, follow.ref), score: scoreText(live) ?? '–', minute: live.clock || undefined } : undefined,
+    live: live ? { ...glanceMatch(live, follow.ref), score: scoreText(live) ?? '—', minute: live.clock || undefined } : undefined,
     onDay: dayMatch ? {
       ...glanceMatch(dayMatch, follow.ref), state: dayMatch.state,
       score: scoreText(dayMatch) ?? undefined, outcome: outcomeFor(dayMatch, follow.ref) ?? undefined,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Plus, Trash2, Sparkles, Check, PenLine, X, Inbox } from 'lucide-react'
+import { Plus, Trash2, Sparkles, Check, Pencil, X, Inbox } from 'lucide-react'
 import { useUIStore } from '../../../app/store'
 import {
   devRequestsReadFrom, useDevRequests, useDeleteDevRequests, useReorderDevRequests,
@@ -244,7 +244,7 @@ export function DevRequestsDrawer() {
       <div {...{ [DEV_REQUEST_UI_ATTR]: '' }} className="scroll-y min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {showDraftBanner && (
           <div className="mx-3 mt-3 flex items-center gap-2 rounded-row border border-line bg-surface-2 py-1.5 pl-3 pr-1.5 sm:mx-4">
-            <PenLine className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
+            <Pencil className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block text-meta text-fg-muted">{composerHasNew ? 'In the composer' : 'Unsaved draft'}</span>
               <Truncate className="text-body font-medium text-fg">{newDraft.title.trim() || descriptionPreview(newDraft.description, 60) || 'Untitled'}</Truncate>

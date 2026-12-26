@@ -96,7 +96,7 @@ export function ProductPhotoPanel({ step }: { step: ProductPhotoStep }) {
                 <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={q.question}>
                   {q.choices.map(c => <ChoiceChip key={c} on={pick === c} onClick={() => step.setPick(i, pick === c ? '' : c)}>{c}</ChoiceChip>)}
                   <input value={typed ? pick : ''} onChange={e => step.setPick(i, e.target.value)} maxLength={PRODUCT_PHOTO_LIMITS.answer} disabled={step.busy}
-                    aria-label={`Your own answer: ${q.question}`} placeholder="Other…" className="input input-sm w-32" />
+                    aria-label={`Your own answer: ${q.question}`} placeholder="Other" className="input input-sm w-32" />
                 </div>
               </fieldset>
             )

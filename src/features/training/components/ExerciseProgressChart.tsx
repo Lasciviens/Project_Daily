@@ -58,7 +58,7 @@ export function ExerciseProgressChart() {
           <ComboboxInput
             displayValue={(e: typeof selected) => e?.title ?? ''}
             onChange={ev => setQuery(ev.target.value)}
-            placeholder="Search an exercise you've logged…"
+            placeholder="Search an exercise you've logged"
             aria-label="Exercise"
             className="input w-full"
           />

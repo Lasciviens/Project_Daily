@@ -21,7 +21,7 @@ export function TgScrapeStorageBanner({ now, change, copyLabels, online }: {
   if (now?.handheldBytes) lines.push({ sign: '·', text: `Your handheld's pictures (${formatBytes(now.handheldBytes)}) are not touched` })
 
   return (
-    <section className="card flex flex-col gap-3 p-3 sm:p-4" aria-label="Storage for this game">
+    <section className="card flex flex-col gap-3 p-4 sm:p-5" aria-label="Storage for this game">
       <h3 className="flex items-center gap-1.5 text-lead font-semibold text-fg"><HardDrive className="h-4 w-4 text-fg-muted" aria-hidden /> Storage for this game</h3>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Figure label="This game" before={now ? change.before : null} after={change.after} delta={change.delta} />

@@ -92,7 +92,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
 
   async function handleSave() {
     if (basket.length === 0) return
-    if (!name.trim()) { toast.warning('Give the recipe a name'); nameRef.current?.focus(); return }
+    if (!name.trim()) { toast.warning('Give it a name'); nameRef.current?.focus(); return }
     if (basket.some(it => !(it.grams > 0))) { toast.warning('Enter an amount for every item'); return }
     try {
       await create.mutateAsync({
@@ -189,7 +189,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
           )}
           <button type="button" onClick={() => openNewFood({ name: quick.title })} className="row row-interactive min-h-[52px] px-1 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-dashed border-accent-500/50 text-accent-600"><Plus className="h-4 w-4" aria-hidden /></span>
-            <span className="text-body text-accent-700">Save “{quick.title}” as an ingredient (per 100g)…</span>
+            <span className="text-body text-accent-700">Save “{quick.title}” as an ingredient (per 100g)</span>
           </button>
         </div>
       ) : tiles.length > 0 ? (

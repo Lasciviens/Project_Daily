@@ -206,7 +206,7 @@ export function AskAIPanel() {
                 value={input}
                 onChange={e => setInput(e.target.value.slice(0, CHAT_TEXT_MAX))}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !phone) { e.preventDefault(); send(input) } }}
-                placeholder={closed ? 'Start a new chat to ask more' : photos.length ? 'Say what to look at…' : coach ? 'Ask your coach…' : 'Ask anything…'}
+                placeholder={closed ? 'Start a new chat to ask more' : photos.length ? 'Say what to look at' : coach ? 'Ask your coach' : 'Ask anything'}
                 aria-label="Message"
                 rows={1}
                 disabled={closed}

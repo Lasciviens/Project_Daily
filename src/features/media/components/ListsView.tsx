@@ -80,7 +80,7 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
       )}
       <div className="grid grid-cols-1 items-start gap-4 @[56rem]:grid-cols-[17rem_minmax(0,1fr)]">
         {/* Phones and narrow pages: one picker instead of the whole rail above the covers. */}
-        <div className="card flex flex-wrap items-center gap-2 p-3 @[56rem]:hidden">
+        <div className="card flex flex-wrap items-center gap-2 p-4 sm:p-5 @[56rem]:hidden">
           {loading ? <Skeleton className="h-11 min-w-0 flex-1" />
             : traktLists.length === 0 && pending.length === 0 ? <EmptyLine className="min-w-0 flex-1 px-1">{failed ? 'Lists on Trakt' : 'No lists yet.'}</EmptyLine>
             : (
@@ -94,7 +94,7 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
           <Button size="sm" variant="ghost" icon={<ListPlus />} onClick={() => setNaming(true)}>New list</Button>
           {!connected && !statusLoading && <p className="w-full text-meta text-fg-muted">Lists live on Trakt. <Link to="/settings?tab=subscriptions" className="font-semibold text-accent-600">Connect Trakt</Link></p>}
         </div>
-        <aside className="card hidden flex-col gap-1 p-3 @[56rem]:sticky @[56rem]:top-2 @[56rem]:flex">
+        <aside className="card hidden flex-col gap-1 p-4 sm:p-5 @[56rem]:sticky @[56rem]:top-2 @[56rem]:flex">
           <div className="mb-1 flex items-center justify-between gap-2 px-1">
             <span className="section-label">Lists on Trakt</span>
             <Button size="sm" variant="ghost" icon={<ListPlus />} onClick={() => setNaming(true)}>New</Button>

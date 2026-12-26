@@ -22,6 +22,7 @@ import { NEXT_BOARD } from '../../trainingBoards'
 import { NextReadsAhead } from './NextReadsAhead'
 import { MuscleWatchLine } from '../../../health/goal/MuscleWatchCard'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 function whenText(date: string, startTime: string | null, today: string): string {
   const d = daysBetween(today, date)
@@ -32,9 +33,7 @@ function whenText(date: string, startTime: string | null, today: string): string
 }
 
 function lastDoneText(last: string | null, today: string): string {
-  if (!last) return 'Not trained in the last 6 months'
-  const d = daysBetween(last, today)
-  return d === 0 ? 'Last done today' : d === 1 ? 'Last done yesterday' : `Last done ${d} days ago`
+  return last ? `Last done ${daysAgo(daysBetween(last, today))}` : 'Not done in the last 6 months'
 }
 
 function SessionHeader({ plan }: { plan: NextPlan }) {

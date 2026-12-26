@@ -94,10 +94,10 @@ export function MediaPage() {
     library: (
       <div className="flex max-w-[56rem] flex-col gap-4">
         {/* Above the cards under it, for the search's recent chips. */}
-        <section className="card relative z-10 p-3 sm:p-4">
+        <section className="card relative z-10 p-4 sm:p-5">
           {/* One row from the tablet up; on a phone the type switch wraps under the box. */}
           <div className="flex flex-wrap items-center gap-2">
-            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and shows" placeholders={['Search movies and shows…', 'Search…']} />
+            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and shows" placeholders={['Search movies and shows', 'Search']} />
             <MediaTypeSwitch value={type} onChange={search.setType} counts={searchCounts} />
             <WhatToWatchButton movieEntries={movieEntries} tvEntries={tvEntries} onOpenDetail={openDetail} />
           </div>

@@ -525,9 +525,9 @@ check('…switched to Now, its push says the fixed words and leads to that day\'
 
 console.log('the day groups')
 const D = require('../src/features/notifications/noticeDays.ts')
-check('Today, Yesterday, else DD.MM.YYYY', [D.noticeDayLabel('2026-11-26', today), D.noticeDayLabel('2026-11-25', today), D.noticeDayLabel('2026-11-02', today)], ['Today', 'Yesterday', '02.11.2026'])
+check('Today, Yesterday, else the weekday and DD.MM.YYYY', [D.noticeDayLabel('2026-11-26', today), D.noticeDayLabel('2026-11-25', today), D.noticeDayLabel('2026-11-02', today)], ['Today', 'Yesterday', 'Mon 02.11.2026'])
 check('rows keep their order, one group per day', D.groupNoticesByDay(['2026-11-26', '2026-11-26', '2026-11-25', '2026-11-20'], x => x, today).map(g => [g.label, g.rows.length]),
-  [['Today', 2], ['Yesterday', 1], ['20.11.2026', 1]])
+  [['Today', 2], ['Yesterday', 1], ['Fri 20.11.2026', 1]])
 check('the Claude key\'s dates sit on the Anthropic card (connections live in one place)', /<ClaudeKeyDates \/>/.test(read('src/features/developer/components/ConnectionsTab.tsx')), true)
 
 console.log('the notification center fix (owner, 09.12.2026: "It does not work properly. … it sendes duplicate notification. … Some how they disappears.")')

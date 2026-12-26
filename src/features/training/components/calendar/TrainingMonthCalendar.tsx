@@ -68,7 +68,7 @@ export function TrainingMonthCalendar() {
   const selectedDay = selected ? dayByDate.get(selected) ?? null : null
 
   return (
-    <Card padded={false} className="@container flex flex-col gap-2 p-3 sm:p-4">
+    <Card className="@container flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <DateNav
           size="md"

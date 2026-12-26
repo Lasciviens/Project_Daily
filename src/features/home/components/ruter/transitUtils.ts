@@ -3,6 +3,7 @@
 import type React from 'react'
 import type { Departure, Situation } from '../../api/ruterApi'
 import { formatDurationSeconds } from '../../../../shared/utils/formatDuration'
+import { timeAgo } from '../../../../shared/utils/relativeTime'
 
 // Converts EnTur presentation colour (hex without #) to inline CSS style object.
 // Falls back to null when no presentation data is available.
@@ -50,11 +51,10 @@ export function fmtLastUpdated(timestamp: number): string {
   return fmtTime(new Date(timestamp).toISOString())
 }
 
-// "just now" / "Xm ago" — used where a cached value's age matters (e.g. reused
+// "just now" / "5 minutes ago" — used where a cached value's age matters (e.g. reused
 // geolocation) so the user can judge whether to force a fresh read instead.
 export function fmtMinsAgo(timestamp: number, now: number): string {
-  const mins = Math.max(0, Math.round((now - timestamp) / 60_000))
-  return mins < 1 ? 'just now' : `${mins}m ago`
+  return now - timestamp < 60_000 ? 'just now' : timeAgo(new Date(timestamp), new Date(now))
 }
 
 export interface LineGroup {

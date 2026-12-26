@@ -6,10 +6,10 @@ import { useTrainingHistory } from '../../hooks/useTrainingProgress'
 import { useTodayStr } from '../../hooks/useTrainingSessions'
 import { MAJOR_MUSCLES, labelForSlug } from '../../muscleMap'
 import { computeMuscleLastTrained, recencyBucket, MIN_CREDIT, RECENCY_LEGEND, RECENCY_TONE, type TemplateMuscleGroups } from '../../plan/recovery'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 function agoText(days: number | null): string {
-  if (days == null) return 'not in the last 6 months'
-  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+  return days == null ? 'not in the last 6 months' : daysAgo(days)
 }
 
 /** Days since each muscle last got a real dose (≥2 fractional sets in one

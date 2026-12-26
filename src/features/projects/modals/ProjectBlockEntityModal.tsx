@@ -59,7 +59,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
   const isTable = kind === 'table'
   const columnProblem = !isTable ? null
     : columns.length === 0 ? 'A table needs at least one column.'
-    : columns.some(c => !c.label.trim()) ? 'Every column needs a name.'
+    : columns.some(c => !c.label.trim()) ? 'Give every column a name'
     : columns.some(c => c.type === 'status' && cleanOptions(c.options.split(',')).length === 0) ? 'A choice column needs its choices, separated by commas.'
     : null
 

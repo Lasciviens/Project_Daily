@@ -45,7 +45,7 @@ export function ExerciseSearch({ templates, onSelect }: ExerciseSearchProps) {
       <div className="relative">
         <ComboboxInput
           className="input w-full"
-          placeholder="Search and add exercise…"
+          placeholder="Search and add exercise"
           displayValue={() => query}
           onChange={e => setQuery(e.target.value)}
         />

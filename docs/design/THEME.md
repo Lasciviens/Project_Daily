@@ -274,7 +274,7 @@ Siblings are spaced with `gap-*` on a flex/grid parent, not margins.
 | Where | Value |
 |---|---|
 | Page gutter | 16px phone · 24px `sm` · 32px `lg` (`PageContainer`) |
-| Card padding | `p-4` phone, `sm:p-5` |
+| Card padding | `p-4` phone, `sm:p-5`; a tile in a grid stays `p-4`, a cover tile is its picture's edge |
 | Gap between cards | `gap-3` phone, `sm:gap-4`, `2xl:gap-5` |
 | Gap between page sections | `gap-5` / `space-y-5` (`sm:gap-6`) |
 | Card header → body | `mb-3` |
@@ -493,6 +493,7 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | The name over a form field | `.field-label` | small capitals, above the field |
 | The rest of a list | `ShowAll` · `ShowMore` (pages) | "All · 12" / "Fewer" · "More · 40" |
 | Nothing here | `EmptyState` for a page, `EmptyLine` inside a card or popup | a box with an icon · one quiet line with its action |
+| Something else that is busy | `Spinner` (`shared/ui`) | the same turning ring, in the text's own colour; a refresh turns its own arrows |
 | A button that is working | `Button loading` | its words stay, the spinner covers them |
 | Ask for the newest | `RefreshButton` | an icon without a box; it turns |
 | ⋯ | `RowMenu`, or `MoreButton` in a menu of its own (`ui/RowMenu.tsx`) | one size, one grey |
@@ -1344,7 +1345,14 @@ visuals they should look identical"; the forms are the lead's pick):
 | How long | `1h 5m`, `45m`, `2h`, `40s`, `1m 30s`: no leading zeros, no empty parts | `formatDurationMinutes` · `formatDurationSeconds` · `formatSeconds` (`shared/utils/formatDuration.ts`) |
 | Minutes as a unit | a bus in `5 min`, `150 min` of activity a week, a field you type minutes in, a wake time `± 20 min` | — |
 
+| How many days | `today`, `yesterday`, `5 days ago`, `3 months ago`; `tomorrow`, `in 5 days`; a day by name is `Today` / `Yesterday` / `Tomorrow`, else `Wed 08.10.2026`; a small chip says `2d overdue` | `daysAgo` · `inDays` · `dayName` (`shared/utils/dayWords.ts`) |
+| Nothing there | `—` (`–` is only the dash inside a range) | — |
+
 What the phone reads aloud keeps plain digits (`briefRules` `say`).
+
+**"…" is for something going on** ("Saving…") and after a list of examples ("Milk, batteries…"). A button, a menu line, an
+option or a field's hint has none. A message has no ✓ or emoji of its own (the toast has its icon), and a missing name is
+always "Give it a name".
 
 ---
 

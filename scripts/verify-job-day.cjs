@@ -153,7 +153,7 @@ check('the popup is a ModalShell with Home, Office and On leave; Cancel does not
   && same([...J.JOB_ANSWERS], ['home', 'office', 'leave']) && /<FormFooter onCancel=\{onClose\}/.test(modal))
 check('Home / Office answer in one tap; On leave asks Why? (optional) and skips through D11\'s check like Skip this day',
   /if \(value === 'leave'\) \{ setLeave\(true\); return \}/.test(modal) && /importSend\.run\(/.test(modal)
-  && /answer: 'leave', why/.test(modal) && /placeholder="Vacation, sick …"/.test(modal) && /\(optional\)/.test(modal))
+  && /answer: 'leave', why/.test(modal) && /placeholder="Vacation, sick…"/.test(modal) && /\(optional\)/.test(modal))
 check('every label is 1–2 words (the rest is its tip)', [...modal.matchAll(/label: '([^']+)'/g)].every(m => m[1].split(' ').length <= 2))
 const card = src('src/features/diary/components/DiaryChecksCard.tsx')
 check('the Diary\'s C4a: the same list and the same answer — Home / Office through useAnswerJobDay (ticked, Where set), On leave opens the question on its reason; no skip of its own',

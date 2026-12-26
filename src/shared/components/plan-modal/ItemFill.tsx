@@ -66,7 +66,7 @@ function FillField({ fill, className }: { fill: ItemFillState; className?: strin
   return (
     <div className={cx(LINE, 'flex items-start gap-2 px-3.5 py-1.5', className)}>
       <textarea
-        ref={ref} rows={1} value={text} autoFocus maxLength={FILL_TEXT_MAX} placeholder="Describe it…"
+        ref={ref} rows={1} value={text} autoFocus maxLength={FILL_TEXT_MAX} placeholder="Describe it"
         aria-label="Describe the item in a sentence — day, time, place, reminders"
         onChange={e => setText(e.target.value.replace(/\s*\n+\s*/g, ' '))}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); send() } }}

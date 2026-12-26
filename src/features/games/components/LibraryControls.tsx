@@ -96,7 +96,7 @@ export function LibraryControls({ entry, notImportedHint }: {
           value={notes ?? entry.play_notes ?? ''}
           onChange={e => setNotes(e.target.value)}
           onBlur={() => { if (notes !== null && notes !== (entry.play_notes ?? '')) patch({ play_notes: notes || null }) }}
-          rows={2} placeholder="Anything you want to remember about this one…"
+          rows={2} placeholder="Anything you want to remember about this one"
           className="input" />
       </div>
 

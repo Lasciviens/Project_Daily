@@ -159,7 +159,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
             id="routine-notes"
             value={form.notes}
             onChange={e => setNotes(e.target.value)}
-            placeholder="Routine description or notes…"
+            placeholder="Routine description or notes"
             rows={2}
             className="input w-full resize-y py-2.5"
           />
@@ -238,7 +238,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                           <textarea
                             value={ex.notes}
                             onChange={e => patchExercise(ex._key, { notes: e.target.value })}
-                            placeholder="Exercise notes…"
+                            placeholder="Exercise notes"
                             rows={2}
                             className="input w-full resize-y py-2"
                           />

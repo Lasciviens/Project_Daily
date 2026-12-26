@@ -11,6 +11,7 @@ import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../
 import { BookCover } from '../../../books/components/BookCover'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
+import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 
 // Reading on the glance board, in the board's boxes: minutes on the viewed day
 // against the goal, the streak, and the book in hand with the last time it was
@@ -52,7 +53,7 @@ export function ReadingCard({ date }: { date: string }) {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : 'That day'}>
+            <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : formatWeekdayDate(date)}>
               <StatValue tone={!unknown && goal > 0 && minutes >= goal ? 'success' : undefined}>{unknown ? '?' : formatDurationMinutes(minutes)}</StatValue>
               <StatNote>{unknown ? 'Not synced yet' : `of ${formatDurationMinutes(goal)}`}</StatNote>
             </StatBox>

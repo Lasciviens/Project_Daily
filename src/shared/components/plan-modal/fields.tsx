@@ -157,7 +157,7 @@ export function ChipSelect<T extends string>({ label, value, options, onChange, 
 }
 
 const CUSTOM_KINDS: { value: CustomRepeatKind; label: string }[] = [
-  { value: 'every', label: 'Every…' },
+  { value: 'every', label: 'Every' },
   { value: 'dates', label: 'Dates' },
 ]
 

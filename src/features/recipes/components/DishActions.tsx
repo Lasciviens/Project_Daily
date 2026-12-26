@@ -63,8 +63,8 @@ export function DishMenu({ group, date, slot }: { group: MealGroupRow; date: str
         <MenuButton as={MoreButton} label={`${name}: more`} />
         <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
           {item('Edit meal', <Pencil className={ICON} aria-hidden />, () => modal.open({ kind: 'food-log', date, slot, groupId: group.groupId }))}
-          {item('Move to…', <ArrowRightLeft className={ICON} aria-hidden />, () => setSheet('move'))}
-          {item('Copy to…', <Copy className={ICON} aria-hidden />, () => setSheet('copy'))}
+          {item('Move to', <ArrowRightLeft className={ICON} aria-hidden />, () => setSheet('move'))}
+          {item('Copy to', <Copy className={ICON} aria-hidden />, () => setSheet('copy'))}
           {item('Save as saved meal', <BookmarkPlus className={ICON} aria-hidden />, saveAsMeal)}
           {item('Rename', <Pencil className={ICON} aria-hidden />, () => setSheet('rename'))}
           {item('Ungroup', <Ungroup className={ICON} aria-hidden />, () => ungroup.mutate({ groupId: group.groupId, name }))}

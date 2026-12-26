@@ -106,7 +106,7 @@ export function MenuOrderCard() {
                             <Select aria-label={`Move ${listName(id, labels)} to another tab`} value="" disabled={!complete}
                               className="input min-h-[44px] w-24 text-meta"
                               onChange={e => { if (e.target.value) write(moveMenuItem(order, id, e.target.value, 0)) }}>
-                              <option value="">Move…</option>
+                              <option value="">Move</option>
                               {targets.filter(t => t.id !== tab && !inside(order, id, t.id)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                             </Select>
                           )}

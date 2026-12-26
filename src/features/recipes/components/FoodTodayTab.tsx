@@ -45,7 +45,7 @@ const MACRO_COLS = '@[40rem]:grid-cols-[minmax(0,1fr)_3.5rem_3rem_3.25rem_3rem_3
 const MACRO_GRID = cx('hidden items-center gap-x-2 @[40rem]:grid', MACRO_COLS)
 const HEAD_NUM = 'hidden text-meta tabular-nums text-right @[40rem]:block'
 /** A grams cell: "42 g", or a dash when the line has none (an empty cell read as "not loaded"). */
-const grams = (v: number) => (v > 0 ? `${v} g` : '–')
+const grams = (v: number) => (v > 0 ? `${v} g` : '—')
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Food · Today — the full nutrition surface. The day's totals, water and the
@@ -254,7 +254,7 @@ export function FoodTodayTab({ date }: { date: string }) {
         <div className={cx(MACRO_GRID, 'text-body', indent ? 'pl-9 pr-2' : 'pl-4 pr-2')}>
           {nameBtn}
           {qty ? <Truncate className={num}>{qty}</Truncate> : <span />}
-          <span className={cx(num, !planned && 'font-medium text-fg-2')}>{meal.calories > 0 ? `${approx}${written(meal.calories)}` : '–'}</span>
+          <span className={cx(num, !planned && 'font-medium text-fg-2')}>{meal.calories > 0 ? `${approx}${written(meal.calories)}` : '—'}</span>
           <span className={num}>{grams(meal.protein_g)}</span>
           <span className={num}>{grams(meal.carbs_g)}</span>
           <span className={num}>{grams(meal.fat_g)}</span>
@@ -436,7 +436,7 @@ export function FoodTodayTab({ date }: { date: string }) {
           )}
         </Card>),
 
-      water: (<Card className="!py-3">
+      water: (<Card>
           <WaterTracker date={date} />
         </Card>),
 

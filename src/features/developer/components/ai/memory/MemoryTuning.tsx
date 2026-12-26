@@ -97,7 +97,7 @@ export function MemoryTuning() {
   const total = list.reduce((s, r) => s + r.cost_usd, 0)
   return (
     <>
-      <section className="card flex flex-col gap-2 p-3">
+      <section className="card flex flex-col gap-2 p-4 sm:p-5">
         <p className="text-meta text-fg-2">Every Monday after the weekly report. {list.length ? `${list.length} ${list.length === 1 ? 'run' : 'runs'} kept, ${formatUsd(total)} in all.` : ''}</p>
         <div><Button size="sm" icon={<FlaskConical />} loading={make.isPending} disabled={waiting} onClick={() => make.mutate()} tip="Self-test — run it now">Self-test</Button></div>
       </section>

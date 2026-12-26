@@ -31,8 +31,8 @@ export function WishQuickAdd() {
   }
 
   return (
-    <AddLine value={title} onChange={setTitle} onAdd={add} busy={create.isPending} label="Wish" placeholder="Something you want to do…" addLabel="Add wish"
-      name="wish" className="card max-w-xl p-3 sm:p-4">
+    <AddLine value={title} onChange={setTitle} onAdd={add} busy={create.isPending} label="Wish" placeholder="Something you want to do" addLabel="Add wish"
+      name="wish" className="card max-w-xl p-4 sm:p-5">
       <WindowChips value={period} onChange={setPeriod} className="mt-1.5" />
     </AddLine>
   )

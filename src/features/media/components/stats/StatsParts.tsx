@@ -9,7 +9,7 @@ import { num } from '../../../../shared/utils/number'
 
 export function StatsCard({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="card flex min-w-0 flex-col gap-3 p-4">
+    <section className="card flex min-w-0 flex-col gap-3 p-4 sm:p-5">
       <div>
         <h3 className="text-lead font-semibold text-fg">{title}</h3>
         {note && <p className="text-micro text-fg-muted">{note}</p>}

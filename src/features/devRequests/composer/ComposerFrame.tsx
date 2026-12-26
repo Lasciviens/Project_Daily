@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
-import { ArrowLeft, ChevronDown, Minus, PenLine, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Minus, Pencil, Sparkles, X } from 'lucide-react'
 import { Button, IconButton, Truncate, cx } from '../../../shared/ui'
 
 // The composer's chrome: the title bar (with Back from the prompt), the
@@ -39,7 +39,7 @@ export function ComposerHeader({ title, prompt, phone, onBack, onMinimize, onClo
       {/* The header is the drag handle: a tap bubble would open after every drag. */}
       {!onBack && (
         <span aria-hidden className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4">
-          {prompt ? <Sparkles /> : <PenLine />}
+          {prompt ? <Sparkles /> : <Pencil />}
         </span>
       )}
       <Truncate as="h2" reveal="none" className="flex-1 text-ui font-semibold text-fg">{title}</Truncate>
@@ -83,7 +83,7 @@ export function ComposerPill({ label, prompt, dirty, phone, onOpen, pillRef }: {
         phone ? 'right-4 z-chrome' : 'bottom-6 right-6 z-float',
       )}
     >
-      {prompt ? <Sparkles className="h-4 w-4 shrink-0 text-accent-600" aria-hidden /> : <PenLine className="h-4 w-4 shrink-0 text-accent-600" aria-hidden />}
+      {prompt ? <Sparkles className="h-4 w-4 shrink-0 text-accent-600" aria-hidden /> : <Pencil className="h-4 w-4 shrink-0 text-accent-600" aria-hidden />}
       <Truncate>{label}</Truncate>
       {dirty && <span data-tone="warn" className="tone-dot shrink-0" aria-hidden />}
     </button>

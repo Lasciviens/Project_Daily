@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react'
+import { differenceInCalendarDays } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Gamepad2 } from 'lucide-react'
@@ -27,6 +28,7 @@ import { ListSearch, SortPick, type SortChoice } from '../../../shared/component
 import { EmptyState, ProgressBar, RefreshButton, SwitchLine } from '../../../shared/ui'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 import { num } from '../../../shared/utils/number'
+import { daysAgo } from '../../../shared/utils/dayWords'
 
 // PlayStation integration — the community npsso-cookie flow (Sony has no
 // official API; see docs/features/games.md's research note).
@@ -50,13 +52,7 @@ const SORTS: readonly SortChoice<SortKey>[] = [
 ]
 
 function relativeDay(iso?: string): string | null {
-  if (!iso) return null
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 30) return `${days}d ago`
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`
-  return `${Math.floor(days / 365)}y ago`
+  return iso ? daysAgo(differenceInCalendarDays(new Date(), new Date(iso))) : null
 }
 
 function GameCard({ game, ownership, onOpen }: {
@@ -303,7 +299,7 @@ function ConnectedView() {
                 </div>
               )}
               <div className="flex items-center gap-2 mb-3 flex-wrap">
-                <ListSearch name="psn-games" label="Search games" placeholder="Search games…" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
+                <ListSearch name="psn-games" label="Search games" placeholder="Search games" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
                 <SortPick value={sort} options={SORTS} onChange={setSort} />
                 {/* Only offered when Sony actually flagged something as not a
                     game — a toggle that would change nothing is noise. */}

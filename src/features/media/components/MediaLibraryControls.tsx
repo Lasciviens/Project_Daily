@@ -476,7 +476,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
           value={note}
           onChange={e => setNote(e.target.value)}
           onBlur={saveNote}
-          placeholder="Private note…"
+          placeholder="Private note"
           rows={2}
           className="input min-h-[56px] w-full resize-y py-2"
         />

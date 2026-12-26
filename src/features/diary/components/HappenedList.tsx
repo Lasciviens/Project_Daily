@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PenLine, Sparkles } from 'lucide-react'
+import { NotebookPen, Sparkles } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Truncate } from '../../../shared/ui'
 import { repeatDayRequest } from '../../daily/dayItems'
@@ -16,7 +16,7 @@ const NBSP = '\u00A0'
  *  short detail; `open` makes the row a button that opens the thing. */
 export interface HappenedListRow {
   key:     string
-  /** "HH:MM"; '' or '–' when the thing has no time. */
+  /** "HH:MM"; '' or '—' when the thing has no time. */
   when:    string
   mark:    ReactNode
   /** What the mark says, read aloud in its place ("Watched"). */
@@ -132,7 +132,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
         : r.compareRoom ? <span aria-hidden className="block pl-6 text-meta">{NBSP}</span> : null}
       {r.note && (
         <span data-part={`note:${r.key}`} className="flex min-w-0 items-start gap-1.5 pl-6 pt-0.5 text-meta text-fg-2">
-          <span role="img" aria-label="Your note" className="flex h-4 shrink-0 items-center text-fg-faint [&_svg]:h-3 [&_svg]:w-3"><PenLine /></span>
+          <span role="img" aria-label="Your note" className="flex h-4 shrink-0 items-center text-fg-faint [&_svg]:h-3 [&_svg]:w-3"><NotebookPen /></span>
           <Truncate lines={3} className="block min-w-0 flex-1 whitespace-pre-line">{r.note}</Truncate>
         </span>
       )}
@@ -163,7 +163,7 @@ function Row({ row: r, onOpen }: { row: HappenedListRow; onOpen: (o: HappenedOpe
   // episode at 21:00"), and a block its range.
   // A meal's row opens its name's popup: the button says so.
   const verb = r.open?.kind === 'meal-name' ? (r.open.name ? 'Rename' : 'Name the meal') : 'Open'
-  const tip = `${verb} ${[r.title, r.detail].filter(Boolean).join(' · ')} — ${r.markLabel}${r.span ? ` ${spanLine(r.span)}` : r.when && r.when !== '–' ? ` at ${r.when}` : ''}`
+  const tip = `${verb} ${[r.title, r.detail].filter(Boolean).join(' · ')} — ${r.markLabel}${r.span ? ` ${spanLine(r.span)}` : r.when && r.when !== '—' ? ` at ${r.when}` : ''}`
   // Read aloud, the comparison and the note too (the name replaces what the button holds).
   const label = [tip, r.aiNamed ? 'Named by AI' : '', r.sub, r.compare, r.note ? `Your note: ${r.note}` : ''].filter(Boolean).join('. ')
   return (

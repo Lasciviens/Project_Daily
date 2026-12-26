@@ -126,7 +126,7 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
             {!from && (
               <div>
                 <label htmlFor="chain-name" className="field-label">Name <span className="font-normal normal-case tracking-normal text-fg-muted">(optional)</span></label>
-                <input id="chain-name" value={d.draft.name} onChange={e => d.setName(e.target.value)} maxLength={80} placeholder="Handheld ladder…" className="input max-w-md" />
+                <input id="chain-name" value={d.draft.name} onChange={e => d.setName(e.target.value)} maxLength={80} placeholder="Handheld ladder" className="input max-w-md" />
               </div>
             )}
             {earlier.length > 0 && (

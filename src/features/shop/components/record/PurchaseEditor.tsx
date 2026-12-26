@@ -82,7 +82,7 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
             className="select input-sm w-auto min-w-0 max-w-[14rem] flex-1">
             <option value="">Which store?</option>
             {v.pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            <option value={OTHER_STORE}>Somewhere else…</option>
+            <option value={OTHER_STORE}>Somewhere else</option>
           </Select>
         )}
       </div>

@@ -10,12 +10,12 @@ import type { ScheduleSource } from '../scheduleForm'
 type Option = { key: string; source: ScheduleSource; name: string; meta: string }
 
 const foodMeta = (f: IngredientLibraryItem) =>
-  `${f.calories != null ? Math.round(f.calories) : '–'} kcal / 100 ${f.unit === 'ml' ? 'ml' : 'g'}${f.serving_label ? ` · ${f.serving_label}` : ''}`
+  `${f.calories != null ? Math.round(f.calories) : '—'} kcal / 100 ${f.unit === 'ml' ? 'ml' : 'g'}${f.serving_label ? ` · ${f.serving_label}` : ''}`
 /** The name a link starts with: a product name up to its first comma
  *  ("Kreatin monohydrat, Bodylab" → "Kreatin monohydrat") — the owner can
  *  shorten it further; the phone's log_supplement also knows the full name. */
 const shortName = (name: string) => name.split(',')[0].trim() || name.trim()
-const recipeMeta = (r: Recipe) => `Recipe · ${r.calories != null ? Math.round(r.calories) : '–'} kcal a portion`
+const recipeMeta = (r: Recipe) => `Recipe · ${r.calories != null ? Math.round(r.calories) : '—'} kcal a portion`
 
 /**
  * What is taken: the name is the content (it is also the diary line's name

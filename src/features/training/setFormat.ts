@@ -117,7 +117,7 @@ const isRpeList = (v: RpeInput): v is readonly (number | null | undefined)[] => 
 export function rpeSuffix(rpe: RpeInput): string {
   const list = isRpeList(rpe) ? rpe : [rpe]
   if (!list.some(hasRpe)) return ''
-  const texts = list.map(v => (hasRpe(v) ? formatRpe(v) : '–'))
+  const texts = list.map(v => (hasRpe(v) ? formatRpe(v) : '—'))
   return ` @ RPE ${new Set(texts).size === 1 ? texts[0] : texts.join('/')}`
 }
 

@@ -201,7 +201,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
     // The plans this workout did: change or delete each (Delete asks and
     // offers Undo), and plan the routine again for another day.
     const items: SessionActionItem[] = []
-    if (routine) items.push({ key: 'again', label: 'Plan this routine again…', icon: <CalendarPlus />, onSelect: () => { void planThis({ kind: 'training', routine }) } })
+    if (routine) items.push({ key: 'again', label: 'Plan this routine again', icon: <CalendarPlus />, onSelect: () => { void planThis({ kind: 'training', routine }) } })
     for (const p of plans) {
       const suffix = plans.length > 1 ? ` · ${p.title}` : ''
       if (p.kind === 'recurring' && p.scheduleBlock) {
@@ -213,7 +213,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
       if (!b) continue
       const target: PlanTarget = b.task_id ? { kind: 'task', taskId: b.task_id, blockId: b.id } : { kind: 'block', blockId: b.id }
       const ref: TrainingPlanRef = { target, info: { title: p.title, date: b.date, startHHMM: planStartHHMM(p), minutes: planMinutes(p), routineId: planRoutineId(p) } }
-      items.push({ key: `edit-${p.id}`, label: `${b.task_id ? 'Edit session…' : 'Edit plan…'}${suffix}`, icon: <Pencil />,
+      items.push({ key: `edit-${p.id}`, label: `${b.task_id ? 'Edit session' : 'Edit plan'}${suffix}`, icon: <Pencil />,
         onSelect: () => (b.task_id ? modal.open({ kind: 'task', id: b.task_id }) : modal.open({ kind: 'time-block', id: b.id })) })
       items.push({ key: `delete-${p.id}`, label: `Delete plan${suffix}`, icon: <Trash2 />, danger: true, onSelect: () => { void planActions.deleteSession(ref) } })
     }

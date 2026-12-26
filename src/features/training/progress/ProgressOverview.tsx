@@ -9,6 +9,7 @@ import { progressVerdictHeadline, workloadLabel, type ProgramDecision } from '..
 import type { BodyweightChange } from '../progressAggregate'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { Button, Card, CardHeader, Skeleton, type Tone } from '../../../shared/ui'
+import { daysAgo } from '../../../shared/utils/dayWords'
 
 // The page's headline — answers "what's happening / why / how reliable" in
 // the first viewport. Two DISTINCT facets are shown side by side and never
@@ -79,7 +80,7 @@ function SummaryCard({ label, value, tone, note, info }: { label: string; value:
 
 function bodyweightText(bw: BodyweightChange): { value: string; note: string } {
   if (bw.kind === 'change') return { value: `${bw.deltaKg > 0 ? '+' : ''}${bw.deltaKg} kg`, note: `${bw.priorAvgKg} → ${bw.recentAvgKg} kg (weekly averages)` }
-  if (bw.kind === 'stale') return { value: `${bw.latestKg} kg`, note: `last weigh-in ${bw.daysAgo} days ago` }
+  if (bw.kind === 'stale') return { value: `${bw.latestKg} kg`, note: `last weigh-in ${daysAgo(bw.daysAgo)}` }
   return { value: '—', note: 'not enough weigh-ins yet' }
 }
 

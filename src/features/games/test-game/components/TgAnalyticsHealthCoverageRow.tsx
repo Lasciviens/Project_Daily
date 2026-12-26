@@ -1,4 +1,4 @@
-import { CircleCheck, ListChecks, Wand2 } from 'lucide-react'
+import { CircleCheck, ListChecks, WandSparkles } from 'lucide-react'
 import type { TgaCoverageField } from './tgAnalyticsHealth'
 import { TGA_ROW_H, fmtInt } from './tgAnalyticsFormat'
 import { coverageFix, coveragePct, type TgaFixAction } from './tgAnalyticsHealthCopy'
@@ -33,7 +33,7 @@ export function TgAnalyticsHealthCoverageRow({ field, retro }: { field: TgaCover
   const pct = coveragePct(filled, total)
   const fix = coverageFix(field, retro)
   const done = filled >= total
-  const Icon = fix?.kind === 'review' ? ListChecks : Wand2
+  const Icon = fix?.kind === 'review' ? ListChecks : WandSparkles
 
   const body = (
     <>

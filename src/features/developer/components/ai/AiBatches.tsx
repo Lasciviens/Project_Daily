@@ -115,7 +115,7 @@ function DayStories() {
   const today = todayStr()
   return (
     <>
-      <section className="card flex items-start gap-2.5 p-4">
+      <section className="card flex items-start gap-2.5 p-4 sm:p-5">
         <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4"><Sparkles /></span>
         <p className="min-w-0 text-body text-fg-2">Day notes and meal names: written each night from 04:20 once the phone has synced, at <span className="font-medium text-fg">half price</span>; shown on the Diary and Food.</p>
       </section>
@@ -140,7 +140,7 @@ export function AiBatches() {
   const waiting = list.some(r => r.status === 'queued')
   return (
     <div className="flex max-w-2xl flex-col gap-3">
-      <section className="card flex flex-col gap-3 p-4">
+      <section className="card flex flex-col gap-3 p-4 sm:p-5">
         <div className="flex items-start gap-2.5">
           <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4"><FileText /></span>
           <p className="min-w-0 text-body text-fg-2">Made Monday 05:00 at <span className="font-medium text-fg">half price</span> (a batch), pushed at 07:00.</p>

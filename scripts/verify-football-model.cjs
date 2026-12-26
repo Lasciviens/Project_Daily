@@ -268,9 +268,6 @@ eq(M.leagueMonths('2026-10-20T12:00:00Z', 30), ['202609', '202610', '202611'], '
 }
 
 // ── The page's view ──
-eq([V.dayLabel('2026-10-19', '2026-10-19'), V.dayLabel('2026-10-20', '2026-10-19'), V.dayLabel('2026-10-18', '2026-10-19'), V.dayLabel('2026-10-21', '2026-10-19')],
-  ['Today', 'Tomorrow', 'Yesterday', 'Wed 21.10.2026'], 'day headings: relative words, else weekday and DD.MM.YYYY')
-eq(V.dayLabel('2027-01-01', '2026-12-31'), 'Tomorrow', 'tomorrow across the year')
 {
   const days = V.byDayAndLeague([...fixtures, ...month.filter(m => m.state === 'pre')].sort((a, b) => a.kickoff.localeCompare(b.kickoff)))
   eq(days.map(d => d.date).slice(0, 2), ['2026-10-20', '2026-10-21'], 'by Norwegian day')

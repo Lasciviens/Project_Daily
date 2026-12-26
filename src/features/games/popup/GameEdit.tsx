@@ -111,7 +111,7 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
             <SwitchLine dense on={f.needs_review} onChange={v => set('needs_review', v)} label="Needs review" tip="Needs review — it shows under Fix → Needs review until you clear it" />
           </div>
           {f.is_coop && <Field label="Co-op notes" wide>{text('coop_notes')}</Field>}
-          <Field label="My notes" wide>{area('play_notes', 3, 'Your thoughts…')}</Field>
+          <Field label="My notes" wide>{area('play_notes', 3, 'Your thoughts')}</Field>
           <Field label="Play log" wide>{area('game_log', 2, 'A running log, if you keep one…')}</Field>
         </Group>
       </div>

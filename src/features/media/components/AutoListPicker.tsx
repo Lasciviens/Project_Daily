@@ -37,7 +37,7 @@ export function AutoListPicker({ onCreated }: { onCreated: (kind: FollowKind, tm
       <div className="flex flex-col gap-3">
         <SegmentedControl<SourceKind> value={kind} onChange={k => { setKind(k); setQuery('') }} options={KINDS.map(k => ({ value: k.value, label: k.label }))} />
         <p className="text-meta text-fg-muted">{meta.hint}.</p>
-        <ListSearch autoFocus slash={false} name="list-source" label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search a ${meta.label.toLowerCase()}…`} value={query} onChange={setQuery} className="w-full max-w-md" />
+        <ListSearch autoFocus slash={false} name="list-source" label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search a ${meta.label.toLowerCase()}`} value={query} onChange={setQuery} className="w-full max-w-md" />
         {query.trim().length < 2 ? (
           <div className="flex flex-wrap gap-1.5">
             {meta.examples.map(e => <button key={e} type="button" className="chip press-feedback min-h-[44px] sm:min-h-[36px]" onClick={() => setQuery(e)}>{e}</button>)}

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { MenuItem, MenuItems } from '@headlessui/react'
 import {
-  AlertTriangle, Briefcase, CalendarArrowUp, Clock3, CornerDownRight, Pencil, Repeat,
+  AlertTriangle, Briefcase, CalendarArrowUp, Clock, CornerDownRight, Pencil, Repeat,
   SkipForward, Timer, Trash2, Undo2,
 } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
@@ -230,8 +230,8 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
       : offers.menu === 'not-done'
         ? { key: 'undo', label: 'Not done', icon: <Undo2 />, onSelect: () => act('undo') }
         : mark?.readOnly ? null : { key: 'skip', label: 'Skip this day', icon: <SkipForward />, onSelect: skip },
-    ...(workDay ? [{ key: 'work-log', label: 'Work log…', icon: <Briefcase />, onSelect: openDay }] : []),
-    { key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open },
+    ...(workDay ? [{ key: 'work-log', label: 'Work log', icon: <Briefcase />, onSelect: openDay }] : []),
+    { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open },
   ] as (MenuEntry | null)[]).filter((e): e is MenuEntry => !!e)
   return (
     <RowShell
@@ -351,13 +351,13 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
   const move = (title: string, patch: { start_time?: string; date?: string }) => {
     void importSend.run(refs, { title, change: () => update.mutateAsync({ id: i.canonicalId, patch }) })
   }
-  const entries: MenuEntry[] = readOnly ? [{ key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open }] : [
+  const entries: MenuEntry[] = readOnly ? [{ key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open }] : [
     ...(row.startHour !== null ? [{
       key: 'later', label: '30 minutes later', icon: <Timer />,
       onSelect: () => move(`Move “${row.title}” 30 minutes later?`, { start_time: `${hourLabel(Math.min(23.5, row.startHour! + 0.5))}:00` }),
     }] : []),
     { key: 'tomorrow', label: 'Move to the next day', icon: <CalendarArrowUp />, onSelect: () => move(`Move “${row.title}” to the next day?`, { date: addDaysIso(date, 1) }) },
-    { key: 'edit', label: 'Edit…', icon: <Pencil />, onSelect: open },
+    { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open },
     {
       key: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, disabled: remove.busy,
       onSelect: () => { void remove.run([i.canonicalId], { title: `Delete “${row.title}” from the schedule?`, done: 'Slot deleted' }) },
@@ -365,7 +365,7 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
   ]
   return (
     <RowShell
-      lead={<Mark label="A slot with no task"><Clock3 /></Mark>}
+      lead={<Mark label="A slot with no task"><Clock /></Mark>}
       title={row.title}
       icons={active ? <NowWord /> : undefined}
       menu={<EntriesMenu entries={entries} />}

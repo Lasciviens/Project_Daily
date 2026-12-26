@@ -7,6 +7,7 @@
 import { daysBetween } from './ownModel'
 import { boughtDay, buyAgain, fold, listOf, quickOpen, type BuyAgain } from './shopModel'
 import type { ShopItem } from './types'
+import { daysAgo } from '../../shared/utils/dayWords'
 
 /** Purchase days needed before a rhythm is named: three days give two gaps, one gap is a coincidence. */
 export const MIN_DAYS = 3
@@ -122,15 +123,7 @@ function everyWords(days: number): string {
   return `Every ${Math.round(days / 7)} weeks`
 }
 
-/** "yesterday", "17 days ago", "5 weeks ago" — days for the first four weeks, where a day matters. */
-function sinceWords(days: number): string {
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 28) return `${days} days ago`
-  return `${Math.round(days / 7)} weeks ago`
-}
-
 /** A suggestion's line, in plain words (cleanup, 11.11.2026): "Every week · last bought 8 days ago". */
 export function rhythmWords(d: Pick<DueAgain, 'every' | 'since'>): string {
-  return `${everyWords(d.every)} · last bought ${sinceWords(d.since)}`
+  return `${everyWords(d.every)} · last bought ${daysAgo(d.since)}`
 }

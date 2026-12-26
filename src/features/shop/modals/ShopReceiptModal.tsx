@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Loader2 } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { useEntityModal } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, Truncate } from '../../../shared/ui'
+import { Button, Truncate, Spinner } from '../../../shared/ui'
 import { PhotoButton } from '../../ai/claude/components/PhotoButton'
 import { SHOP_CURRENCIES } from '../shopModel'
 import { mergedLines, RECEIPT_FILES_MAX } from '../receiptBatch'
@@ -77,7 +76,7 @@ export function ShopReceiptModal({ request, onClose }: EntityModalProps<'shop-re
         )}
         {queue.running && (
           <div role="status" className="flex items-center gap-2 text-body text-fg-muted">
-            <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin" />
+            <Spinner />
             <span className="min-w-0 flex-1"><Truncate>{queue.progress ? `${queue.progress.done + 1} of ${queue.progress.total} · reading…` : 'Starting…'}</Truncate></span>
             <Button size="sm" onClick={queue.stop}>Stop</Button>
           </div>

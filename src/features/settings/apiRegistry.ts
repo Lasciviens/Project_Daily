@@ -280,7 +280,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     connection: 'Browser direct (CORS-open, no key); also the fallback when Kassalapp has nothing.',
     endpoints: ['world.openfoodfacts.org/api/v2'],
     auth: 'none', direction: 'read', cadence: 'On each search or scan',
-    usedIn: [{ label: 'Log food', path: '/recipes' }, { label: 'Ingredients', path: '/recipes' }],
+    usedIn: [{ label: 'Log food', path: '/recipes' }, { label: 'Foods', path: '/recipes' }],
     tables: ['recipe_ingredient_library'],
     cost: 'free', caveats: ['Search can return 503 when busy — the app says so and retries.'],
     since: '19.07.2026', sinceFrom: 'src/features/recipes/api/openFoodFactsApi.ts',

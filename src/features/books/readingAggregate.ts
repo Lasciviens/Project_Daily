@@ -9,6 +9,7 @@
 
 import type { Book, ReadingEvent } from './types'
 import { formatDurationSeconds } from '../../shared/utils/formatDuration'
+import { daysAgo } from '../../shared/utils/dayWords'
 
 export const SESSION_GAP_SECONDS = 1800
 export const MIN_SESSION_SECONDS = 10
@@ -339,10 +340,7 @@ export function daysBetween(day: string, today: string): number {
 
 /** "today", "yesterday", "3 days ago". */
 export function relativeDay(day: string, today: string): string {
-  const n = daysBetween(day, today)
-  if (n <= 0) return 'today'
-  if (n === 1) return 'yesterday'
-  return `${n} days ago`
+  return daysAgo(daysBetween(day, today))
 }
 
 export interface LogDay { day: string; sessions: Session[] }
