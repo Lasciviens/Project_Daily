@@ -1,7 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { cx } from '../ui'
-import { DatePanel, type Moment } from './DatePanel'
+import { lazyPart } from '../utils/lazyPage'
+import type { Moment } from './DatePanel'
+
+// The month and the wheel come after the page that has a date on it, before anyone taps it.
+const DatePanel = lazyPart('date-panel', () => import('./DatePanel').then(m => m.DatePanel))
 
 const same = (a: Moment, b: Moment) => a.date === b.date && a.time === b.time
 
@@ -68,6 +72,8 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
     if (d) setDraft(null)
   }, [open, live])
 
+  useEffect(() => { void DatePanel.preload() }, [])
+
   const button = useRef<HTMLButtonElement>(null)
   const empty: Moment = { date: '', time: parts === 'both' ? shown.time : '' }
   const back = optional ? empty : opened
@@ -78,7 +84,7 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
       <PopoverPanel anchor="bottom" modal={false} className="z-toast w-[min(20rem,calc(100vw-1rem))] [@media(max-height:500px)]:w-[min(30rem,calc(100vw-1rem))] !overflow-visible outline-none [--anchor-padding:8px]"
         onKeyDown={e => { if (e.key === 'Escape') { if (live && draft) onChange(opened); setDraft(null) } }}>
         <Bubble field={button} className={parts === 'time' ? 'mx-auto w-[15rem]' : undefined}>
-          <DatePanel value={shown} parts={parts} first={first} extra={extra?.(() => { setDraft(null); close() })} min={min} max={max} onPick={pick} onDone={() => close()} onReset={same(shown, back) ? undefined : () => pick(back)} />
+          <Suspense fallback={<div className="h-[21rem]" />}><DatePanel value={shown} parts={parts} first={first} extra={extra?.(() => { setDraft(null); close() })} min={min} max={max} onPick={pick} onDone={() => close()} onReset={same(shown, back) ? undefined : () => pick(back)} /></Suspense>
         </Bubble>
       </PopoverPanel>
     </>
