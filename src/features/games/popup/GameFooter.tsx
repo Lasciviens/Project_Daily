@@ -15,7 +15,7 @@ export function GameFooter({ game, rank, onScrape, onEdit, ...menu }: {
     <div className="flex gap-2 sm:max-w-[30rem]">
       <Button
         variant={queued ? 'secondary' : 'primary'} className={`min-w-0 flex-[1.4] !px-3 ${queued ? '!border-accent-500 !text-accent-600' : ''}`} icon={queued ? <ListChecks /> : <ListPlus />}
-        aria-pressed={queued} aria-busy={busy} title={queued ? 'In queue — tap to take it out of the Play Queue' : 'Add to the end of the Play Queue'} onClick={toggle}
+        aria-pressed={queued} aria-busy={busy} title={queued ? 'In queue — tap to remove it from the Play Queue' : 'Add to the end of the Play Queue'} onClick={toggle}
       >
         <span className="truncate tabular-nums">{queued ? `In queue${position != null ? ` · #${position}` : ''}` : 'Add to queue'}</span>
       </Button>

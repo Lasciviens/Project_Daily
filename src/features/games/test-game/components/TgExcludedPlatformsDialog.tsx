@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button } from '../../../../shared/ui'
+import { ModalShell, useGuardedClose } from '../../../../shared/modals'
+import { Button, FormFooter } from '../../../../shared/ui'
 import { useGamesPrefs } from '../../prefs/useGamesPrefs'
 import { platformInfo, type PlatformGroup } from '../testGameModel'
 import { PlatformIcon } from './platformArt'
@@ -34,27 +34,27 @@ function Dialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => v
   const leftOutGames = groups.reduce((n, g) => n + g.platforms.reduce((m, p) => m + (picked.has(p.key) ? p.count : 0), 0), 0)
   const changed = draft != null && [...draft].sort().join('|') !== prefs.excludedPlatforms.join('|')
 
+  const close = useGuardedClose(changed && !save.isPending, onClose)
+
   async function onSave() {
+    if (!changed) { onClose(); return }
     try { await save.mutateAsync({ excludedPlatforms: [...picked] }) } catch { return }
     onClose()
   }
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void onSave() }}
+      dismissible={!save.isPending}
       size="sm"
       title="Platforms left out of stats"
       subtitle="Their games stay in your Library"
       footer={
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-meta text-fg-muted tabular-nums">
-            {picked.size ? `${picked.size} platform${picked.size === 1 ? '' : 's'} · ${num(leftOutGames)} game${leftOutGames === 1 ? '' : 's'}` : 'Nothing left out'}
-          </span>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button variant="primary" disabled={!loaded || !changed} loading={save.isPending} onClick={() => { void onSave() }}>Save</Button>
-          </div>
-        </div>
+        <FormFooter onCancel={close} busy={save.isPending}
+          note={<span className="tabular-nums">{picked.size ? `${picked.size} platform${picked.size === 1 ? '' : 's'} · ${num(leftOutGames)} game${leftOutGames === 1 ? '' : 's'}` : 'Nothing left out'}</span>}>
+          <Button variant="primary" disabled={!loaded} loading={save.isPending} onClick={() => { void onSave() }}>Save</Button>
+        </FormFooter>
       }
     >
       <p className="mb-3 text-meta text-fg-muted">

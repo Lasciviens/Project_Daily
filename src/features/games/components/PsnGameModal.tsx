@@ -7,6 +7,7 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import { LibraryControls } from './LibraryControls'
 import { useLibraryEntry } from '../hooks/useGames'
 import { ModalShell } from '../../../shared/modals'
+import { AwardRowsSkeleton } from './ProviderSkeletons'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { StatTile } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -141,7 +142,7 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
 
         <div className="pt-1 border-t border-line">
           <h3 className="section-label mb-2 mt-3">Trophies</h3>
-          {bridged.isLoading && <p className="text-body text-fg-muted py-2">Looking up the trophy set…</p>}
+          {bridged.isLoading && <AwardRowsSkeleton what="the trophies" />}
           {bridged.error && (
             <FailedRead what="the trophy set" error={bridged.error} where="Games → PlayStation trophies" onRetry={() => { void bridged.refetch() }} retrying={bridged.isFetching} />
           )}

@@ -2,12 +2,13 @@ import { useState, useMemo, useCallback } from 'react'
 import { differenceInCalendarDays } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { Gamepad2 } from 'lucide-react'
+import { Gamepad2, SearchX } from 'lucide-react'
 import { useSteamProfile, useSteamOwnedGames, useSteamLevelBadges } from '../hooks/useSteam'
 import { SteamGameModal } from './SteamGameModal'
 import { steamGameHeaderUrl, fetchSteamAppTypes, type SteamGame } from '../api/steamApi'
 import { steamKind, isHiddenEntry, visibleEntries, countHidden } from '../providerEntries'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
+import { ProviderGridSkeleton } from './ProviderSkeletons'
 import { ImportProviderButton } from './ImportProviderButton'
 import { steamImportRows } from '../api/providerImportRows'
 import type { ProviderGameInput } from '../api/gamesApi'
@@ -17,7 +18,7 @@ import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
-import { EmptyState, RefreshButton, SwitchLine } from '../../../shared/ui'
+import { Button, EmptyState, RefreshButton, Skeleton, SwitchLine } from '../../../shared/ui'
 import { daysAgo } from '../../../shared/utils/dayWords'
 
 // Steam integration — read-only proxy through the `steam-api` edge function
@@ -106,6 +107,8 @@ function RecentStrip({ games, onOpen }: { games: SteamGame[]; onOpen: (g: SteamG
   )
 }
 
+const GRID = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3'
+
 export function SteamTab() {
   const qc = useQueryClient()
   const profile = useSteamProfile()
@@ -182,7 +185,7 @@ export function SteamTab() {
         <div className="flex items-center gap-3">
           {player?.avatarfull && <img src={player.avatarfull} alt="" className="w-11 h-11 rounded-control border border-line" />}
           <div>
-            <p className="text-body font-bold text-fg">{player?.personaname ?? (profile.isLoading ? 'Loading…' : 'Steam')}</p>
+            <p className="text-body font-bold text-fg">{player?.personaname ?? (profile.isLoading ? <Skeleton className="my-0.5 h-4 w-28" /> : 'Steam')}</p>
             {player && (
               <p className="text-meta text-fg-muted">
                 {player.gameextrainfo ? `▶ Playing ${player.gameextrainfo}` : (PERSONA_STATE[player.personastate] ?? '—')}
@@ -210,7 +213,7 @@ export function SteamTab() {
 
       {recentGames.length > 0 && <RecentStrip games={recentGames} onOpen={setOpenGame} />}
 
-      {owned.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>}
+      {owned.isLoading && <ProviderGridSkeleton what="your Steam games" className={GRID} shape="aspect-[460/215] w-full" />}
       {owned.error && (owned.error as Error).message !== 'not_configured' && (
         <FailedRead what="your Steam games" error={owned.error} where="Games → Steam" onRetry={() => { void owned.refetch() }} retrying={owned.isFetching} />
       )}
@@ -241,7 +244,10 @@ export function SteamTab() {
               {games.length} games · {formatPlaytime(totalMinutes)} played
             </p>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+          {games.length === 0 && search.trim() !== '' && (
+            <EmptyState bordered icon={<SearchX />} title="No games match" action={<Button tip="Clear the search" onClick={() => setSearch('')}>Clear</Button>} />
+          )}
+          <div className={GRID}>
             {games.map(g => <GameCard key={g.appid} game={g} onOpen={() => setOpenGame(g)} />)}
           </div>
         </>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { useEntityModal } from '../../../shared/modals'
+import { NO_UNDO, useEntityModal } from '../../../shared/modals'
 import { Button, StatTile, Truncate } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { formatLength, igdbPageUrl } from '../igdb/igdbMatch'
@@ -68,7 +68,7 @@ export function GameIgdb({ game, games, onOpen, onFind }: {
     { label: 'Followers', value: d.hypes ? `${n(d.hypes)} before release` : '' },
   ].filter(r => r.value !== '')
   const remove = async () => {
-    if (await modal.confirm({ title: 'Remove the IGDB match?', message: 'Its length, scores and IGDB facts are cleared from this game. Nothing else changes.', confirmLabel: 'Remove', destructive: true })) unlink.mutate(game.id)
+    if (await modal.confirm({ title: 'Remove the IGDB match?', message: `Its length, scores and IGDB facts are cleared from this game. Nothing else changes. ${NO_UNDO}`, confirmLabel: 'Remove', destructive: true })) unlink.mutate(game.id)
   }
 
   return (

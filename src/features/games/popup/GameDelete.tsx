@@ -20,7 +20,7 @@ export function GameDelete({ game, open, onClose, onDeleted }: { game: TgGame; o
   const hideInstead = sync != null && !hiddenByStatus
   const remove = async () => {
     onClose()
-    const result = await del.run([game.id], { title: '', ask: false, done: `Deleted ${game.title}` })
+    const result = await del.run([game.id], { title: '', ask: false, done: `${game.title} deleted` })
     if (result === 'deleted' || result === 'gone') onDeleted()
   }
   return (

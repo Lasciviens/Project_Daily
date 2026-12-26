@@ -3,7 +3,7 @@ import { AlertTriangle, Ban, Info } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { ConfirmDialog } from '../../../../shared/components/ConfirmDialog'
 import { FailedRead } from '../../../../shared/components/FailedRead'
-import { Button, FormFooter, Truncate, cx } from '../../../../shared/ui'
+import { Button, FormFooter, Skeleton, SkeletonText, Truncate, cx } from '../../../../shared/ui'
 import type { Tone } from '../../../../shared/ui/Tone'
 import { useSetPlayStatus } from '../../hooks/useGames'
 import { useMergeCopies, useMergeGames } from '../../hooks/useMergeGames'
@@ -103,7 +103,7 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
 
   const busy = merge.isPending || hide.isPending
   const footer = plan && keep && drop && (
-    <FormFooter onCancel={onClose} busy={merge.isPending}>
+    <FormFooter onCancel={onClose} busy={busy}>
       {plan.offerHide && drop.play_status !== 'hidden' && (
         <Button title={`Hide the ${LIBRARY_LABEL[drop.library] ?? drop.library} copy`} disabled={busy} onClick={() => hide.mutate({ id: drop.id, status: 'hidden' }, { onSuccess: onClose })}>Hide copy</Button>
       )}
@@ -119,13 +119,18 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
       subtitle={keep?.title}
       size="xl"
       mobile="fullscreen"
-      dismissible={!merge.isPending}
+      dismissible={!busy}
       footer={footer || undefined}
       panelClassName="sm:!max-w-[min(64rem,calc(100vw-2rem))]"
     >
       {asked && !open && (copies.isError
         ? <FailedRead what="the copies" onRetry={() => { void copies.refetch() }} retrying={copies.isFetching} />
-        : <p role="status" className="py-10 text-center text-body text-fg-muted">Reading the copies…</p>)}
+        : (
+          <div role="status" aria-label="Reading the copies" className="flex flex-col gap-2">
+            {[0, 1].map(i => <Skeleton key={i} rounded="rounded-row" className="h-[6.5rem] w-full" />)}
+            <SkeletonText lines={6} className="mt-2" />
+          </div>
+        ))}
       {plan && keep && drop && (
         <div className="@container flex flex-col gap-4">
           <section aria-label="Which copy to keep" className="flex flex-col gap-2">
@@ -183,7 +188,7 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
       <ConfirmDialog
         open={confirm} destructive={false}
         title="Merge these games?"
-        message={keep && drop ? `"${drop.title}" (${dupMeta(drop)}) is merged into "${keep.title}" and removed. Undo brings it back: for 30 days, while the kept game stays as the merge left it.` : undefined}
+        message={keep && drop ? `“${drop.title}” (${dupMeta(drop)}) is merged into “${keep.title}” and removed. Undo brings it back: for 30 days, while the kept game stays as the merge left it.` : undefined}
         confirmLabel="Merge"
         onClose={() => setConfirm(false)}
         onConfirm={() => { if (keep && drop) merge.mutate({ keepId: keep.id, dropId: drop.id, dropTitle: drop.title }, { onSuccess: onClose }) }}

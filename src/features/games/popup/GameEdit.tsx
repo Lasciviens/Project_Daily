@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { EntityModalPending, ModalShell } from '../../../shared/modals'
+import { EntityModalPending, ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter, SkeletonText, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { FieldSelect } from '../../../shared/components/FieldSelect'
@@ -22,6 +22,7 @@ const splitList = (s: string): string[] | null => {
   return list.length ? list : null
 }
 const TEXT = 'input w-full'
+const PICTURES = ['primary_cover_url', 'screenshot_url', 'fanart_url'] as const
 
 /** Every field of a game's record. Save sends only what changed. */
 function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
@@ -36,8 +37,13 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
   }))
   type Fields = typeof f
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setF(p => ({ ...p, [k]: v }))
+  const dirty = useDirty(f)
+  const close = useGuardedClose(dirty && !update.isPending, onClose)
+  // A picture's address stored before this rule may stay as it is.
+  const missing = !f.title.trim() ? 'title' : PICTURES.find(k => f[k].trim() && f[k].trim() !== game[k] && !/^https?:\/\/\S+$/i.test(f[k].trim())) ?? null
+  const problem = useFormProblem(missing === 'title' ? 'Give it a name' : missing ? 'Use a link that starts with https://' : null)
   const text = (k: { [K in keyof Fields]: Fields[K] extends string ? K : never }[keyof Fields], placeholder?: string) =>
-    <input value={f[k]} onChange={e => set(k, e.target.value)} placeholder={placeholder} autoComplete="off" className={TEXT} />
+    <input value={f[k]} aria-invalid={(!!problem.shown && k === missing) || undefined} onChange={e => set(k, e.target.value)} placeholder={placeholder} autoComplete="off" className={TEXT} />
   const area = (k: 'description' | 'storyline' | 'play_notes' | 'game_log', rows: number, placeholder?: string) =>
     <textarea value={f[k]} onChange={e => set(k, e.target.value)} rows={rows} placeholder={placeholder} className={`${TEXT} resize-y`} />
 
@@ -59,6 +65,7 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
   // Hidden is no kind of progress: offered only while the game is.
   const statuses = [...STATUSES, ...(game.play_status === 'hidden' ? ['hidden'] : [])].map(s => ({ value: s, label: STATUS_LABEL[s] }))
   const save = () => {
+    if (!problem.check()) return
     const patch = diffPatch(initial as Record<string, unknown>, build() as Record<string, unknown>) as GamePatch
     if (!Object.keys(patch).length) { onClose(); return }
     update.mutate({ id: game.id, patch }, { onSuccess: onClose })
@@ -66,9 +73,9 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
 
   return (
     <ModalShell
-      onClose={onClose} dismissible={!update.isPending} size="lg" title="Edit game" subtitle={game.title}
+      onClose={close} onSubmit={save} dismissible={!update.isPending} size="lg" title="Edit game" subtitle={game.title}
       footer={(
-        <FormFooter onCancel={onClose} busy={update.isPending}>
+        <FormFooter onCancel={close} busy={update.isPending} problem={problem.shown}>
           <Button variant="primary" loading={update.isPending} onClick={save}>Save</Button>
         </FormFooter>
       )}
