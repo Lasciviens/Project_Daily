@@ -19,12 +19,12 @@ import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { qk, STALE } from '../../../shared/query'
 import { toast } from '../../../app/store'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { repeatDayKeys, repeatDayTitlesOn, repeatDaysOn, repeatsToDoOn } from '../dayItems'
 import { spanLastDay } from '../../items/itemRules'
 import { TASK_GOOGLE_RESET, useDayTasks } from '../../todo/hooks/useTodos'
 import type { Task } from '../../todo/types'
 import type { UpdateTimeBlockInput } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** The repeats' read (one for every caller: the job day's question waits on it before a tick, 225). */
 export const scheduleBlocksQuery = () => queryOptions({
@@ -58,7 +58,7 @@ export function useRepeatDays(tasks: readonly Task[] = [], { withoutTraining = f
     [allTemplates, withoutTraining],
   )
   const timedPlans = useMemo(() => new Map(templates.flatMap(t => (t.start_time ? [[t.id, t.start_time] as const] : []))), [templates])
-  const today = todayStr()
+  const today = useTodayStr()
   const todayList = useDayTasks(today)
   const asTasks = useMemo(
     () => repeatDayKeys([...tasks, ...todayList.repeatDays, ...todayList.open, ...todayList.done, ...todayList.cancelled]),
@@ -155,7 +155,7 @@ export function useSpanBlocks(dateStr: string) {
  * (taskRules.isOverdueOn's `lastDay`). One small read shared by every row; empty before it answers (and before 220).
  */
 export function useSpanLastDays() {
-  const today = todayStr()
+  const today = useTodayStr()
   const q = useQuery({ queryKey: qk.schedule.openSpans(today), queryFn: () => fetchOpenSpans(today), staleTime: STALE.default })
   const byTask = useMemo(() => {
     const m = new Map<string, string>()

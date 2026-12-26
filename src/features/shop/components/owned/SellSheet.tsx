@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
 import { useRecordSale } from '../../hooks/useShopMoney'
 import { useHandoverChecklists, useListings } from '../../hooks/useShopResale'
@@ -22,6 +21,7 @@ import { SaleResult } from './SaleResult'
 import type { ShopCategory, ShopCurrency, ShopDisposal, ShopItem } from '../../types'
 import type { SaleDefaults } from '../../receiptRead'
 import { Select } from '../../../../shared/components/Select'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 const HOW = (['sold', 'traded_in', 'given', 'returned', 'broken', 'lost', 'other'] as ShopDisposal[]).map(h => ({ value: h, label: DISPOSAL_LABEL[h] }))
 
@@ -62,7 +62,7 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
   onClose: () => void
 }) {
   const sale = useRecordSale()
-  const today = todayStr()
+  const today = useTodayStr()
   const from = boughtOn(item) ?? undefined
   const accessories = useMemo(() => items.filter(a => a.accessory_of === item.id && isMine(a)), [items, item.id])
   const [how, setHow] = useState<ShopDisposal>(start?.how ?? 'sold')

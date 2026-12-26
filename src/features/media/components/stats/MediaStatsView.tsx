@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import { CalendarClock, Clapperboard, Clock, Repeat, Tv } from 'lucide-react'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { AnimatedNumber, EmptyState, Skeleton, StatTile } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useYearReview } from '../../hooks/useYearReview'
 import { useMovies } from '../../hooks/useMovies'
 import { useTVSeries } from '../../hooks/useTVSeries'
@@ -14,6 +13,7 @@ import { drillRows, hours, type Drill } from './statsDrill'
 import { ColumnBars, HabitsCard, LibraryNowCard, RankBars, RatingsCard, StatsCard } from './StatsParts'
 import { TabTrack } from '../../../../shared/components/TabTrack'
 import { num } from '../../../../shared/utils/number'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 type Period = number | 'all'
 // Month names as chart labels only — the owner's exception to the date rule
@@ -43,13 +43,13 @@ export function MediaStatsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
   }
   const { data: movieEntries = [] } = useMovies()
   const { data: tvEntries = [] } = useTVSeries()
+  const today = useTodayStr()
   const library = useMemo(() => {
-    const today = todayStr()
     return [
       { label: 'Movies', counts: bucketCounts(libraryItems('movies', movieEntries, tvEntries, today)) },
       { label: 'TV', counts: bucketCounts(libraryItems('tv', movieEntries, tvEntries, today)) },
     ]
-  }, [movieEntries, tvEntries])
+  }, [movieEntries, tvEntries, today])
 
   if (loading) return <Skeleton className="h-64 w-full" />
   if (error) return <FailedRead what="your stats" error={error} where="Media → Stats" />

@@ -16,7 +16,6 @@ import { DoneMark } from '../../../shared/ui/DoneMark'
 import { usePlanThis } from '../../items/usePlanThis'
 import type { TMDBTVFull, UserTVEntry, WatchedEpisode } from '../types'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
 import { useTraktPlayback } from '../trakt/useTraktExtras'
 import { pausedEpisodes, seasonGaps } from '../episodeGaps'
@@ -29,6 +28,7 @@ import { cacheWatches, doneInRound, editableWatches, firstWatch, firstWatchedWor
 import { SpreadWatchedSheet } from './SpreadWatchedSheet'
 import { WatchesSheet } from './WatchesSheet'
 import { WatchHistoryButton } from './WatchHistoryButton'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 interface Props {
   tv:     TMDBTVFull
@@ -67,7 +67,7 @@ const EpisodesSkeleton = () => (
 )
 
 function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPlace | null; opening: Opening }) {
-  const TODAY = todayStr()
+  const TODAY = useTodayStr()
   const tvEntryId = entry.id
   const realSeasons = (tv.seasons ?? []).filter(s => s.season_number > 0)
   // Watching it again: progress follows the round (watches since it started).

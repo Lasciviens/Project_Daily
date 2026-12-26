@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { IconButton, cx, dayCircle } from '../ui'
 import { formatWeekday, formatWeekdayDate } from '../utils/dateFormat'
-import { formatLocalDate, todayStr } from '../utils/dateUtils'
+import { formatLocalDate } from '../utils/dateUtils'
+import { useTodayStr } from '../hooks/useToday'
 
 /**
  * A week to pick a day in, one look on Home, Personal and the meal plan: MON–SUN over the number, marked as on the date
@@ -22,7 +23,7 @@ export function DayStrip({ days, chosen, onPick, onWeek, note, faded, className 
   faded?: (day: string) => boolean
   className?: string
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const arrow = (step: -1 | 1) => onWeek && (
     <IconButton label={step < 0 ? 'Previous week' : 'Next week'} onClick={() => onWeek(step)} className="!w-8 shrink-0 text-fg-faint hover:text-fg-2">{step < 0 ? <ChevronLeft /> : <ChevronRight />}</IconButton>
   )

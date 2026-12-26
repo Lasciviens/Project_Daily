@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
-import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isToday, isSameDay } from 'date-fns'
+import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, parseISO } from 'date-fns'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatMonthYear, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { DateNav } from '../../../shared/components/DateNav'
@@ -35,6 +36,7 @@ interface Props {
 // kinds' emoji marks on a phone (upright or sideways) or a narrow grid.
 export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }: Props) {
   const [viewDate, setViewDate] = useState(new Date())
+  const today = useTodayStr()
 
   // Structurally independent of the day view, but its position still follows
   // it: jump to the month containing highlightDate whenever it lands outside
@@ -134,7 +136,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
           onPrev={() => setViewDate(p => subMonths(p, 1))}
           onNext={() => setViewDate(p => addMonths(p, 1))}
           onToday={() => setViewDate(new Date())}
-          isToday={isSameMonth(viewDate, new Date())}
+          isToday={isSameMonth(viewDate, parseISO(today))}
           labelClassName="whitespace-nowrap text-lead font-semibold text-fg @[23rem]/monthhead:min-w-[120px]"
         />
         <div className="flex min-w-0 shrink items-center justify-end gap-1">
@@ -165,7 +167,7 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
         <div data-step-view={formatLocalDate(viewDate).slice(0, 7)} className={cx('grid grid-cols-7', withLines ? 'gap-1' : 'gap-0.5')}>
           {days.map(day => {
             const inMonth   = isSameMonth(day, viewDate)
-            const current   = isToday(day)
+            const current   = formatLocalDate(day) === today
             const selected  = highlightDate ? isSameDay(day, highlightDate) : false
             const clickable = !!onDayClick && inMonth
             const slots     = monthSlots.get(formatLocalDate(day)) ?? []

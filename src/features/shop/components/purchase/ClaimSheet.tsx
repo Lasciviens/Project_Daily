@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { Button, FormFooter } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../../shared/query'
@@ -15,6 +14,7 @@ import { gotBackOf, watchOffers, protectedPrice, protectionNoteOf, protectionOf,
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
 import { DateFact, SourceLink } from './purchaseKit'
 import type { ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /**
  * Money to claim on a thing: cheaper now than what was paid (past what was already got back), while a price
@@ -22,7 +22,7 @@ import type { ShopItem } from '../../types'
  * cost below 0) so every sum counts it off what the thing cost. The amount is the owner's to change.
  */
 export function ClaimSheet({ item, onClose }: { item: ShopItem; onClose: () => void }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: stores = [] } = useShopStores()
   const { data: rules = [] } = useStoreRules()
   // useShopCosts' query, read here so this sheet's chunk doesn't pull the page's money hooks apart.

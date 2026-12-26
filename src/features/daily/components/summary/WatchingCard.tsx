@@ -6,13 +6,13 @@ import { FailedRead } from '../../../../shared/components/FailedRead'
 import { IconButton, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { Poster } from '../../../../integrations/tmdb/Poster'
 import { useWatchingGlance } from '../../../media/hooks/useYearReview'
 import { libraryItems, type LibraryItem } from '../../../media/libraryModel'
 import type { DayWatch } from '../../../media/yearReview'
 import type { MediaType } from '../../../media/types'
 import { aboutMinutes, pickBySeed } from '../../personalGlance'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Personal's Watching card (owner, 26.10.2026: "Replace 'Watch next' with what
 // I've been watching, average time spent, and wishlist picks for a movie and a
@@ -43,7 +43,7 @@ export function WatchingCard({ date }: { date: string }) {
   const g = useWatchingGlance(date)
   const modal = useEntityModal()
   const [shuffles, setShuffles] = useState(0)
-  const today = todayStr()
+  const today = useTodayStr()
   const open = (tmdbId: number, mediaType: MediaType) => modal.open({ kind: 'media', tmdbId, mediaType })
 
   const week = useMemo(() => {

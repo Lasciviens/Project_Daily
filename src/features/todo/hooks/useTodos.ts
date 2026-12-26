@@ -33,6 +33,7 @@ import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { applyTaskPatch, doneAtOnDay, doneOnBounds, taskUpdateMessage } from '../taskWrites'
 import { isTrainingTask } from '../taskRules'
 import type { CreateTaskInput, UpdateTaskInput, Task } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export { syncGoogleTasksSoon }
 
@@ -77,7 +78,7 @@ export const dayTasksQuery = (day: string, today: string) => queryOptions({
 const NO_TASKS: readonly Task[] = []
 
 export function useDayTasks(day: string) {
-  const today = todayStr()
+  const today = useTodayStr()
   const query = useQuery(dayTasksQuery(day, today))
   const split = useMemo(() => dayTasks(query.data ?? [], day, today), [query.data, day, today])
   // The repeat days the read found, whatever day they closed on: a day ticked

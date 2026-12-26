@@ -11,7 +11,7 @@ import { BOARD_COLUMNS, asReal, sortTasks, type BoardStatus, type StatusMeta } f
 import { closedOn, isOverdueOn } from '../../todo/taskRules'
 import type { TaskActions } from '../../todo/hooks/useTaskActions'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 interface BoardColumnProps {
   col: StatusMeta
@@ -132,7 +132,7 @@ export default function WorkBoard({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   )
 
-  const today = todayStr()
+  const today = useTodayStr()
   // An iPhone event over several days still on is never overdue: it stays in its column (220, D9).
   const lastDayOf = useSpanLastDays()
   const columnsOf = (list: readonly Task[]) => Object.fromEntries(

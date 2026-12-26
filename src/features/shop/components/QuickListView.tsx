@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { inOldPlace } from '../hooks/useQuickList'
 import { useQuickPrices } from '../hooks/useGrocery'
@@ -16,6 +15,7 @@ import { BoughtBeforeCard, PickedUpToday } from './quick/QuickExtras'
 import { DueAgainCard } from './quick/DueAgainCard'
 import { FindPriceSheet } from './quick/FindPriceSheet'
 import type { ShopItem } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /**
  * The quick list: errands and groceries by store, ticked off as you go. The
@@ -25,7 +25,7 @@ import type { ShopItem } from '../types'
  * basket card says where the whole list is cheapest.
  */
 export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoading: boolean }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const open = useMemo(() => quickOpen(items), [items])
   // A row ticked a moment ago waits in its place, ticked, and only then can it be suggested again; every count is of the
   // real rows.

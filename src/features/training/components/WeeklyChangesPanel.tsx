@@ -2,10 +2,10 @@ import { useMemo } from 'react'
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { computeWeeklyChangeFlags, type WeeklyChangeFlag } from '../progress-engine'
 import { METRIC_META } from '../progressMetricMeta'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { ArrowUp, Sparkles } from 'lucide-react'
 import { Skeleton } from '../../../shared/ui'
 import { ChartCard, ChartNote } from './ChartCard'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Big Changes This Week — a strength-coach review's explicit alternative to
@@ -39,11 +39,12 @@ function describeFlag(flag: WeeklyChangeFlag, title: string): string {
 
 export function WeeklyChangesPanel() {
   const { data, isLoading } = useTrainingHistory()
+  const today = useTodayStr()
 
   const flags = useMemo(() => {
     if (!data) return []
-    return computeWeeklyChangeFlags(data.sets, data.templates, todayStr())
-  }, [data])
+    return computeWeeklyChangeFlags(data.sets, data.templates, today)
+  }, [data, today])
 
   const titleById = useMemo(() => new Map(data?.templates.map(t => [t.id, t.title]) ?? []), [data])
 

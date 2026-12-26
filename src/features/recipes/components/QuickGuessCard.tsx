@@ -3,7 +3,6 @@ import { Pencil, SlidersHorizontal, Sparkles, Zap } from 'lucide-react'
 import { Card, CardHeader, SegmentedControl, Skeleton, Truncate } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useQuickGuessPresets, useRecentGuesses } from '../hooks/useQuickGuess'
 import { useLogGuess } from '../hooks/useLogFood'
 import { factorLabel, GUESS_FACTORS, guessTitle, scaleGuess, type GuessMacros, type GuessPreset } from '../quickGuess'
@@ -12,6 +11,7 @@ import { GuessAskPopover, GuessAskSheet, type AskedGuess } from './QuickGuessAsk
 import { DescribeGuessSheet } from './DescribeGuessSheet'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 type FactorValue = `${typeof GUESS_FACTORS[number]}`
 const FACTORS = GUESS_FACTORS.map(f => ({ value: String(f) as FactorValue, label: factorLabel(f), tip: `${factorLabel(f)} portion` }))
@@ -63,7 +63,7 @@ export function QuickGuessCard({ date }: { date: string }) {
   const [asking, setAsking] = useState<GuessPreset | null>(null)
   const [describing, setDescribing] = useState<string | null>(null)
   const f = Number(factor)
-  const slot = date === todayStr() ? slotForNow() : 'snack'
+  const slot = date === useTodayStr() ? slotForNow() : 'snack'
   const slotName = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
 
   function logLine(g: AskedGuess) {

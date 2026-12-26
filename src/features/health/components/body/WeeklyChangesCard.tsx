@@ -2,7 +2,6 @@ import { Fragment, useState } from 'react'
 import { MetaLine, ShowAll, Skeleton, ToneDot } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import type { Phase } from '../../goal/bodyGoal'
 import { isoWeek, shortWeekSpan, weekRangeLabel } from '../../healthDateLabels'
 import { VERDICT_TONE, type WeekCell, type WeekComment, type WeeklyMetric, type WeeklyMetricMeta } from '../../weeklyBodyChanges'
@@ -10,6 +9,7 @@ import { num, signed } from '../overview/heroFormat'
 import type { HealthRange } from '../sectionTypes'
 import { SectionCard } from '../sectionKit'
 import { useWeeklyBodyChanges } from './useWeeklyBodyChanges'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Health → Body, beside the scale charts: one row per Monday–Sunday week,
 // newest first — its week number (underlined) with its days small on one line
@@ -56,7 +56,7 @@ export function WeeklyChangesCard({ range }: { range: HealthRange }) {
   const { rows, comments, firstReading, metrics, phase, isLoading, dimmed } = useWeeklyBodyChanges(range)
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, FOLD_AT)
-  const today = todayStr()
+  const today = useTodayStr()
   const thisYear = isoWeek(today).year
   const anyReading = rows.some(r => metrics.some(m => r.cells[m.key].avg != null))
   const fromReport = metrics.some(m => m.key === 'muscle' || m.key === 'score')

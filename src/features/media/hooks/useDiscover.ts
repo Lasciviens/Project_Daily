@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { fetchDiscoverPage, getGenres } from '../api/tmdbApi'
 import { discoverKey, discoverRequest, type DiscoverFilters, type DiscoverTab } from '../discoverModel'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // TMDB pages hold 20; one step here is two of them, so "Show more" adds 40.
 const TMDB_PAGES_PER_STEP = 2
@@ -10,7 +10,7 @@ const MAX_TMDB_PAGES = 26
 
 /** A Discover list, step by step ("Show more" loads the next 40). */
 export function useDiscoverList(tab: DiscoverTab, type: 'movie' | 'tv', filters: DiscoverFilters, providers: number[], enabled = true) {
-  const today = todayStr()
+  const today = useTodayStr()
   const args = (page: number) => {
     const r = discoverRequest(tab, type, filters, today, page, providers)
     return [r.path, r.params] as const

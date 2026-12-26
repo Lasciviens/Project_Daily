@@ -5,11 +5,11 @@ import { IconButton, SegmentedControl } from '../../../shared/ui'
 import { AddLine } from '../../../shared/components/AddLine'
 import { FilterChips, FilterSheet } from '../../../shared/components/FilterSheet'
 import { FiltersButton, ListSearch } from '../../../shared/components/ListBar'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { parseQuickAdd } from '../../items/quickAdd'
 import { useQuickAdd } from '../../items/useQuickAdd'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
 import { PRIORITY_LABEL } from '../../todo/taskTones'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export type ViewMode = 'board' | 'list'
 export type PrioFilter = 'all' | TaskPriority
@@ -35,7 +35,7 @@ export default function WorkToolbar({ view, onViewChange, search, onSearchChange
   // Quick add (step 3 of the item screen plan): read as Home's and the item screen's title read it, Enter adds a Work
   // item at once through the one item save; ✎ takes the text to the item screen instead.
   const quick = useQuickAdd('work')
-  const today = todayStr()
+  const today = useTodayStr()
   const [quickTitle, setQuickTitle] = useState('')
   const [keepText, setKeepText] = useState(false)
   const parse = keepText ? null : parseQuickAdd(quickTitle, today)

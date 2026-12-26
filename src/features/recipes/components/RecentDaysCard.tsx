@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { CalendarRange } from 'lucide-react'
 import { Card, CardHeader, MetaLine, SegmentedControl, Skeleton, ToneDot, cx } from '../../../shared/ui'
 import { formatDateRange, formatDayMonth, formatWeekday, formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { periodWord } from '../../../shared/utils/periodWord'
 import { useEatenMacros } from '../hooks/useEatenMacros'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
@@ -10,6 +10,7 @@ import { MACRO_COLOR } from '../macroColors'
 import { periodEnd, PERIOD_DAYS, summarizePeriod, ON_TARGET_SHARE, type Macros, type PeriodDay, type PeriodDays } from '../weeklyNutrition'
 import { buildFindings, type Finding } from '../nutritionStats'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 type PeriodValue = `${PeriodDays}`
 const PERIODS = PERIOD_DAYS.map(n => ({ value: String(n) as PeriodValue, label: periodWord(n) }))
@@ -127,7 +128,7 @@ function FindingRow({ f, onSelect }: { f: Finding; onSelect: (date: string) => v
 export function RecentDaysCard({ date, weightKg }: { date: string; weightKg: number | null }) {
   const [period, setPeriod] = useState<PeriodValue>('7')
   const [selected, setSelected] = useState<string | null>(null)
-  const end = periodEnd(date, todayStr())
+  const end = periodEnd(date, useTodayStr())
   // One read covers every period, so the switch never waits on the network.
   const { data: rows = [], isLoading } = useEatenMacros(shiftDateStr(end, -27), end)
   const { targets } = useDayTargets()

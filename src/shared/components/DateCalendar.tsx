@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cx, dayCircle } from '../ui'
 import { formatMonthYear } from '../utils/dateFormat'
-import { todayStr } from '../utils/dateUtils'
+import { useTodayStr } from '../hooks/useToday'
 import {
   MONTH_SHORT, canShift, monthAllowed, monthCells, moveToYear, shiftMonth, startView, yearAllowed, yearForKey, yearRange,
   type MonthView,
@@ -28,7 +28,7 @@ export function DateCalendar({ value, min, max, onPick, selected }: {
   onPick: (iso: string) => void
   selected?: readonly string[]
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const [view, setView] = useState(() => startView(value, min, max, today))
   const [picking, setPicking] = useState(false)
   // In the month/year picker the arrows step a year, else a month.

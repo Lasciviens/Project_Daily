@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { CircleHelp, Moon } from 'lucide-react'
 import { DateInput } from '../../../shared/components/DateInput'
 import { Rolling, Button, Card, CardHeader, DeleteButton, ShowAll, Truncate } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useDecisionActions } from '../../todo/hooks/useNeedsDecision'
 import type { DecisionRow } from '../../todo/needsDecision'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const FIRST = 3
 
@@ -17,7 +17,7 @@ export function NeedsDecisionCard({ rows }: { rows: DecisionRow[] }) {
   const act = useDecisionActions()
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, FIRST)
-  const today = todayStr()
+  const today = useTodayStr()
   return (
     <Card className="@container">
       <CardHeader icon={<CircleHelp />} title="Needs a decision" action={<span className="count-badge"><Rolling>{rows.length}</Rolling></span>} />

@@ -3,13 +3,13 @@ import { Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, BarChar
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { useAthleteProfile } from '../hooks/useAthleteProfile'
 import { computeConsistencyByWeek, currentStreakWeeks, mondayOf } from '../progressAggregate'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { fmtWeekRange } from '../dateFormat'
 import { Skeleton, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Sessions-per-week — a sports-scientist review's #2-priority chart, and
 // deliberately the cheapest/least speculative one: it's a direct count of a
@@ -44,7 +44,7 @@ export function TrainingConsistencyCalendar() {
   // bars and ends the streak (a three-month break used to leave the streak
   // at its old value). The in-progress week is drawn, but only counts toward
   // the streak once it has a session.
-  const currentWeek = mondayOf(todayStr())
+  const currentWeek = mondayOf(useTodayStr())
   const { weeks, streak } = useMemo(() => {
     if (!data) return { weeks: [], streak: 0 }
     const weeks = computeConsistencyByWeek(data.sets, currentWeek)

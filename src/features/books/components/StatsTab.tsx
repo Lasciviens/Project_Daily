@@ -16,11 +16,12 @@ import { ReadingLogCard } from './stats/ReadingLogCard'
 import { StatsKpis } from './stats/StatsKpis'
 import { WindowBooksCard } from './stats/WindowBooksCard'
 import { YearInBooksCard } from './stats/YearInBooksCard'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** Stats: what you read, how much and how far — from KOReader's page events on the Kobo. */
 export function StatsTab() {
   const [win, setWin] = useState<WindowValue>('30')
-  const today = localDay(new Date())
+  const today = useTodayStr()
   const thisYear = Number(today.slice(0, 4))
   const [year, setYear] = useState(thisYear)
   const days = Number(win)

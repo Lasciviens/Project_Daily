@@ -3,7 +3,6 @@ import { CopyButton } from '../../../shared/components/CopyButton'
 import { RefreshCw } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import { isClosedTask, isOpenTask, isOverdueOn } from '../../todo/taskRules'
 import type { Task } from '../../todo/types'
@@ -11,6 +10,7 @@ import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { useWeeklyGoals, useWorkNote } from '../hooks/useWork'
 import { useWriteWeek } from '../../ai/claude/hooks/useAiFeatures'
 import { costNote, weekBounds, weekInput, type WeekRules } from '../../ai/claude/featureRules'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /**
  * "Write my week": a short status text for a manager or a team, built from this week's closed Work tasks, the Work
@@ -19,7 +19,7 @@ import { costNote, weekBounds, weekInput, type WeekRules } from '../../ai/claude
  * "Write again" is a second paid call and keeps the text it replaces for Undo. With nothing to write about, no AI is asked.
  */
 export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: () => void }) {
-  const today = todayStr()
+  const today = useTodayStr()
   // The task rules the week reads: all of them are taskRules' own (closed, open, overdue), never a test of this
   // sheet's. An iPhone event over several days still on is never overdue (220, D9).
   const lastDayOf = useSpanLastDays()

@@ -3,7 +3,6 @@ import { Beef, Droplet, Flame, Nut, UtensilsCrossed, Wheat } from 'lucide-react'
 import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { FoodDayPopup } from './FoodDayPopup'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { useNutritionCoach } from '../../hooks/useNutritionCoach'
@@ -12,6 +11,7 @@ import { dayMacroTargets } from '../../../health/goal/cutDecision'
 import { dayFoodTotals, litres } from '../../foodGlance'
 import { MACRO_COLOR } from '../../../recipes/macroColors'
 import { num } from '../../../../shared/utils/number'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Personal's food summary (owner, 26.10.2026: "Just a clear summary of food,
 // which opens a bigger popup with details. Calories, macros.. Water.."):
@@ -31,7 +31,7 @@ export function FoodBand({ date }: { date: string }) {
   const coach = useNutritionCoach(targets)
   const water = useWaterDay(date)
   const goal = dayMacroTargets(targets, coach.fatFloorG)
-  const totals = dayFoodTotals(nut.data?.meals ?? [], date, todayStr())
+  const totals = dayFoodTotals(nut.data?.meals ?? [], date, useTodayStr())
   const waterGoal = targets.water > 0 ? targets.water : 2000
   const ml = water.data ?? 0
   const loading = nut.isLoading

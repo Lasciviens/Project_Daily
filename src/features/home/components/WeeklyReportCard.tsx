@@ -2,10 +2,10 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronRight, FileText } from 'lucide-react'
 import { Card, CardHeader, KeepRoom, Truncate } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useLatestReport } from '../../ai/claude/hooks/useReports'
 import { reportHeadline } from '../../ai/claude/reportTiles'
 import { isReportId, reportShownOn, reportSummary, reportWeekLabel } from '../../ai/claude/reportRules'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // The popup loads when it is first opened (Home's first download stays within its budget); once opened it stays mounted,
 // so it closes with its own animation.
@@ -55,8 +55,9 @@ export function WeeklyReportCard() {
     return n
   }, { replace: !id })
 
+  const today = useTodayStr()
   // The card is for the week after the report's week (Monday to Sunday), and only for the real (scheduled) report.
-  const shown = !isError && report && reportShownOn(report, todayStr()) ? report : null
+  const shown = !isError && report && reportShownOn(report, today) ? report : null
   return (
     <>
       <KeepRoom ids="home:weekly-report-2" loading={isLoading} first="none" remember={!isError}>

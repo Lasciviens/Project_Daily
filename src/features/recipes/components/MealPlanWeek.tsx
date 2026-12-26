@@ -1,5 +1,5 @@
 import { useMemo, useState, Fragment } from 'react'
-import { addDays, addWeeks, startOfWeek, endOfWeek, isToday, getISOWeek } from 'date-fns'
+import { addDays, addWeeks, startOfWeek, endOfWeek, getISOWeek, parseISO } from 'date-fns'
 import { formatDateRange, formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { Check, CircleCheck, ClipboardList, Plus, ShoppingBag } from 'lucide-react'
 import { useMealPlan, useEatPlannedEntry } from '../hooks/useMealPlan'
@@ -17,6 +17,7 @@ import type { MealSlot, MealPlanEntry } from '../types'
 import type { RangeFood } from '../api/foodLogApi'
 import type { PlannedMeal } from '../api/mealPlanApi'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // The week's plan beside what was eaten (the Today diary). Each item reads the
 // same in the grid and the list: 📋 planned / ✓ eaten, the name, its kcal
@@ -44,10 +45,17 @@ export function MealPlanWeek() {
   const [weekOffset, setWeekOffset] = useState(0)
   // The list shows ONE day at a time (the 7×5 grid needs a wide plan);
   // default to today's weekday (Mon-based).
-  const [dayIdx, setDayIdx] = useState(() => (new Date().getDay() + 6) % 7)
+  const today = useTodayStr()
+  const [dayIdx, setDayIdx] = useState(() => (parseISO(today).getDay() + 6) % 7)
+  // Left open over midnight, the shown day moves on when it was today (a new week starts on its Monday).
+  const [seen, setSeen] = useState(today)
+  if (seen !== today) {
+    setSeen(today)
+    if (weekOffset === 0 && dayIdx === (parseISO(seen).getDay() + 6) % 7) setDayIdx((parseISO(today).getDay() + 6) % 7)
+  }
   const eat = useEatPlannedEntry()
 
-  const baseStart = startOfWeek(new Date(), { weekStartsOn: 1 })
+  const baseStart = startOfWeek(parseISO(today), { weekStartsOn: 1 })
   const weekStart = weekOffset === 0 ? baseStart : addWeeks(baseStart, weekOffset)
   const weekEnd   = endOfWeek(weekStart, { weekStartsOn: 1 })
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -184,7 +192,7 @@ export function MealPlanWeek() {
           {days.map(day => (
             <div key={day.toISOString()} className="flex flex-col items-center py-1.5 text-center">
               <p className="section-label">{formatWeekday(day)}</p>
-              <p className={dayCircle({ today: isToday(day) }, cx('w-7 text-ui font-bold', !isToday(day) && 'text-fg'))}>{day.getDate()}</p>
+              <p className={dayCircle({ today: (formatLocalDate(day) === today) }, cx('w-7 text-ui font-bold', !(formatLocalDate(day) === today) && 'text-fg'))}>{day.getDate()}</p>
               <p className="text-micro normal-case tracking-normal tabular-nums text-fg-muted">
                 {kcalByDay.get(formatLocalDate(day)) ? `${num(Math.round(kcalByDay.get(formatLocalDate(day))!))} kcal` : '—'}
               </p>

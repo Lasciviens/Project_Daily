@@ -1245,6 +1245,11 @@ The behaviour below is the lead's pick; it follows what most forms already did.
   and saved the thing twice. A button without `loading` (+250 ml) counts every tap.
 - **A tap's answer is in sight:** when it stands elsewhere on the page (Media → Stats: a tile fills the titles at the end), the
   page goes there. A button that can't work now says why.
+- **Today is alive** (26.12.2026): a component or hook that draws with today's date reads `useTodayStr()` (`shared/hooks/useToday`),
+  never `todayStr()` or `new Date()` in its body, nor date-fns' `isToday`: React Compiler keeps such an answer for as long as the
+  component stands, and an app left open over midnight stayed on yesterday (Home's day card, Food's plan, Books' "Today").
+  A day held in state that was today moves on with `useFollowToday`. In a tap's handler `todayStr()` is right
+  (`verify-today`).
 - **When a switch saves** (26.12.2026, the lead's rule, the owner's "Go"): on a settings page on the tap, with a toast that says what
   it did — also in a card whose fields have a Save of their own: the tap saves the switch alone and leaves what is typed there
   as it is. In a popup or form with a Save, everything waits for it. Two settings are such forms: a Kobo list (AutoWarmth's

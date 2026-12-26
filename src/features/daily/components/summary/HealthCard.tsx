@@ -9,9 +9,9 @@ import { useEnergyWindow, useHeartWindow, useMetricWindow, useSleepWindow } from
 import { useLatestBodyweight } from '../../../health/hooks/useBodyweight'
 import { BODYWEIGHT_SOURCE_LABEL } from '../../../health/bodyweight'
 import { nightEndingOn, nightMissingText, nightNoun } from '../../../health/healthDateLabels'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { num } from '../../../../shared/utils/number'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // A health glance: one box each — Sleep, Steps, Energy, Heart, Weight — in a
 // grid that wraps to the cell's width (owner, 16.10.2026: "Not horizontal.
@@ -24,7 +24,7 @@ const round = (n: number, d = 0) => { const p = 10 ** d; return Math.round(n * p
 
 
 export function HealthCard({ date }: { date: string }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const win = useMemo(() => makeWindow(date, date, today), [date, today])
   const isToday = date === today
 

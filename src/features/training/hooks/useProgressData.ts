@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
+import { daysAgoStr } from '../../../shared/utils/dateUtils'
 import { useTrainingHistory, useBodyweightHistory, TRAINING_HISTORY_DAYS } from './useTrainingProgress'
 import { useAthleteProfile, useCurrentProgramRoutines, useExerciseTargetOverrides } from './useAthleteProfile'
 import { useHevyRoutines } from './useHevyRoutines'
@@ -9,6 +9,7 @@ import type { BodyweightAnchor } from '../progressAggregate'
 import type { HevyRoutine } from '../types.hevy'
 import type { CurrentProgramRoutine, ExerciseTargetOverride } from '../types.athlete'
 import type { HealthMetric } from '../../health/api/healthApi'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export type { ProgressData, SummaryCards } from '../progressModel'
 
@@ -32,7 +33,7 @@ export function useProgressData(): ProgressData {
   const { data: targetOverrides = NO_OVERRIDES } = useExerciseTargetOverrides()
   const { data: routines = NO_ROUTINES, isLoading: loadingRoutines } = useHevyRoutines()
 
-  const today = todayStr()
+  const today = useTodayStr()
   const fromStr = daysAgoStr(TRAINING_HISTORY_DAYS)
   const { data: sleepPoints = NO_SLEEP } = useHealthMetricSeries('sleep_analysis', fromStr, today)
 

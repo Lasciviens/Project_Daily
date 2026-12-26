@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { calendarTaskCounts, onTasksLine, spanLastDays, taskStatesOn, timedEntriesByDay, type TaskOnDay } from '../monthLines'
 import { useImportView } from '../../calendar/imports/useImportMarks'
 import type { Task } from '../../todo/types'
 import { useRepeatDays, useTimeBlocksRange } from './useSchedule'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /**
  * The tasks a calendar day counts — Personal → Month's Tasks line and the week strip, one rule
@@ -16,7 +16,7 @@ import { useRepeatDays, useTimeBlocksRange } from './useSchedule'
 export function useCalendarTasks(from: string, to: string, tasks: readonly Task[] | undefined, { withoutTraining = false, enabled = true }: { withoutTraining?: boolean; enabled?: boolean } = {}) {
   const slots = useTimeBlocksRange(from, to, { enabled })
   const repeats = useRepeatDays(tasks ?? [], { withoutTraining })
-  const today = todayStr()
+  const today = useTodayStr()
   // D8 and the iPhone filter (D10): an unticked calendar's items, and those the filter leaves out, count nowhere — a
   // view rule over the reads (NEVER_HIDES).
   const hidden = useImportView()

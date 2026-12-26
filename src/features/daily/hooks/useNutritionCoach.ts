@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useHealthDaily } from '../../health/hooks/useHealthExport'
 import { useGoalReport } from '../../health/goal/useGoalReport'
 import { useMuscleWatch } from '../../health/goal/useMuscleWatch'
 import { buildGoalDecision, proteinAdvice, type GoalDecision } from '../../health/goal/cutDecision'
 import type { DayTargets, NutritionGoal } from './useDayTargets'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The nutrition coach — a thin reader around THE goal decision
@@ -37,7 +38,7 @@ export interface NutritionCoach {
 const PHASES: NutritionGoal[] = ['cut', 'maintain', 'gain']
 
 export function useNutritionCoach(targets: DayTargets): NutritionCoach {
-  const today = todayStr()
+  const today = useTodayStr()
   const d = useGoalReport(28)
   const { watch, isLoading: watchLoading } = useMuscleWatch()
   const steps = useHealthDaily('step_count', shiftDateStr(today, -7), shiftDateStr(today, -1))

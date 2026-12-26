@@ -5,7 +5,7 @@ import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, Stat
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
-import { localDayOf, shiftDateStr, todayStr } from '../../../../shared/utils/dateUtils'
+import { localDayOf, shiftDateStr } from '../../../../shared/utils/dateUtils'
 import { useHevyWorkoutsRange } from '../../../training/hooks/useHevyWorkouts'
 import { useDoneElsewhere } from '../../../training/hooks/useDoneElsewhere'
 import { useHevyRoutines } from '../../../training/hooks/useHevyRoutines'
@@ -32,6 +32,7 @@ import { ThisWeekStrip } from '../../../training/components/week/ThisWeekStrip'
 import { useTrainingWeek } from '../../../training/hooks/useTrainingWeek'
 import { num } from '../../../../shared/utils/number'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Personal's Training band (owner, 26.10.2026: "easily understandable results
 // and stats: averages, and how the plan is doing — cut / maintain / gain"):
@@ -46,7 +47,7 @@ const STREAK_WEEKS = 26
 const LIFT_WEEKS = 4
 
 export function TrainingBand({ date }: { date: string }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const modal = useEntityModal()
   const monday = mondayOf(date)
   const sunday = shiftDateStr(monday, 6)
@@ -214,6 +215,7 @@ export function TrainingBand({ date }: { date: string }) {
 /** Nothing planned that day: the next session, and a menu to plan one of the routines. */
 function RestDayBox({ date, label, loading }: { date: string; label: string; loading: boolean }) {
   const plan = usePlanThis()
+  const today = useTodayStr()
   const lookaheadTo = shiftDateStr(date, NEXT_SESSION_LOOKAHEAD_DAYS)
   const { data: blocks = [] } = useTrainingBlocks(date, lookaheadTo)
   const { data: templates = [] } = useScheduleBlocks()
@@ -223,7 +225,7 @@ function RestDayBox({ date, label, loading }: { date: string; label: string; loa
   // week's day, or a week with nothing left, reads the soonest plan after the day.
   const { week } = useTrainingWeek(date)
   // Today: the week's next as it is (a missed one still open first); another day: the next one after it.
-  const weekNext = date === todayStr() ? week.next : week.next && week.next.date > date ? week.next : null
+  const weekNext = date === today ? week.next : week.next && week.next.date > date ? week.next : null
   const next = useMemo(() => pickNextTrainingSession({
     blocks, templates: templates.filter(t => t.category === 'training'), dayTasks, today: shiftDateStr(date, 1),
     lookaheadDays: NEXT_SESSION_LOOKAHEAD_DAYS - 1,

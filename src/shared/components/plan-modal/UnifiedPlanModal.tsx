@@ -797,7 +797,6 @@ import { entityModal } from '../../modals/useEntityModal'
 import { useGuardedClose } from '../../modals/useGuardedClose'
 import { Button, EmptyLine, SegmentedControl, Skeleton } from '../../ui'
 import { FailedRead } from '../FailedRead'
-import { todayStr } from '../../utils/dateUtils'
 import { ItemForm } from './ItemForm'
 import { FillButton, FillPanel, FillWaitLine } from './ItemFill'
 import { RepeatDeleteChoice } from './RepeatDeleteChoice'
@@ -813,6 +812,7 @@ import { nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.
 import { itemOfWaiting, tapOfForm } from './waitingItem'
 import { UNSENT_MORE_TEXT } from '../../../features/items/unsentItems'
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
+import { useTodayStr } from '../../hooks/useToday'
 
 const SCOPES: { value: 'day' | 'all'; label: string }[] = [{ value: 'day', label: 'This day' }, { value: 'all', label: 'All days' }]
 /** D11's question when the screen closes on a change of an invited iPhone event's own fields. */
@@ -858,7 +858,7 @@ export function UnifiedPlanModal({
   const editMode = !!task || !!timeBlock || !!scheduleBlock
   // Inside another popup (itemScreenEmbed): no chrome of its own; the host closes it through the handle.
   const embedRef = useContext(ItemScreenEmbedContext)
-  const today = todayStr()
+  const today = useTodayStr()
   const qc = useQueryClient()
   const googleConnected = !!useCalendarStore(s => s.accessToken)
   const { prefs } = useCalendarPrefs()

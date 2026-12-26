@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { SectionLabel, ShowAll, Skeleton, Truncate } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import type { FbMatch } from '../footballModel'
 import { byDayAndLeague, type LeagueGroup } from '../footballView'
 import { MatchRow } from './MatchRow'
 import { dayName } from '../../../shared/utils/dayWords'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** A day of the list in rem: its heading (1 + 0.25), a competition's label (1.25) and three 2.5rem rows. */
 const DAY_REM = 10
@@ -51,7 +51,7 @@ export function MatchList({ matches, planned, featured, keep = 3, days = 6 }: {
   const [all, setAll] = useState(false)
   const grouped = byDayAndLeague(matches, featured, keep)
   const shown = all ? grouped : grouped.slice(0, days)
-  const today = todayStr()
+  const today = useTodayStr()
   return (
     <div className="flex max-w-[40rem] flex-col gap-3">
       {shown.map(day => (

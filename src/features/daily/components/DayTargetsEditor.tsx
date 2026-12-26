@@ -3,7 +3,6 @@ import { Button, FormFooter, SegmentedControl } from '../../../shared/ui'
 import { Stepper } from '../../../shared/ui/Stepper'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { DateInput } from '../../../shared/components/DateInput'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import {
   bodyTargetText, parseBodyTargets, phaseStartFor, type BodyTargetField,
 } from '../../health/goal/goalSettings'
@@ -14,6 +13,7 @@ import { BodyTargetFields, EditorSection, StepperRow } from './goalEditorParts'
 import { BODY_FIELDS } from './goalBodyFields'
 import { GoalCoachBlock } from './GoalCoachBlock'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  "Your goal" — the ONE goal editor for Food, Daily and Health. Opened
@@ -66,7 +66,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
   // Suggestions follow the phase being edited, not the one currently saved.
   const coach = useNutritionCoach({ ...targets, goal: draft.goal, calories: draft.calories, protein: draft.protein })
   const patch = (p: Partial<DayTargets>) => { setTouched(true); setDraft(d => ({ ...d, ...p })) }
-  const today = todayStr()
+  const today = useTodayStr()
   // What each field would be if left empty (the grey number), for the draft's calories and protein.
   const workedCarbs = dayMacroTargets({ ...draft, carbs: null }, coach.fatFloorG).carbs
   const workedFat = dayMacroTargets({ ...draft, fat: null }, coach.fatFloorG).fat

@@ -9,6 +9,7 @@ import { keyEndDay, keyHint, MAX_DURATION, type DurationUnit } from '../keyExpir
 import { noticeWhen } from '../notificationKinds'
 import type { KeyDates } from '../api/keyExpiryApi'
 import { useClaudeKeyDates, useClearClaudeKeyDates, useSaveClaudeKeyDates } from '../hooks/useNotifications'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // The Claude API key's dates on Settings → Subscriptions → Anthropic (owner, 25.11.2026: "type a start date (default
 // today) + a duration; the app computes the end, warns 14/7/1 days and on rejection"). The key is a server secret the
@@ -39,7 +40,7 @@ function KeyDatesForm({ stored }: { stored: KeyDates | null }) {
     : null
   const changed = !stored || stored.starts_on !== startsOn || stored.duration_count !== n || stored.duration_unit !== unit
     || (stored.key_hint ?? null) !== (hintValue ?? null)
-  const today = todayStr()
+  const today = useTodayStr()
 
   return (
     <div className="flex flex-col gap-2.5 border-t border-line pt-3">

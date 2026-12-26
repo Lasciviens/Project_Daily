@@ -12,13 +12,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { cx, Truncate } from '../../ui'
 import { useMotion } from '../../hooks/useMotion'
-import { todayStr } from '../../utils/dateUtils'
 import { formatDurationMinutes } from '../../utils/formatDuration'
 import { buildDaySchedule } from '../../../features/daily/daySchedule'
 import { addDaysIso } from '../../../features/daily/recurrence'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../../../features/daily/hooks/useSchedule'
 import { useHiddenImport } from '../../../features/calendar/imports/useImportMarks'
 import { displayDate } from './planModal.config'
+import { useTodayStr } from '../../hooks/useToday'
 import {
   DAY_MINUTES, dragTimes, endOf, nudgeTimes, overlapsOf, spanLanes, timeOfMinutes, timelineCentre,
   type DaySpan, type DragMode,
@@ -98,7 +98,7 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
   const hits = overlapsOf(spans, start, length)
   const end = start + (length ?? 0)
   const crosses = end > DAY_MINUTES
-  const today = todayStr()
+  const today = useTodayStr()
   const nowMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() })()
 
   const syncThumb = () => placeThumb(scroller.current, strip.current, thumb.current)

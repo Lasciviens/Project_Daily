@@ -6,7 +6,7 @@ import { Button, FormFooter, cx } from '../../../shared/ui'
 import { MoreButton, RowMenu } from '../../../shared/ui/RowMenu'
 import { DateInput } from '../../../shared/components/DateInput'
 import { choiceClass } from '../../../shared/components/plan-modal/fieldStyles'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useCopyDish, useMoveDish, useMoveOutOfDish, useRenameDish, useUngroupDish, type Place } from '../hooks/useMealGroups'
 import { useRemoveFoodLogEntries } from '../hooks/useFoodLog'
 import { useCreateRecipe, useRecipes } from '../hooks/useRecipes'
@@ -17,6 +17,7 @@ import { splitTitleQty } from '../foodIngredients'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot } from '../types'
 import type { MealGroupRow } from '../../daily/api/dayNutritionApi'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // A dish's ⋯ (Food point 5): Edit · Move to · Copy to · Save as saved
 // meal · Rename · Ungroup · Delete — and a diary line's ⋯
@@ -84,7 +85,7 @@ export function DishMenu({ group, date, slot }: { group: MealGroupRow; date: str
 function DishPlaceSheet({ mode, group, from, onClose }: { mode: 'move' | 'copy'; group: MealGroupRow; from: Place; onClose: () => void }) {
   const move = useMoveDish()
   const copy = useCopyDish()
-  const today = todayStr()
+  const today = useTodayStr()
   // A move starts where the dish is; a copy starts on today (a dish from another day), else the same day.
   const [to, setTo] = useState<Place>({ slot: from.slot, date: mode === 'copy' ? today : from.date })
   const same = mode === 'move' && to.slot === from.slot && to.date === from.date

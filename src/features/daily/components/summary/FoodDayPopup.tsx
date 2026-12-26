@@ -3,13 +3,13 @@ import { ChevronRight } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
 import { SkeletonText, Truncate, cx } from '../../../../shared/ui'
 import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { useNutritionCoach } from '../../hooks/useNutritionCoach'
 import { dayMacroTargets } from '../../../health/goal/cutDecision'
 import { WaterTracker } from './WaterTracker'
 import { dayFoodTotals, mealsBySlot } from '../../foodGlance'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // The day's food in more detail, from Personal's Food summary (owner,
 // 26.10.2026: "everything I would need but not super super detailed"): what
@@ -18,7 +18,7 @@ import { dayFoodTotals, mealsBySlot } from '../../foodGlance'
 // calories. Logging food stays on the Food page — one tap away.
 
 export function FoodDayPopup({ date, onClose }: { date: string; onClose: () => void }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const nut = useDayNutrition(date)
   const { targets } = useDayTargets()
   const coach = useNutritionCoach(targets)

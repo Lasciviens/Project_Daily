@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { endOfWeek, isToday, startOfWeek, subDays } from 'date-fns'
+import { endOfWeek, parseISO, startOfWeek, subDays } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { useScheduleBlocks, useSpanBlocks, useTimeBlocks } from '../hooks/useSchedule'
 import { useImportFilter, useImportView } from '../../calendar/imports/useImportMarks'
@@ -19,7 +19,7 @@ import { FailedRead } from '../../../shared/components/FailedRead'
 import { Rolling, Button, EmptyLine, FoldArrow, KeepRoom, RowList, ShowAll, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
-import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
+import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
 import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, repeatDayRequest, repeatsToDoOn, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
@@ -30,6 +30,7 @@ import {
   ContinuationRow, LinkedTaskRow, NowMarker, RepeatRow, SlotRow, TimeGutter, TrainingRow,
 } from './DayAgendaRows'
 import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekSkeleton } from './DayAgendaExtras'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DayAgenda — Daily's day as ONE list (owner, 15.10.2026: "one item"). It
@@ -61,8 +62,8 @@ import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekS
 export function DayAgenda({ date, bare = false, addButton = true, folded = false }: { date: Date; bare?: boolean; addButton?: boolean; folded?: boolean }) {
   const day = formatLocalDate(date)
   const prevDay = formatLocalDate(subDays(date, 1))
-  const today = todayStr()
-  const viewingToday = isToday(date)
+  const today = useTodayStr()
+  const viewingToday = day === today
   // The clock goes on while the card is open: what is on now and next (the folded day, the now-line) follows it.
   const nowHour = useHourNow()
 
@@ -86,7 +87,7 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
   // own, never part of the list's order: the list doesn't wait for them, and each keeps its room while it loads
   // where it showed last time (THEME.md §5).
   const { data: wishes = [], isLoading: wishesLoading, isError: wishesError } = useOpenWishes()
-  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 })
+  const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 })
   const { data: weekTasks = [], isLoading: weekLoading, isError: weekError } = useTasksByWeek(weekStart, endOfWeek(weekStart, { weekStartsOn: 1 }))
   const floating = useMemo(() => weekTasks.filter(t => !t.due_date && isOpenTask(t)), [weekTasks])
   const wishesRoom = useRememberedFlag('dayList:wishes', wishes.length > 0, !wishesLoading && !wishesError)

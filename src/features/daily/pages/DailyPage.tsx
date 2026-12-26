@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { addDays, startOfMonth, endOfMonth, isToday, isSameDay, differenceInCalendarDays } from 'date-fns'
+import { addDays, startOfMonth, endOfMonth, isSameDay, differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatWeekdayDate, formatTime } from '../../../shared/utils/dateFormat'
 import { DayAgenda } from '../components/DayAgenda'
 import { WeekStrip } from '../components/WeekStrip'
@@ -20,7 +20,7 @@ import type { MonthKind } from '../monthKinds'
 import { ItemImportMark } from '../../calendar/imports/ImportMark'
 import { spanText } from '../../items/itemRules'
 import { formatLocalDate, mondayOfStr } from '../../../shared/utils/dateUtils'
-import { useFollowToday } from '../../../shared/hooks/useToday'
+import { useFollowToday, useTodayStr } from '../../../shared/hooks/useToday'
 import { usePrefetchWeek } from '../../home/hooks/usePrefetchWeek'
 import { DAY_BOARD, MONTH_BOARD, glanceInColumn, monthRoomKey, type DaySection, type PickerSection } from '../dailyBoards'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
@@ -97,7 +97,8 @@ export function DailyPage() {
     setMode('day')
   }
 
-  const period: Period = mode !== 'day' ? mode : isToday(viewDate) ? 'today' : 'other'
+  const today = useTodayStr(), onToday = formatLocalDate(viewDate) === today
+  const period: Period = mode !== 'day' ? mode : onToday ? 'today' : 'other'
 
   function pickPeriod(p: Period) {
     if (p === 'month' || p === 'tasks' || p === 'diary') { setMode(p); return }
@@ -105,14 +106,14 @@ export function DailyPage() {
     setMode('day')
   }
 
-  const diff = differenceInCalendarDays(viewDate, new Date())
+  const diff = differenceInCalendarDays(viewDate, parseISO(today))
   const { greeting, timeStr } = useGreeting()
   // One header for every section: the page's width and the same lines, so the date and the period switcher never move
   // or resize between Today, Month, Tasks… (owner, 31.10.2026: "the layout should not move while navigating between
   // sections"; 23.11.2026: and the same width as every page's header).
 
   // The viewed date's line shows in every section (the date above it does too).
-  const context = isToday(viewDate) ? `${greeting} · ${timeStr}`
+  const context = onToday ? `${greeting} · ${timeStr}`
     : upperFirst(diff > 0 ? inDays(diff) : daysAgo(-diff))
 
   return (
@@ -133,7 +134,7 @@ export function DailyPage() {
             onNext={() => { setViewDate(d => addDays(d,  1)); setMode(m => (m === 'diary' ? m : 'day')) }}
             onToday={() => { setViewDate(new Date()); setMode(m => (m === 'diary' ? m : 'day')) }}
             // The date's own Today link: shown only off today, whichever view is open (never beside the Today segment).
-            isToday={isToday(viewDate)}
+            isToday={onToday}
             value={formatLocalDate(viewDate)}
             onPick={d => { setViewDate(new Date(`${d}T12:00:00`)); setMode(m => (m === 'diary' ? m : 'day')) }}
           />
@@ -207,8 +208,9 @@ function DayHero({ date, onDayClick }: { date: Date; onDayClick: (d: Date) => vo
 // picked, the pane lists upcoming activities; on a wide page both show at
 // once and the picked day defaults to today.
 function MonthSection({ onDayClick, selectedDate }: { onDayClick: (d: Date) => void; selectedDate: Date }) {
-  const [picked, setPicked] = useState<Date | null>(!isToday(selectedDate) ? selectedDate : null)
-  const focus = picked ?? new Date()
+  const today = useTodayStr()
+  const [picked, setPicked] = useState<Date | null>(formatLocalDate(selectedDate) !== today ? selectedDate : null)
+  const focus = picked ?? parseISO(today)
   // The kinds shown are the calendar's checkboxes; the picked day's What happened follows them.
   const { hidden, toggle } = useMonthKinds()
 
@@ -274,8 +276,7 @@ function PickedDay({ date, hidden, onOpenDay, onShowUpcoming }: { date: Date; hi
 // Day plan's only (owner, 07.12.2026: "Yes, drop them there too"; monthLines.upcomingTimed). Tapping a day selects
 // it in the calendar (in place, no navigation).
 function UpcomingActivities({ onPick }: { onPick: (d: Date) => void }) {
-  const today = new Date()
-  const todayStr = formatLocalDate(today)
+  const todayStr = useTodayStr(), today = parseISO(todayStr)
   const end = endOfMonth(addDays(today, 45))
   const { data: tasks } = useTasksByMonth(startOfMonth(today), end)
   const { timed } = useCalendarTasks(todayStr, formatLocalDate(end), tasks)

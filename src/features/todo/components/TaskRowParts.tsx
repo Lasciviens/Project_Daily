@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, Dumbbell } from 'lucide-react'
 import { Struck, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDate, windowRangeLabel } from '../../../shared/utils/dateFormat'
-import { todayStr, tomorrowStr } from '../../../shared/utils/dateUtils'
+import { tomorrowStr } from '../../../shared/utils/dateUtils'
 import { ItemImportMark } from '../../calendar/imports/ImportMark'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
@@ -12,6 +12,7 @@ import { dueLabel, isOverdueOn, isTrainingTask } from '../taskRules'
 import { DOMAIN_TONE, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone, priorityWord } from '../taskTones'
 import type { Task } from '../types'
 import { TaskLabelPills } from './TaskLabelPills'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // What a task's row shows, one look on every list (THEME §5 "One look per job"): the To do row (ToDoItem) draws all of
 // it; Work's list and cards and a project's tasks draw the parts they need.
@@ -57,7 +58,7 @@ export function TaskTitle({ task, justDone, before, lines, compact = false }: {
 
 /** When it is due, or the days it runs over; ⚠ when it is overdue. */
 export function TaskDuePill({ task, span = null }: { task: Task; span?: TaskSpan }) {
-  const today = todayStr()
+  const today = useTodayStr()
   // An iPhone event over several days is never overdue while it lasts (220, D9).
   const lastDayOf = useSpanLastDays()
   const lastDay = span?.last ?? lastDayOf(task.id)

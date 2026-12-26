@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Droplet, Undo2 } from 'lucide-react'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { WATER_MAX_ML } from '../../hooks/keptWater'
@@ -10,6 +9,7 @@ import { num } from '../../../../shared/utils/number'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { DoneMark } from '../../../../shared/ui/DoneMark'
 import { ownEnter } from '../../../../shared/modals/ownEnter'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
 // taps + undo-last. Logs to water_log_entries (own table, never in the calorie
@@ -43,9 +43,10 @@ export function WaterTracker({ date }: { date: string }) {
     add.mutate(n, { onError: () => { setOther(String(n)); setOtherOpen(true) } })
   }
 
+  const today = useTodayStr()
   // Pace (today only): spread the goal evenly from 07:00 to 22:00.
   let behindBy = 0
-  if (date === todayStr() && !reached) {
+  if (date === today && !reached) {
     const now = new Date()
     const frac = Math.min(Math.max((now.getHours() + now.getMinutes() / 60 - 7) / 15, 0), 1)
     behindBy = Math.round((goal * frac - ml) / 50) * 50

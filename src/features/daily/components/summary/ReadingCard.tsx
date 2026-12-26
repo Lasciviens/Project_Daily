@@ -11,6 +11,7 @@ import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../
 import { BookCover } from '../../../books/components/BookCover'
 import { formatDateTime, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Reading on the glance board, in the board's boxes: minutes on the viewed day
 // against the goal, the streak, and the book in hand with the last time it was
@@ -27,7 +28,7 @@ export function ReadingCard({ date }: { date: string }) {
   const goal = settings?.daily_minutes_goal ?? 20
   const perDay = secondsByDay(events.data ?? [])
   const minutes = Math.floor((perDay.get(date) ?? 0) / 60)
-  const today = localDay(new Date())
+  const today = useTodayStr()
   const lastSeenDay = sync?.last_seen_at ? localDay(new Date(sync.last_seen_at)) : null
   const streak = useReadingStreak(120, lastSeenDay, settings?.streak_min_minutes ?? 1)
   const current = sortForLibrary(books.filter(b => b.kind !== 'news' && b.read_status === 'reading'), 'recent')[0]

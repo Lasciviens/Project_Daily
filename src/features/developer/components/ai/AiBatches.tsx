@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { FileText, RefreshCw, Sparkles } from 'lucide-react'
 import { Button, FoldArrow, MetaLine, Skeleton, TonePill } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayStories, useDayStoryCosts } from '../../../diary/hooks/useDayStory'
 import { DayStoryBody } from '../../../diary/components/DayStoryCard'
 import {
@@ -17,6 +16,7 @@ import {
 import { WeeklyReportView } from '../../../ai/components/WeeklyReportView'
 import { PlainText, Fold } from './aiBits'
 import { FailedRead } from '../../../../shared/components/FailedRead'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Developer → AI → Learn → Batches: the weekly report's queue. A batch is a job that can wait: Anthropic answers it
 // within hours (usually one) at half the price. Each row is a report: its week, who made it, how far it is, what it
@@ -112,7 +112,7 @@ function DayStories() {
   const stories = useDayStories()
   const list = stories.data ?? []
   const costs = useDayStoryCosts(list.map(s => s.call_id).filter((id): id is string => !!id))
-  const today = todayStr()
+  const today = useTodayStr()
   return (
     <>
       <section className="card flex items-start gap-2.5 p-4 sm:p-5">

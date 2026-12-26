@@ -8,7 +8,6 @@ import { AddFact, FactRow } from '../../../shared/components/plan-modal/ItemFact
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { RECURRING_EDIT_OPTIONS } from '../../../shared/components/plan-modal/planModal.config'
 import { usePushNotifications } from '../../../shared/hooks/usePushNotifications'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useIngredientLibrary } from '../../recipes/hooks/useIngredientLibrary'
 import { useRecipes } from '../../recipes/hooks/useRecipes'
 import {
@@ -23,6 +22,7 @@ import { WhatField } from './WhatField'
 import { plural, portionWord } from '../../recipes/foodAmount'
 import { TimeChip } from './TimeChip'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const REMIND_OPTIONS: { value: RemindMode; label: string }[] = [
   { value: 'until_taken', label: 'Until taken' },
@@ -55,7 +55,7 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   title?: string
   onClose: () => void
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const [form, setForm] = useState<ScheduleForm>(() => (schedule ? scheduleToForm(schedule) : newScheduleForm(today, title)))
   const set = (p: Partial<ScheduleForm>) => setForm(f => ({ ...f, ...p }))
   const [valuesOpen, setValuesOpen] = useState(() => !!schedule && (schedule.calories > 0 || schedule.protein_g > 0))

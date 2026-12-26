@@ -3,7 +3,6 @@ import { SearchX, Sparkles } from 'lucide-react'
 import { Button, Rolling, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../shared/modals'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useWishes, useUpdateWish, useDeleteWish } from '../hooks/useWishes'
 import { resolveWishWindow, type WishWindowState } from '../wishRules'
 import { WishCard } from '../components/WishCard'
@@ -12,6 +11,7 @@ import { WishFilters, type KindFilter, type StatusFilter } from '../components/W
 import type { WishItem, WishStatus } from '../types'
 import { WISH_BOARD } from '../wishesBoard'
 import { WishesHeroArt } from '../components/WishesHeroArt'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Filters only narrow what is DISPLAYED; "Everything" always brings the whole
 // list back, and no filter ever touches a stored row.
@@ -37,7 +37,7 @@ const GROUPS: { state: WishWindowState; title: string; note?: string }[] = [
 const GRID = 'grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3'
 
 export function WishesPage() {
-  const today = todayStr()
+  const today = useTodayStr()
   const modal = useEntityModal()
   const { data: wishes = [], isLoading } = useWishes()
   const update = useUpdateWish()

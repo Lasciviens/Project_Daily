@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { ModalShell, useFormProblem, useDirty, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, cx, SwitchLine } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useAddStoreRule, useEditStoreRule } from '../../hooks/useShopStores'
 import { BLANK_RULE } from '../../api/shopStoresApi'
 import { RULE_EXCLUSIONS, RULE_KINDS, rulePatchProblem, type StoreRulePatch } from '../../storeRows'
@@ -10,6 +9,7 @@ import { EXCLUSION_LABEL, RULE_KIND_LABEL, monthDayOf, monthDayWords } from '../
 import { claimedBy, unchecked } from '../../storeRules'
 import type { ShopRuleAgainst, ShopRuleExclusion, ShopRulePayout, ShopStore, ShopStoreRule, ShopStoreRuleFacts, ShopStoreRuleKind } from '../../types'
 import { Select } from '../../../../shared/components/Select'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 const FACT_KEYS: (keyof ShopStoreRuleFacts)[] = ['kind', 'label', 'days', 'member_tier', 'window_from', 'window_to', 'return_until', 'exclusions', 'payout',
   'against', 'against_stores', 'words', 'source_url', 'read_on', 'off']
@@ -60,7 +60,7 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
   const [words, setWords] = useState(start.words ?? '')
   const [sourceUrl, setSourceUrl] = useState(start.source_url ?? '')
   const [readOn, setReadOn] = useState(start.read_on ?? '')
-  const today = todayStr()
+  const today = useTodayStr()
   const others = stores.filter(s => s.id !== store.id && (s.kind === 'shop' || s.kind === 'refurbisher') && !s.hidden)
 
   const seasonal = kind === 'seasonal_return'

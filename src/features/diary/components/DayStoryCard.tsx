@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { RefreshCw, Sparkles } from 'lucide-react'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { Button, Card, CardHeader, FoldArrow, KeepRoom, Skeleton, cx } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useAiJobSettings, useAiSettings } from '../../ai/claude/hooks/useClaude'
 import { useDayStory, useDayStoryCosts } from '../hooks/useDayStory'
 import { useWriteDayStory } from '../hooks/useWriteDayStory'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 import {
   DAY_STORY_JOB, dayNotes, dayStoryButton, dayStoryNote, dayStorySubtitle, dayStoryView, earlierLabel, isNotes, shiftDay, storyAnyway, storyCallIds, storyCostUsd, storyParagraphs,
   storyWritable, type DayStory,
@@ -22,7 +22,7 @@ import {
 // the earlier text under "Earlier version", so it needs no Undo.
 
 export function DayStoryCard({ day }: { day: string }) {
-  const today = todayStr()
+  const today = useTodayStr()
   // Today is not over and a future day has nothing to tell: no card, and no read.
   const past = day < today
   const read = useDayStory(day, past)

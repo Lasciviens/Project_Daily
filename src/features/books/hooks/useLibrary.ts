@@ -10,6 +10,7 @@ import {
 } from '../api/libraryApi'
 import { addDays, localDay, queueOrderWrites, windowStreak, type Streak } from '../readingAggregate'
 import type { Book, BookPatch, ReadingSettings } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const libraryQuery = { queryKey: qk.books.library(), queryFn: fetchBooks, staleTime: STALE.default }
 
@@ -61,7 +62,7 @@ export const READING_HISTORY_DAYS = 400
  * short read is counted on Stats' read instead (one shared query).
  */
 export function useReadingStreak(days: number, lastSeenDay: string | null, minMinutes: number, enabled = true): Streak {
-  const today = localDay(new Date())
+  const today = useTodayStr()
   const short = useReadingEvents(days, enabled)
   const fromShort = windowStreak(short.data ?? [], addDays(today, -(days - 1)), today, lastSeenDay, minMinutes)
   const long = useReadingEvents(READING_HISTORY_DAYS, enabled && fromShort.cut)

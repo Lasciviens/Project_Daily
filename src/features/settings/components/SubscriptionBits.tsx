@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button, Card, RowList, TonePill, Truncate } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useSubscriptionRates, useSubscriptions } from '../hooks/useSubscriptions'
 import {
   approxLine, equivalents, formatDay, formatMoney, monthlyTotalIn, monthlyTotals, needsAttention, nextRenewal,
@@ -11,6 +10,7 @@ import {
 } from '../subscriptionRules'
 import { SubscriptionSheet } from './SubscriptionSheet'
 import { Select } from '../../../shared/components/Select'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const RATES_NOTE = 'Converted with Open Exchange Rates (refreshed hourly). The other currencies are approximate.'
 
@@ -76,7 +76,7 @@ function SubscriptionRow({ sub, today, onEdit, showService, rates }: {
 export function CardSubscriptions({ service }: { service: string }) {
   const { data = [] } = useSubscriptions()
   const { sheet, edit } = useEditor()
-  const today = todayStr()
+  const today = useTodayStr()
   const mine = subscriptionsFor(data, service)
   const { rates } = useSubscriptionRates(mine.some(s => (s.price ?? 0) > 0))
   return (
@@ -103,7 +103,7 @@ export function SubscriptionSummary() {
   const { data = [], isLoading } = useSubscriptions()
   const { sheet, edit } = useEditor()
   const [target, setTarget] = useState<string>('NOK')
-  const today = todayStr()
+  const today = useTodayStr()
   const perCurrency = monthlyTotals(data)
   const { rates, date, failed } = useSubscriptionRates(perCurrency.length > 0)
   const converted = rates ? monthlyTotalIn(data, target, rates) : null
@@ -168,7 +168,7 @@ export function SubscriptionSummary() {
 export function OtherSubscriptions({ cardKeys }: { cardKeys: readonly string[] }) {
   const { data = [] } = useSubscriptions()
   const { sheet, edit } = useEditor()
-  const today = todayStr()
+  const today = useTodayStr()
   const other = otherSubscriptions(data, cardKeys)
   const { rates } = useSubscriptionRates(other.some(s => (s.price ?? 0) > 0))
   return (

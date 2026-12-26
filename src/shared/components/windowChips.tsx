@@ -4,8 +4,9 @@
 import { useState } from 'react'
 import { endOfMonth } from 'date-fns'
 import { DateInput } from './DateInput'
-import { todayStr, formatLocalDate } from '../utils/dateUtils'
+import { formatLocalDate } from '../utils/dateUtils'
 import { windowRangeLabel } from '../utils/dateFormat'
+import { useTodayStr } from '../hooks/useToday'
 
 // One-tap capture of a *reminder period* (never a deadline) as CONCRETE dates.
 // A range by hand is two date pickers; a season chip is one tap.
@@ -72,7 +73,7 @@ export function WindowChips({ value, onChange, className }: {
   className?: string
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
-  const windows  = seasonWindows(todayStr())
+  const windows  = seasonWindows(useTodayStr())
   const matched  = windows.find(w => w.start === value.start && w.end === value.end)
   const isCustom = (!!value.start || !!value.end) && !matched
   const showPicker = pickerOpen || isCustom

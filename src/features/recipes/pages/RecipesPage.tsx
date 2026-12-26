@@ -12,6 +12,7 @@ import { DateNav } from '../../../shared/components/DateNav'
 import { FoodHeroArt } from '../components/FoodHeroArt'
 import { useDoseLink } from '../../supplements/hooks/useDoseLink'
 import { useFollowToday } from '../../../shared/hooks/useToday'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Today is in the page's own code; the other tabs load when opened, and in idle time once the page shows.
 const LibraryTab = lazyPart('food-library', () => import('../components/LibraryTab').then(m => m.LibraryTab))
@@ -47,6 +48,7 @@ export function RecipesPage() {
   })
   // A supplement reminder's tap shows its day on Today, whichever tab was open.
   useDoseLink(date => { setTab('today'); setFoodDate(date) })
+  const today = useTodayStr()
   useFollowToday(foodDate, setFoodDate)
   useIdlePreload(OTHER_TABS)
 
@@ -76,9 +78,9 @@ export function RecipesPage() {
             today: (
               <div className="flex items-center gap-2">
                 <DateNav
-                  label={foodDate === todayStr() ? 'Today' : formatDate(foodDate)} labelClassName="input-ground min-w-[7rem] text-ui font-semibold text-fg"
+                  label={foodDate === today ? 'Today' : formatDate(foodDate)} labelClassName="input-ground min-w-[7rem] text-ui font-semibold text-fg"
                   value={foodDate} onPick={setFoodDate} onPrev={() => setFoodDate(shiftDateStr(foodDate, -1))} onNext={() => setFoodDate(shiftDateStr(foodDate, 1))}
-                  onToday={() => setFoodDate(todayStr())} isToday={foodDate === todayStr()}
+                  onToday={() => setFoodDate(todayStr())} isToday={foodDate === today}
                 />
                 <div className="ml-auto shrink-0">{logButton}</div>
               </div>

@@ -18,9 +18,9 @@ import { useMovies } from '../../media/hooks/useMovies'
 import { useNextEpisode } from '../../media/hooks/useNextEpisode'
 import type { UserTVEntry } from '../../media/types'
 import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** The hourly points still inside today (the list wraps past midnight). */
 function hoursLeftToday(hours: WeatherData['hours']) {
@@ -100,7 +100,7 @@ export interface BriefState {
 /** `labelled`: the card shows each section's name beside its lines, so they are worded for it (BriefInput.labelled). */
 export function useDailyBrief(labelled: boolean): BriefState {
   const hour = useHourNow()
-  const date = todayStr()
+  const date = useTodayStr()
 
   const overview = useTodayOverview(date)
   const day = useDayTasks(date)

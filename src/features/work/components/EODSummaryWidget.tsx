@@ -5,7 +5,7 @@ import type { Tone } from '../../../shared/ui'
 import { STATUS_TONE } from '../../todo/taskTones'
 import { OVERDUE_TONE } from './workMeta'
 import { countTasks } from '../../todo/taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 function StatRow({ icon, label, count, tone }: { icon: ReactNode; label: string; count: number; tone: Tone }) {
   return (
@@ -20,7 +20,7 @@ function StatRow({ icon, label, count, tone }: { icon: ReactNode; label: string;
 // Rendered inside WorkSidebar's rail card (no chrome of its own).
 export default function EODSummaryWidget({ tasks }: { tasks: Task[] }) {
   // The same counts as the header and Daily (taskRules): done = closed today.
-  const today = todayStr()
+  const today = useTodayStr()
   const { done, inProgress, todo: open, waiting, overdue } = countTasks(tasks, today, today)
 
   if (done > 0 && inProgress === 0 && open === 0 && waiting === 0 && overdue === 0) {

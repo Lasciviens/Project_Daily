@@ -12,7 +12,6 @@ import { useBandColors } from './muscleBandColors'
 import { SectionLabel, SegmentedControl } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { SIDE_SLUGS, labelForSlug, MAJOR_MUSCLES, restrictionsBySlug } from '../muscleMap'
 import {
   PRESETS, BAND_WORD, aggregateVolume, bandOf, buildTplById, buildVerdict, computeBalance, presetWindowIso, readMuscle, weeklyOf,
@@ -24,6 +23,7 @@ import { MuscleVerdictBanner } from './muscles/MuscleVerdictBanner'
 import { MuscleBodyPanel } from './muscles/MuscleBodyPanel'
 import { MuscleBalanceCard } from './muscles/MuscleBalanceCard'
 import { MuscleDetailCard } from './muscles/MuscleDetailCard'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  "Worked muscles" — the body map: weekly HARD-SET VOLUME per muscle in S18's
@@ -45,7 +45,7 @@ export function WorkedMuscles() {
   const [customTo, setCustomTo]     = useState('')
   const [selected, setSelected] = useState<Set<Slug>>(new Set())
 
-  const anchorDay = todayStr()
+  const anchorDay = useTodayStr()
   const customValid = period === 'custom' && !!customFrom && !!customTo && customFrom <= customTo
 
   // Effective window (days) + current/prior ISO ranges. Prior = the equal-length

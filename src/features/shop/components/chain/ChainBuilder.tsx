@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { ArrowDown, Plus, RotateCcw } from 'lucide-react'
 import { ModalShell, useDirty, useEntityModal, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { isPendingCategory } from '../../shopModel'
 import { complete, type MoneyCtx } from '../../ownModel'
 import { chainPath } from '../../chainModel'
@@ -18,6 +17,7 @@ import { headline } from './chainText'
 import { StepCard } from './StepCard'
 import { useChainDraft } from './useChainDraft'
 import type { ShopCategory, ShopItem, ShopItemLink } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 const NONE = { items: [] as ShopItem[], links: [] as ShopItemLink[] }
 
@@ -38,7 +38,7 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
   onClose: () => void
 }) {
   const modal = useEntityModal()
-  const today = todayStr()
+  const today = useTodayStr()
   const [nowIso] = useState(() => new Date().toISOString())
   const base = useMemo(() => (from ? copiedOf(from) : null), [from])
   const d = useChainDraft(from?.id ?? null, base, from?.sale_currency ?? from?.currency ?? 'NOK')

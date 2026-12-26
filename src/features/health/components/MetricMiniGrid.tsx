@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Skeleton } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { getAggregationType } from '../healthMetrics'
 import { useHealthMetricsBatch, useLatestHealthValues } from '../hooks/useHealthExport'
 import { MetricMiniCard } from './MetricMiniCard'
 import { miniCardSummary } from './miniCardSummary'
 import type { MiniMetricConfig, MiniMetricWindow } from './miniMetrics'
 import { FoldRow } from '../../training/components/FoldRow'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // The "extra" HealthKit metrics that don't warrant their own chart. ONE batch
 // read for the grid's window metrics and one for its point-in-time metrics —
@@ -26,6 +26,7 @@ export function MetricMiniGrid({ title, metrics, window, onViewDay, hideWhenEmpt
   id?: string
 }) {
   const [showEmpty, setShowEmpty] = useState(false)
+  const today = useTodayStr()
   const latestMetrics = metrics.filter(m => getAggregationType(m.metric) === 'latest').map(m => m.metric)
   const windowMetrics = metrics.filter(m => getAggregationType(m.metric) !== 'latest').map(m => m.metric)
   const batch = useHealthMetricsBatch(windowMetrics, window.from, window.to)
@@ -33,7 +34,6 @@ export function MetricMiniGrid({ title, metrics, window, onViewDay, hideWhenEmpt
 
   if (!metrics.length) return null
   const loading = (windowMetrics.length > 0 && batch.isLoading) || (latestMetrics.length > 0 && latest.isLoading)
-  const today = todayStr()
   const cards = metrics.map(m => {
     const daily = batch.data?.daily[m.metric] ?? []
     const l = latest.data?.[m.metric] ?? null

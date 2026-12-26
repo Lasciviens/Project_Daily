@@ -5,11 +5,11 @@ import { usePtAssessments, useGeneratePtAssessment } from '../hooks/usePtCoach'
 import { Button, Card, PageBoard, SectionLabel, Truncate, FoldArrow } from '../../../shared/ui'
 import { useUIStore } from '../../../app/store'
 import { COACH_BOARD } from '../trainingBoards'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { ProfileSummaryCard } from './program/ProfileSummaryCard'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { feelingOf, PT_FEELINGS, type PtFeeling } from '../coach/coachFacts'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  AI PT — user-initiated daily assessment (NEVER auto-runs; each run costs
@@ -52,7 +52,7 @@ function modelLabel(model: string | null): string {
 }
 
 export function PTCoachTab() {
-  const today = todayStr()
+  const today = useTodayStr()
   const [feeling, setFeeling] = useState<PtFeeling>('normal')
   const [note, setNote] = useState('')
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null)

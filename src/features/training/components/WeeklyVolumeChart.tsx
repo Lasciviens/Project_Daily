@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ComposedChart } from 'recharts'
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { computeWeeklyVolumeTrend, rollingAverage, lastCompleteWeek } from '../progressAggregate'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { fmtWeekRange } from '../dateFormat'
 import { compactAxisTick } from '../../../shared/components/charts/axisFormat'
 import { Skeleton, useChartColors } from '../../../shared/ui'
@@ -11,6 +10,7 @@ import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Weekly total tonnage (Σ weight×reps, warm-ups excluded, weight-based
 // exercise types only) with a 4-week rolling average — a strength-coach +
@@ -46,6 +46,7 @@ function VolumeTooltip({ active, payload }: any) {
 
 export function WeeklyVolumeChart() {
   const { data, isLoading } = useTrainingHistory()
+  const today = useTodayStr()
   const c = useChartColors()
   const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
 
@@ -54,11 +55,11 @@ export function WeeklyVolumeChart() {
     // Dense up to the last COMPLETE week: the in-progress week is left out
     // (it always reads as a cliff), and a break since your last session shows
     // as zero weeks instead of the chart quietly ending at the last one.
-    const last = lastCompleteWeek(todayStr())
+    const last = lastCompleteWeek(today)
     const weeks = computeWeeklyVolumeTrend(data.sets, data.templates, last).filter(w => w.weekStart <= last)
     const avg = rollingAverage(weeks, 4)
     return weeks.map((w, i) => ({ label: fmtWeek(w.weekStart), weekStart: w.weekStart, tonnage: w.tonnageKg, avg4wk: avg[i] ?? undefined }))
-  }, [data])
+  }, [data, today])
 
   if (isLoading) return <Skeleton rounded="rounded-card" className="h-40" />
   if (chartData.length === 0) {

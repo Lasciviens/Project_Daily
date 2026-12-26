@@ -7,7 +7,6 @@ import { asReal } from './workMeta'
 import { workSteps } from './workSteps'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { closedOn, isOverdueOn } from '../../todo/taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { NoTasksMatch, WaitingChip } from './WorkTaskBits'
 import { TaskPills, TaskTitle } from '../../todo/components/TaskRowParts'
 import { ToDoItemHoverActions, ToDoItemMenu } from '../../todo/components/ToDoItemActions'
@@ -17,6 +16,7 @@ import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { priorityMark } from '../../todo/taskTones'
 import { PHONE_ROW } from '../../todo/phoneRow'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 interface RowProps {
   act: TaskActions
@@ -39,7 +39,7 @@ const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
 // Triage view: one row per task, the row of Personal's list (TaskRowParts), overdue first, then by activity/priority.
 export default function WorkListView({ tasks, placed, scope, focusedTaskIds, onClearFilters, onAddTask, ...row }: Props) {
   const phone = useBreakpoint() === 'phone'
-  const today = todayStr()
+  const today = useTodayStr()
   // D8: an unticked iPhone calendar's items are left out of the view (the read stays as it is).
   const hidden = useHiddenImport()
   // An iPhone event over several days still on is never overdue (220, D9).
