@@ -27,7 +27,6 @@ export function WeeklyReportSheet({ id, onClose }: { id: string | null; onClose:
       title="Weekly report"
       subtitle={report ? `${reportWeekLabel(report.week_start)}${report.made_by === 'app' ? ` · ${reportKindLabel(report)}` : ''}` : undefined}
       size="xl"
-      grouped
       footer={(
         <div className="flex items-center justify-between gap-3">
           {/* In a short window (a phone on its side) the line gives its height to the report. */}

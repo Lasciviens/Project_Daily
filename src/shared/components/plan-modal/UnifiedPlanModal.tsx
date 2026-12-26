@@ -1419,7 +1419,7 @@ export function UnifiedPlanModal({
   return (
     <ModalShell
       open={open} onClose={requestClose} title={heading} headerActions={headerActions} subtitle={saveLine}
-      size="md" compact grouped dismissible={!working} bodyClassName="px-3 pb-4 pt-1.5 sm:px-4"
+      size="md" compact dismissible={!working} bodyClassName="px-3 pb-4 pt-1.5 sm:px-4"
     >
       {body}
     </ModalShell>

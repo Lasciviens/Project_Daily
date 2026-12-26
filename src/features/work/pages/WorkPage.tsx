@@ -145,7 +145,7 @@ export function WorkPage() {
   return (
     <PageContainer className="pt-0 sm:pt-0">
       {/* Sticky command bar: stays put while the board scrolls in <main>. */}
-      <div ref={barRef} className="sticky top-0 z-10 -mx-4 mb-4 bg-canvas/85 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div ref={barRef} className="sticky-ground sticky top-0 z-10 -mx-4 mb-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <PageHeader
             className="mb-0 sm:mb-0"
             title="Work"

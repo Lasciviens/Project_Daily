@@ -43,7 +43,7 @@ export function Section({ title, marksTo, carried, children }: {
       {title && <h3 className="section-label self-start px-3.5">{title}</h3>}
       {/* After the heading: the banner is read and tabbed to after the card's name. */}
       {title && <CardBanner marks={marks} />}
-      <div className="overflow-hidden rounded-row bg-surface">
+      <div className="group-pane overflow-hidden rounded-row">
         {register ? <CardMarksScope register={register}>{children}</CardMarksScope> : children}
       </div>
     </section>

@@ -81,6 +81,13 @@
     --ink-50:  248 250 252;
 
     /* Always-dark surface: modal scrims and text/shade over photos. */
+    /* The frame of a card and of a popup (owner, 26.12.2026: "Make framrs more modern" → "B · Glass"): a pane lit from above
+       (top, low), a line of light along its top edge (shine), a hair of an edge around it (rim). Nothing is blurred behind a
+       card: a blur per card makes a phone's scrolling heavy. `--pane-in` tints a box inside a pane, `--pane-solid` is the
+       pane's colour where something slides or sticks over other content. The glows light the page behind the panes. */
+    --pane-top: 255 255 255 / 0.94; --pane-low: 255 255 255 / 0.72; --pane-shine: 255 255 255 / 1; --pane-rim: 15 23 42 / 0.055;
+    --panel-top: 255 255 255; --panel-low: 244 247 252; --pane-in: 15 23 42 / 0.045; --pane-solid: 255 255 255; --pane-group: 240 243 249; --panel-stick: 253 254 255;
+    --glow-a: var(--accent-500) / 0.17; --glow-b: 139 92 246 / 0.12; --glow-c: 20 184 166 / 0.11;
     /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
     --glass: 255 255 255 / 0.7; --glass-menu: 255 255 255 / 0.86; --glass-text: 255 255 255 / 0.95; --glass-shine: 255 255 255 / 0.95; --glass-rim: 255 255 255 / 0.6;
     --seg-well: 0.14; --seg-pill: 255 255 255; --seg-rim: 255 255 255 / 0.9;
@@ -148,6 +155,9 @@
 
   :root.dark {
     color-scheme: dark;
+    --pane-top: 255 255 255 / 0.092; --pane-low: 255 255 255 / 0.05; --pane-shine: 255 255 255 / 0.2; --pane-rim: 255 255 255 / 0.055;
+    --panel-top: 38 46 65; --panel-low: 21 26 39; --pane-in: 255 255 255 / 0.06; --pane-solid: 25 31 45; --pane-group: 45 53 73; --panel-stick: 34 41 58;
+    --glow-a: var(--accent-500) / 0.24; --glow-b: 139 92 246 / 0.18; --glow-c: 20 184 166 / 0.15;
     --glass: 34 43 60 / 0.62; --glass-menu: 32 40 56 / 0.86; --glass-text: 28 36 51 / 0.95; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
     --seg-well: 0.24; --seg-pill: 255 255 255 / 0.17; --seg-rim: 255 255 255 / 0.1;
     --seg-clear: 255 255 255 / 0.1; --seg-shine: 255 255 255 / 0.5; --seg-shine-low: 255 255 255 / 0.2;
@@ -165,8 +175,8 @@
     --ink-800: 218 224 233;
     --ink-700: 198 206 219;
     --ink-600: 164 174 190;
-    --ink-500: 138 148 166;
-    --ink-400: 105 115 133;
+    --ink-500: 154 164 182;
+    --ink-400: 128 138 157;
     --ink-300: 48 58 75;
     --ink-200: 31 39 53;
     --ink-100: 24 31 44;
@@ -343,27 +353,54 @@
   }
 
   /* Panels and cards. */
-  .card {
-    @apply bg-surface border border-transparent dark:border-line rounded-card shadow-card;
+  .card, .card-interactive {
+    @apply border border-transparent rounded-card; --drop: var(--shadow-card);
+    background-image: linear-gradient(180deg, rgb(var(--pane-top)), rgb(var(--pane-low)));
+    box-shadow: inset 0 1px 0 rgb(var(--pane-shine)), inset 0 0 0 1px rgb(var(--pane-rim)), var(--drop);
   }
-  .card-interactive {
-    @apply bg-surface border border-transparent dark:border-line rounded-card shadow-card transition-[box-shadow,transform] duration-150;
-  }
+  .card-interactive { transition: box-shadow 150ms, transform 150ms; }
   @media (hover: hover) {
-    .card-interactive:hover { @apply shadow-card-hover; }
+    .card-interactive:hover { --drop: var(--shadow-card-hover); }
+  }
+  /* A popup, a drawer: the same pane, but nothing shows through it. */
+  .panel-pane {
+    @apply border border-transparent;
+    background: linear-gradient(180deg, rgb(var(--panel-top)), rgb(var(--panel-low)) 60%);
+    box-shadow: inset 0 1px 0 rgb(var(--pane-shine)), inset 0 0 0 1px rgb(var(--pane-rim)), var(--shadow-menu);
+  }
+  /* The page behind the panes. It stands still: on the shell, never on what scrolls. */
+  .page-ground {
+    background: radial-gradient(60rem 34rem at 12% -8%, rgb(var(--glow-a)), transparent 62%), radial-gradient(46rem 32rem at 108% 42%, rgb(var(--glow-b)), transparent 60%),
+      radial-gradient(44rem 30rem at -10% 96%, rgb(var(--glow-c)), transparent 60%), rgb(var(--canvas));
+  }
+  /* What was "the card's own colour" inside a card or a popup is the pane itself; with a line around it, a light tint. What
+     sticks, floats or is lifted keeps a solid ground, or the content under it shows through. */
+  :is([class~='card'], [class~='card-interactive'], .panel-pane) [class~='bg-surface'] { background-color: transparent; }
+  :is([class~='card'], [class~='card-interactive'], .panel-pane) :is([class~='bg-surface-2'], [class~='bg-surface'][class*='border-line']) { background-color: rgb(var(--pane-in)); }
+  :is([class~='card'], [class~='card-interactive'], .panel-pane) [class~='bg-surface']:is([class~='sticky'], [class~='absolute'], [class~='fixed'], [class~='shadow-menu'], [class~='shadow-float']) { background-color: rgb(var(--pane-solid)); }
+  .bg-pane-solid { background-color: rgb(var(--pane-solid)); }
+  /* Under a popup's title the pane is still at its lightest. */
+  .panel-pane [class~='bg-surface'][class~='sticky'] { background-color: rgb(var(--panel-stick)); }
+  /* "More" at the end of a cut text: the words fade out under it. */
+  .fade-pane { background-image: linear-gradient(90deg, rgb(var(--pane-solid) / 0), rgb(var(--pane-solid)) 40%); }
+  /* A group of rows in the item screen: it hides the mark that stands behind it, so it is solid. */
+  .group-pane { background-color: rgb(var(--pane-group)); box-shadow: inset 0 0 0 1px rgb(var(--pane-rim)); }
+  /* The sidebar is a pane of the page itself; a bar that sticks to the top blurs what goes under it and fades out. */
+  .side-pane { background-color: rgb(var(--pane-in)); }
+  .sticky-ground::before {
+    content: ''; position: absolute; inset: 0 0 -10px; z-index: -1; pointer-events: none; backdrop-filter: blur(14px);
+    background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.55), rgb(var(--canvas) / 0.3) 70%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 72%, transparent);
   }
   .card-interactive:active { transform: scale(0.99); }
   /* Art drawn behind a header's or a tile's controls never shows through them: their tint lies on the card's own colour. */
   [data-over-art] :is([class~='seg'], [class~='tab-track'], [class~='btn-secondary'], [class~='icon-btn-bordered']) {
-    background-color: rgb(var(--cream-50)); background-image: linear-gradient(rgb(var(--ink-500) / var(--seg-well)), rgb(var(--ink-500) / var(--seg-well)));
+    background-color: rgb(var(--pane-solid)); background-image: linear-gradient(rgb(var(--ink-500) / var(--seg-well)), rgb(var(--ink-500) / var(--seg-well)));
   }
   /* A box inside a card or a popup: a soft tint instead of a line around it, as the iPhone's grouped lists; on the page
-     itself, or in another box, it is white. Dark mode keeps its hairline. */
-  .group-box { @apply rounded-row border border-transparent bg-surface dark:border-line; }
+     itself, or in another box, it tints once more. No line in either theme. */
+  .group-box { @apply rounded-row border border-transparent; background-color: rgb(var(--pane-in)); }
   /* `[class~=…]`, not `.card`: a `!card` in the code (a "not") reads as a class to Tailwind, which then adds a copy of the
      rule with !important — and no chosen or hovered box could show its colour. */
-  :where([class~='card'], [role='dialog']) .group-box { background-color: rgb(var(--ink-500) / 0.07); }
-  :where([class~='card'], [role='dialog']) .group-box .group-box { background-color: rgb(var(--cream-50)); }
   /* A glance tile holds a sideways scroller: on iOS a transform applied to its
      card at touch-start cancels the swipe, so on touch it presses by tint. */
   @media (hover: none) {
@@ -631,7 +668,7 @@
   .header-edge::before, .tabbar-edge { pointer-events: none; backdrop-filter: blur(10px); }
   .header-edge::before {
     content: ''; position: absolute; inset: 0 0 -16px; z-index: -1;
-    background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.94), rgb(var(--canvas) / 0.6) 60%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 58%, transparent);
+    background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.72), rgb(var(--canvas) / 0.42) 60%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 58%, transparent);
   }
   .tabbar-edge {
     @apply fixed inset-x-0 bottom-0 z-chrome; height: calc(env(safe-area-inset-bottom) + 84px);
@@ -983,6 +1020,8 @@ select:focus-visible,
 
 /* Less see-through, or more contrast, asked for on the device: the glass is solid. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --pane-top: 255 255 255; --pane-low: 255 255 255; --pane-rim: 15 23 42 / 0.16; --panel-low: 255 255 255; --glow-a: 0 0 0 / 0; --glow-b: 0 0 0 / 0; --glow-c: 0 0 0 / 0; }
+  :root.dark { --pane-top: 20 26 38; --pane-low: 20 26 38; --pane-rim: 255 255 255 / 0.2; --panel-top: 24 31 45; --panel-low: 24 31 45; --glow-a: 0 0 0 / 0; --glow-b: 0 0 0 / 0; --glow-c: 0 0 0 / 0; }
   :root { --glass: 255 255 255 / 0.98; --glass-menu: 255 255 255 / 0.98; --glass-text: 255 255 255 / 0.98; }
   :root.dark { --glass: 30 38 54 / 0.98; --glass-menu: 30 38 54 / 0.98; --glass-text: 30 38 54 / 0.98; }
 }

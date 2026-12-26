@@ -191,7 +191,7 @@ export function AppShell() {
   // One tree for every breakpoint (only the chrome swaps), so <main> and the
   // page inside it survive a rotation or a window resize.
   return (
-    <div className="flex h-full overflow-hidden bg-canvas">
+    <div className="page-ground flex h-full overflow-hidden">
       <AppBootstrap />
       {!phone && <AppSidebar rail={rail} collapsible={bp === 'desktop'} />}
       <div className="flex min-w-0 flex-1 flex-col">

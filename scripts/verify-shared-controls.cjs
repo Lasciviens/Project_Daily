@@ -42,7 +42,8 @@ console.log('\n1. Tabs')
   const trackSrc = code('src/shared/components/TabTrack.tsx')
   check('…the track is written in one place, and where its tabs fit a finger drags the pill', app.every(([f, s]) => /^(TabTrack|controlMotionEngine)/.test(nameOf(f)) || !/tab-track/.test(s))
     && /toggleAttribute\('data-fits', el\.scrollWidth <= el\.clientWidth \+ 1\)/.test(trackSrc) && /\.tab-track\[data-fits\] \{ touch-action: pan-y; \}/.test(css))
-  check('the glass is solid where the device asks for less see-through or more contrast', /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*:root \{ --glass: 255 255 255 \/ 0\.98; --glass-menu: 255 255 255 \/ 0\.98; --glass-text: 255 255 255 \/ 0\.98; \}/.test(css))
+  const solid = css.slice(css.indexOf('@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {')).split('\n}\n')[0]
+  check('the glass and the panes are solid, without glows, where the device asks for less see-through or more contrast', /:root \{ --glass: 255 255 255 \/ 0\.98;/.test(solid) && (solid.match(/--pane-top: \d+ \d+ \d+;/g) ?? []).length === 2 && (solid.match(/--glow-a: 0 0 0 \/ 0/g) ?? []).length === 2)
 }
 
 console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
@@ -65,7 +66,11 @@ console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
   check('a checkbox only ticks things in a list; a yes/no is a SwitchLine', boxes.every(n => TICKS.includes(n)), boxes.filter(n => !TICKS.includes(n)).join(', '))
   const line = code('src/shared/ui/SwitchLine.tsx')
   check('a tap on a switch line\'s words reaches the switch, not a help bubble among them', /<label htmlFor=\{id\}/.test(line) && /<Switch id=\{id\}/.test(line) && /<input ref=\{input\} id=\{id\}/.test(code('src/shared/ui/HapticInput.tsx')))
-  check('a box in a card or a popup is a tint, not a line (.group-box), white again inside another', /:where\(\[class~='card'\], \[role='dialog'\]\) \.group-box \{/.test(css) && /:where\(\[class~='card'\], \[role='dialog'\]\) \.group-box \.group-box \{ background-color: rgb\(var\(--cream-50\)\); \}/.test(css))
+  check('a box in a card or a popup is a tint, not a line (.group-box)', /\.group-box \{ @apply rounded-row border border-transparent; background-color: rgb\(var\(--pane-in\)\); \}/.test(css))
+  const pane = css.slice(css.indexOf('.card, .card-interactive {'), css.indexOf('.bg-pane-solid'))
+  check('a card is a pane: lit, without a grey outline, and never blurred (a blur per card makes scrolling heavy)', /--pane-top/.test(pane) && /border border-transparent/.test(pane) && !/backdrop-filter/.test(pane) && !/border-line/.test(pane.slice(0, 700)))
+  check('what sticks, floats or is lifted inside a pane is solid', /\[class~='sticky'\], \[class~='absolute'\], \[class~='fixed'\], \[class~='shadow-menu'\]/.test(pane))
+  check('popups and drawers are the same pane, the coloured ground stands still on the shell', /'panel-pane relative/.test(read('src/shared/modals/ModalShell.tsx')) && /'panel-pane fixed/.test(read('src/shared/modals/SideDrawer.tsx')) && /className="page-ground flex h-full overflow-hidden"/.test(read('src/app/shell/AppShell.tsx')))
 }
 
 console.log('\n1b. The tap first, the view after it (useViewTap)')
