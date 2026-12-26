@@ -115,12 +115,12 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
   // An iPhone event over several days still on (D9) is never carried to today: its last day by its task.
   const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
   // The card's minute clock as a moment: a row just added goes behind "All" by itself later.
-  const nowAt = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, Math.floor(nowHour * 60)).getTime()
+  const clock = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, Math.floor(nowHour * 60)).getTime()
   const fold = folded && viewingToday ? foldDay(rows, {
     nowHour,
     isLate: r => r.kind === 'task' && r.state === 'open' && !!r.task && isOverdueOn(r.task, today, spanLast.get(r.task.id)),
     isHeld: r => held.has(r.key) || (!!r.task && held.has(r.task.id)),
-    isFresh: r => !!r.task?.created_at && nowAt - Date.parse(r.task.created_at) < FRESH_MS,
+    isFresh: r => !!r.task?.created_at && clock - Date.parse(r.task.created_at) < FRESH_MS,
   }) : null
   const short = !!fold && !allShown
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
