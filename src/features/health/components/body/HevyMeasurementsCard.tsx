@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Pencil, Plus, Ruler } from 'lucide-react'
-import { Button, EmptyState, IconButton, Skeleton } from '../../../../shared/ui'
+import { Pencil, Plus } from 'lucide-react'
+import { Button, EmptyLine, IconButton, ShowAll, Skeleton, StatTile } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useEntityModal } from '../../../../shared/modals'
 import { useHevyBodyMeasurements } from '../../../training/hooks/useHevyBodyMeasurements'
@@ -10,6 +10,7 @@ import { signed } from '../overview/heroFormat'
 import { SectionCard } from '../sectionKit'
 import { HevyMeasurementRow } from './HevyMeasurementRow'
 import { FoldRow } from '../../../training/components/FoldRow'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Health → Body, under the scale: everything typed into Hevy's body
 // measurements — weight, body fat and lean mass as Hevy has them plus the tape
@@ -24,7 +25,7 @@ const fmt = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 
 
 export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
   const modal = useEntityModal()
-  const { data = [], isLoading, isError } = useHevyBodyMeasurements()
+  const { data = [], isLoading, isError, refetch, isFetching } = useHevyBodyMeasurements()
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState(false)
   const allRows = sortedEntries(data, ALL_FIELDS)
@@ -55,12 +56,13 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
       {isLoading ? (
         <Skeleton rounded="rounded-row" className="h-24" />
       ) : isError ? (
-        <p className="text-meta text-fg-muted">The Hevy measurements couldn’t be loaded.</p>
+        <FailedRead what="the Hevy measurements" onRetry={() => { void refetch() }} retrying={isFetching} />
       ) : !latest ? (
-        <EmptyState bordered icon={<Ruler />}
-          title={newer > 0 ? `No measurements in Hevy on or before ${fmtMeasDate(anchor)}` : 'No measurements in Hevy yet'}
-          description={newer > 0 ? `${newer} ${newer === 1 ? 'entry was' : 'entries were'} logged after this day — move the date forward to see ${newer === 1 ? 'it' : 'them'}.` : 'Log weight, body fat or a tape measurement — it saves to Hevy.'}
-          className="py-8" />
+        <EmptyLine>
+          {newer > 0
+            ? `No measurements in Hevy on or before ${fmtMeasDate(anchor)}. ${newer} ${newer === 1 ? 'entry was' : 'entries were'} logged after this day — move the date forward to see ${newer === 1 ? 'it' : 'them'}.`
+            : 'No measurements in Hevy yet. Log weight, body fat or a tape measurement — it saves to Hevy.'}
+        </EmptyLine>
       ) : (
         <>
           {newer > 0 && (
@@ -75,13 +77,10 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
             </div>
             <ul className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3 @[44rem]:grid-cols-4">
               {lines.map(l => (
-                <li key={l.key} className="rounded-row bg-surface-2 px-3 py-2">
-                  <p className="section-label">{l.label}</p>
-                  <p className="text-lead font-bold tabular-nums text-fg">{fmt(l.value)} <span className="text-meta font-normal text-fg-muted">{l.unit}</span></p>
+                <li key={l.key} className="grid">
                   {/* A change is a fact, not a verdict — no good/bad colour. */}
-                  {l.prev && l.delta != null && (
-                    <p className="text-micro font-normal tabular-nums text-fg-muted">{signed(l.delta, 1)} since {fmtMeasDate(l.prev.date)}</p>
-                  )}
+                  <StatTile inset wrapHint label={l.label} value={<>{fmt(l.value)}</>} unit={l.unit}
+                    hint={l.prev && l.delta != null ? `${signed(l.delta, 1)} since ${fmtMeasDate(l.prev.date)}` : undefined} />
                 </li>
               ))}
             </ul>

@@ -3,7 +3,7 @@ import type { BodyCompositionReport } from '../api/bodyCompositionApi'
 import { BODY_COMP_FIELDS, average, computeTrend, dailySeries, type BodyCompFieldKey, type BodyCompFieldMeta } from '../bodyCompositionAggregate'
 import { scaleChartDomain } from '../bodyweight'
 import { fillDays } from '../healthWindowStats'
-import { useChartColors } from '../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../shared/ui'
 import { localDayOf } from '../../../shared/utils/dateUtils'
 import { HealthTrendChart, type TrendPoint } from './HealthTrendChart'
 import { fmtAxisDate } from './healthFormat'
@@ -58,7 +58,7 @@ export function BodyCompTrendChart({ reportsInWindow, fields = BODY_COMP_FIELDS 
       </TabTrack>
 
       {points.length === 0 ? (
-        <p className="py-6 text-center text-body text-fg-muted">No data for this metric in the selected period.</p>
+        <EmptyLine>No data for this metric in the selected period.</EmptyLine>
       ) : (
         <>
           <HealthTrendChart data={chartData} unit={meta.unit} ariaLabel={`${meta.label} from the scale reports`} height={180}

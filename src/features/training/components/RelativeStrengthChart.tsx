@@ -4,7 +4,7 @@ import { ComposedChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Cartes
 import { useTrainingHistory, useBodyweightHistory } from '../hooks/useTrainingProgress'
 import { metricKindForExerciseType, computeRelativeStrengthTrend, indexRelativeStrengthTrend } from '../progressAggregate'
 import { buildCanonicalSessions, sessionBestE1rm } from '../progress-engine'
-import { Skeleton, useChartColors } from '../../../shared/ui'
+import { Skeleton, useChartColors, EmptyLine } from '../../../shared/ui'
 import { TOOLTIP_BOX } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartNote } from './ChartCard'
 import { formatDate, formatDayMonth } from '../../../shared/utils/dateFormat'
@@ -145,13 +145,13 @@ export function RelativeStrengthChart() {
       </Combobox>
 
       {!selected ? (
-        <p className="py-8 text-center text-body text-fg-muted">
+        <EmptyLine>
           Pick a weighted lift above — this chart only applies to exercises with an estimated 1RM (bodyweight-only, duration and distance exercises aren&apos;t offered here).
-        </p>
+        </EmptyLine>
       ) : chartData.length < MIN_POINTS ? (
-        <p className="py-8 text-center text-body text-fg-muted">
+        <EmptyLine>
           Not enough sessions with a nearby bodyweight reading for {selected.title} yet — weigh in on your smart scale (or log a weight in Health → Body) within two weeks of a session to see this trend.
-        </p>
+        </EmptyLine>
       ) : (
         <>
           <p className="text-body font-semibold text-fg">{selected.title}</p>

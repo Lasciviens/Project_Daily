@@ -7,6 +7,7 @@ import type { HevyExerciseTemplate } from '../types.hevy'
 import { Dumbbell, Plus } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Button, EmptyState, Skeleton, FoldArrow } from '../../../shared/ui'
+import { ListSearch } from '../../../shared/components/ListBar'
 
 // Friendly labels for Hevy's exercise types live in hevyEnums.ts (the
 // New exercise form uses the same ones).
@@ -101,14 +102,7 @@ export function ExerciseTemplatesTab() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <input
-          type="search"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search exercises…"
-          aria-label="Search exercises"
-          className="input min-w-0 flex-1 sm:max-w-md"
-        />
+        <ListSearch value={search} onChange={setSearch} label="Search exercises" placeholder="Search exercises…" name="exercise-search" className="min-w-0 flex-1 sm:max-w-md" />
         <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)} className="shrink-0">New exercise</Button>
       </div>
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Watch } from 'lucide-react'
-import { cx, FoldArrow } from '../../../../shared/ui'
+import { FoldArrow } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import type { HealthWorkoutSummary } from '../../../health/api/healthApi'
 import { WorkoutHealthStats } from '../log/WorkoutHealthStats'

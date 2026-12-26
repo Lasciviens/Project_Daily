@@ -1,10 +1,8 @@
+import { StatTile } from '../../../shared/ui'
 import type { BodyCompositionReport } from '../api/bodyCompositionApi'
 import { BODY_COMP_FIELDS, deltaFor, type BodyCompFieldKey, type BodyCompFieldMeta } from '../bodyCompositionAggregate'
 
-// One card per report field — "all the data" from the latest scan at a
-// glance, mirroring MetricMiniCard's small-card anatomy (icon+label / big
-// value+unit / a small secondary line) so this reads as the same family of
-// component as the rest of Health, not a bespoke one-off.
+// One tile per report field — "all the data" from the latest scan at a glance.
 function StatCard({
   fieldKey, value, delta,
 }: {
@@ -14,23 +12,18 @@ function StatCard({
 }) {
   const meta = BODY_COMP_FIELDS.find(f => f.key === fieldKey)!
   const arrow = !delta || Math.abs(delta.delta) < 0.05 ? '·' : delta.delta > 0 ? '▲' : '▼'
+  const moved = delta != null && Math.abs(delta.delta) >= 0.05
   return (
-    <div className="flex flex-col gap-1.5 group-box p-3">
-      <p className="section-label leading-tight">{meta.label}</p>
-      <p className="text-lead font-bold leading-tight tabular-nums text-fg">
-        {value.toFixed(meta.decimals)}
-        <span className="ml-1 text-meta font-normal text-fg-muted">{meta.unit}</span>
-      </p>
-      {delta && Math.abs(delta.delta) >= 0.05 ? (
-        <p className="text-meta font-semibold tabular-nums text-fg-2">
+    <StatTile
+      inset label={meta.label} value={value.toFixed(meta.decimals)} unit={meta.unit}
+      change={moved && (
+        <span className="text-meta font-semibold tabular-nums text-fg-2">
           {arrow} {delta.delta > 0 ? '+' : ''}{delta.delta.toFixed(meta.decimals)} {meta.unit}
           {delta.deltaPercent != null && ` (${delta.deltaPercent > 0 ? '+' : ''}${delta.deltaPercent.toFixed(1)}%)`}
-          <span className="font-normal text-fg-muted"> vs last scan</span>
-        </p>
-      ) : (
-        <p className="text-meta text-fg-muted">{arrow} vs last scan</p>
+        </span>
       )}
-    </div>
+      hint={moved ? 'vs last scan' : `${arrow} vs last scan`}
+    />
   )
 }
 

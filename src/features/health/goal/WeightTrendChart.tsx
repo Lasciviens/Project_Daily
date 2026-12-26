@@ -1,4 +1,4 @@
-import { useChartColors } from '../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../shared/ui'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { HealthTrendChart, type TrendPoint } from '../components/HealthTrendChart'
 import { fmtAxisDate } from '../components/healthFormat'
@@ -20,7 +20,7 @@ export function WeightTrendChart({ r, from, to, goalKg }: { r: EnergyReport; fro
       ? Math.round((r.weight.currentTrendKg + slope * daysBetween(last.date, d)) * 100) / 100 : null
     data.push({ label: fmtAxisDate(d), date: d, kg: p?.kg ?? null, trend: fit })
   }
-  if (!r.weight.series.length) return <p className="py-6 text-center text-meta text-fg-muted">No weigh-ins in this window.</p>
+  if (!r.weight.series.length) return <EmptyLine>No weigh-ins in this window.</EmptyLine>
   const values = r.weight.series.map(p => p.kg)
   const showGoal = goalKg != null && goalKg >= Math.min(...values) - 3 && goalKg <= Math.max(...values) + 3
   return (

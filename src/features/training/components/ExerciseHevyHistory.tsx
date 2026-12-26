@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Button, SegmentedControl, SkeletonText, TonePill, Truncate, FoldArrow } from '../../../shared/ui'
+import { SegmentedControl, SkeletonText, TonePill, Truncate, FoldArrow } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useHevyExerciseHistory } from '../hooks/useHevyExerciseTemplates'
 import { groupExerciseHistory, HISTORY_RANGES, type HevyHistorySet, type HistoryRange } from '../exerciseHistory'
 import { formatSet, rpeSuffix } from '../setFormat'
 import { SET_TYPE_META, type SetType } from '../setTypeMeta'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 const isSetType = (t: string | null): t is SetType => !!t && t in SET_TYPE_META
 
@@ -54,10 +55,7 @@ export function ExerciseHevyHistory({ templateId, exerciseType }: { templateId: 
           {history.isPending ? (
             <SkeletonText lines={3} />
           ) : history.isError ? (
-            <div className="flex flex-col items-start gap-2">
-              <p className="text-meta text-danger">Couldn't read Hevy's history: {history.error.message}</p>
-              <Button size="sm" onClick={() => { void history.refetch() }}>Try again</Button>
-            </div>
+            <FailedRead what="Hevy's history" title="Couldn't read Hevy's history." error={history.error} onRetry={() => { void history.refetch() }} retrying={history.isFetching} />
           ) : workouts.length === 0 ? (
             <p className="text-meta text-fg-muted">{range === 'all' ? 'Hevy has no sets of this exercise.' : `Hevy has no sets of this exercise in the last ${rangeLabel}.`}</p>
           ) : (

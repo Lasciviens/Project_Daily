@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Card, CardHeader, cx } from '../../../shared/ui'
+import { Card, CardHeader, EmptyLine, cx } from '../../../shared/ui'
 
 /** The Progress/Health chart frame: eyebrow title, optional right action, body. */
 export function ChartCard({ title, action, children, className }: {
@@ -23,5 +23,5 @@ export function ChartNote({ children, className }: { children: ReactNode; classN
 
 /** Empty state inside a chart frame. */
 export function ChartEmpty({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center text-body text-fg-muted">{children}</p>
+  return <EmptyLine>{children}</EmptyLine>
 }

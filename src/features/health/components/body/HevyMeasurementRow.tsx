@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { IconButton, cx, FoldArrow } from '../../../../shared/ui'
+import { IconButton, FoldArrow } from '../../../../shared/ui'
 import { DETAIL_FIELDS, HERO_FIELDS, fmtMeasDate } from '../../../training/bodyMeasurementFields'
 import type { MeasurementRow } from '../../hevyMeasurements'
 

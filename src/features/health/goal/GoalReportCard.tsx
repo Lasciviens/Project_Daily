@@ -23,6 +23,7 @@ import { WeightTrendChart } from './WeightTrendChart'
 import { EnergyVerdict } from './EnergyVerdict'
 import { EnergyGrid } from './EnergyGrid'
 import { MuscleWatchCard } from './MuscleWatchCard'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 type GoalData = ReturnType<typeof useGoalReport>
 
@@ -77,7 +78,7 @@ function GoalReportBody({ d, withBlocks }: { d: GoalData; withBlocks: boolean })
   const { targets } = useDayTargets()
   const coach = useNutritionCoach(targets)
   if (d.isLoading && !d.report) return <SkeletonText lines={6} />
-  if (d.isError && !d.report) return <p className="text-body text-fg-muted">Couldn&apos;t load the diary, energy or weight data. Pull to refresh or try again later.</p>
+  if (d.isError && !d.report) return <FailedRead what="the diary, energy or weight data" />
   const r = d.report
   if (!r) return null
   const phase = r.phase

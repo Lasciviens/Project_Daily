@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Dumbbell } from 'lucide-react'
-import { Truncate, cx, FoldArrow } from '../../../../shared/ui'
+import { Truncate, FoldArrow } from '../../../../shared/ui'
 import { ExerciseThumb } from '../../exerciseMedia'
 
 /** A 44px GIF slot that keeps every row aligned: a quiet placeholder under

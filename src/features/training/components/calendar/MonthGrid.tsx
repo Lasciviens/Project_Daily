@@ -1,4 +1,4 @@
-import { cx } from '../../../../shared/ui'
+import { cx, dayCircle } from '../../../../shared/ui'
 import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import type { DayData } from './calendarModel'
 import { DayMarkGlyph, StravaBar } from './DayMarkGlyph'
@@ -28,8 +28,8 @@ function WeekTotal({ count, target, current }: { count: number; target: number |
 
 /**
  * The month grid: borderless 44px day cells, one mark under each day number
- * (monthGrid.dayMarkOf), a Strava bar, today's number ringed in the accent,
- * the selected day filled, the current week on a tinted band, and each
+ * (monthGrid.dayMarkOf), a Strava bar, the day's number marked as the date
+ * picker marks it (dayCircle), the current week on a tinted band, and each
  * week's workout count on the right.
  */
 export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, onSelect, weeklyTarget }: {
@@ -61,6 +61,7 @@ export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, o
               const isToday = cell.date === todayStr
               const isSelected = cell.date === selected
               const name = formatWeekdayDate(cell.date, 'long')
+              const shownAs = { chosen: isSelected, today: isToday }
               return (
                 <button
                   key={cell.date}
@@ -69,16 +70,12 @@ export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, o
                   aria-current={isToday ? 'date' : undefined}
                   aria-label={[name, mark ? DAY_MARK_LABEL[mark] : null, strava ? 'Strava activity' : null].filter(Boolean).join(', ')}
                   onClick={() => onSelect(cell.date)}
-                  className={cx(
-                    'flex min-h-[48px] flex-col items-center justify-start gap-1 rounded-row pb-1.5 pt-1 transition-colors duration-100',
-                    isSelected ? 'bg-surface-2 ring-1 ring-inset ring-line-strong' : 'hover:bg-surface-hover',
-                  )}
+                  className="flex min-h-[48px] flex-col items-center justify-start gap-1 rounded-row pb-1.5 pt-1 transition-colors duration-100 hover:bg-surface-hover"
                 >
-                  <span className={cx(
-                    'grid h-7 w-7 place-items-center rounded-full text-body tabular-nums',
-                    isToday ? 'font-bold text-accent-600 ring-2 ring-accent-500' : cell.inMonth ? 'font-medium text-fg-2' : 'text-fg-faint',
-                    current && !isToday && cell.inMonth && 'font-semibold text-fg',
-                  )}>
+                  <span className={dayCircle(shownAs, cx(
+                    'h-7 w-7 text-body',
+                    !isToday && !isSelected && (cell.inMonth ? current ? 'font-semibold text-fg' : 'font-medium text-fg-2' : 'text-fg-faint'),
+                  ))}>
                     {cell.dayOfMonth}
                   </span>
                   <span className="flex h-2 items-center">{mark && <DayMarkGlyph mark={mark} className={cell.inMonth ? undefined : 'opacity-50'} />}</span>
