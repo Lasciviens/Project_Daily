@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { useIngredientLibrary, useCreateIngredientLibraryItem, useUpdateIngredientLibraryItem, useDeleteIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { toast } from '../../../app/store'
+import { useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { BARCODE_UNKNOWN, barcodeTrouble, lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
 import { BarcodeScanner } from './BarcodeScanner'
@@ -11,6 +12,7 @@ import { IngredientList } from './IngredientList'
 import { sanitizeDecimal } from './foodLogUtils'
 import { PortionWordSelect } from './PortionWordSelect'
 import { FoodCategorySelect } from './FoodCategorySelect'
+import { ownEnter } from '../../../shared/modals/ownEnter'
 import { presetWord } from '../foodAmount'
 import { INGREDIENT_BOARD } from '../foodBoards'
 import { MacroWarningBadge } from './MacroWarningBadge'
@@ -53,6 +55,8 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [f, setF] = useState({ ...EMPTY })
+  // What the form was filled with: another food taken into it asks only when something was typed since.
+  const [filled, setFilled] = useState(EMPTY)
   const [scanOpen, setScanOpen] = useState(false)
   const [onlineOpen, setOnlineOpen] = useState(false)
   // What a scanned / searched product brings beside the form's fields. `scores` is only shown while it is reviewed: Save never writes it.
@@ -64,12 +68,17 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   const formRef = useRef<HTMLDivElement>(null)
 
   const set = (k: keyof typeof EMPTY, v: string) => setF(prev => ({ ...prev, [k]: v }))
+  const fill = (next: typeof EMPTY) => { setF(next); setFilled(next) }
+  const busy = create.isPending || update.isPending
+  const changed = JSON.stringify(f) !== JSON.stringify(filled)
+  const leaveForm = useGuardedClose(changed, () => {})
+  const problem = useFormProblem(f.name.trim() ? null : 'Give it a name')
 
   // Prefill the add-form from a scanned/searched product (per-100g, editable).
   function prefillFromProduct(p: BarcodeProduct) {
     const s = (n: number | null) => (n == null ? '' : String(n))
     setEditingId(null)
-    setF({
+    fill({
       name: p.name, unit: 'g',
       kcal: s(p.calories), prot: s(p.protein_g), carb: s(p.carbs_g), fat: s(p.fat_g), fiber: s(p.fiber_g), sugar: s(p.sugar_g),
       servLabel: p.serving_grams != null ? '1 serving' : '', servGrams: s(p.serving_grams), group: '',
@@ -91,11 +100,14 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
     } catch (e) { toast.dismiss(tid); toast.error(barcodeTrouble(e)) }
   }
 
-  function reset() { setF({ ...EMPTY }); setEditingId(null); setMeta(null); setOnlineOpen(false) }
+  function reset() { fill({ ...EMPTY }); setEditingId(null); setMeta(null); setOnlineOpen(false) }
 
-  function startEdit(ing: IngredientLibraryItem) {
-    setEditingId(ing.id)
-    setF(formOf(ing))
+  async function startEdit(ing: IngredientLibraryItem) {
+    if (ing.id !== editingId) {
+      if ((await leaveForm()) === false) return
+      setEditingId(ing.id)
+      fill(formOf(ing))
+    }
     setFormOpen(true)   // ✎ must open the collapsed mobile form, not just scroll to it
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -105,11 +117,12 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   const [focused, setFocused] = useState<string | null>(null)
   if (focusId && focusId !== focused) {
     const ing = library.find(l => l.id === focusId)
-    if (ing) { setFocused(focusId); setEditingId(ing.id); setF(formOf(ing)); setFormOpen(true) }
+    if (ing) { setFocused(focusId); setEditingId(ing.id); fill(formOf(ing)); setFormOpen(true) }
   }
 
   async function handleSave() {
-    if (!f.name.trim()) return
+    if (busy || !problem.check()) return
+    if (editingId && !changed) { reset(); return }
     const num = (s: string) => (s === '' ? null : Number(s))
     const input = {
       name: f.name, unit: f.unit.trim() || 'g',
@@ -131,11 +144,10 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
     const message = usedIn > 0
       ? `It is in ${usedIn} recipe${usedIn === 1 ? '' : 's'}. ${usedIn === 1 ? 'That recipe keeps' : 'They keep'} the totals ${usedIn === 1 ? 'it has' : 'they have'} now (switched to typed macros), and days you ate it keep theirs.`
       : 'Days you ate it keep their totals.'
-    const result = await remove.run([ing.id], { title: `Delete "${ing.name}"?`, message, done: `${ing.name} deleted` })
+    const result = await remove.run([ing.id], { title: `Delete “${ing.name}”?`, message, done: `${ing.name} deleted` })
     if ((result === 'deleted' || result === 'gone') && editingId === ing.id) reset()
   }
 
-  const busy = create.isPending || update.isPending
   const formTitle = editingId ? 'Edit food' : 'New food'
   const consistency = checkMacroConsistency(
     f.kcal === '' ? null : Number(f.kcal), f.prot === '' ? null : Number(f.prot),
@@ -178,7 +190,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
                 className={onlineOpen ? '!border-accent-500 !bg-accent-50 !text-accent-600' : undefined}><Search /></IconButton>
             </>
           ) : (
-            <Button variant="ghost" size="sm" onClick={reset}>Cancel</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void Promise.resolve(leaveForm()).then(left => { if (left !== false) reset() }) }}>Cancel</Button>
           )}
         </div>
         {onlineOpen && !editingId && (
@@ -186,8 +198,8 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
             <OnlineFoodSearch initialQuery={f.name} onPick={prefillFromProduct} />
           </div>
         )}
-        <div className={cx(formOpen ? 'flex' : 'hidden', 'flex-col gap-2 sm:flex')}>
-          <input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Name (e.g. chicken breast)" aria-label="Name" className="input" />
+        <div {...ownEnter(() => { void handleSave() })} className={cx(formOpen ? 'flex' : 'hidden', 'flex-col gap-2 sm:flex')}>
+          <input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Name (e.g. chicken breast)" aria-label="Name" aria-invalid={!!problem.shown} className="input" />
           {!editingId && <FoodScoreBadges scores={meta?.scores} />}
           <div className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3">
             {macroField('kcal', 'Calories', 'kcal')}
@@ -227,14 +239,17 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
               <FoodCategorySelect value={f.group} onChange={g => set('group', g)} />
             </label>
           </div>
-          <Button variant="primary" icon={editingId ? undefined : <Plus />} onClick={handleSave} loading={busy} disabled={!f.name.trim()} className="self-start">
-            {editingId ? 'Save' : 'Add'}
-          </Button>
+          <div className="flex items-center gap-3">
+            <Button variant="primary" icon={editingId ? undefined : <Plus />} onClick={() => { void handleSave() }} loading={busy}>
+              {editingId ? 'Save' : 'Add'}
+            </Button>
+            {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
+          </div>
         </div>
       </Card>
       </div>),
 
-      list: <IngredientList library={library} isLoading={isLoading} editingId={editingId} onEdit={startEdit} onDelete={handleDelete} />,
+      list: <IngredientList library={library} isLoading={isLoading} editingId={editingId} onEdit={ing => { void startEdit(ing) }} onDelete={handleDelete} />,
     }} />
 
     <BarcodeScanner open={scanOpen} onClose={() => setScanOpen(false)} onDetected={handleBarcode} />

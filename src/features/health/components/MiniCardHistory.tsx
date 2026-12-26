@@ -1,4 +1,4 @@
-import { useChartColors } from '../../../shared/ui'
+import { Skeleton, useChartColors } from '../../../shared/ui'
 import { useHealthDaily } from '../hooks/useHealthExport'
 import { fillDays, type DayValue } from '../healthWindowStats'
 import { HealthTrendChart } from './HealthTrendChart'
@@ -29,7 +29,7 @@ export function MiniCardHistory({ metric, title, unit, decimals, window, daily, 
     ? (readings.data ?? []).map(d => ({ label: fmtAxisDate(d.date), date: d.date, value: d.value }))
     : fillDays(daily, window.from, window.to).map(d => ({ label: fmtAxisDay(d.date), date: d.date, value: d.value }))
 
-  if (isLatest && readings.isLoading) return <p className="py-3 text-center text-meta text-fg-muted">Loading…</p>
+  if (isLatest && readings.isLoading) return <Skeleton className="h-[120px] w-full" />
   if (data.filter(d => d.value != null).length < 2) {
     return <p className="py-3 text-center text-meta text-fg-muted">Not enough readings for a trend yet.</p>
   }

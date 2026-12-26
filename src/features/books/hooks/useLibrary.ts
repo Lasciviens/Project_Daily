@@ -93,12 +93,7 @@ export function useSaveReadingSettings() {
 export function useUpdateBook() {
   return useMutationWithFeedback({
     action: 'book_update',
-    successMessage: (_r, { patch }) => {
-      const keys = Object.keys(patch)
-      if (keys.length === 1 && patch.kind) return patch.kind === 'news' ? 'Moved to News' : 'Moved to Books'
-      if ('cover_url' in patch && keys.length <= 2) return 'Cover saved'
-      return 'Book saved'
-    },
+    successMessage: (_r, { patch }) => (patch.kind ? (patch.kind === 'news' ? 'Moved to News' : 'Moved to Books') : 'Book saved'),
     mutationFn: ({ id, patch }: { id: string; patch: BookPatch }) => updateBook(id, patch),
     invalidates: [qk.books.library()],
   })

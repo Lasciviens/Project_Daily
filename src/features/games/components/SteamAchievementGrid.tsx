@@ -3,6 +3,7 @@ import { useSteamAchievements } from '../hooks/useSteam'
 import type { SteamAchievement } from '../api/steamApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { AwardRowsSkeleton } from './ProviderSkeletons'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { ProgressBar, SegmentedControl, type SegmentedOption } from '../../../shared/ui'
 
@@ -78,7 +79,7 @@ export function SteamAchievementGrid({ appid }: { appid: number }) {
   const { data, isLoading, isFetching, error, refetch } = useSteamAchievements(inView ? appid : null)
 
   if (!inView) return <div ref={anchor} className="h-16" />
-  if (isLoading) return <div ref={anchor}><p className="text-body text-fg-muted py-4">Loading achievements…</p></div>
+  if (isLoading) return <div ref={anchor}><AwardRowsSkeleton what="the achievements" /></div>
   if (error) return <div ref={anchor}><FailedRead what="the achievements" error={error} where="Games → Steam achievements" onRetry={() => { void refetch() }} retrying={isFetching} /></div>
 
   const all = data?.achievements ?? []

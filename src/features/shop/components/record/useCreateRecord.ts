@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useEntityModal } from '../../../../shared/modals'
+import { useFormProblem, useGuardedClose } from '../../../../shared/modals'
+import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import type { ReceiptFill } from '../../../ai/claude/featureRules'
 import { useCreateShopItem, useShopItems } from '../../hooks/useShop'
@@ -13,7 +14,7 @@ import { useLawRules, useShopStores, useStoreRules } from '../../hooks/useShopSt
 import { isPossession } from '../../ownModel'
 import { categoryPath, currencyOf, listOf } from '../../shopModel'
 import { STATE_PILL } from './useShopRecord'
-import { isNewCategory, newPickOf, NEW_CATEGORY, type RecordDraftApi } from './useRecordDraft'
+import { factProblem, isNewCategory, newPickOf, NEW_CATEGORY, type RecordDraftApi } from './useRecordDraft'
 import { useSaveCategory } from './useSaveCategory'
 import { purchaseAtCreate, purchaseFormOf, purchaseTouched, purchaseView, type PurchaseForm } from './purchaseDraft'
 import {
@@ -35,7 +36,6 @@ const LABEL: Record<CreateSpec['preset'], string> = {
  * Nothing is written until Save.
  */
 export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: { spec: CreateSpec; batch?: CreateBatch; onSaved?: (item: ShopItem) => void; onClose: () => void; categories: ShopCategory[] }) {
-  const modal = useEntityModal()
   const today = todayStr()
   const { data: items = [] } = useShopItems()
   const { data: stores = [], isLoading: storesLoading } = useShopStores()
@@ -100,7 +100,7 @@ export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: {
   const v = viewOf(spec, st)
 
   const patch = useCallback((change: (s: CreateState) => CreateState) => setStates(all => all.map((s, i) => (i === index ? change(s) : s))), [index])
-  const draftApi: RecordDraftApi = {
+  const facts: Omit<RecordDraftApi, 'wrong'> = {
     draft: st.draft,
     value: k => viewOf(spec, st)[k],
     boughtDay: st.draft.bought_day ?? '',
@@ -146,8 +146,20 @@ export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: {
   const subtitle = [batch ? `${named ? label : batch.labels[index]}` : named ? label : null,
     spec.parent && spec.preset !== 'wish' ? `${spec.preset === 'model' ? 'A model of' : 'Accessory of'} ${spec.parent.title}` : null,
     path.topId ? [path.topName, path.subName].filter(Boolean).join(' › ') : null].filter(Boolean).join(' · ') || undefined
-  const missing = missingFor(spec, st, today) ?? (purchaseWrong ? 'an arrival on or after the day it was bought' : null)
+  const needs = missingFor(spec, st, today) ?? (purchaseWrong ? 'an arrival on or after the day it was bought' : null)
+  const wrong = factProblem(v)
+  // An extra cost typed and not added would be lost with the save.
+  const rows = useUnsavedRows()
+  const missing = wrong?.words ?? (needs ? `Needs ${needs}` : rows.unsaved ? 'Add the extra cost first, or cancel it' : null)
+  // Asked on one line of a receipt, the words don't stand on the next before its own Save.
+  const draftKey = `${index}:${added.length}`
+  const [askedOn, setAskedOn] = useState('')
+  const asked = useFormProblem(missing)
+  const problem = askedOn === draftKey ? asked.shown : null
+  const ready = () => { setAskedOn(draftKey); return asked.check() }
   const unsaved = (s: CreateState) => !s.savedId && !s.skipped && isDirty(s)
+
+  const draftApi: RecordDraftApi = { ...facts, wrong: problem ? wrong?.fact ?? null : null }
 
   /** The next line that is neither saved nor skipped, after this one first and then from the start; null when none is left. */
   const nextOpen = (all: readonly CreateState[], from: number): number | null => {
@@ -157,13 +169,7 @@ export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: {
 
   const finish = () => { batch?.onClosed?.(); onClose() }
 
-  async function close(): Promise<boolean> {
-    if (states.some(unsaved) && !(await modal.confirm({
-      title: 'Discard your changes?', message: count > 1 ? 'Some lines are not saved yet.' : 'It is not saved yet.', confirmLabel: 'Discard', destructive: true,
-    }))) return false
-    finish()
-    return true
-  }
+  const close = useGuardedClose(states.some(unsaved) || rows.unsaved, finish, count > 1 ? 'Some lines are not saved yet.' : 'It is not saved yet.')
 
   /** The words of a category this save makes ("new category Photography › Cameras"), for the toast. */
   const madeCategory = (s: CreateState): string | undefined => {
@@ -176,7 +182,7 @@ export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: {
   }
 
   async function save(another = false) {
-    if (missing || saving || st.savedId) return
+    if (saving || st.savedId || saveCategory.busy || !ready()) return
     const s = st
     const at = index
     setSaving(true)
@@ -256,7 +262,7 @@ export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: {
 
   return {
     spec, batch, count, index, setIndex, st, states, kind, owns, v, draftApi, view, onChange, update, fromReceipt, takePicture,
-    base: baseItem(spec, st.had, st.general), parents, sources, targets, money, title, subtitle, pill, missing, saving, categoryBusy: saveCategory.busy,
+    base: baseItem(spec, st.had, st.general), parents, sources, targets, money, title, subtitle, pill, problem, hold: rows.hold, saving, categoryBusy: saveCategory.busy,
     added, pictureNote: pictureNotes[index] ?? '', save, close, skip, moveCost, costTargets, patch, today, categories, stores, storesLoading,
     setCosts: (costs: DraftCost[]) => patch(s => ({ ...s, costs })),
     purchaseItem, purchaseForm, purchase, setPurchase, openPurchase,

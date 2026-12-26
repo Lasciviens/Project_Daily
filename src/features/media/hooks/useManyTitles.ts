@@ -280,7 +280,7 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
   }
 
   async function setFavorite(titles: readonly ManyTitle[], favorite: boolean, earlier: readonly Back[] = []): Promise<void> {
-    const words = favorite ? 'Favorite' : 'Not favorite'
+    const words = favorite ? 'Favourite' : 'Not favourite'
     const todo = titles.filter(t => !!t.entry.is_favorite !== favorite)
     const bar = progress(words, todo.length)
     const results = await doing(() => eachOf(todo, t => patch(t, { is_favorite: favorite }), bar.at))
@@ -329,7 +329,7 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
     const gone = results.reduce((n, r) => n + ('ok' in r ? r.item.length - (r.ok?.deleted ?? 0) : 0), 0)
     if (failed.length > 0) void logError(`media_many_remove: ${failed[0].why}`, { action: 'media_many_remove', failed: failed.length, titles: failed.slice(0, 20).map(f => f.t.key) })
     const line = resultLine({
-      done: count > 0 ? `${nTitles(count)} removed` : null, noUndo: [taken.some(s => s.too_big) && 'too much of it to undo', gone > 0 && `${nTitles(gone)} gone already, no Undo`].filter(Boolean).join(' · ') || false,
+      done: count > 0 ? `${nTitles(count)} removed from the library` : null, noUndo: [taken.some(s => s.too_big) && 'too much of it to undo', gone > 0 && `${nTitles(gone)} gone already, no Undo`].filter(Boolean).join(' · ') || false,
       waits, failed: failed.map(f => ({ title: f.t.title, why: f.why })),
     })
     const undo = kept.length > 0 ? { label: 'Undo', onClick: () => { void restore(kept) } } : undefined

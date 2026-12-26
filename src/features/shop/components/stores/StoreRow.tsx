@@ -7,6 +7,7 @@ import { storePatchProblem, type StorePatch } from '../../api/shopStoresApi'
 import { storeSitePolicy } from '../../storeRules'
 import { STORE_KIND_LABEL } from '../../storeWords'
 import { SourceLink } from '../purchase/purchaseKit'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 import { RuleRow } from './RuleRow'
 import type { ShopStore, ShopStoreRule } from '../../types'
 
@@ -21,6 +22,7 @@ function EditableFact({ label, value, placeholder, store, field, hint }: {
   const problem = draft !== null ? storePatchProblem(store, patch) : null
   const save = () => {
     if (problem) return
+    if (next === value) { setDraft(null); return }
     const done = field === 'member_tier'
       ? (next ? `${store.name}: ${next} member — its rules for members count` : `${store.name}: no member tier`)
       : (next ? `${store.name}'s search link saved` : `${store.name}'s search link taken off`)
@@ -38,9 +40,10 @@ function EditableFact({ label, value, placeholder, store, field, hint }: {
         )}
       </div>
       {draft !== null && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        // Escape leaves the field, not the drawer.
+        <div {...ownEnter(save, () => setDraft(null))} className="flex flex-wrap items-center gap-1.5">
           <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={placeholder} aria-label={label} autoFocus
-            className="input input-sm min-w-0 max-w-md flex-1" onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setDraft(null) }} />
+            className="input input-sm min-w-0 max-w-md flex-1" />
           <Button size="sm" variant="primary" onClick={save} disabled={!!problem} loading={edit.isPending}>Save</Button>
           <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
           {problem && <span data-tone="warn" className="tone-text basis-full text-meta">{problem}</span>}

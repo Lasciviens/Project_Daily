@@ -26,6 +26,8 @@ interface BoardColumnProps {
   onToggleCollapse: () => void
   act: TaskActions
   onStatusChange: (id: string, status: TaskStatus) => void
+  /** The search or the priority is on. */
+  filtered: boolean
   onAddTask: () => void
 }
 
@@ -33,7 +35,7 @@ interface BoardColumnProps {
 // callback in the parent — hooks can only run at a component's top level.
 function BoardColumn({
   col, colTasks, count, scope, isDropTarget, collapsed, focusedTaskIds, draggingId,
-  onToggleCollapse, act, onStatusChange, onAddTask,
+  onToggleCollapse, act, onStatusChange, filtered, onAddTask,
 }: BoardColumnProps) {
   const isDoneCol = col.id === 'done'
   const { setNodeRef } = useDroppable({ id: col.id })
@@ -71,7 +73,7 @@ function BoardColumn({
         'flex-col gap-2 px-2 pb-2 lg:max-h-[max(24rem,calc(100dvh-22rem))] lg:overflow-y-auto',
       )}>
         {colTasks.length === 0 && (
-          <EmptyLine className="pl-1">{isDoneCol ? 'Nothing completed today.' : isDropTarget ? 'Drop here.' : 'No tasks.'}</EmptyLine>
+          <EmptyLine className="pl-1">{isDropTarget && !isDoneCol ? 'Drop here.' : filtered ? 'No tasks match.' : isDoneCol ? 'Nothing completed today.' : 'No tasks.'}</EmptyLine>
         )}
         <RowList scope={scope} className="flex flex-col gap-2 empty:hidden">
           {colTasks.map(task => (
@@ -103,6 +105,8 @@ interface Props {
   onStatusChange: (id: string, status: TaskStatus) => void
   /** A card dropped on a column: no waiting in its place. */
   onDropStatus: (id: string, status: TaskStatus) => void
+  /** The search or the priority is on (an empty column says so). */
+  filtered: boolean
   onAddTask: () => void
 }
 
@@ -110,7 +114,7 @@ interface Props {
 // stacked collapsible sections on mobile. Overdue is NOT a column — it's a
 // property, shown as the alert strip above the board (see WorkPage).
 export default function WorkBoard({
-  tasks, placed, scope, focusedTaskIds, act, onStatusChange, onDropStatus, onAddTask,
+  tasks, placed, scope, focusedTaskIds, act, onStatusChange, onDropStatus, filtered, onAddTask,
 }: Props) {
   // A card the hand moved is where it was dropped: a drop makes both its columns another list, so neither plays it
   // leaving or arriving (RowList).
@@ -190,6 +194,7 @@ export default function WorkBoard({
             onToggleCollapse={() => setMobileCollapsed(prev => ({ ...prev, [col.id]: !prev[col.id] }))}
             act={act}
             onStatusChange={onStatusChange}
+            filtered={filtered}
             onAddTask={onAddTask}
           />
         ))}

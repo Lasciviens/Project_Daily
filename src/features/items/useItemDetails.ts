@@ -64,7 +64,7 @@ export function useLibraryEntryForPlan() {
         ? await addMovie.mutateAsync({ tmdb: full as Parameters<typeof addMovie.mutateAsync>[0]['tmdb'], status: 'wishlist' })
         : await addTV.mutateAsync({ tmdb: full as Parameters<typeof addTV.mutateAsync>[0]['tmdb'], status: 'wishlist' })
       toast.dismiss(tid)
-      toast.success(`Added to the library · ${title}`)
+      toast.success(`${title} added to the library`)
       return entry.id
     } catch {
       // The library add's own hook said why.

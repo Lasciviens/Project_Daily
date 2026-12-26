@@ -200,24 +200,26 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
     subtitle = sessionWhenLabel(date, workout ? workoutStartHHMM(workout) : null, null)
     // The plans this workout did: change or delete each (Delete asks and
     // offers Undo), and plan the routine again for another day.
-    const items: SessionActionItem[] = []
-    if (routine) items.push({ key: 'again', label: 'Plan this routine again', icon: <CalendarPlus />, onSelect: () => { void planThis({ kind: 'training', routine }) } })
+    const edits: SessionActionItem[] = []
+    const own: SessionActionItem[] = []
+    const deletes: SessionActionItem[] = []
+    if (routine) own.push({ key: 'again', label: 'Plan this routine again', icon: <CalendarPlus />, onSelect: () => { void planThis({ kind: 'training', routine }) } })
     for (const p of plans) {
       const suffix = plans.length > 1 ? ` · ${p.title}` : ''
       if (p.kind === 'recurring' && p.scheduleBlock) {
         const id = p.scheduleBlock.id
-        items.push({ key: `weekly-${p.id}`, label: `Change repeating plan…${suffix}`, icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id }) })
+        own.push({ key: `weekly-${p.id}`, label: `Change repeating plan${suffix}`, icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id }) })
         continue
       }
       const b = p.timeBlock
       if (!b) continue
       const target: PlanTarget = b.task_id ? { kind: 'task', taskId: b.task_id, blockId: b.id } : { kind: 'block', blockId: b.id }
       const ref: TrainingPlanRef = { target, info: { title: p.title, date: b.date, startHHMM: planStartHHMM(p), minutes: planMinutes(p), routineId: planRoutineId(p) } }
-      items.push({ key: `edit-${p.id}`, label: `${b.task_id ? 'Edit session' : 'Edit plan'}${suffix}`, icon: <Pencil />,
+      edits.push({ key: `edit-${p.id}`, label: `Edit${suffix}`, tip: 'Edit the planned session', icon: <Pencil />,
         onSelect: () => (b.task_id ? modal.open({ kind: 'task', id: b.task_id }) : modal.open({ kind: 'time-block', id: b.id })) })
-      items.push({ key: `delete-${p.id}`, label: `Delete plan${suffix}`, icon: <Trash2 />, danger: true, onSelect: () => { void planActions.deleteSession(ref) } })
+      deletes.push({ key: `delete-${p.id}`, label: `Delete${suffix}`, tip: 'Delete the planned session: the workout stays', icon: <Trash2 />, danger: true, onSelect: () => { void planActions.deleteSession(ref) } })
     }
-    actions = <SessionMenu items={items} />
+    actions = <SessionMenu items={[...edits, ...own, ...deletes]} />
     if (workoutQ.isError) {
       body = <FailedRead what="this workout" onRetry={() => { void workoutQ.refetch() }} retrying={workoutQ.isFetching} />
     } else if (workout) {

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
-import { Button, DeleteButton, FoldArrow, RowList, Skeleton, TonePill, cx } from '../../../shared/ui'
+import { Button, FoldArrow, RowList, Skeleton, TakeOffButton, TonePill, cx } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { getBasic } from '../api/tmdbApi'
 import { TraktMatchSheet, type MatchTarget } from './TraktMatchSheet'
@@ -54,7 +54,7 @@ function MatchedRow({ m, trakt, onChange, onRemove, busy }: {
   return (
     <Row title={name} sub={[year, state].filter(Boolean).join(' · ')} note="Changes here don't go to Trakt for this title — change it on Trakt.">
       <Button size="sm" variant="secondary" onClick={() => onChange({ kind: m.kind, trakt_id: m.trakt_id, title: trakt?.title ?? name, year: trakt?.year ?? (Number(year) || null), previous: m, previousName: name })}>Change</Button>
-      <DeleteButton label={`Remove the match for ${name}`} onClick={() => onRemove(name)} disabled={busy} />
+      <TakeOffButton label={`Remove the match for ${name}`} onClick={() => onRemove(name)} disabled={busy} />
     </Row>
   )
 }

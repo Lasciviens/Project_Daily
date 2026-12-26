@@ -5,8 +5,10 @@ import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
+import { num } from '../../../../shared/utils/number'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { DoneMark } from '../../../../shared/ui/DoneMark'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
 // taps + undo-last. Logs to water_log_entries (own table, never in the calorie
@@ -27,11 +29,15 @@ export function WaterTracker({ date }: { date: string }) {
 
   const [otherOpen, setOtherOpen] = useState(false)
   const [other, setOther] = useState('')
+  // Add was tapped on an amount that can't be: the line under it says which can.
+  const [asked, setAsked] = useState(false)
+  const wrong = !(Number(other) > 0 && Number(other) <= 3000)
+  const closeOther = () => { setOtherOpen(false); setAsked(false) }
   const addOther = () => {
+    if (wrong) { setAsked(true); return }
     const n = Math.round(Number(other))
-    if (!(n > 0 && n <= 3000)) return
     setOther('')
-    setOtherOpen(false)
+    closeOther()
     // Not saved: the box is back with what was typed.
     add.mutate(n, { onError: () => { setOther(String(n)); setOtherOpen(true) } })
   }
@@ -62,12 +68,12 @@ export function WaterTracker({ date }: { date: string }) {
         <button type="button" onClick={() => add.mutate(250)} className={chip}>+250 ml</button>
         <button type="button" onClick={() => add.mutate(500)} className={chip}>+500 ml</button>
         {otherOpen ? (
-          <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); addOther() }}>
+          <div {...ownEnter(addOther, closeOther)} className="flex items-center gap-1">
             <input autoFocus value={other} onChange={e => setOther(e.target.value.replace(/\D/g, ''))} inputMode="numeric"
               placeholder="ml" aria-label="Water amount in ml" className="input w-[4.5rem] px-2 text-right tabular-nums"
-              onKeyDown={e => { if (e.key === 'Escape') setOtherOpen(false) }} />
-            <button type="submit" disabled={!(Number(other) > 0)} className={chip}>Add</button>
-          </form>
+              aria-invalid={asked && wrong} />
+            <button type="button" onClick={addOther} className={chip}>Add</button>
+          </div>
         ) : (
           <button type="button" onClick={() => setOtherOpen(true)} className={chip}>Other</button>
         )}
@@ -75,6 +81,7 @@ export function WaterTracker({ date }: { date: string }) {
         <button type="button" onClick={() => undo.mutate()} disabled={ml <= 0}
           className={`${chip} ml-auto`} aria-label="Undo last water"><Undo2 className="h-3.5 w-3.5" aria-hidden /><span className={otherOpen ? 'hidden @[30rem]:inline' : 'hidden @[20rem]:inline'}>Undo</span></button>
       </div>
+      {otherOpen && asked && wrong && <p role="alert" className="text-meta font-medium text-danger">Type 1 to {num(3000)} ml</p>}
       {behindBy >= 250 && (
         <p className="text-meta text-fg-muted tabular-nums">About {behindBy} ml behind pace for this time of day</p>
       )}

@@ -65,9 +65,9 @@ export function useRemoveTraktMatch() {
   return {
     busy: del.busy,
     remove: (m: ManualMatch, name: string) => del.run([m.id], {
-      title: 'Remove this match?',
-      message: `${name} may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.`,
-      confirmLabel: 'Remove match',
+      title: `Remove the match “${name}”?`,
+      message: `It may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.`,
+      confirmLabel: 'Remove',
       done: 'Match removed',
       restored: 'Match put back',
     }),

@@ -6,12 +6,13 @@ import { ChevronRight, Clock, ListChecks, NotebookPen, Pencil, X } from 'lucide-
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { Rolling, Button, Card, CardHeader, IconButton, KeepRoom, RowList, ShowAll, Skeleton, Truncate } from '../../../shared/ui'
 import { RowMenu } from '../../../shared/ui/RowMenu'
-import { useEntityModal } from '../../../shared/modals'
+import { useEntityModal, useFormProblem } from '../../../shared/modals'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useConfirmSleepNight } from '../../health/hooks/useSleepConfirmations'
 import { useSetWorkDayLog } from '../../items/useWorkLog'
 import { useAnswerJobDay } from '../../items/useJobDay'
+import { ownEnter } from '../../../shared/modals/ownEnter'
 import { JOB_ANSWER_TIP, JOB_ANSWERS } from '../../items/jobDay'
 import { WORK_WHERE_LABEL } from '../../items/workLog'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
@@ -191,18 +192,24 @@ function NoteRow({ row }: { row: DiaryCheckRow }) {
 /** The one-field box of a typed answer: saved exactly as typed (≤ 1000 characters, not only spaces). */
 function NoteBox({ initial, label, busy, onSave, onClose }: { initial: string; label: string; busy: boolean; onSave: (note: string) => void; onClose: () => void }) {
   const [text, setText] = useState(initial)
-  const ok = /\S/.test(text) && text.length <= NOTE_MAX && text !== initial
+  const problem = useFormProblem(/\S/.test(text) ? null : 'Write something first')
+  const save = () => {
+    if (busy || !problem.check() || text.length > NOTE_MAX) return
+    if (text === initial) onClose()
+    else onSave(text)
+  }
   return (
-    <form className="flex items-start gap-1.5" onSubmit={e => { e.preventDefault(); if (ok) onSave(text) }}>
+    <div {...ownEnter(save, onClose)} className="flex items-start gap-1.5">
       <div className="min-w-0 flex-1">
         {/* Tapping Note is asking to type: the box takes the focus. */}
         <textarea autoFocus aria-label={`Your note: ${label}`} className="input min-h-[2.75rem] w-full max-w-md resize-y" rows={2}
-          maxLength={NOTE_MAX} value={text} onChange={e => setText(e.target.value)} placeholder="In your own words" />
+          maxLength={NOTE_MAX} value={text} onChange={e => setText(e.target.value)} placeholder="In your own words" aria-invalid={!!problem.shown} />
+        {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
         {text.length > NOTE_MAX - 100 && <p className="text-micro tabular-nums text-fg-muted">{text.length} / {NOTE_MAX}</p>}
       </div>
-      <Button type="submit" size="sm" variant="primary" tip="Save — keep this note on the question" loading={busy} disabled={!ok}>Save</Button>
+      <Button size="sm" variant="primary" tip="Save — keep this note on the question" loading={busy} onClick={save}>Save</Button>
       <IconButton size="sm" label="Cancel — close without saving" onClick={onClose}><X /></IconButton>
-    </form>
+    </div>
   )
 }
 

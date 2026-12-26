@@ -73,10 +73,11 @@ export function LimitationsList() {
   const [note, setNote] = useState('')
 
   function confirmDelete(item: AthleteLimitation) {
-    void del.run([item.id], { title: 'Delete this limitation?', message: movementPatternLabel(item.movement_pattern), done: 'Limitation deleted' })
+    void del.run([item.id], { title: `Delete the limitation “${movementPatternLabel(item.movement_pattern)}”?`, done: 'Limitation deleted' })
   }
 
   function add() {
+    if (create.isPending) return
     create.mutate(
       { movement_pattern: pattern, severity, note: note.trim() || undefined },
       { onSuccess: () => setNote('') },
@@ -95,7 +96,7 @@ export function LimitationsList() {
         </RowList>
       )}
 
-      <div className="flex flex-col gap-2 rounded-row border border-dashed border-line p-3">
+      <form onSubmit={e => { e.preventDefault(); add() }} className="flex flex-col gap-2 rounded-row border border-dashed border-line p-3">
         <div className="flex flex-wrap gap-2">
           <Select
             aria-label="Movement"
@@ -115,8 +116,8 @@ export function LimitationsList() {
           placeholder="Note (optional) — e.g. how it was diagnosed, what to avoid"
           className="input"
         />
-        <Button className="self-start" icon={<Plus />} loading={create.isPending} onClick={add}>Add</Button>
-      </div>
+        <Button type="submit" className="self-start" icon={<Plus />} loading={create.isPending}>Add</Button>
+      </form>
 
     </div>
   )

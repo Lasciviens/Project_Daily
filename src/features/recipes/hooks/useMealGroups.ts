@@ -44,7 +44,7 @@ function useRestorePlaces() {
   })
 }
 
-/** Move to (another meal or day): "Moved Taco plate to lunch · Undo". */
+/** Move to (another meal or day): "Taco plate moved to lunch · Undo". */
 export function useMoveDish() {
   const restore = useRestorePlaces()
   return useMutationWithFeedback({
@@ -53,12 +53,12 @@ export function useMoveDish() {
     mutationFn: ({ groupId, to }: { groupId: string; to: Place; name: string; fromDate: string }) => moveMealGroup(groupId, to),
     invalidates: ['nutrition'],
     onSuccess: (before, v) => {
-      toast.undo(`Moved ${v.name} to ${placeText(v.to, v.fromDate)}`, () => restore.mutate({ places: before, done: `${v.name} is back` }))
+      toast.undo(`${v.name} moved to ${placeText(v.to, v.fromDate)}`, () => restore.mutate({ places: before, done: `${v.name} is back` }))
     },
   })
 }
 
-/** Copy to (today, a date): "Copied Taco plate to lunch on 17.10.2026 · Undo" — Undo removes the copy. */
+/** Copy to (today, a date): "Taco plate copied to lunch on 17.10.2026 · Undo" — Undo removes the copy. */
 export function useCopyDish() {
   const remove = useRemoveFoodLogEntries()
   return useMutationWithFeedback({
@@ -68,8 +68,8 @@ export function useCopyDish() {
     invalidates: ['nutrition'],
     onSuccess: (ids, v) => {
       if (ids.length === 0) { toast.warning(`${v.name} has nothing to copy`); return }
-      toast.undo(`Copied ${v.name} to ${placeText(v.to, v.fromDate)}`, () => {
-        void remove.run(ids, { ask: false, title: `Remove the copy of ${v.name}?`, done: `Removed the copy of ${v.name}` })
+      toast.undo(`${v.name} copied to ${placeText(v.to, v.fromDate)}`, () => {
+        void remove.run(ids, { ask: false, title: `Remove the copy of “${v.name}”?`, done: `The copy of ${v.name} removed` })
       })
     },
   })
@@ -83,7 +83,7 @@ export function useUngroupDish() {
     silent: 'its own toast with Undo reports the result',
     mutationFn: ({ groupId }: { groupId: string; name: string }) => ungroupMealGroup(groupId),
     invalidates: ['nutrition'],
-    onSuccess: (before, v) => toast.undo(`Ungrouped ${v.name}`, () => restore.mutate({ places: before, done: `${v.name} is one meal again` })),
+    onSuccess: (before, v) => toast.undo(`${v.name} ungrouped`, () => restore.mutate({ places: before, done: `${v.name} is one meal again` })),
   })
 }
 
@@ -95,7 +95,7 @@ export function useMoveOutOfDish() {
     silent: 'its own toast with Undo reports the result',
     mutationFn: ({ entryId }: { entryId: string; item: string; dish: string }) => moveOutOfGroup(entryId),
     invalidates: ['nutrition'],
-    onSuccess: (before, v) => toast.undo(`Moved ${v.item} out of ${v.dish}`, () => restore.mutate({ places: before, done: `${v.item} is back in ${v.dish}` })),
+    onSuccess: (before, v) => toast.undo(`${v.item} moved out of ${v.dish}`, () => restore.mutate({ places: before, done: `${v.item} is back in ${v.dish}` })),
   })
 }
 
@@ -119,7 +119,7 @@ export function useRenameDish() {
   })
 }
 
-/** Edit meal's Save: the dish as the basket holds it — "Saved Taco plate · Undo". */
+/** Edit meal's Save: the dish as the basket holds it — "Taco plate saved · Undo". */
 export function useSaveDishEdit() {
   const undo = useMutationWithFeedback({
     action: 'undo_meal_group_edit',
@@ -135,6 +135,6 @@ export function useSaveDishEdit() {
       before: readonly LoggedFood[]; items: readonly LogItem[]; name: string
     }) => saveDishEdit(input),
     invalidates: ['nutrition'],
-    onSuccess: (result, v) => toast.undo(`Saved ${v.name}`, () => undo.mutate({ result, name: v.name })),
+    onSuccess: (result, v) => toast.undo(`${v.name} saved`, () => undo.mutate({ result, name: v.name })),
   })
 }

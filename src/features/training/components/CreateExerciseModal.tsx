@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter } from '../../../shared/ui'
 import { useCreateHevyExercise } from '../hooks/useHevyExerciseTemplates'
 import {
@@ -17,31 +17,37 @@ const BLANK: CustomExerciseForm = { title: '', exerciseType: 'weight_reps', equi
  * at once. Hevy has no delete for it in its API: remove one in the Hevy app.
  */
 export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // The form mounts only while open, so each opening starts blank.
+  return open ? <CreateExerciseForm onClose={onClose} /> : null
+}
+
+function CreateExerciseForm({ onClose }: { onClose: () => void }) {
   const create = useCreateHevyExercise()
   const [form, setForm] = useState<CustomExerciseForm>(BLANK)
-  const [error, setError] = useState<string | null>(null)
-  const set = (patch: Partial<CustomExerciseForm>) => { setForm(f => ({ ...f, ...patch })); setError(null) }
+  const set = (patch: Partial<CustomExerciseForm>) => setForm(f => ({ ...f, ...patch }))
   const toggleOther = (m: string) => set({ otherMuscles: form.otherMuscles.includes(m) ? form.otherMuscles.filter(x => x !== m) : [...form.otherMuscles, m] })
 
-  const close = () => { setForm(BLANK); setError(null); onClose() }
+  const saving = create.isPending
+  const close = useGuardedClose(useDirty(form) && !saving, onClose)
+  const checked = customExercisePayload(form)
+  const problem = useFormProblem('error' in checked ? checked.error : null)
   async function submit() {
-    const checked = customExercisePayload(form)
-    if ('error' in checked) { setError(checked.error); return }
+    if (saving || !problem.check() || 'error' in checked) return
     try { await create.mutateAsync(checked.payload) } catch { return }
-    close()
+    onClose()
   }
 
   return (
     <ModalShell
-      open={open}
       onClose={close}
+      onSubmit={() => { void submit() }}
       title="New exercise"
       subtitle="Made in Hevy, then added here"
       size="sm"
-      dismissible={!create.isPending}
+      dismissible={!saving}
       footer={
-        <FormFooter onCancel={close} busy={create.isPending}>
-          <Button variant="primary" onClick={submit} loading={create.isPending}>Add</Button>
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={submit} loading={saving}>Add</Button>
         </FormFooter>
       }
     >
@@ -49,6 +55,7 @@ export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose:
         <div>
           <label htmlFor="new-exercise-title" className="field-label">Name</label>
           <input id="new-exercise-title" type="text" value={form.title} maxLength={HEVY_TITLE_MAX}
+            autoFocus aria-invalid={!!problem.shown && !form.title.trim()}
             onChange={e => set({ title: e.target.value })} placeholder="e.g. Cable Y Raise" className="input w-full" />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -85,7 +92,6 @@ export function CreateExerciseModal({ open, onClose }: { open: boolean; onClose:
             ))}
           </div>
         </fieldset>
-        {error && <p role="alert" className="text-meta text-danger">{error}</p>}
       </div>
     </ModalShell>
   )

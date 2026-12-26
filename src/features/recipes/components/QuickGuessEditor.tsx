@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button } from '../../../shared/ui'
 import { useDeleteQuickGuess, useQuickGuessItems, useSaveQuickGuess } from '../hooks/useQuickGuess'
 import {
@@ -10,8 +10,6 @@ import { DecimalInput } from './foodLogKit'
 import { foodEmoji } from './foodLogUtils'
 import { QuickGuessOptionsField } from './QuickGuessOptionsField'
 import { BUILT_IN } from './quickGuessBuiltIn'
-
-const FORM_ID = 'quick-guess-form'
 
 const MACROS = [
   { key: 'kcal', label: 'Kcal' },
@@ -38,14 +36,17 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
   const save = useSaveQuickGuess()
   const remove = useDeleteQuickGuess()
   const [draft, setDraft] = useState<GuessDraft>(() => (item ? itemToDraft(item) : initial ?? EMPTY_DRAFT))
-  const [problem, setProblem] = useState<string | null>(null)
-  const set = <K extends keyof GuessDraft>(k: K, v: GuessDraft[K]) => { setDraft(d => ({ ...d, [k]: v })); setProblem(null) }
+  const set = <K extends keyof GuessDraft>(k: K, v: GuessDraft[K]) => setDraft(d => ({ ...d, [k]: v }))
   const row = item && !item.id.startsWith(BUILT_IN) ? item : null
   const busy = save.isPending || remove.busy
+  const changed = useDirty(draft)
+  const close = useGuardedClose(changed && !busy, onClose)
+  const problem = useFormProblem(draftProblem(draft))
+  const noKcal = draft.kcal == null || !(draft.kcal > 0)
 
   async function submit() {
-    const p = draftProblem(draft)
-    if (p) { setProblem(p); return }
+    if (busy || !problem.check()) return
+    if (row && !changed) { onClose(); return }
     const order = item?.sort_order ?? sortOrder ?? nextSortOrder(q.data ?? [])
     try { await save.mutateAsync({ id: row?.id, input: draftToInput(draft, order) }) } catch { return }
     onClose()
@@ -59,17 +60,18 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void submit() }}
       size="sm"
       dismissible={!busy}
       title={item ? 'Edit quick guess' : 'New quick guess'}
       footer={
-        <FormFooter onCancel={onClose} onDelete={row ? () => { void handleDelete() } : undefined} busy={busy}>
-          <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending}>Save</Button>
+        <FormFooter onCancel={close} onDelete={row ? () => { void handleDelete() } : undefined} busy={busy} problem={problem.shown}>
+          <Button variant="primary" loading={save.isPending} onClick={() => { void submit() }}>{item ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
-      <form id={FORM_ID} className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
           <label className="flex flex-col gap-1">
             <span className="field-label">Icon</span>
@@ -78,7 +80,8 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
           </label>
           <label className="flex flex-col gap-1">
             <span className="field-label">Name</span>
-            <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60} required
+            <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60} autoFocus={!item}
+              aria-invalid={!!problem.shown && !draft.name.trim()}
               placeholder="e.g. Sweet" className="input w-full" />
           </label>
         </div>
@@ -94,14 +97,14 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
               <label key={m.key} className="flex min-w-0 flex-col">
                 <span className="field-label">{m.label}</span>
                 <DecimalInput value={draft[m.key]} onValue={v => set(m.key, v)} aria-label={m.key === 'kcal' ? 'Kcal' : `${m.label} (g)`}
+                  aria-invalid={m.key === 'kcal' && !!problem.shown && noKcal}
                   className="input w-full px-2 text-right tabular-nums" />
               </label>
             ))}
           </div>
         </div>
         <QuickGuessOptionsField draft={draft} onChange={options => set('options', options)} />
-        {problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
-      </form>
+      </div>
     </ModalShell>
   )
 }

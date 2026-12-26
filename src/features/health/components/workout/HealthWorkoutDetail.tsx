@@ -66,8 +66,8 @@ function Body({ workout, raw, request, onClose }: { workout: HealthWorkout; raw:
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-2">
         <Stat label="Duration" value={fmtDuration(workout.duration_seconds)} />
-        {active != null && <Stat label="Active" value={Math.round(active)} sub={kcalPerMin != null ? `kcal · ${kcalPerMin} kcal/min` : 'kcal'} />}
-        {total != null && <Stat label="Energy" value={Math.round(total)} sub="kcal incl. resting" />}
+        {active != null && <Stat label="Active" value={num(Math.round(active))} sub={kcalPerMin != null ? `kcal · ${kcalPerMin} kcal/min` : 'kcal'} />}
+        {total != null && <Stat label="Energy" value={num(Math.round(total))} sub="kcal incl. resting" />}
         {workout.avg_heart_rate != null && <Stat label="Avg HR" value={Math.round(workout.avg_heart_rate)} sub={workout.max_heart_rate != null ? `max ${Math.round(workout.max_heart_rate)} bpm` : 'bpm'} />}
         {distance != null && <Stat label="Distance" value={distance.toFixed(2)} sub="km" />}
         {paceStr != null && <Stat label="Pace" value={paceStr} sub="min/km" />}

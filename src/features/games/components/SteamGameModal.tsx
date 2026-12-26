@@ -7,7 +7,7 @@ import { steamGameHeaderUrl, type SteamGame } from '../api/steamApi'
 import { formatPlaytime } from '../api/playtimeFormat'
 import { ModalShell } from '../../../shared/modals'
 import { FailedRead } from '../../../shared/components/FailedRead'
-import { ProgressBar, StatTile } from '../../../shared/ui'
+import { ProgressBar, SkeletonText, StatTile } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { num } from '../../../shared/utils/number'
@@ -109,7 +109,7 @@ export function SteamGameModal({ game, onClose }: {
         <PlatformSplit game={game} />
 
         {/* Store metadata */}
-        {details.isLoading && <p className="text-body text-fg-muted">Loading store details…</p>}
+        {details.isLoading && <SkeletonText lines={2} />}
         {details.error && (details.error.message === STORE_UNAVAILABLE
           ? <FailedRead what="the store details" title="Store details are unavailable right now (possibly a Steam rate limit) — your own data is below." onRetry={() => { void details.refetch() }} retrying={details.isFetching} />
           : <FailedRead what="the store details" error={details.error} where="Games → Steam store details" onRetry={() => { void details.refetch() }} retrying={details.isFetching} />

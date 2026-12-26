@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button } from '../../../../shared/ui'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
+import { Button, FormFooter } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatMoney } from '../../../settings/subscriptionRules'
@@ -45,8 +45,11 @@ export function ClaimSheet({ item, onClose }: { item: ShopItem; onClose: () => v
   const [amount, setAmount] = useState<number | null>(claim != null ? Math.round(claim) : null)
   const returnable = !!item.return_by && item.return_by >= today
 
+  const close = useGuardedClose(useDirty(amount) && !got.isPending, onClose)
+  const problem = useFormProblem(amount == null || amount <= 0 ? 'Type what you got back' : null)
+
   function submit() {
-    if (amount == null || amount <= 0) return
+    if (!problem.check() || amount == null) return
     got.mutate({
       itemId: item.id, amount, currency, on: today,
       label: rebateLabel(protection ? 'protection' : 'other', protection ? store?.name ?? null : null),
@@ -54,15 +57,14 @@ export function ClaimSheet({ item, onClose }: { item: ShopItem; onClose: () => v
   }
 
   return (
-    <ModalShell onClose={onClose} title="Money to claim" subtitle={item.title} size="sm" compact dismissible={!got.isPending}
+    <ModalShell onClose={close} onSubmit={submit} title="Money to claim" subtitle={item.title} size="sm" compact dismissible={!got.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} className="ml-auto">Not now</Button>
-          <Button variant="primary" size="sm" onClick={submit} disabled={amount == null || amount <= 0} loading={got.isPending}
+        <FormFooter small onCancel={close} cancelLabel="Not now" busy={got.isPending} problem={problem.shown}>
+          <Button variant="primary" size="sm" onClick={submit} loading={got.isPending}
             tip={`Money back — got ${amount != null && amount > 0 ? formatMoney(amount, currency) : 'it'} back`}>
             Money back
           </Button>
-        </div>
+        </FormFooter>
       }>
       <div className="flex flex-col gap-3">
         <p className="text-body text-fg-2">
@@ -84,7 +86,7 @@ export function ClaimSheet({ item, onClose }: { item: ShopItem; onClose: () => v
         <div>
           <label htmlFor="claim-amount" className="field-label">What you got back</label>
           <span className="flex items-center gap-2">
-            <DecimalInput id="claim-amount" value={amount} onValue={setAmount} placeholder="0" className="input input-sm w-[8rem] tabular-nums" />
+            <DecimalInput id="claim-amount" value={amount} onValue={setAmount} placeholder="0" aria-invalid={!!problem.shown || undefined} className="input input-sm w-[8rem] tabular-nums" />
             <span className="text-body text-fg-muted">{currency}</span>
           </span>
           <p className="mt-1 text-meta text-fg-muted">Counted off what it cost, on {formatDate(today)}.</p>

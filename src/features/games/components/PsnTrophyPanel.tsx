@@ -4,6 +4,7 @@ import type { PsnTrophy } from '../api/psnApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { AwardRowsSkeleton } from './ProviderSkeletons'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { ProgressBar, SegmentedControl, type SegmentedOption } from '../../../shared/ui'
 
@@ -99,7 +100,7 @@ export function PsnTrophyPanel({ npCommunicationId, npServiceName, hasGroups }: 
   const groups = usePsnTrophyGroups(inView && hasGroups ? npCommunicationId : null, npServiceName)
 
   if (!inView) return <div ref={anchor} className="h-16" />
-  if (trophies.isLoading) return <div ref={anchor}><p className="text-body text-fg-muted py-4">Loading trophies…</p></div>
+  if (trophies.isLoading) return <div ref={anchor}><AwardRowsSkeleton what="the trophies" /></div>
   if (trophies.error) return <div ref={anchor}><FailedRead what="the trophies" error={trophies.error} where="Games → PlayStation trophies" onRetry={() => { void trophies.refetch() }} retrying={trophies.isFetching} /></div>
 
   const all = trophies.data?.trophies ?? []

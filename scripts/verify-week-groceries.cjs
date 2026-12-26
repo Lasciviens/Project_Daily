@@ -83,8 +83,8 @@ check('a second copy inside the batch is skipped', fresh.filter(f => f.title.toL
 check('blank title skipped', !fresh.some(f => !f.title.trim()))
 check('fresh = Milk, Eggs', JSON.stringify(fresh.map(f => f.title)) === JSON.stringify(['Milk', 'Eggs']))
 check('skipped count', skipped.length === 3)
-check('toast words', batchWords(6, 2, 'Week 48') === 'Added 6 items to the quick list · Week 48 · 2 already there')
-check('toast words, one item, nothing skipped', batchWords(1, 0, '') === 'Added 1 item to the quick list')
+check('toast words', batchWords(6, 2, 'Week 48') === '6 items added to the quick list · Week 48 · 2 already there')
+check('toast words, one item, nothing skipped', batchWords(1, 0, '') === '1 item added to the quick list')
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

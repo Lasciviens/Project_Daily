@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
-import { Plus, RefreshCw, X } from 'lucide-react'
-import { Button, CardHeader, MetaLine, RowList, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { Plus, RefreshCw } from 'lucide-react'
+import { Button, CardHeader, DeleteButton, MetaLine, RowList, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { lazyPart } from '../../../../shared/utils/lazyPage'
@@ -16,6 +16,7 @@ import { money, moneyRange, num } from '../shopFormat'
 import { StoreNameField } from '../shopPickers'
 import { MoneyEditor } from '../shopEditors'
 import { WENT_TO } from './factList'
+import { InlineForm } from '../../../../shared/modals/InlineForm'
 import { AddressLink } from './AddressLink'
 import { RecordListing } from './RecordListing'
 import { HandoverChecklist } from './HandoverChecklist'
@@ -165,11 +166,8 @@ function EvidenceRow({ e, notes, quotes }: { e: ResaleEvidenceRow; notes: readon
       </span>
       <span className={cx('shrink-0 text-right text-body tabular-nums', e.counts ? 'font-semibold text-fg' : 'text-fg-muted')}>{money(e.amount, e.currency)}</span>
       {(note || quote) && (
-        <button type="button" aria-label={note ? 'Delete this noted ad' : 'Delete this trade-in quote'}
-          onClick={() => { if (note) void delNote.run(note); else if (quote) void delQuote.run(quote) }}
-          className="icon-btn shrink-0 text-fg-faint hover:!text-danger">
-          <X aria-hidden className="h-4 w-4" />
-        </button>
+        <DeleteButton label={note ? 'Delete this noted ad' : 'Delete this trade-in quote'} className="shrink-0"
+          onClick={() => { if (note) void delNote.run(note); else if (quote) void delQuote.run(quote) }} />
       )}
     </li>
   )
@@ -194,18 +192,17 @@ function AdNoteForm({ itemId, known, onDone }: { itemId: string; known: readonly
   const [condition, setCondition] = useState<ResaleCondition | null>(null)
   // The link as it is stored (the URL parser's form, printable ASCII only); null: not one ad link.
   const link = url.trim() ? normalizeAdUrl(url) : null
-  const ok = link !== null
   const host = link ? marketplaceOf(link, known) : null
   const priced = price != null && isPrice(price)
+  const problem = !link ? (url.trim() ? 'One https:// address — paste it from the address bar' : 'Paste the ad\'s link') : !priced ? (price == null ? 'Type its price' : 'A price from 0 below a billion') : null
   const save = () => {
-    if (!link || !priced) return
+    if (!link || price == null) return
     create.mutate({ item_id: itemId, ad_url: link, marketplace: host, price, currency, asking, condition, noted_on: todayStr() }, { onSuccess: onDone })
   }
   return (
-    <div className="mb-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2">
-      <input type="url" inputMode="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.finn.no/…" aria-label="The ad's link" className="input max-w-md" autoFocus />
-      {url.trim() && !ok && <p className="text-meta text-danger">One https:// address — paste it from the address bar.</p>}
-      {price != null && !priced && <p className="text-meta text-danger">A price from 0 below a billion.</p>}
+    <InlineForm dirty={!!url.trim() || price != null} problem={problem} busy={create.isPending} onSave={save} onCancel={onDone}
+      note={`${host ? `On ${host}. ` : ''}The app never opens or reads the link.`} className="mb-2 rounded-row bg-surface-2 p-2">{asked => <>
+      <input type="url" inputMode="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.finn.no/…" aria-label="The ad's link" aria-invalid={(asked && !link) || undefined} className="input max-w-md" autoFocus />
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-[11rem]"><MoneyEditor label="Price" amount={price} currency={currency} onAmount={setPrice} onCurrency={setCurrency} /></div>
         <div className="seg" role="group" aria-label="Asking or sold">
@@ -214,12 +211,7 @@ function AdNoteForm({ itemId, known, onDone }: { itemId: string; known: readonly
         </div>
         <ConditionSelect value={condition} onChange={setCondition} />
       </div>
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-meta text-fg-muted">{host ? `On ${host}. ` : ''}The app never opens or reads the link.</span>
-        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
-        <Button size="sm" variant="primary" onClick={save} disabled={!ok || !priced} loading={create.isPending}>Note it</Button>
-      </div>
-    </div>
+    </>}</InlineForm>
   )
 }
 
@@ -233,22 +225,19 @@ function QuoteForm({ itemId, onDone }: { itemId: string; onDone: () => void }) {
   const [on, setOn] = useState(todayStr)
   const priced = amount != null && isPrice(amount)
   const save = () => {
-    if (!dealer.trim() || amount == null || !priced) return
+    if (amount == null) return
     create.mutate({ item_id: itemId, dealer: dealer.trim(), amount, currency, condition, quoted_on: on }, { onSuccess: onDone })
   }
   return (
-    <div className="mb-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2">
-      <StoreNameField value={dealer} onChange={setDealer} kinds={WENT_TO} label="Who offered it" placeholder="Who offered it?" className="max-w-md" />
+    <InlineForm dirty={!!dealer.trim() || amount != null} problem={!dealer.trim() ? 'Say who offered it' : amount == null ? 'Type what they offered' : !priced ? 'A price from 0 below a billion' : null}
+      busy={create.isPending} onSave={save} onCancel={onDone} className="mb-2 rounded-row bg-surface-2 p-2">{() => <>
+      <StoreNameField value={dealer} onChange={setDealer} kinds={WENT_TO} label="Who offered it" placeholder="Who offered it?" className="max-w-md" autoFocus />
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-[11rem]"><MoneyEditor label="Offered" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} /></div>
         <ConditionSelect value={condition} onChange={setCondition} />
         <DateInput value={on} onChange={v => v && setOn(v)} aria-label="Quoted on" className="input w-[10rem] tabular-nums" />
       </div>
-      <div className="flex items-center justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
-        <Button size="sm" variant="primary" onClick={save} disabled={!dealer.trim() || !priced} loading={create.isPending}>Add</Button>
-      </div>
-    </div>
+    </>}</InlineForm>
   )
 }
 

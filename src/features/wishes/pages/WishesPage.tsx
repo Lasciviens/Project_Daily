@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Sparkles } from 'lucide-react'
-import { Rolling, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
+import { SearchX, Sparkles } from 'lucide-react'
+import { Button, Rolling, EmptyState, PageBoard, PageContainer, PageHeader, RowList, Skeleton } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTickHold'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -61,14 +61,14 @@ export function WishesPage() {
     w => (w.status === 'idea' || w.status === 'planned') && resolveWishWindow(w, today) === 'open',
   ).length
 
-  function setWishStatus(id: string, s: WishStatus) {
+  function setWishStatus({ id, status: was }: WishItem, s: WishStatus) {
     if (s === 'done' || s === 'dropped') holdTick(id)
     else releaseTick(id)
-    update.mutate({ id, patch: { status: s } })
+    update.mutate({ id, patch: { status: s }, was })
   }
 
   function confirmDelete(wish: WishItem) {
-    void remove.run([wish.id], { title: 'Delete this wish?', message: wish.title, done: 'Wish deleted' })
+    void remove.run([wish.id], { title: `Delete “${wish.title}”?`, done: 'Wish deleted' })
   }
 
   const groupsSection = isLoading ? (
@@ -95,7 +95,7 @@ export function WishesPage() {
                 wish={wish}
                 today={today}
                 onEdit={() => modal.open({ kind: 'wish', id: wish.id })}
-                onStatus={s => setWishStatus(wish.id, s)}
+                onStatus={s => setWishStatus(wish, s)}
                 onDelete={() => { void confirmDelete(wish) }}
               />
             ))}
@@ -111,7 +111,10 @@ export function WishesPage() {
         title="Nothing on your wish list yet"
         description="Add a season and they'll come back to you when it starts."
       />
-    ) : groups.length === 0 && <p className="text-body text-fg-muted">Nothing matches these filters.</p>}
+    ) : groups.length === 0 && (
+      <EmptyState className="max-w-md" bordered icon={<SearchX />} title="No wishes match"
+        action={<Button tip="Clear the filters" onClick={() => { setKind('all'); setStatus('all') }}>Clear</Button>} />
+    )}
     </div>
   )
 

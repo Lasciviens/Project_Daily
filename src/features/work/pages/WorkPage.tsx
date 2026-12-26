@@ -7,6 +7,7 @@ import { holdTick, releaseTick, useTickHold } from '../../../shared/hooks/useTic
 import { useEntityModal } from '../../../shared/modals'
 import { Button, IconButton, PageBoard, PageContainer, PageHeader, RowList, Skeleton, TonePill, usePageStep } from '../../../shared/ui'
 import WorkBoard from '../components/WorkBoard'
+import { NoTasksMatch } from '../components/WorkTaskBits'
 import WorkListView from '../components/WorkListView'
 import FocusStrip from '../components/FocusStrip'
 import OverdueStrip from '../components/OverdueStrip'
@@ -134,8 +135,9 @@ export function WorkPage() {
           counts={{ high: left('high'), medium: left('medium'), low: left('low') }}
           shown={filtered.filter(onPage).length}
         />
-        {view === 'board'
-          ? <WorkBoard tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} onAddTask={openNew} onDropStatus={handleDrop} {...cardActions} />
+        {/* The search or the priority left nothing on the page: said once, with Clear, on the board as in the list. */}
+        {view === 'board' && clearFilters && !filtered.some(onPage) ? <NoTasksMatch onClear={clearFilters} /> : view === 'board'
+          ? <WorkBoard tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} filtered={!!clearFilters} onAddTask={openNew} onDropStatus={handleDrop} {...cardActions} />
           : <WorkListView tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} onClearFilters={clearFilters} onAddTask={openNew} {...cardActions} />}
       </RowList>
     ),

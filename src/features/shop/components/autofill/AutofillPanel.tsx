@@ -199,7 +199,8 @@ export default function AutofillPanel({ draft, onChange, update, categories, col
       <div>
         <label htmlFor="shop-link" className="field-label">Link <span className="font-normal normal-case tracking-normal text-fg-muted">(optional — Prisjakt or a shop)</span></label>
         <div className="flex max-w-xl gap-2">
-          <input id="shop-link" type="url" inputMode="url" value={draft.url} onChange={e => onChange({ url: e.target.value })}
+          <input id="shop-link" data-own-enter="" type="url" inputMode="url" value={draft.url} onChange={e => onChange({ url: e.target.value })}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void read() } }}
             onPaste={e => { const t = e.clipboardData.getData('text').trim(); if (/^https?:\/\//i.test(t)) setTimeout(() => { void read(t) }, 0) }}
             onBlur={() => { void read() }} placeholder="Paste a link" title="Paste a link to fill the rest" className="input min-w-0 flex-1" />
           <Button icon={<Link2 />} onClick={() => { setReadFor(''); void read() }} loading={reading} disabled={!draft.url.trim()}>Read</Button>

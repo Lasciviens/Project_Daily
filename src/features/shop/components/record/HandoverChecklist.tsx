@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Button, CardHeader, cx } from '../../../../shared/ui'
+import { Plus } from 'lucide-react'
+import { Button, CardHeader, TakeOffButton, cx } from '../../../../shared/ui'
 import { DoneMark } from '../../../../shared/ui/DoneMark'
+import { useDirty } from '../../../../shared/modals'
 import { useCreateChecklist, useHandoverChecklists } from '../../hooks/useShopResale'
 import { useEditChecklist, useHandoverTicks } from '../../hooks/useShopSelling'
+import { InlineForm } from '../../../../shared/modals/InlineForm'
 import { checklistSteps } from '../../resaleRows'
 import { categoryNamesOf, checklistFor } from '../../resaleTexts'
 import { stepsProblem, stepsText } from '../../sellingModel'
@@ -63,28 +65,22 @@ function StepsEditor({ checklist, category, steps, onDone }: {
   const create = useCreateChecklist()
   const [rows, setRows] = useState<string[]>(() => (steps.length ? [...steps] : ['']))
   const problem = stepsProblem(rows)
+  const dirty = useDirty(rows)
   const save = () => {
-    if (problem) return
+    if (!dirty) { onDone(); return }
     const text = stepsText(rows)
     if (checklist) edit.mutate({ checklist, steps: text }, { onSuccess: onDone })
     else create.mutate({ category, steps: text }, { onSuccess: onDone })
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <InlineForm dirty={dirty} problem={problem} busy={edit.isPending || create.isPending} saveLabel="Save" onSave={save} onCancel={onDone} className="!gap-1.5">{() => <>
       {rows.map((s, i) => (
         <div key={i} className="flex items-center gap-1.5">
           <input value={s} onChange={e => setRows(r => r.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Step ${i + 1}`} className="input input-sm min-w-0 flex-1" />
-          <button type="button" aria-label={`Take out step ${i + 1}`} onClick={() => setRows(r => r.filter((_, j) => j !== i))} className="icon-btn shrink-0 text-fg-faint hover:!text-danger">
-            <X aria-hidden className="h-4 w-4" />
-          </button>
+          <TakeOffButton label={`Remove step ${i + 1}`} onClick={() => setRows(r => r.filter((_, j) => j !== i))} className="shrink-0" />
         </div>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => setRows(r => [...r, ''])}>Step</Button>
-        {problem && <span className="text-meta text-fg-muted">{problem}</span>}
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={onDone}>Cancel</Button>
-        <Button size="sm" variant="primary" onClick={save} disabled={!!problem} loading={edit.isPending || create.isPending}>Save</Button>
-      </div>
-    </div>
+      <Button size="sm" variant="ghost" icon={<Plus />} className="w-fit" onClick={() => setRows(r => [...r, ''])}>Step</Button>
+    </>}</InlineForm>
   )
 }

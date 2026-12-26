@@ -5,6 +5,7 @@ import { Button, MetaLine, ToneDot, TonePill, Truncate } from '../../../shared/u
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate, formatDateTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
+import { askDisconnect } from '../../../shared/modals/askDisconnect'
 import { ConnectionCard } from '../../developer/components/ConnectionCard'
 import { useImportList } from '../imports/useImport'
 import { FreshSignInNote } from './FreshSignInNote'
@@ -239,7 +240,7 @@ export function ICloudCard() {
     if (result?.events) {
       const ok = await entityModal.confirm({
         title: 'Run the Apple check again?',
-        message: 'The test events are written again, over anything you moved, and "Check changes" starts over from now. Check changes first if you moved an event.',
+        message: 'The test events are written again, over anything you moved, and “Check changes” starts over from now. Check changes first if you moved an event.',
         confirmLabel: 'Run again',
       })
       if (!ok) return
@@ -252,8 +253,8 @@ export function ICloudCard() {
     const ok = await entityModal.confirm({
       title: s?.testIsApps === false ? 'Remove the test events?' : 'Remove the test calendar?',
       message: s?.testIsApps === false
-        ? `The check's events go from "${result?.calendar ?? 'your test calendar'}" in iCloud, on every device; the calendar itself stays. This can't be undone.`
-        : '"Lasci · Test" and its events go from iCloud, on every device. This can\'t be undone.',
+        ? `The check's events go from “${result?.calendar ?? 'your test calendar'}” in iCloud, on every device; the calendar itself stays. This can't be undone.`
+        : '“Lasci · Test” and its events go from iCloud, on every device. This can\'t be undone.',
       confirmLabel: 'Remove',
       destructive: true,
     })
@@ -261,12 +262,7 @@ export function ICloudCard() {
   }
 
   async function disconnectICloud() {
-    const ok = await entityModal.confirm({
-      title: 'Disconnect iCloud?',
-      message: `The app forgets the app-specific password (Apple shows a password only once — connecting again takes a new one).${hasTest ? ' The test calendar stays in iCloud: remove it first if you\'re done with it.' : ''} Then revoke the password at account.apple.com. This can't be undone.`,
-      confirmLabel: 'Disconnect',
-      destructive: true,
-    })
+    const ok = await askDisconnect('iCloud', `The app forgets the app-specific password (Apple shows a password only once — connecting again takes a new one).${hasTest ? ' The test calendar stays in iCloud: remove it first if you\'re done with it.' : ''} Then revoke the password at account.apple.com.`)
     if (ok) disconnect.mutate(undefined, { onSuccess: () => { check.reset(); changes.reset(); read.reset() } })
   }
 

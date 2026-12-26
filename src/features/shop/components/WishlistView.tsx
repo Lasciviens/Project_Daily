@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, ShoppingBag, Undo2 } from 'lucide-react'
+import { Plus, SearchX, ShoppingBag, Undo2 } from 'lucide-react'
 import { FoldArrow, Rolling, Button, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -165,10 +165,8 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
           rates={rates} ratesDate={ratesDate} failed={failed} />
       )}
       {shown.length === 0 && all.length > 0 && (
-        <p className="text-body text-fg-muted">
-          Nothing matches these filters.{' '}
-          <button type="button" onClick={() => setFilters(NO_FILTERS)} className="inline-flex min-h-[44px] items-center font-semibold text-accent-600 hover:underline">Clear filters</button>
-        </p>
+        <EmptyState bordered className="max-w-md" icon={<SearchX />} title="No wishes match"
+          action={<Button tip="Clear the search and the filters" onClick={() => setFilters(NO_FILTERS)}>Clear</Button>} />
       )}
       <PictureCategories scope={scope} items={groups.map(g => ({ key: g.key, blocks: g.subs.map(s => s.items.length) }))} render={(i, tiles) => section(groups[i], tiles)} />
       {dropped.length > 0 && (

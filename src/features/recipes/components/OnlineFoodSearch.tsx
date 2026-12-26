@@ -54,10 +54,10 @@ export function OnlineFoodSearch({ initialQuery = '', onPick }: {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-own-enter="" className="flex flex-col gap-2">
       <div className="flex gap-1.5">
         <input value={query} onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') run() }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void run() } }}
           placeholder="Search online (e.g. chicken breast, gresham peanut butter)"
           aria-label="Search foods online"
           className="input min-w-0 flex-1" autoFocus />

@@ -794,6 +794,7 @@ import { cleanDetails } from '../../../features/items/categoryDetails'
 import { useLibraryEntryForPlan } from '../../../features/items/useItemDetails'
 import { useRepeatDayDetails } from '../../../features/items/useWorkLog'
 import { entityModal } from '../../modals/useEntityModal'
+import { useGuardedClose } from '../../modals/useGuardedClose'
 import { Button, EmptyLine, SegmentedControl, Skeleton } from '../../ui'
 import { FailedRead } from '../FailedRead'
 import { todayStr } from '../../utils/dateUtils'
@@ -1207,8 +1208,11 @@ export function UnifiedPlanModal({
   // Closing an edit sends what waits first; a failed save keeps the screen open (its line says so). Resolves false
   // when it stayed open ("Stay"): a Back's history entry then goes back, so the next Back closes it again.
   const closing = useRef<Promise<boolean> | null>(null)
+  // A new item with something in it (typed, picked, brought from a quick add) asks before it goes (THEME §8).
+  const newHolds = !editMode && !blocked && (!!defaults?.typed?.trim() || formValuesKey(form) !== formValuesKey(openedForm))
+  const closeNew = useGuardedClose(newHolds, onClose)
   function requestClose(): Promise<boolean> {
-    if (!editMode || blocked) { onClose(); return Promise.resolve(true) }
+    if (!editMode || blocked) return Promise.resolve(closeNew()).then(closed => closed !== false)
     closing.current ??= closeEdit().finally(() => { closing.current = null })
     return closing.current
   }

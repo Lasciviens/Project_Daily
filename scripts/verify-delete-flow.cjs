@@ -287,7 +287,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     'src/features/todo/api/googleTaskListsApi.ts': [1, 'the list deleted on Google (no Undo: confirmDelete says so)'],
     'src/features/recipes/api/recipesApi.ts': [1, 'saving a recipe replaces its ingredient lines (fallback before 123)'],
     'src/features/recipes/api/mealPlanApi.ts': [1, 'the legacy plan table before migration 061'],
-    'src/features/recipes/api/foodLogApi.ts': [1, 'a star toggled off (favourite)'],
+    'src/features/recipes/api/foodLogApi.ts': [2, 'a star toggled off (favourite); Undo of Remove from Recent (the undo itself: the row that tap just wrote)'],
     'src/features/supplements/api/supplementsApi.ts': [1, 'Undo of a supplement Take (the undo itself: the lines that Take just wrote)'],
     'src/features/media/reminders/remindersApi.ts': [1, 'a reminder bell toggled off'],
     'src/features/media/api/watchedEpisodesApi.ts': [1, 'Not watched (step 5 brings its Undo)'],

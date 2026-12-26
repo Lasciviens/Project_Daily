@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, SlidersHorizontal, X } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, EmptyState, FormFooter, Truncate, SwitchLine } from '../../../shared/ui'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import { useHevyRoutineFolders, useCreateHevyRoutine, useUpdateHevyRoutine } from '../hooks/useHevyRoutines'
@@ -91,9 +91,14 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
   }
 
   const isLoading = createMutation.isPending || updateMutation.isPending
+  const dirty = useDirty(form)
+  const close = useGuardedClose(dirty && !isLoading, onClose)
+  const problem = useFormProblem(!form.title.trim() ? 'Give it a name' : null)
 
   async function handleSave() {
-    if (!form.title.trim()) return
+    if (isLoading) return
+    if (initial && !dirty) { onClose(); return }
+    if (!problem.check()) return
     const payload = formToPayload(form, initial?.id)
     try {
       if (initial) {
@@ -109,14 +114,15 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title={title}
       size="xl"
       mobile="fullscreen"
       dismissible={!isLoading}
       footer={
-        <FormFooter onCancel={onClose}>
-          <Button variant="primary" onClick={handleSave} loading={isLoading} disabled={!form.title.trim()}>{initial ? 'Save' : 'Add'}</Button>
+        <FormFooter onCancel={close} busy={isLoading} problem={problem.shown}>
+          <Button variant="primary" onClick={handleSave} loading={isLoading}>{initial ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
@@ -131,6 +137,8 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
               value={form.title}
               onChange={e => setTitle(e.target.value)}
               placeholder="e.g. Push Day A"
+              autoFocus={!initial}
+              aria-invalid={!!problem.shown}
               className="input w-full"
             />
           </div>

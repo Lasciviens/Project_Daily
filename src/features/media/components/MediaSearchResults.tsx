@@ -65,6 +65,7 @@ export function MediaSearchResults({ words, query, pending, type, onOpenDetail, 
   const filterCount = searchFilterCount(filters)
   const narrowed = filterCount > 0
   const [showFilters, setShowFilters] = useState(false)
+  const clearFilters = () => setFilters(f => ({ ...NO_SEARCH_FILTERS, sort: f.sort }))
   const sequence = unique.map(h => ({ tmdbId: h.id, mediaType: h.type }))
   const left = typesOf(type).reduce((n, t) => n + total(t), 0) - hits.length
 
@@ -100,7 +101,7 @@ export function MediaSearchResults({ words, query, pending, type, onOpenDetail, 
         <FiltersButton picked={filterCount} label={narrowed ? `Filters (${filterCount} on)` : 'Filters'} onClick={() => setShowFilters(true)} />
       </div>
       {showFilters && (
-        <FilterSheet picked={narrowed} resetTip="Reset every filter" onReset={() => setFilters(f => ({ ...NO_SEARCH_FILTERS, sort: f.sort }))} onClose={() => setShowFilters(false)}>
+        <FilterSheet picked={narrowed} resetTip="Reset every filter" onReset={clearFilters} onClose={() => setShowFilters(false)}>
           <TitleChips genres={genres} picks={filters} onChange={set} />
         </FilterSheet>
       )}
@@ -115,12 +116,12 @@ export function MediaSearchResults({ words, query, pending, type, onOpenDetail, 
       ) : unique.length === 0 && !narrowed && inRow.size > 0 ? (
         <EmptyLine action={otherType}>Nothing else found.</EmptyLine>
       ) : unique.length === 0 ? (
-        <EmptyState bordered icon={<SearchX />} title={`No ${type === 'all' ? 'movies or shows' : TYPE_NOUN[type]} found`}
-          description={narrowed ? 'Nothing matches these filters.' : other && elsewhere > 0 ? `${quoted(q)} is found under ${TYPE_NAME[other]}.` : 'Try another spelling or fewer words.'}
+        <EmptyState bordered icon={<SearchX />} title={`No ${type === 'all' ? 'movies or shows' : TYPE_NOUN[type]} match`}
+          description={narrowed ? undefined : other && elsewhere > 0 ? `${quoted(q)} is found under ${TYPE_NAME[other]}.` : 'Try another spelling or fewer words.'}
           action={(
             <div className="flex flex-wrap justify-center gap-2">
               {!narrowed && otherType}
-              <Button onClick={onClear}>Clear search</Button>
+              {narrowed ? <Button tip="Clear every filter" onClick={clearFilters}>Clear</Button> : <Button tip="Clear the search" onClick={onClear}>Clear</Button>}
             </div>
           )} />
       ) : (

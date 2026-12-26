@@ -28,8 +28,15 @@ export function TargetOverrideEditor({ templateId, title, current, fallback, onD
     if (result === 'deleted' || result === 'gone') onDone()
   }
 
+  // Enter in a field saves too; a range that can't be saved says so under the fields.
+  function save() {
+    if (!valid || upsert.isPending) return
+    if (current && current.rep_range_start === lo && current.rep_range_end === hi) { onDone(); return }
+    upsert.mutate({ exercise_template_id: templateId, rep_range_start: clampReps(lo), rep_range_end: clampReps(hi) }, { onSuccess: onDone })
+  }
+
   return (
-    <div className="mt-2 flex flex-col gap-2 rounded-row border border-line bg-surface-2 p-3">
+    <form onSubmit={e => { e.preventDefault(); save() }} className="mt-2 flex flex-col gap-2 rounded-row border border-line bg-surface-2 p-3">
       <p className="text-meta text-fg-muted">Your own rep range for {title}. It replaces the routine&apos;s range for targets and verdicts; the number of sets stays the routine&apos;s.</p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col">
@@ -44,13 +51,10 @@ export function TargetOverrideEditor({ templateId, title, current, fallback, onD
       </div>
       {!valid && <p data-tone="warn" className="tone-text text-meta">The range needs 1–100 reps, with “to” at least “from”.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="primary" disabled={!valid} loading={upsert.isPending}
-          onClick={() => upsert.mutate({ exercise_template_id: templateId, rep_range_start: clampReps(lo), rep_range_end: clampReps(hi) }, { onSuccess: onDone })}>
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button size="sm" variant="primary" type="submit" loading={upsert.isPending}>Save</Button>
+        <Button size="sm" variant="ghost" disabled={upsert.isPending} onClick={onDone}>Cancel</Button>
         {current && <Button size="sm" variant="ghost" loading={del.busy} onClick={() => void remove()} tip="Routine — use the routine's range">Routine</Button>}
       </div>
-    </div>
+    </form>
   )
 }

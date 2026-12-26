@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Printer } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { EmptyLine, Button, MetaLine, Truncate } from '../../../../shared/ui'
+import { EmptyLine, Skeleton, Button, MetaLine, Truncate } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { toast } from '../../../../app/store'
@@ -105,7 +105,7 @@ export function InsuranceSheet({ onClose }: { onClose: () => void }) {
           <Button variant="primary" icon={<Download />} className="ml-auto" onClick={() => saveCsv(rows, today)} tip="Save as CSV">Save CSV</Button>
         </div>
       )}>
-      {isLoading ? <p className="px-2 py-6 text-center text-body text-fg-muted">Loading…</p>
+      {isLoading ? <div role="status" aria-label="Loading your things" className="flex flex-col gap-1.5 px-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} rounded="rounded-row" className="h-12 w-full" />)}</div>
         : rows.length === 0 ? <EmptyLine className="px-2">Nothing is yours yet. What you own lands here with what it cost — mark a wish bought, or add something you own.</EmptyLine>
         : (
           <ul className="flex flex-col">

@@ -59,10 +59,10 @@ export function useHevyExerciseHistory(templateId: string, range: HistoryRange, 
 export function useCreateHevyExercise() {
   return useMutationWithFeedback({
     action:         'create_exercise_template',
-    loadingMessage: 'Creating the exercise in Hevy…',
+    loadingMessage: 'Adding the exercise in Hevy…',
     successMessage: (r: Awaited<ReturnType<typeof createHevyExerciseTemplate>>, p: CustomExercisePayload) => r.stored
-      ? `“${p.title}” created in Hevy`
-      : `“${p.title}” created in Hevy — it shows here after the next Sync`,
+      ? `“${p.title}” added in Hevy`
+      : `“${p.title}” added in Hevy — it shows here after the next Sync`,
     mutationFn:     createHevyExerciseTemplate,
     invalidates:    ['training'],
   })

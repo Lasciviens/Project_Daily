@@ -61,7 +61,7 @@ console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
     && app.every(([, s]) => !/pill-tab[\s\S]{0,400}opacity-70/.test(s)))
   check('a panel to read in lets almost nothing through', /\.glass-text \{ background-color: rgb\(var\(--glass-text\)\); \}/.test(css) && Number(light.match(/--glass-text: [\d ]+\/ ([\d.]+)/)?.[1]) >= 0.94)
   const TICKS = ['Checkbox', 'HapticInput', 'CurrentProgramPicker', 'ReleaseReminderButton', 'DiscoverFilters', 'ReceiptChainBlock', 'ReceiptLines', 'RuleSheet', 'ScopeChecklist', 'SellSheet', 'QuickAiSheet', 'shopEditors',
-    'HandoverChecklist', 'FactList', 'ShopTidyModal', 'TgExcludedPlatformsDialog', 'ScrapeByHand', 'TgIgdbRow']
+    'HandoverChecklist', 'FactList', 'ShopTidyModal', 'TgExcludedPlatformsDialog', 'ScrapeByHand', 'TgIgdbRow', 'DevRequestCard']
   const boxes = all.filter(([, s]) => /type="checkbox"/.test(s)).map(([f]) => f.replace(/"/g, '').split('/').pop().replace('.tsx', ''))
   check('a checkbox only ticks things in a list; a yes/no is a SwitchLine', boxes.every(n => TICKS.includes(n)), boxes.filter(n => !TICKS.includes(n)).join(', '))
   const line = code('src/shared/ui/SwitchLine.tsx')

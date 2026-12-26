@@ -6,7 +6,7 @@ import { useMemories, useCreateMemory, useDeleteMemory } from '../../ai/hooks/us
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { MemoryRow } from './MemoryRow'
 import { MemoryDetail } from './MemoryDetail'
-import { KIND_LABEL, KINDS } from './memoryMeta'
+import { KIND_LABEL, KINDS, memoryDeletion } from './memoryMeta'
 import type { AiMemory } from '../../ai/api/memoryApi'
 import { DETAIL_PANE_FROM, LIST_DETAIL_BOARD, paneSelection, type ListDetailSection } from '../developerBoards'
 import { Select } from '../../../shared/components/Select'
@@ -97,8 +97,9 @@ export function MemoryTab() {
     if (!dirtyRef.current || nextShownId === shownId) return true
     return entityModal.confirm({
       title: 'Discard your changes?',
-      message: shown ? `Your edit to "${shown.title}" hasn't been saved.` : undefined,
+      message: shown ? `Your edit to “${shown.title}” is not saved yet.` : undefined,
       confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
       destructive: true,
     })
   }
@@ -111,7 +112,7 @@ export function MemoryTab() {
   }
 
   async function handleDelete(memory: AiMemory) {
-    await deleteMemory.run([memory.id], { title: `Delete "${memory.title}"?`, done: 'Memory deleted' })
+    await deleteMemory.run([memory.id], memoryDeletion(memory))
   }
 
   let list: ReactNode

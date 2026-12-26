@@ -34,6 +34,17 @@ export function newCategoryMissing(draft: RecordDraft): 'top' | 'sub' | null {
   return null
 }
 
+const badLink = (now: string | null | undefined, stored: string | null | undefined) => !!now && now !== (stored ?? '') && !/^https?:\/\/\S+$/i.test(now)
+
+/** Why the facts can't be saved yet, and the fact it is about: Save says it and opens that fact. A link stored before this rule may stay. */
+export function factProblem(v: Pick<ShopItem, 'title' | 'url' | 'image_url'> & RecordDraft, stored?: Pick<ShopItem, 'url' | 'image_url'>): { fact: 'title' | 'category' | 'link' | 'picture'; words: string } | null {
+  if (!v.title.trim()) return { fact: 'title', words: 'Give it a name' }
+  if (newCategoryMissing(v)) return { fact: 'category', words: 'Name the new category' }
+  if (badLink(v.url, stored?.url)) return { fact: 'link', words: 'Use a link that starts with https://' }
+  if (badLink(v.image_url, stored?.image_url)) return { fact: 'picture', words: 'Use a link that starts with https://' }
+  return null
+}
+
 /** What the facts need of a draft: the record's (`useRecordDraft`) and the create popup's (`useCreateDraft`) alike. */
 export interface RecordDraftApi {
   draft: RecordDraft
@@ -44,6 +55,8 @@ export interface RecordDraftApi {
   discard: () => void
   editing: string | null
   setEditing: (id: string | null) => void
+  /** The fact Save asked about: its field is marked. */
+  wrong?: string | null
 }
 
 /** `open`: the fact whose editor shows first (an old "Could sell for"'s "update it"). */

@@ -23,7 +23,7 @@ function Nothing() {
   const openWhole = useTestGameStore(s => s.openWholeLibrary)
   const setSearch = useTestGameStore(s => s.setSearch)
   const otherFilters = useTestGameStore(s => s.genres.length > 0 || s.studios.length > 0 || s.libraryScope != null)
-  const all = <Button tip="All games — clear the search and the filters" onClick={() => { setSearch(''); openWhole() }}>All games</Button>
+  const all = <Button tip="Clear the search and the filters" onClick={() => { setSearch(''); openWhole() }}>Clear</Button>
   if (search || otherFilters) {
     return <EmptyState bordered icon={<SearchX />} title="No games match" description={search ? `Nothing here matches “${search}”.` : 'The filters leave nothing.'} action={all} />
   }

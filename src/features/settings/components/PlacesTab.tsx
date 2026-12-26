@@ -61,7 +61,7 @@ function PlaceCard({ kind }: { kind: PlaceKind }) {
 
   async function handleRemove() {
     if (!place) return
-    await removeStop(place.id, { title: `Remove your ${label.toLowerCase()} place?`, message: `${place.stop_name} is removed from your saved stops.` })
+    await removeStop(place.id, { title: `Delete “${place.stop_name}”?`, message: `It leaves your saved stops, and ${label} is not set any more.`, confirmLabel: 'Delete' })
   }
 
   return (
@@ -81,7 +81,7 @@ function PlaceCard({ kind }: { kind: PlaceKind }) {
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant={place ? 'secondary' : 'primary'} onClick={() => setEditing(true)}>{place ? 'Change' : `Set ${label.toLowerCase()}`}</Button>
-            {place && <Button size="sm" variant="ghost" onClick={() => { void handleRemove() }}>Remove</Button>}
+            {place && <Button size="sm" variant="ghost" onClick={() => { void handleRemove() }}>Delete</Button>}
           </div>
         </>
       )}

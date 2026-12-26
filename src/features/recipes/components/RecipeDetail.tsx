@@ -113,7 +113,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
     perServing == null ? null : Math.round(perServing * servings)
 
   async function handleDelete() {
-    const result = await remove.run([recipe.id], { title: `Delete "${recipe.title}"?`, message: 'Days you ate it keep their totals.', confirmLabel: 'Delete recipe', done: `${recipe.title} deleted` })
+    const result = await remove.run([recipe.id], { title: `Delete “${recipe.title}”?`, message: 'Days you ate it keep their totals.', done: `${recipe.title} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 

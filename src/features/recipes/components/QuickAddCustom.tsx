@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Zap } from 'lucide-react'
+import { useFormProblem } from '../../../shared/modals'
 import { Button, Truncate } from '../../../shared/ui'
 import { sanitizeDecimal } from './foodLogUtils'
 import { parseQuickAdd } from '../foodSearch'
+import { ownEnter } from '../../../shared/modals/ownEnter'
+import { useHoldUnsaved } from '../../../shared/modals/unsavedRows'
 
 export interface QuickAddValues {
   title:     string
@@ -31,17 +34,26 @@ export function QuickAddCustom({ query, busy, onLog }: Props) {
   const [prot, setProt] = useState('')
   const [carb, setCarb] = useState('')
   const [fat, setFat] = useState('')
+  // The name or kcal changed by hand (what the search read into them doesn't count as typed here).
+  const [byHand, setByHand] = useState(false)
 
   // Follow the search box while the user keeps typing (adjust-during-render).
   const [seenQuery, setSeenQuery] = useState(query)
   if (query !== seenQuery) {
     setSeenQuery(query)
     setTitle(parsed.title)
+    setByHand(false)
     if (guess != null) setKcal(String(guess))
     if (parsed.kcal != null) setOpen(true)
   }
 
   const num = (s: string) => (s === '' ? null : Number(s))
+  useHoldUnsaved(open && (byHand || prot !== '' || carb !== '' || fat !== ''))
+  const problem = useFormProblem(!title.trim() ? 'Give it a name' : null)
+  const log = () => {
+    if (busy || !problem.check()) return
+    onLog({ title: title.trim(), calories: num(kcal), protein_g: num(prot), carbs_g: num(carb), fat_g: num(fat) })
+  }
 
   if (!open) {
     return (
@@ -56,19 +68,12 @@ export function QuickAddCustom({ query, busy, onLog }: Props) {
   }
 
   return (
-    <form
-      className="my-1 flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3"
-      onSubmit={e => {
-        e.preventDefault()
-        if (!title.trim()) return
-        onLog({ title: title.trim(), calories: num(kcal), protein_g: num(prot), carbs_g: num(carb), fat_g: num(fat) })
-      }}
-    >
+    <div {...ownEnter(log, () => setOpen(false))} className="my-1 flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3">
       <p className="flex items-center gap-1.5 text-meta font-semibold text-accent-700"><Zap className="h-3.5 w-3.5" aria-hidden /> Quick add · one-off</p>
-      <input value={title} onChange={e => setTitle(e.target.value)} placeholder="What did you eat?" aria-label="Title" className="input" />
+      <input value={title} onChange={e => { setTitle(e.target.value); setByHand(true) }} placeholder="What did you eat?" aria-label="Title" aria-invalid={!!problem.shown} className="input" />
       <div className="grid grid-cols-4 gap-1.5">
         {[
-          { v: kcal, set: setKcal, ph: 'kcal' },
+          { v: kcal, set: (v: string) => { setKcal(v); setByHand(true) }, ph: 'kcal' },
           { v: prot, set: setProt, ph: 'Protein' },
           { v: carb, set: setCarb, ph: 'Carbs' },
           { v: fat,  set: setFat,  ph: 'Fat' },
@@ -77,12 +82,13 @@ export function QuickAddCustom({ query, busy, onLog }: Props) {
             placeholder={m.ph} aria-label={m.ph === 'kcal' ? 'Calories' : `${m.ph} (g)`} className="input px-2 tabular-nums" />
         ))}
       </div>
+      {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
       <div className="flex gap-2">
-        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-        <Button type="submit" variant="primary" block loading={busy} disabled={!title.trim()}>
+        <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="primary" block loading={busy} onClick={log}>
           Log{kcal ? ` ${Math.round(Number(kcal))} kcal` : ''}
         </Button>
       </div>
-    </form>
+    </div>
   )
 }

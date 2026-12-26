@@ -26,9 +26,11 @@ export function SetField({ label, showLabel, children, wide }: { label: string; 
 interface ExerciseSearchProps {
   templates: HevyExerciseTemplate[]
   onSelect: (t: HevyExerciseTemplate) => void
+  /** Save was tapped with no exercise: the field is marked and takes the focus. */
+  invalid?: boolean
 }
 
-export function ExerciseSearch({ templates, onSelect }: ExerciseSearchProps) {
+export function ExerciseSearch({ templates, onSelect, invalid }: ExerciseSearchProps) {
   const [query, setQuery] = useState('')
 
   const filtered = query.length < 1
@@ -46,6 +48,7 @@ export function ExerciseSearch({ templates, onSelect }: ExerciseSearchProps) {
         <ComboboxInput
           className="input w-full"
           placeholder="Search and add exercise"
+          aria-invalid={invalid || undefined}
           displayValue={() => query}
           onChange={e => setQuery(e.target.value)}
         />

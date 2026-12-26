@@ -112,10 +112,14 @@ export function purchaseView(item: ShopItem, f: PurchaseForm, ctx: PurchaseCtx, 
   const costs = rd?.fill.costs ?? []
   const receiptWarranty = rd?.fill.warrantyUntil ?? null
   const complainBy = f.useReceiptComplain && rd?.fill.warrantyUntil ? rd.fill.warrantyUntil : f.keepComplain && complainOwn ? complainOwn : dl?.complaintBy?.day ?? null
-  const valid = !!f.day && f.day <= today && (!f.arrived || f.channel !== 'online' || f.arrived >= f.day) && f.note.length <= NOTE_MAX
+  /** Why it can't be saved, or null. */
+  const problem = !f.day || f.day > today ? 'Set the day it was bought'
+    : f.arrived && f.channel === 'online' && f.arrived < f.day ? 'It arrived before the day it was bought'
+    : f.note.length > NOTE_MAX ? 'The receipt note is too long' : null
+  const valid = problem === null
   return {
     pickable, storeId, store, other, boughtDay, suggestedYears, years, dl, returnOwn, complainOwn, returnBy, complainBy,
-    paid, paidCur, noLine, line, costs, costOn: (c: { label: string; amount: number }) => !f.costOff.includes(costKey(c)), receiptWarranty, valid,
+    paid, paidCur, noLine, line, costs, costOn: (c: { label: string; amount: number }) => !f.costOff.includes(costKey(c)), receiptWarranty, valid, problem,
   }
 }
 

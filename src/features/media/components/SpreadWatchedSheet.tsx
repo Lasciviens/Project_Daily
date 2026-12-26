@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Dices, Plus, X } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FoldArrow, FormFooter, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
@@ -136,10 +136,14 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inputKey, toPlan.length, fromIdx, toIdx, overwrite, watchedKeys, TODAY, episodes, fixed])
 
+  const loading = all.loading && (fixed ? all.seasons.length === 0 : episodes.length === 0)
+  const close = useGuardedClose(useDirty({ from, to, overwrite, start, end, breaks, style, weekdays, maxPerDay, startTime, runtime, respectAir }) && !saving, () => onClose())
+  const problem = useFormProblem(result.ok ? null : result.error)
+
   // Through the one episode write path: new episodes marked, watched ones
   // counted again (repeat_count + 1 at the planned time) or re-dated.
   async function save() {
-    if (!result.ok) return
+    if (saving || loading || !problem.check() || !result.ok) return
     const w = spreadWrites(result.plan, watchedKeys, mode)
     const refs = (items: typeof result.plan) => items.map(p => ({ season: p.season, episode: p.episode, at: p.at }))
     const n = result.plan.length
@@ -175,17 +179,17 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
     onClose(true)
   }
 
-  const loading = all.loading && (fixed ? all.seasons.length === 0 : episodes.length === 0)
-
   return (
     <ModalShell
-      onClose={() => onClose()}
+      onClose={close}
+      onSubmit={() => { void save() }}
+      dismissible={!saving}
       size="lg"
       title="Spread watched dates"
       subtitle={tvName}
       footer={
-        <FormFooter onCancel={() => onClose()}>
-          <Button variant="primary" loading={saving} disabled={!result.ok || saving} onClick={() => { void save() }}>
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown}>
+          <Button variant="primary" loading={saving} disabled={loading} onClick={() => { void save() }}>
             {result.ok
               ? `${words.button(result.plan.length)}${onSaved ? ' & complete' : ''}`
               : onSaved ? 'Mark & complete' : words.verb}

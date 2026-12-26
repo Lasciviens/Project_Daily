@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { RefreshCw, Unplug } from 'lucide-react'
 import { useStravaStatus, useSyncStrava, useDisconnectStrava, useConnectStrava } from '../hooks/useTrainingSessions'
 import { buildStravaOAuthUrl } from '../api/stravaApi'
-import { Button, IconButton, Truncate, Spinner } from '../../../shared/ui'
+import { Button, IconButton, Skeleton, Truncate, Spinner } from '../../../shared/ui'
 import { toast } from '../../../app/store'
 import { STRAVA_CALLBACK_KEYS, STRAVA_ORANGE, parseStravaCallback, takeStravaState } from '../stravaMeta'
+import { askDisconnect } from '../../../shared/modals/askDisconnect'
 import { StravaLogo } from './StravaIcons'
 
 export function StravaWidget() {
@@ -50,9 +51,8 @@ export function StravaWidget() {
 
   if (isLoading || connect.isPending) {
     return (
-      <div className="card flex min-h-[44px] items-center gap-2 px-3 py-2 text-meta text-fg-muted">
-        <Spinner />
-        {connect.isPending ? 'Connecting to Strava…' : 'Loading…'}
+      <div className="card flex min-h-[44px] items-center gap-2 px-3 py-2 text-meta text-fg-muted" aria-busy="true">
+        {connect.isPending ? <><Spinner />Connecting to Strava…</> : <Skeleton className="h-4 w-40" />}
       </div>
     )
   }
@@ -71,6 +71,10 @@ export function StravaWidget() {
     )
   }
 
+  async function handleDisconnect() {
+    if (await askDisconnect('Strava', 'The app stops importing, forgets its sign-in and asks Strava to forget it too; the activities already here stay. To go on later you sign in again.')) disconnect.mutate()
+  }
+
   return (
     <div className="card flex items-center gap-3 py-2 pl-3 pr-1">
       {status.athlete_avatar && (
@@ -86,7 +90,7 @@ export function StravaWidget() {
         <Button size="sm" icon={<RefreshCw />} loading={sync.isPending} onClick={() => sync.mutate()}>Sync</Button>
         <IconButton
           label="Disconnect Strava"
-          onClick={() => disconnect.mutate()}
+          onClick={() => { void handleDisconnect() }}
           disabled={disconnect.isPending}
           className="text-fg-faint hover:!bg-danger-soft hover:!text-danger"
         >

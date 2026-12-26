@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
+import { confirmDelete } from '../../../shared/modals'
 import { unpackUnder } from '../../../shared/query/packedAnswers'
 import {
   fetchGameDetail,
-  createGame, updateGame, reorderQueue, addToQueue, removeFromQueue, removeManyFromQueue,
+  createGame, updateGame, reorderQueue, addToQueue, removeFromQueue,
   addPlatform, updatePlatform, setPrimaryVariant, setPlayStatus,
 } from '../api/gamesApi'
 import { QUEUE_QK, STATS_QK } from './useGameLibrary'
@@ -174,7 +175,7 @@ export function useCreateGame() {
   const qc = useQueryClient()
   return useMutationWithFeedback<Game, CreateGameInput>({
     action: 'create_game',
-    successMessage: g => `Added · ${g.title}`,
+    successMessage: g => `${g.title} added`,
     mutationFn: createGame,
     onSuccess: () => invalidateAllGames(qc),
   })
@@ -242,11 +243,11 @@ export function useDeleteGame() {
   })
 }
 
-export function useReorderQueue() {
+export function useReorderQueue({ report = true }: { report?: boolean } = {}) {
   const qc = useQueryClient()
   return useMutationWithFeedback<void, { id: string; play_order: number }[], EditCtx>({
     action: 'reorder_play_queue',
-    successMessage: 'Queue order saved',
+    successMessage: () => (report ? 'Queue order saved' : undefined),
     mutationFn: reorderQueue,
     // Every cached read gets the new positions at once (the Library, the
     // provider libraries and the queue all read play_order), then only the
@@ -263,7 +264,7 @@ export function useAddToQueue() {
   const qc = useQueryClient()
   return useMutationWithFeedback<number, string, EditCtx>({
     action: 'add_to_play_queue',
-    successMessage: 'Added to the queue',
+    successMessage: (_d, id) => `${cachedRow(qc, id)?.title ?? 'Game'} added to the queue`,
     mutationFn: addToQueue,
     onMutate: (id) => {
       const next = nextQueuePosition(qc.getQueriesData({ queryKey: ['games'] }).map(([, d]) => d))
@@ -276,31 +277,35 @@ export function useAddToQueue() {
   })
 }
 
-export function useRemoveFromQueue() {
-  const qc = useQueryClient()
-  return useMutationWithFeedback<void, string, EditCtx>({
-    action: 'remove_from_play_queue',
-    successMessage: 'Removed from queue',
-    mutationFn: removeFromQueue,
-    onMutate: (id) => patchGameCaches(qc, id, { play_order: null }),
-    onError: (_e, _v, ctx) => restore(qc, ctx),
-    onSettled: (_d, _e, _v, ctx) => settleRowEdit(qc, ctx),
-  })
-}
-
-/** "Remove N finished" — one write, one toast, every cached row patched at once. */
-export function useRemoveManyFromQueue() {
+/** One write for however many; every cached row is patched at once. */
+function useRemoveFromQueue() {
   const qc = useQueryClient()
   return useMutationWithFeedback<void, string[], EditCtx>({
-    action: 'remove_finished_from_play_queue',
-    successMessage: 'Finished games removed from the queue',
-    mutationFn: removeManyFromQueue,
+    action: 'remove_from_play_queue',
+    silent: 'the delete flow reports the result',
+    mutationFn: removeFromQueue,
     onMutate: (ids) => beginEdit(qc, () => {
       for (const id of ids) qc.setQueriesData({ queryKey: ['games'] }, d => patchGameData(d, id, { play_order: null }))
     }),
     onError: (_e, _v, ctx) => restore(qc, ctx),
     onSettled: (_d, _e, _v, ctx) => settleRowEdit(qc, ctx),
   })
+}
+
+/** Takes games out of the Play Queue, the same from its rows, "Remove N finished" and the game's popup: asks, then Undo puts each back in its place. */
+export function useTakeOffQueue() {
+  const { mutateAsync: remove, isPending } = useRemoveFromQueue()
+  const { mutateAsync: putBack } = useReorderQueue({ report: false })
+  const run = useCallback((games: readonly Pick<Game, 'id' | 'play_order'>[], q: { title: string; done: string }) => {
+    const places = games.flatMap(g => (g.play_order == null ? [] : [{ id: g.id, play_order: g.play_order }]))
+    return confirmDelete({
+      title: q.title, message: places.length === 1 ? 'The game itself stays in your library.' : 'The games themselves stay in your library.', confirmLabel: 'Remove',
+      remove: async () => { await remove(places.map(p => p.id)); return places },
+      restore: async () => { await putBack(places) },
+      done: q.done, restored: 'Back in the queue',
+    })
+  }, [remove, putBack])
+  return { run, busy: isPending }
 }
 
 export function useAddPlatform() {

@@ -69,7 +69,7 @@ function PriceFact({ price }: { price: RowPrice }) {
   )
 }
 
-/** A quick-list row: tick it off in the shop (it waits a moment, ticked: useShopTick); ⋯ holds No rush, the price lookup, Edit and Delete. */
+/** A quick-list row: tick it off in the shop (it waits a moment, ticked: useShopTick); ⋯ holds Edit, No rush, the price lookup and Delete. */
 export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: RowPrice | null; onFindPrice: (id: string) => void }) {
   const modal = useEntityModal()
   const update = useUpdateShopItem()
@@ -105,6 +105,9 @@ export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: 
         <MenuItems anchor="bottom end"
           className="menu w-52 [--anchor-gap:4px]">
           <MenuItem>
+            <button type="button" className="menu-item" onClick={open}><Pencil aria-hidden className={MENU_ICON} /> Edit</button>
+          </MenuItem>
+          <MenuItem>
             <button type="button" className="menu-item" onClick={() => update.mutate({ id: item.id, patch: { priority: noRush ? 'medium' : 'low' }, quiet: true })}>
               {noRush ? <><Zap aria-hidden className={MENU_ICON} /> Needed soon</> : <><Hourglass aria-hidden className={MENU_ICON} /> No rush</>}
             </button>
@@ -113,9 +116,6 @@ export function QuickRow({ item, price, onFindPrice }: { item: ShopItem; price: 
             <button type="button" className="menu-item" onClick={() => onFindPrice(item.id)}>
               <Search aria-hidden className={MENU_ICON} /> {item.ean ? 'Change product' : 'Find price'}
             </button>
-          </MenuItem>
-          <MenuItem>
-            <button type="button" className="menu-item" onClick={open}><Pencil aria-hidden className={MENU_ICON} /> Edit</button>
           </MenuItem>
           <div className="menu-sep" />
           <MenuItem>

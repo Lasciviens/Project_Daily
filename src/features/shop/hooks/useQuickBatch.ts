@@ -18,7 +18,7 @@ export interface QuickBatchInput {
 }
 
 /**
- * Several rows onto the quick list in one tap ("Added 6 items to the quick list
+ * Several rows onto the quick list in one tap ("6 items added to the quick list
  * · Week 48 · 2 already there · Undo"). Things already on the list are left
  * out; ONE Undo takes the whole add off again.
  */
@@ -26,7 +26,7 @@ export function useAddBatchToQuickList() {
   const qc = useQueryClient()
   const undo = useMutationWithFeedback({
     action:         'undo_shop_batch_add',
-    successMessage: (_d: void, v: { rows: ShopItem[] }) => `Taken off the quick list · ${v.rows.length} ${v.rows.length === 1 ? 'item' : 'items'}`,
+    successMessage: (_d: void, v: { rows: ShopItem[] }) => `${v.rows.length} ${v.rows.length === 1 ? 'item' : 'items'} removed from the quick list`,
     mutationFn:     async ({ rows, back }: { rows: ShopItem[]; back?: (() => Promise<void>) | void }) => {
       // Loaded when used: Shop's api stays out of the page chunk of the screen that offers the button.
       await (await import('../api/quickBatchApi')).removeBatch(rows)

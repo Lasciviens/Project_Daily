@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useCreateGame } from '../hooks/useGames'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter, SwitchLine } from '../../../shared/ui'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import type { PlayStatus } from '../types'
@@ -23,7 +23,15 @@ interface Props {
   onClose: () => void
 }
 
+/** Each opening is a new form, so it starts empty; it stays while it closes, for its animation. */
 export function AddGameModal({ open, onClose }: Props) {
+  const [was, setWas] = useState(open)
+  const [opening, setOpening] = useState(0)
+  if (open !== was) { setWas(open); if (open) setOpening(n => n + 1) }
+  return <Form key={opening} open={open} onClose={onClose} />
+}
+
+function Form({ open, onClose }: Props) {
   const [title, setTitle]           = useState('')
   const [year, setYear]             = useState('')
   const [publisher, setPublisher]   = useState('')
@@ -39,14 +47,13 @@ export function AddGameModal({ open, onClose }: Props) {
   const [emulator, setEmulator]     = useState('')
   const create = useCreateGame()
 
-  function reset() {
-    setTitle(''); setYear(''); setPublisher(''); setDeveloper(''); setSeriesName('')
-    setDescription(''); setGenres(''); setCoverUrl(''); setStatus('backlog')
-    setIconic(false); setCoop(false); setSystem(''); setEmulator('')
-  }
+  const dirty = useDirty({ title, year, publisher, developer, seriesName, description, genres, coverUrl, status, iconic, coop, system, emulator })
+  const close = useGuardedClose(dirty && !create.isPending, onClose)
+  const badLink = !!coverUrl.trim() && !/^https?:\/\/\S+$/i.test(coverUrl.trim())
+  const problem = useFormProblem(!title.trim() ? 'Give it a name' : badLink ? 'Use a link that starts with https://' : null)
 
   async function handleSave() {
-    if (!title.trim()) return
+    if (!problem.check()) return
     try {
       await create.mutateAsync({
         title: title.trim(),
@@ -63,7 +70,6 @@ export function AddGameModal({ open, onClose }: Props) {
         system: system.trim() || null,
         emulator: emulator.trim() || null,
       })
-      reset()
       onClose()
     } catch { /* useMutationWithFeedback already toasts; avoids an unhandled rejection */ }
   }
@@ -71,21 +77,22 @@ export function AddGameModal({ open, onClose }: Props) {
   return (
     <ModalShell
       open={open}
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title="New game"
       size="md"
       dismissible={!create.isPending}
       bodyClassName="px-4 py-4 sm:px-5"
       footer={(
-        <FormFooter onCancel={onClose} busy={create.isPending}>
-          <Button variant="primary" onClick={handleSave} disabled={!title.trim()} loading={create.isPending}>Add</Button>
+        <FormFooter onCancel={close} busy={create.isPending} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void handleSave() }} loading={create.isPending}>Add</Button>
         </FormFooter>
       )}
     >
       <div className="flex flex-col gap-4">
         <div>
           <label className={labelCls}>Title *</label>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chrono Trigger" className={inputCls} autoFocus />
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chrono Trigger" className={inputCls} autoFocus aria-invalid={(!!problem.shown && !title.trim()) || undefined} />
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -117,7 +124,7 @@ export function AddGameModal({ open, onClose }: Props) {
         </div>
         <div>
           <label className={labelCls}>Cover image URL</label>
-          <input value={coverUrl} onChange={e => setCoverUrl(e.target.value)} className={inputCls} />
+          <input value={coverUrl} onChange={e => setCoverUrl(e.target.value)} inputMode="url" aria-invalid={(!!problem.shown && badLink) || undefined} className={inputCls} />
         </div>
 
         <div>

@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pencil, Plus, Save, Star } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
-import { entityModal } from '../../../shared/modals/useEntityModal'
+import { ModalShell, entityModal, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FoldArrow, Button, RowList, Truncate, SwitchLine } from '../../../shared/ui'
 import { cx } from '../../../shared/ui/cx'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
@@ -18,6 +17,8 @@ import { FoodSearchField } from './FoodSearchField'
 import { NewFoodForm, type NewFoodSeed } from './NewFoodForm'
 import { PortionWordSelect } from './PortionWordSelect'
 import { QuickAddCustom, type QuickAddValues } from './QuickAddCustom'
+import { ownEnter } from '../../../shared/modals/ownEnter'
+import { UnsavedRows, useUnsavedRows } from '../../../shared/modals/unsavedRows'
 import { parseQuickAdd, rankMatches, sortForSlot } from '../foodSearch'
 import {
   basketTotals, basketToRecipeInput, isCustomItem, isRecipeItem, itemAmount, itemMacros, itemMissingAmount, itemTitle,
@@ -28,7 +29,6 @@ import { dishName, rowToItem } from '../foodDish'
 import { cleanServingLabel } from '../api/recipesApi'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
-import { toast } from '../../../app/store'
 import type { IngredientLibraryItem, MealSlot, RecipeWithIngredients } from '../types'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
@@ -139,6 +139,8 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   // a new seed remounts the form (`newFoodKey`).
   const [newFood, setNewFood] = useState<NewFoodSeed | null>(null)
   const [newFoodKey, setNewFoodKey] = useState(0)
+  // Half typed in a small form of its own (a new food, a quick add): closing asks for it too.
+  const rows = useUnsavedRows()
   const openNewFood = (seed: NewFoodSeed) => { setNewFood(seed); setNewFoodKey(k => k + 1) }
 
   // Re-seed per open (instance is reused) — sanctioned adjust-during-render.
@@ -254,12 +256,22 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   }
 
   const hasEmptyAmount = basket.some(itemMissingAmount)
+  const busy = write.isPending || saveDish.isPending
+  // What the owner put in: the basket (a dish: against the one it opened with, and its meal), never the search or the automatic time.
+  const changed = useDirty({
+    basket: basket.map(it => (isRecipeItem(it) ? [it.recipe.id, it.servings] : isCustomItem(it) ? [it.entryId] : [it.ingredient.id, it.grams])),
+    slot: dish ? slot : null,
+  })
+  const halfTyped = rows.unsaved || (saveMealOpen && basket.length > 0 && mealName.trim() !== '')
+  const close = useGuardedClose((changed || halfTyped) && !busy, onClose)
+  const problem = useFormProblem(basket.length === 0 ? 'Add a food first' : hasEmptyAmount ? 'Enter an amount for every item' : null)
+  const mealProblem = useFormProblem(mealName.trim() ? null : 'Give it a name')
   const dishShownName = dish ? dishName(dishOwnName, basket.map(itemTitle)) : null
 
   async function handleSave() {
-    if (basket.length === 0) return
-    if (hasEmptyAmount) { toast.warning('Enter an amount for every item'); return }
+    if (busy || !problem.check()) return
     if (dish) {
+      if (!changed && !halfTyped) { onClose(); return }
       try {
         await saveDish.mutateAsync({ groupId: dish.groupId, groupTitle: dishOwnName, date, slot, before: dish.rows, items: basket, name: dishShownName ?? 'the meal' })
         onClose()
@@ -281,7 +293,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   }
 
   async function handleSaveMeal() {
-    if (basket.length === 0 || !mealName.trim()) return
+    if (basket.length === 0 || createRecipe.isPending || !mealProblem.check()) return
     const servingsN = wholePortions(sanitizeDecimal(mealServings))
     try {
       // From weighed foods the save is 'from_ingredients': its macros follow
@@ -302,7 +314,6 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   const already = dish ? basketTotals(dishBasket(dish, library, recipes)) : null
   const protLeft = Math.round(targets.protein - (nut?.protein_g ?? 0) - totals.protein + (already?.protein ?? 0))
   const kcalLeft = Math.round(targets.calories - (nut?.calories ?? 0) - totals.kcal + (already?.kcal ?? 0))
-  const busy = write.isPending || saveDish.isPending
   const slotWord = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
   const verb = plan ? 'Plan' : 'Log'
 
@@ -314,11 +325,14 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
     </button>
   )
 
-  const primary = basket.length > 0
-    ? <Button variant="primary" onClick={handleSave} loading={busy} className="shrink-0 px-6">{dish ? 'Save meal' : `${verb} ${basket.length}`}</Button>
-    : logged > 0
-      ? <Button variant="primary" onClick={onClose} className="shrink-0 px-6">Done</Button>
-      : <Button variant="primary" disabled className="shrink-0 px-6">{verb}</Button>
+  // After a one-tap log an empty basket is done; before one, Log says what is missing.
+  const done = !dish && basket.length === 0 && logged > 0
+  const submit = () => { if (done) void close(); else void handleSave() }
+  const primary = (
+    <Button variant="primary" onClick={submit} loading={busy} className="shrink-0 px-6">
+      {done ? 'Done' : dish ? 'Save meal' : basket.length > 0 ? `${verb} ${basket.length}` : verb}
+    </Button>
+  )
 
   // A one-off line: Quick add logs one with its macros; plan mode plans the typed name.
   const customEntry = plan
@@ -333,12 +347,14 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
         </span>
       </button>
     )
-    : <QuickAddCustom query={query} busy={logFood.isPending} onLog={handleQuickAdd} />
+    : <UnsavedRows.Provider value={rows.hold}><QuickAddCustom query={query} busy={logFood.isPending} onLog={handleQuickAdd} /></UnsavedRows.Provider>
 
   return (
     <ModalShell
       open={open}
-      onClose={onClose}
+      onClose={close}
+      onSubmit={submit}
+      dismissible={!busy}
       title={plan ? `Plan ${slotWord}` : dish ? 'Edit meal' : 'Log food'}
       subtitle={dish ? `${dishShownName} · ${dateLabel}` : dateLabel}
       headerActions={(
@@ -379,9 +395,9 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                 return <BasketRow key={`${it.ingredient.id}-${i}`} item={it} onGrams={raw => setGrams(i, raw)} onRemove={remove} />
               })}
               {saveMealOpen && (
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
-                  <input value={mealName} onChange={e => setMealName(e.target.value)} placeholder="Meal name" aria-label="Meal name"
-                    className="input min-w-0 flex-1" />
+                <div {...ownEnter(() => { void handleSaveMeal() }, () => setSaveMealOpen(false))} className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
+                  <input value={mealName} onChange={e => setMealName(e.target.value)} placeholder="Meal name" aria-label="Meal name" autoFocus
+                    aria-invalid={!!mealProblem.shown} className="input min-w-0 flex-1" />
                   <span className="shrink-0 text-meta text-fg-muted">makes</span>
                   <input value={mealServings} onChange={e => setMealServings(sanitizeDecimal(e.target.value))} inputMode="numeric"
                     aria-label="Portions this batch makes" title="How many portions this batch makes"
@@ -389,7 +405,8 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                   <PortionWordSelect value={mealPortionName} emptyWord="portion" onChange={setMealPortionName}
                     ariaLabel="What one portion is called" className="w-28 min-w-0" />
                   <SwitchLine dense on={saveToLibrary} onChange={setSaveToLibrary} label="Library" tip="Add to your recipe Library. Off = a temp meal: reusable and editable, but hidden from the Library grid." className="shrink-0" />
-                  <Button size="sm" onClick={handleSaveMeal} loading={createRecipe.isPending} disabled={!mealName.trim()}>Save</Button>
+                  <Button size="sm" onClick={() => { void handleSaveMeal() }} loading={createRecipe.isPending}>Save</Button>
+                  {mealProblem.shown && <p role="alert" className="w-full text-meta font-medium text-danger">{mealProblem.shown}</p>}
                 </div>
               )}
             </div>
@@ -405,8 +422,8 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                   <span className="hidden font-normal text-fg-muted sm:inline"> · {Math.round(totals.carbs)} g carbs · {Math.round(totals.fat)} g fat</span>
                 )}
               </p>
-              {/* Planned rows count only once ticked as eaten: nothing is "left" by planning. */}
-              {!plan && (targets.protein > 0 || targets.calories > 0) && (
+              {/* Planned rows count only once ticked as eaten: nothing is "left" by planning. What is missing takes the line once Log was tapped. */}
+              {!done && problem.shown ? <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p> : !plan && (targets.protein > 0 || targets.calories > 0) && (
                 <Truncate as="p" className="text-meta text-fg-muted tabular-nums">
                   {/* Over the protein target is good news (success), over the calories a warning. */}
                   After: <span className={cx(protLeft < 0 && 'text-success')}>{protLeft >= 0 ? `${protLeft} g protein left` : `${-protLeft} g protein over`}</span>
@@ -420,7 +437,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
         </div>
       }
     >
-      <FoodSearchField query={query} onQuery={setQuery} library={library}
+      <FoodSearchField query={query} onQuery={setQuery} library={library} autoFocus={!dish} invalid={!done && !!problem.shown && basket.length === 0}
         onExisting={food => addToBasket(food)} onProduct={product => openNewFood({ name: product.name, product })} />
 
       {portion && (
@@ -438,8 +455,10 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
       )}
 
       {newFood && (
-        <NewFoodForm key={newFoodKey} seed={newFood} onCancel={() => setNewFood(null)}
-          onCreated={created => { addToBasket(created); setNewFood(null) }} />
+        <UnsavedRows.Provider value={rows.hold}>
+          <NewFoodForm key={newFoodKey} seed={newFood} onCancel={() => setNewFood(null)}
+            onCreated={created => { addToBasket(created); setNewFood(null) }} />
+        </UnsavedRows.Provider>
       )}
 
       {q ? (
@@ -512,7 +531,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                       calories={r.calories} sizeClass="w-9 h-9 sm:w-11 sm:h-11"
                       isFavorite={favoriteKeys.has(r.key)} onAdd={() => addRecent(r)}
                       onToggleFavorite={() => favoriteKeys.has(r.key) ? removeFavorite.mutate(r.key) : addFavorite.mutate(r)}
-                      onHide={() => hideRecent.mutate(r.key)} />
+                      onHide={() => hideRecent.mutate(r)} />
                   ))}
                 </RowList>
               )}
@@ -552,7 +571,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                       {/* A deliberate 24px secondary action on a dense strip (see FoodTile). */}
                       <button type="button" aria-label={`Edit ${r.title}`}
                         // Keep a half-built basket: the editor opens on top instead.
-                        onClick={() => { onEditRecipe(r); if (basket.length === 0 && !dish) onClose() }}
+                        onClick={() => { onEditRecipe(r); if (basket.length === 0 && !dish && !halfTyped) onClose() }}
                         className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-surface text-fg-muted hover:text-accent-600"><Pencil aria-hidden className="h-3 w-3" /></button>
                     </div>
                   )

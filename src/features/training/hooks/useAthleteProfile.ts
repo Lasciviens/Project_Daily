@@ -111,10 +111,10 @@ export function useMusclePreferences() {
   return useQuery({ queryKey: MUSCLE_PREFS_KEY, queryFn: fetchMusclePreferences, staleTime: STALE.default })
 }
 
-export function useUpsertMusclePreference() {
+export function useUpsertMusclePreference({ isNew = false }: { isNew?: boolean } = {}) {
   return useMutationWithFeedback({
     action:         'upsert_muscle_preference',
-    successMessage: 'Saved',
+    successMessage: isNew ? 'Preference added' : 'Preference saved',
     mutationFn:     (input: UpsertMusclePreferenceInput) => upsertMusclePreference(input),
     invalidates:    [MUSCLE_PREFS_KEY],
   })

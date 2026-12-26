@@ -64,7 +64,7 @@ function BookmarkRows({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
             </span>
           </button>
           <IconButton size="sm" label={`Remove the bookmark on ${r.title}`} disabled={remove.busy}
-            onClick={() => { void remove.run([r.id], { title: 'Remove this bookmark?', message: `${r.title} leaves the weekly report.`, confirmLabel: 'Remove', done: 'Bookmark removed' }) }}>
+            onClick={() => { void remove.run([r.id], { title: `Remove “${r.title}” from your bookmarks?`, message: 'It leaves the weekly report.', confirmLabel: 'Remove', done: 'Bookmark removed' }) }}>
             <X />
           </IconButton>
         </li>

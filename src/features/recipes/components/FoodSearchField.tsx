@@ -13,7 +13,7 @@ import type { IngredientLibraryItem } from '../types'
  * A scanned code already in your foods comes back as `onExisting`; a new
  * product or an online pick as `onProduct`, for review before it's saved.
  */
-export function FoodSearchField({ query, onQuery, library, onExisting, onProduct, placeholder = 'Search food', stickyClassName }: {
+export function FoodSearchField({ query, onQuery, library, onExisting, onProduct, placeholder = 'Search food', stickyClassName, autoFocus, invalid }: {
   query: string
   onQuery: (q: string) => void
   library: readonly IngredientLibraryItem[]
@@ -22,6 +22,10 @@ export function FoodSearchField({ query, onQuery, library, onExisting, onProduct
   placeholder?: string
   /** Extra classes on the sticky bar (e.g. less top padding under a field above it). */
   stickyClassName?: string
+  /** The logger opens with the cursor in it. */
+  autoFocus?: boolean
+  /** A food is missing: it takes the focus (useFormProblem). */
+  invalid?: boolean
 }) {
   const [scanOpen, setScanOpen] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -47,8 +51,8 @@ export function FoodSearchField({ query, onQuery, library, onExisting, onProduct
 
   return (
     <>
-      {/* Sticky so it never scrolls away from the results. */}
-      <div className={cx('sticky top-0 z-[1] -mx-4 bg-surface px-4 pb-1 pt-3', stickyClassName)}>
+      {/* Sticky so it never scrolls away from the results. Enter in a search never saves the popup around it. */}
+      <div data-own-enter="" className={cx('sticky top-0 z-[1] -mx-4 bg-surface px-4 pb-1 pt-3', stickyClassName)}>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" aria-hidden />
           <input
@@ -56,6 +60,8 @@ export function FoodSearchField({ query, onQuery, library, onExisting, onProduct
             onChange={e => onQuery(e.target.value)}
             placeholder={placeholder}
             aria-label="Search food"
+            autoFocus={autoFocus}
+            aria-invalid={invalid || undefined}
             className="input min-h-[48px] pl-10 pr-24"
           />
           <div className="absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5">

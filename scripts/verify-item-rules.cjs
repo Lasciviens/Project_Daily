@@ -237,7 +237,7 @@ check('Home\'s quick add tells its builder whether the item\'s area is on Apple 
   /itemFromQuickAdd\(title, parse, day, googleConnected, calendarApp === 'apple'\)/.test(read('src/features/home/components/HomeDayCard.tsx')))
 check('Move to today is the one save over the item read again by id (task + slot), with Undo',
   /export function useMoveItemToDay/.test(hooks) && /fetchTaskById\(task\.id\), qc\.fetchQuery\(linkedTimeBlockQuery\(task\.id\)\)/.test(hooks)
-  && /send\(movedToDay\(was, day\)\)/.test(hooks) && /toast\.undo\(`Moved to/.test(hooks))
+  && /send\(movedToDay\(was, day\)\)/.test(hooks) && /toast\.undo\(`\$\{task\.title\} moved to/.test(hooks))
 check('…its Undo saves the item as read, in its own section (a dated one too)', /before: \{ \.\.\.itemAsMove\(was\), section: liveSection\(row\.section\) \}/.test(hooks))
 check('components never get supabase from here (no supabase import in the hooks)', !/integrations\/supabase/.test(hooks))
 

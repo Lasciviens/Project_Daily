@@ -42,7 +42,7 @@ function PrefRow({ item, onDeleteRequest }: { item: AthleteMusclePreference; onD
 
 export function MusclePreferencesList() {
   const { data: preferences = [] } = useMusclePreferences()
-  const upsert = useUpsertMusclePreference()
+  const upsert = useUpsertMusclePreference({ isNew: true })
   const del = useDeleteMusclePreference()
 
   const takenSlugs = new Set(preferences.map(p => p.muscle_slug))
@@ -51,7 +51,7 @@ export function MusclePreferencesList() {
   const [pref, setPref] = useState<MusclePreference>('priority')
 
   function confirmDelete(item: AthleteMusclePreference) {
-    void del.run([item.id], { title: 'Delete this preference?', message: labelForSlug(item.muscle_slug), done: 'Preference deleted' })
+    void del.run([item.id], { title: `Delete the preference “${labelForSlug(item.muscle_slug)}”?`, done: 'Preference deleted' })
   }
 
   function add() {

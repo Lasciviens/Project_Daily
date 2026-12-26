@@ -14,7 +14,7 @@ export function useExerciseGifOverrides() {
 export function useUpsertExerciseGifOverride() {
   return useMutationWithFeedback({
     action:         'upsert_exercise_gif_override',
-    successMessage: 'GIF updated',
+    successMessage: 'GIF saved',
     mutationFn:     ({ templateId, gifUrl, source }: { templateId: string; gifUrl: string; source: ExerciseGifOverride['source'] }) =>
       upsertExerciseGifOverride(templateId, gifUrl, source),
     invalidates:    [OVERRIDES_KEY],

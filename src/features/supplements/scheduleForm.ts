@@ -118,7 +118,7 @@ export function daysBetween(start: string, end: string): number {
 
 /** Why the form can't be saved yet, or null when it can. */
 export function scheduleProblem(f: ScheduleForm): string | null {
-  if (!f.title.trim()) return 'Name what you take.'
+  if (!f.title.trim()) return 'Give it a name'
   if (f.title.trim().length > 80) return 'Keep the name to 80 characters.'
   const amount = amountOf(f.amount)
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10000) return 'Give the dose (more than 0).'

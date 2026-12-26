@@ -34,7 +34,8 @@ was unreachable from the page that owns connections.
 Two kinds of integration sit side by side there and are labelled differently, deliberately:
 - **user-authorized** (Google, Strava, PlayStation, Apple Calendar through iCloud — an
   app-specific password, `docs/integrations/icloud-caldav.md`) — a real per-user credential;
-  connect and revoke from here. Apple Calendar's card keeps connect, disconnect, status, Read, the check and the new
+  connect and revoke from here. Every Disconnect asks first — "Disconnect X?", what stops and what stays
+  (`shared/modals/askDisconnect.ts`) — and says "X disconnected" (26.12.2026). Apple Calendar's card keeps connect, disconnect, status, Read, the check and the new
   password; the iPhone calendars it brings in are picked on Settings → Calendar, and one line on the card links there
   ("iPhone calendars · N of 10 in · Settings → Calendar", the count only when the list was already read in this visit;
   11.12.2026, below). While iCloud is connected, the **Invite test** card sits under

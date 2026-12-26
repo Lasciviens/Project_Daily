@@ -24,14 +24,19 @@ const recipeMeta = (r: Recipe) => `Recipe · ${r.calories != null ? Math.round(r
  * recipe with its own values. Typing keeps the link (a name of your own);
  * Unlink makes it your own line.
  */
-export function WhatField({ title, source, foods, recipes, onChange }: {
+export function WhatField({ title, source, foods, recipes, onChange, autoFocus, invalid }: {
   title: string
   source: ScheduleSource
   foods: readonly IngredientLibraryItem[]
   recipes: readonly Recipe[]
   onChange: (p: { title?: string; source?: ScheduleSource; food?: IngredientLibraryItem; recipe?: Recipe }) => void
+  /** A new schedule opens with the cursor here. */
+  autoFocus?: boolean
+  invalid?: boolean
 }) {
   const [query, setQuery] = useState('')
+  // The cursor a new schedule starts with doesn't drop the list over the form; typing does, and so does coming back to it.
+  const [visited, setVisited] = useState(!autoFocus)
   const options = useMemo<Option[]>(() => {
     const q = query.trim()
     const f = q ? rankMatches([...foods], q, x => x.name, 8)
@@ -60,9 +65,9 @@ export function WhatField({ title, source, foods, recipes, onChange }: {
 
   return (
     <div className="min-w-0">
-      <Combobox value={null as string | null} onChange={pick} onClose={() => setQuery('')} immediate>
+      <Combobox value={null as string | null} onChange={pick} onClose={() => setQuery('')} immediate={visited}>
         <ComboboxInput
-          aria-label="What you take" placeholder="What you take — Kreatin, Omega-3…" autoComplete="off"
+          aria-label="What you take" placeholder="What you take — Kreatin, Omega-3…" autoComplete="off" autoFocus={autoFocus} onBlur={() => setVisited(true)} aria-invalid={invalid || undefined}
           displayValue={() => title}
           onChange={e => { setQuery(e.target.value); onChange({ title: e.target.value }) }}
           className="input-bare w-full text-title font-semibold placeholder:font-normal"

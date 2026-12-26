@@ -210,7 +210,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
 - **The Claude API key's dates** are on the Anthropic card in Settings → Subscriptions (connections live in one place;
   `ClaudeKeyDates`): **Made on** (default today), **Lasts** (a number of days or months) and, optionally, the key's
   **Last 4** characters (to tell keys apart). The card shows the end day before the save ("Ends 26.11.2027 (in 365
-  days)"); **Save** keeps the dates, **Clear** asks and then says "Key dates cleared · Undo". The app never reads the
+  days)"); **Save** keeps the dates, **Delete** asks and then says "Key dates deleted · Undo". The app never reads the
   key (owner decision 25.11.2026: an Admin API key that could read it can also create and delete keys — too much
   power for one date).
 - Shop's **Needs a look** shows the bell's list in its `shop` mode, after the urgent rows (due today or soon, money to

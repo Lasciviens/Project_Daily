@@ -179,7 +179,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
             other={other && others > 0 ? { type: other, count: others } : null} sure={known === 0} onType={onType}
           />
         )
-        : picked > 0 ? <EmptyState bordered icon={<SearchX />} title="Nothing matches" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
+        : picked > 0 ? <EmptyState bordered icon={<SearchX />} title="No titles match" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
         : <EmptyState bordered icon={<Clapperboard />} title="Nothing here yet" />}
       {selecting && (
         <Suspense fallback={null}>

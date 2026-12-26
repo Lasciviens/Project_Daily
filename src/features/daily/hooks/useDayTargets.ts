@@ -29,9 +29,9 @@ export function useDayTargets() {
   const state = data ?? DAY_TARGETS_PLACEHOLDER
   const targets = state.targets
 
-  // `update` is the immediate-write path — the goal editor's Save and the
-  // Coach's one-tap "Apply" suggestions (a single deliberate action, not a
-  // background autosave). Optimistic so either still feels instant.
+  // `update` is the immediate-write path — the Coach's one-tap "Apply"
+  // suggestions; `save` is the goal editor's Save, which waits for the answer
+  // before it closes. Optimistic, so the page behind shows it at once.
   // `loaded` is the goal the edit started from — before migration 113 an
   // edit that leaves the body goals alone doesn't write (or warn about) them.
   const mutation = useMutationWithFeedback<DayTargetsSaveResult, { next: DayTargets; loaded: DayTargetsState }, { previous?: DayTargetsState; previousProfiles?: DayTargetProfiles }>({
@@ -74,7 +74,13 @@ export function useDayTargets() {
     mutation.mutate({ next: { ...targets, ...patch }, loaded: state })
   }, [targets, state, mutation, isPlaceholderData])
 
-  return { targets, update, fromDevice: state.fromDevice, isSaving: mutation.isPending, isLoaded: !isPlaceholderData }
+  /** The goal editor's Save: waits for the answer; false when it wasn't saved (its toast said why), so the editor stays. */
+  const save = useCallback(async (next: DayTargets): Promise<boolean> => {
+    if (isPlaceholderData) { toast.warning('Your goal is still loading — try again in a moment'); return false }
+    return mutation.mutateAsync({ next, loaded: state }).then(() => true, () => false)
+  }, [state, mutation, isPlaceholderData])
+
+  return { targets, update, save, fromDevice: state.fromDevice, isSaving: mutation.isPending, isLoaded: !isPlaceholderData }
 }
 
 // One saved {calories, protein, water, carbs, fat} set per phase (088, 153) — the

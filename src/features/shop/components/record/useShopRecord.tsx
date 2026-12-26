@@ -1,7 +1,7 @@
 import type { RecordFact } from '../../shopSuggestions'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Ban, CalendarCheck, CalendarClock, CalendarPlus, Check, HandCoins, ListPlus, ListX, Plus, ShieldAlert, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
-import { useEntityModal } from '../../../../shared/modals'
+import { useEntityModal, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import type { Tone } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { toast } from '../../../../app/store'
@@ -16,7 +16,8 @@ import { DISPOSAL_LABEL, isPossession } from '../../ownModel'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { chainFor } from '../../chainModel'
 import { recordState } from './recordState'
-import { newCategoryMissing, patchOf, useRecordDraft } from './useRecordDraft'
+import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
+import { factProblem, patchOf, useRecordDraft, type RecordDraftApi } from './useRecordDraft'
 import type { ShopDisposal, ShopItem } from '../../types'
 
 /** One of the record's actions; `more` ones sit behind ⋯ where the record is narrow (a phone). */
@@ -72,7 +73,12 @@ export function useShopRecord(item: ShopItem, openFact: RecordFact | undefined, 
   const buy = useBuyNow(() => setPurchaseEditing(true), { thenDetails: true })
   // A model bought from this general wish: its own record takes this one's place, its Purchase open (never a popup on top).
   const buyModelNow = useBuyNow(id => { onClose(); modal.open({ kind: 'shop-item', id, section: 'purchase' }) }, { thenDetails: true })
-  const d = useRecordDraft(item, openFact ?? null)
+  const draft = useRecordDraft(item, openFact ?? null)
+  // A cost, an ad, a quote, a price or a link typed in the record and not added yet.
+  const rows = useUnsavedRows()
+  const missing = factProblem({ ...item, ...draft.draft }, item)
+  const problem = useFormProblem(missing?.words ?? null)
+  const d: RecordDraftApi = { ...draft, wrong: problem.shown ? missing?.fact ?? null : null }
   const state = recordState(item)
   const owned = state === 'mine' || state === 'gone'
   const chain = useMemo(() => (owned || (state === 'other' && item.status === 'bought') ? chainFor(item.id, items, links, ctx) : null), [owned, state, item, items, links, ctx])
@@ -95,8 +101,8 @@ export function useShopRecord(item: ShopItem, openFact: RecordFact | undefined, 
   const onSaved = useCallback((fn: (row: ShopItem) => void) => { setAfterSave(() => fn); return () => setAfterSave(null) }, [])
   async function save(): Promise<boolean> {
     if (!d.dirty) return true
-    // A new category waits for its name, as the add sheet's Save does.
-    if (newCategoryMissing(d.draft)) { d.setEditing('category'); return false }
+    // A missing name, a new category's name, a link that is none: said in the footer, that fact opened.
+    if (!problem.check()) { if (missing) d.setEditing(missing.fact); return false }
     const patch = patchOf(item, d.draft)
     let saved: ShopItem
     try {
@@ -108,19 +114,19 @@ export function useShopRecord(item: ShopItem, openFact: RecordFact | undefined, 
     afterSave?.(saved)
     // A changed link is checked once, like a new wish's (the check reuses the last hour's read).
     if (patch.url && listOf(item) !== 'quick') check([item.id])
-    toast.success('Saved')
+    toast.success(`${saved.title} saved`)
     d.discard()
     if ('currency' in patch || 'bought_at' in patch || 'fx_nok' in patch || 'sale_currency' in patch || 'disposed_on' in patch || 'price' in patch) fillNow()
     return true
   }
   const then = (fn: () => void) => async () => { if (await save()) fn() }
 
-  /** Close, asking first when there are changes; false when the owner kept them. */
-  async function close(): Promise<boolean> {
-    if ((d.dirty || purchaseDirty) && !(await modal.confirm({ title: 'Discard your changes?', message: 'They are not saved yet.', confirmLabel: 'Discard', destructive: true }))) return false
-    onClose()
-    return true
-  }
+  /** The footer's Save: closes, unless something typed in another part of the record would go with it. */
+  async function saveAndClose() { if (await save() && !rows.unsaved) onClose() }
+  /** × and Back: asks first when something is not saved. */
+  const close = useGuardedClose(d.dirty || purchaseDirty || rows.unsaved, onClose)
+  /** The footer's Discard: the facts go back, the record stays. */
+  const discard = useGuardedClose(d.dirty, d.discard)
 
   async function del() {
     const r = await remove.run(item)
@@ -183,7 +189,7 @@ export function useShopRecord(item: ShopItem, openFact: RecordFact | undefined, 
 
   return {
     item, today, items, categories, ctx, costs, links, watches, d, state, owned, chain, accessories, models, parents, parent,
-    pill, subtitle, actions, save, onSaved, close, del, saving: update.isPending, buy: () => buy(item),
+    pill, subtitle, actions, save, saveAndClose, discard, problem: problem.shown, hold: rows.hold, onSaved, close, del, saving: update.isPending, buy: () => buy(item),
     purchaseEditing, setPurchaseEditing, purchaseDirty, setPurchaseDirty,
     /**
      * A model of this general wish bought, the record's own way (critic, 24.11.2026): the wish's draft is saved first, as Bought

@@ -5,7 +5,11 @@ import { Select } from '../../../shared/components/Select'
 // The memory form's fields, shared by the edit sheet (phones) and the detail
 // pane beside the list (wider pages). Controlled: the caller owns the draft.
 
-export function MemoryFields({ draft, onChange, idPrefix }: { draft: MemoryDraft; onChange: (d: MemoryDraft) => void; idPrefix: string }) {
+export function MemoryFields({ draft, onChange, idPrefix, asked }: {
+  draft: MemoryDraft; onChange: (d: MemoryDraft) => void; idPrefix: string
+  /** Save was tapped with something missing: the empty field is marked. */
+  asked: boolean
+}) {
   return (
     <div className="flex flex-col gap-3">
       <label className="block" htmlFor={`${idPrefix}-kind`}>
@@ -16,11 +20,11 @@ export function MemoryFields({ draft, onChange, idPrefix }: { draft: MemoryDraft
       </label>
       <label className="block" htmlFor={`${idPrefix}-title`}>
         <span className="field-label">Title</span>
-        <input id={`${idPrefix}-title`} value={draft.title} onChange={e => onChange({ ...draft, title: e.target.value })} className="input max-w-md" />
+        <input id={`${idPrefix}-title`} value={draft.title} onChange={e => onChange({ ...draft, title: e.target.value })} aria-invalid={asked && !draft.title.trim()} className="input max-w-md" />
       </label>
       <label className="block" htmlFor={`${idPrefix}-content`}>
         <span className="field-label">Content</span>
-        <textarea id={`${idPrefix}-content`} value={draft.content} onChange={e => onChange({ ...draft, content: e.target.value })} rows={6} className="input min-h-[140px] resize-y" />
+        <textarea id={`${idPrefix}-content`} value={draft.content} onChange={e => onChange({ ...draft, content: e.target.value })} rows={6} aria-invalid={asked && !draft.content.trim()} className="input min-h-[140px] resize-y" />
       </label>
     </div>
   )

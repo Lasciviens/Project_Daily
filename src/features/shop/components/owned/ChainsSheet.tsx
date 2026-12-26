@@ -30,7 +30,7 @@ export function ChainsSheet({ onClose }: { onClose: () => void }) {
       footer={
         <div className="flex items-center gap-2">
           <Button variant="ghost" icon={<Plus />} onClick={() => modal.open({ kind: 'shop-chain-builder' })} tip="Chain — a new money chain">Chain</Button>
-          <Button onClick={onClose} className="ml-auto">Close</Button>
+          <Button variant="ghost" onClick={onClose} className="ml-auto">Close</Button>
         </div>
       }>
       {loading

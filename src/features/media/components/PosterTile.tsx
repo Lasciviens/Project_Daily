@@ -95,7 +95,7 @@ export function PosterTile({ posterPath, title, meta, rating, bucket, rewatch, r
           )}
           {ticked == null && (cinema || favorite) && (
             <span className="absolute right-1 top-1 flex flex-col items-end gap-1">
-              {favorite && <span title="Favorite" className="grid h-6 w-6 place-items-center rounded-full bg-scrim/65 text-white"><Heart aria-label="Favorite" className="h-3 w-3 fill-current" /></span>}
+              {favorite && <span title="Favourite" className="grid h-6 w-6 place-items-center rounded-full bg-scrim/65 text-white"><Heart aria-label="Favourite" className="h-3 w-3 fill-current" /></span>}
               {cinema && <span title="Watched at a cinema" className="grid h-6 w-6 place-items-center rounded-full bg-scrim/65 text-white"><Ticket aria-label="Watched at a cinema" className="h-3.5 w-3.5" /></span>}
             </span>
           )}

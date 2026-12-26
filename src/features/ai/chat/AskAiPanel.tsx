@@ -115,7 +115,7 @@ export function AskAIPanel() {
   // The delete flow: asks, deletes (softly: the function keeps the chat for 7 days), says "Chat deleted · Undo".
   const deleteChat = async (item: ConversationListItem) => {
     const outcome = await confirmDelete({
-      title: 'Delete this chat?', message: `"${item.title}" and its answers leave your list.`,
+      title: 'Delete this chat?', message: `“${item.title}” and its answers leave your list.`,
       remove: () => del.mutateAsync(item.id), restore: s => restore.mutateAsync(s.id).then(() => undefined), done: 'Chat deleted', restored: 'Chat restored',
     })
     if (outcome === 'deleted' && item.id === chat.conversationId) chat.newChat(chat.mode)

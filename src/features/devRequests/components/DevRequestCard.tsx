@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, CornerUpLeft, GripVertical, ListOrdered, MapPin, Sparkles } from 'lucide-react'
+import { CornerUpLeft, GripVertical, ListOrdered, MapPin, Sparkles } from 'lucide-react'
 import type { DevRequest } from '../types'
 import { descriptionPreview, parseDescription, pickMarks, plainText } from '../devRequestMarks'
 import { cleanText } from '../devRequestContext'
@@ -27,7 +27,7 @@ interface Props {
  * One request in the list — a summary only: title and page, a line of the
  * text, its details as pills, how the check is going (a meter + "3 of 5
  * fixed") and its dates. Writing and checking happen in the request window
- * (a tap on the card); the circle ticks it for the action bar (Mark done,
+ * (a tap on the card); the box selects it for the action bar (Mark done,
  * Delete, Build prompt).
  */
 export function DevRequestCard({ request, hasDraft, selected, dragging, onDragStart, onDragEnd, onToggleSelect, onDelete, onOpen }: Props) {
@@ -57,25 +57,10 @@ export function DevRequestCard({ request, hasDraft, selected, dragging, onDragSt
       )}
     >
       <GripVertical aria-hidden className="absolute -left-0.5 top-4 h-4 w-4 cursor-grab text-fg-faint opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-100" />
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={selected}
-        onClick={onToggleSelect}
-        aria-label={`Select "${request.title}"`}
-        title={selected ? 'Selected — tap to unselect' : 'Select'}
-        className="grid min-h-[44px] min-w-[40px] shrink-0 place-items-center"
-      >
-        <span
-          data-tone={STATUS_TONE[request.status]}
-          className={cx(
-            'grid h-[18px] w-[18px] place-items-center rounded-full border-2 transition-colors',
-            selected ? 'border-accent-500 bg-accent-500' : isDone ? 'border-[rgb(var(--tone))] bg-[rgb(var(--tone))]' : 'border-[rgb(var(--tone)/0.7)]',
-          )}
-        >
-          {(selected || isDone) && <Check aria-hidden className="h-3 w-3 text-on-accent" strokeWidth={3} />}
-        </span>
-      </button>
+      {/* The app's tick box, for selecting only: whether the request is done says its pill, never this. */}
+      <label title={selected ? 'Selected — tap to unselect' : 'Select'} className="grid min-h-[44px] min-w-[40px] shrink-0 cursor-pointer place-items-center">
+        <input type="checkbox" checked={selected} onChange={onToggleSelect} aria-label={`Select “${request.title}”`} className="!rounded-[6px]" />
+      </label>
 
       <button
         type="button"

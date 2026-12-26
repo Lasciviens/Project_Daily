@@ -110,9 +110,9 @@ export function LibraryTab() {
       <PageBoard layout={LIBRARY_BROWSE_BOARD} stackGap="gap-4" sections={{
         tools,
         grid: isLoading ? <SkeletonCard /> : failed ? failed
-          : view === 'want' ? <UpNext books={books.filter(b => matchesSearch(b, query))} limit={500} title="Want to read" />
-            : view === 'news' ? <NewsView news={news} query={query} />
-              : <FacetView books={books} kind={view} open={open} onOpen={setOpen} query={query} />,
+          : view === 'want' ? <UpNext books={books.filter(b => matchesSearch(b, query))} limit={500} title="Want to read" onClear={query.trim() && wantCount > 0 ? () => setQuery('') : undefined} />
+            : view === 'news' ? <NewsView news={news} query={query} onClear={() => setQuery('')} />
+              : <FacetView books={books} kind={view} open={open} onOpen={setOpen} query={query} onClear={() => setQuery('')} />,
       }} />
     )
   }
@@ -129,7 +129,7 @@ export function LibraryTab() {
         <Card>
           <CardHeader title={filtering ? `${shown.length} of ${books.length} books` : 'All books'} icon={<BookOpen />} />
           {isLoading ? <SkeletonCard /> : shown.length === 0 ? (
-            <EmptyState bordered icon={<SearchX />} title="No book matches" description="Try another word or filter."
+            <EmptyState bordered icon={<SearchX />} title="No books match"
               action={<Button tip="Clear the search and the filters" onClick={() => { setQuery(''); reset() }}>Clear</Button>} />
           ) : (
             <div className="@container"><RowList as="ul" scope={[status, where, sort, query].join(' ')} className="scroll-rise grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-4 @[34rem]:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">

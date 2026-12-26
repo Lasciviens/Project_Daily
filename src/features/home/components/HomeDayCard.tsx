@@ -55,10 +55,9 @@ function HomeQuickAdd({ day }: { day: string }) {
     // With no Google connection here, a timed item in an area on Apple Calendar still goes there (03.11.2026).
     const input = itemFromQuickAdd(title, parse, day, googleConnected, calendarApp === 'apple')
     if (!input) return
-    setTitle('')
-    setKeepText(false)
-    // The hook says the result (and any error); the new row appears via invalidation.
-    save.mutate(input)
+    // The hook says the result (and any error); the new row appears via invalidation. The line empties once it is
+    // saved; a refused one keeps its words, and so does one typed meanwhile.
+    save.mutate(input, { onSuccess: () => { setTitle(now => (now === title ? '' : now)); setKeepText(false) } })
   }
 
   return (

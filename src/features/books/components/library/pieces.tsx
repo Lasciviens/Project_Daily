@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import { BookOpen, Copy, ListOrdered, Plus } from 'lucide-react'
 import { Button, Card, CardHeader, EmptyLine, FoldArrow, ProgressBar, RowList, Skeleton, Truncate } from '../../../../shared/ui'
-import { useEntityModal } from '../../../../shared/modals'
+import { NO_UNDO, useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useCreateBook, useMergeBooks } from '../../hooks/useLibrary'
 import { duplicatePairs, formatDuration, upNext } from '../../readingAggregate'
@@ -73,7 +73,7 @@ export function ReadingNowSkeleton({ books }: { books: number }) {
  * (@dnd-kit) is its own chunk, loaded in idle time once Books shows; until
  * then the same rows show without it (nothing moves when it lands).
  */
-export function UpNext({ books, limit = 12, title = 'Up next' }: { books: Book[]; limit?: number; title?: string }) {
+export function UpNext({ books, limit = 12, title = 'Up next', onClear }: { books: Book[]; limit?: number; title?: string; /** A search narrows the list: with nothing left it says so. */ onClear?: () => void }) {
   const modal = useEntityModal()
   const queue = useMemo(() => upNext(books), [books])
   const shown = queue.slice(0, limit)
@@ -81,7 +81,9 @@ export function UpNext({ books, limit = 12, title = 'Up next' }: { books: Book[]
   return (
     <Card>
       <CardHeader title={title} icon={<ListOrdered />} subtitle={queue.length ? `${queue.length} want to read` : undefined} />
-      {queue.length === 0 ? (
+      {queue.length === 0 && onClear ? (
+        <EmptyLine action={<Button size="sm" tip="Clear the search" onClick={onClear}>Clear</Button>}>No books match</EmptyLine>
+      ) : queue.length === 0 ? (
         <EmptyLine>Mark a book “Want to read” and it lines up here.</EmptyLine>
       ) : (
         <div className="@container">
@@ -130,7 +132,7 @@ export function Duplicates({ books }: { books: Book[] }) {
   async function confirmMerge(keep: Book, drop: Book) {
     const ok = await modal.confirm({
       title: `Merge into one “${keep.title}”?`,
-      message: `Keeps the one ${describe(keep)} and moves the reading history, notes and rating of the one ${describe(drop)} into it. The other row is deleted.`,
+      message: `Keeps the one ${describe(keep)} and moves the reading history, notes and rating of the one ${describe(drop)} into it. The other row is deleted. ${NO_UNDO}`,
       confirmLabel: 'Merge',
     })
     if (ok) merge.mutate({ survivor: keep, loser: drop })

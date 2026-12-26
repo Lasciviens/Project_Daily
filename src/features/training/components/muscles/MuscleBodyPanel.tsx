@@ -1,5 +1,5 @@
 import Body, { type ExtendedBodyPart, type Slug } from 'react-muscle-highlighter'
-import { SegmentedControl, Spinner } from '../../../../shared/ui'
+import { SegmentedControl, cx } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { VOLUME_BANDS } from '../../plan/volumeBands'
 import { useBandColors } from '../muscleBandColors'
@@ -33,18 +33,11 @@ export function MuscleBodyPanel({ side, onSideChange, bodyData, selectedCount, o
       </div>
 
       {/* An always-dark stage in both themes, so the band colours read the same. */}
-      <div className="relative flex w-full justify-center rounded-card bg-scrim p-3 sm:p-5">
-        {isLoading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-card bg-scrim/60">
-            <span className="flex items-center gap-2 text-meta text-white/80">
-              <Spinner className="!h-3 !w-3" />
-              Loading your volume…
-            </span>
-          </div>
-        )}
+      <div className="flex w-full justify-center rounded-card bg-scrim p-3 sm:p-5">
         {/* The body SVG is ~1:2.5, so a full-width 340px box renders ~850px
             tall — taller than a phone viewport. Capped narrower below sm. */}
-        <div className="w-full max-w-[220px] sm:max-w-[340px] [&>svg]:w-full [&>svg]:h-auto">
+        {/* While the volume loads the body is its own grey shape: no colours yet, and it breathes. */}
+        <div aria-busy={isLoading || undefined} className={cx('w-full max-w-[220px] sm:max-w-[340px] [&>svg]:w-full [&>svg]:h-auto', isLoading && 'opacity-60 motion-safe:animate-pulse')}>
           <Body data={bodyData} side={side} gender="male" scale={1} defaultFill={bandColors.untrained} border="rgb(255 255 255 / 0.12)" onBodyPartPress={(part) => onToggle(part.slug)} />
         </div>
       </div>

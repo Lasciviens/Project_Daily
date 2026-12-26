@@ -5,9 +5,10 @@ import { useTraktStatus } from '../trakt/useTrakt'
 import { useChangeTraktList } from '../trakt/useListChanges'
 import { useTraktLists } from '../trakt/useTraktExtras'
 import { findQueueList } from '../queue/queueModel'
-import { useToggleQueue, type QueueTitle } from '../queue/useQueue'
+import { useAddToQueue, type QueueTitle } from '../queue/useQueue'
 import { useQueueAddCheck } from '../queue/useQueueAddCheck'
 import { NewListDialog } from './NewListDialog'
+import { Skeleton } from '../../../shared/ui'
 import { Spinner } from '../../../shared/ui/Spinner'
 
 /**
@@ -20,20 +21,20 @@ export function AddToListMenu({ items, queue = false, disabled, onAdded }: { ite
   const lists = useTraktLists(open)
   const change = useChangeTraktList()
   const addCheck = useQueueAddCheck()
-  const toggleQueue = useToggleQueue()
+  const toQueue = useAddToQueue()
   const [naming, setNaming] = useState(false)
   if (!trakt?.connected) return null
   const refs = items.map(({ type, tmdb }) => ({ type, tmdb }))
   const queueId = findQueueList(lists.data)?.id
   const what = items.length === 1 ? `“${items[0].title}”` : `${items.length} titles`
-  const busy = addCheck.busy || toggleQueue.isPending || change.isPending
+  const busy = addCheck.busy || toQueue.isPending || change.isPending
   // Into the Queue, a Completed film asks to start a rewatch first (the same check as "+ Queue", 207).
   async function add(listId: number) {
     if (listId === queueId && !(await addCheck.check(items))) return
     change.mutate({ listId, items }, { onSuccess: onAdded })
   }
   async function addToQueue() {
-    if (await addCheck.check(items)) toggleQueue.mutate({ items }, { onSuccess: onAdded })
+    if (await addCheck.check(items)) toQueue.mutate({ items }, { onSuccess: onAdded })
   }
 
   return (
@@ -52,7 +53,7 @@ export function AddToListMenu({ items, queue = false, disabled, onAdded }: { ite
             <button type="button" className="menu-item w-full" onClick={() => { void addToQueue() }}><ListVideo aria-hidden className="h-4 w-4" /> Queue</button>
           </MenuItem>
         )}
-        {lists.isLoading && <p className="px-2.5 py-2 text-meta text-fg-muted">Loading lists…</p>}
+        {lists.isLoading && [0, 1, 2].map(i => <span key={i} className="flex min-h-[40px] items-center px-2.5"><Skeleton className="h-3.5 w-2/3" /></span>)}
         {lists.error && <p className="px-2.5 py-2 text-meta text-danger">{(lists.error as Error).message}</p>}
         {(lists.data ?? []).filter(l => !queue || l.id !== queueId).map(l => (
           <MenuItem key={l.id}>

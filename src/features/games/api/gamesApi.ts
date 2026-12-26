@@ -151,13 +151,8 @@ export async function addToQueue(id: string): Promise<number> {
   return maxOrder + 1
 }
 
-export async function removeFromQueue(id: string): Promise<void> {
-  const { error } = await supabase.from('games').update({ play_order: null }).eq('id', id)
-  if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED) : error
-}
-
-/** Takes several games out of the Play Queue in one write. */
-export async function removeManyFromQueue(ids: string[]): Promise<void> {
+/** Takes games out of the Play Queue in one write. */
+export async function removeFromQueue(ids: string[]): Promise<void> {
   if (!ids.length) return
   const { error } = await supabase.from('games').update({ play_order: null }).in('id', ids)
   if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED) : error

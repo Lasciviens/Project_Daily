@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { toast } from '../../../app/store'
 import { useOrderSave } from '../../../shared/hooks/useOrderSave'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
@@ -77,7 +78,7 @@ export function useCreateProject() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'create_project',
-    successMessage: p => `${p.name} created`,
+    successMessage: p => `${p.name} added`,
     mutationFn: (input: NewProjectInput) => createProject(input),
     onSuccess: p => appendToList(qc, qk.projects.list(), p),
     invalidates: [qk.projects.all],
@@ -187,13 +188,25 @@ export function useCreateProjectTask() {
   })
 }
 
+/** A task to another phase, with Undo: only its phase changes, so putting that back is exact. */
 export function useMoveProjectTask() {
   const qc = useQueryClient()
+  const back = useMutationWithFeedback({
+    action: 'move_project_task_back',
+    successMessage: 'Restored',
+    mutationFn: ({ id, from }: { id: string; from: string | null }) => moveProjectTask(id, from),
+    onSuccess: t => putRowsInCache(qc, qk.tasks.projects(), [t]),
+    invalidates: ['taskGraph'],
+  })
   return useMutationWithFeedback({
     action: 'move_project_task',
-    successMessage: (_t, { phaseName }) => (phaseName ? `Moved to ${phaseName}` : 'Moved out of its phase'),
-    mutationFn: ({ id, phaseId }: { id: string; phaseId: string | null; phaseName: string | null }) => moveProjectTask(id, phaseId),
-    onSuccess: t => putRowsInCache(qc, qk.tasks.projects(), [t]),
+    silent: 'the toast with its Undo says it',
+    /** `from`: the phase it was in, for Undo. */
+    mutationFn: ({ id, phaseId }: { id: string; phaseId: string | null; phaseName: string | null; from: string | null }) => moveProjectTask(id, phaseId),
+    onSuccess: (t, { phaseName, from }) => {
+      putRowsInCache(qc, qk.tasks.projects(), [t])
+      toast.undo(phaseName ? `${t.title} moved to ${phaseName}` : `${t.title} moved out of its phase`, () => back.mutate({ id: t.id, from }))
+    },
     invalidates: ['taskGraph'],
   })
 }

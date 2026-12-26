@@ -28,19 +28,21 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
   const planned  = !!useOpenPlan('wish', wish.id).data
 
   return (
-    <div className={`card flex flex-col gap-2 p-4 transition-opacity ${isClosed ? (ticked ? '' : 'opacity-60') : state === 'passed' ? 'opacity-80' : ''}`}>
+    // The whole card opens the wish; its title is the button a keyboard reaches.
+    <div onClick={e => { if (!(e.target as Element).closest('a, button, [role="menu"]')) onEdit() }}
+      className={`card flex cursor-pointer flex-col gap-2 p-4 transition-opacity ${isClosed ? (ticked ? '' : 'opacity-60') : state === 'passed' ? 'opacity-80' : ''}`}>
       <div className="flex items-start gap-2">
         <ToneDot tone={WISH_PRIORITY_TONE[wish.priority]} className="mt-[7px]" />
-        <div className="min-w-0 flex-1">
-          <p className="text-ui font-semibold leading-snug text-fg">
+        <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+          <span className="block text-ui font-semibold leading-snug text-fg">
             {wish.kind === 'place' && <MapPin aria-label="Place" className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-fg-muted" />}
             <Struck done={isDone} now={ticked}>{wish.title}</Struck>
-          </p>
-          {wish.notes && <Truncate as="p" lines={2} className="mt-0.5 text-meta text-fg-muted">{wish.notes}</Truncate>}
-        </div>
+          </span>
+          {wish.notes && <Truncate lines={2} className="mt-0.5 text-meta text-fg-muted">{wish.notes}</Truncate>}
+        </button>
 
         {/* One menu at every width, so phones reach the same actions. */}
-        <RowMenu className="-mr-1 -mt-1 shrink-0">{() => (
+        <RowMenu label={`More for ${wish.title}`} className="-mr-1 -mt-1 shrink-0">{() => (
           <MenuItems anchor="bottom end"
             className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
@@ -81,7 +83,7 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
       <div className="flex items-center gap-1 border-t border-line pt-1.5">
         <button type="button" onClick={() => onStatus(isDone ? 'idea' : 'done')}
           className="btn-ghost btn-sm flex-1 justify-center">
-          {isDone ? <><Undo2 aria-hidden className="h-4 w-4" /> Not done yet</> : <><Check aria-hidden className="h-4 w-4" /> Done</>}
+          {isDone ? <><Undo2 aria-hidden className="h-4 w-4" /> Reopen</> : <><Check aria-hidden className="h-4 w-4" /> Done</>}
         </button>
         {!isClosed && (
           // THE Plan helper: a new plan linked to the wish, or "Planned 28.11.2026" that opens its open plan.

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ListVideo } from 'lucide-react'
 import { SortPick } from '../../../shared/components/ListBar'
-import { EmptyLine, EmptyState, RowList, Skeleton } from '../../../shared/ui'
+import { Button, EmptyLine, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTmdbBasic } from '../hooks/useTMDB'
@@ -81,7 +81,7 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
         {sorts.length > 1 && <SortPick value={sort} options={sorts.map(value => ({ value, label: SORT[value][0], short: SORT[value][1] }))} onChange={setSort} className="ml-auto" />}
       </div>
       {shown.length === 0 ? (
-        <EmptyLine>Nothing matches this filter.</EmptyLine>
+        <EmptyLine action={<Button size="sm" tip="Clear the filter" onClick={() => setFilter('all')}>Clear</Button>}>No titles match</EmptyLine>
       ) : (
         <RowList as="ul" scope={`${filter} ${sort}`} className={POSTER_GRID}>
           {shown.map(r => (

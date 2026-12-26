@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eraser, Save } from 'lucide-react'
+import { Save, Trash2 } from 'lucide-react'
 import { Button, SegmentedControl } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { FailedRead } from '../../../shared/components/FailedRead'
@@ -77,9 +77,9 @@ function KeyDatesForm({ stored }: { stored: KeyDates | null }) {
           Save
         </Button>
         {stored && (
-          <Button size="sm" variant="ghost" icon={<Eraser />} loading={clear.busy} tip="Clear: forget the key's dates (no more warnings)"
-            onClick={() => clear.run([stored.id], { title: 'Clear the key dates?', message: `Ends ${formatDate(stored.ends_on)}: no more warnings about it.`, done: 'Key dates cleared' })}>
-            Clear
+          <Button size="sm" variant="ghost" icon={<Trash2 />} loading={clear.busy} tip="Delete: forget the key's dates (no more warnings)"
+            onClick={() => clear.run([stored.id], { title: 'Delete the key dates?', message: `Ends ${formatDate(stored.ends_on)}: no more warnings about it.`, done: 'Key dates deleted' })}>
+            Delete
           </Button>
         )}
       </div>

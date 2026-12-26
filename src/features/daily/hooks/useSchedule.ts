@@ -17,6 +17,8 @@ import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { BLOCK_EVENT_RESET, SERIES_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { qk, STALE } from '../../../shared/query'
+import { toast } from '../../../app/store'
+import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { repeatDayKeys, repeatDayTitlesOn, repeatDaysOn, repeatsToDoOn } from '../dayItems'
 import { spanLastDay } from '../../items/itemRules'
@@ -202,22 +204,24 @@ export function useTrainingDayTasks(from: string, to: string, { enabled = true }
 // task behaviour; the only cross-table effects left are the one-way task-title
 // trigger and task_id's ON DELETE CASCADE).
 //
-// Covers postpone (+30m / +1d) and the plan editor's own block writes.
-// `report: false` for the plan editor, which reports the whole save itself.
-//
-// Real gap fixed (migration 077): this used to silently drop
-// duration_minutes/category/color even though the
-// underlying API function already accepted them. Every field now passes through.
-export function useUpdateTimeBlock({ report = true }: { report?: boolean } = {}) {
+/** A slot with no task, 30 minutes later or to the next day: "Gym moved to 18:00 · Undo". `back`: what Undo puts back
+ *  (the start or the day it had); null: no Undo (an iPhone event). */
+export function useMoveSlot() {
+  const undo = useMutationWithFeedback({
+    action:         'move_time_block_undo',
+    mutationFn:     ({ id, back }: { id: string; title: string; back: UpdateTimeBlockInput }) => updateTimeBlock(id, back),
+    successMessage: (_r, { title }) => `${title} is back`,
+    invalidates:    ['taskGraph'],
+  })
   return useMutationWithFeedback({
-    action:      'update_time_block',
-    mutationFn:  ({ id, patch }: { id: string; patch: UpdateTimeBlockInput; dateStr?: string; newDateStr?: string }) =>
-      updateTimeBlock(id, patch),
-    successMessage: (_r, { patch }) => (!report ? undefined
-      : patch.date !== undefined ? 'Slot moved to another day'
-      : patch.start_time !== undefined ? 'Slot moved'
-      : patch.title !== undefined ? 'Slot renamed'
-      : 'Slot saved'),
+    action:      'move_time_block',
+    mutationFn:  ({ id, patch }: { id: string; title: string; patch: { start_time: string } | { date: string }; back: UpdateTimeBlockInput | null }) => updateTimeBlock(id, patch),
+    silent:      'its own toast, with Undo where it can be put back',
+    onSuccess:   (_r, { id, title, patch, back }) => {
+      const said = `${title} moved to ${'date' in patch ? formatDate(patch.date) : patch.start_time.slice(0, 5)}`
+      if (back) toast.undo(said, () => undo.mutate({ id, title, back }))
+      else toast.success(said)
+    },
     invalidates: ['taskGraph'],
   })
 }

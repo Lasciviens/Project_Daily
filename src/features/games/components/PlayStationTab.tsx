@@ -2,12 +2,13 @@ import { useState, useMemo, useCallback } from 'react'
 import { differenceInCalendarDays } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Gamepad2 } from 'lucide-react'
+import { Gamepad2, SearchX } from 'lucide-react'
 import {
   usePsnStatus, usePsnProfile, usePsnPlayedGames, usePsnPurchasedGames, usePsnTitles,
 } from '../hooks/usePlayStation'
 import { PsnGameModal } from './PsnGameModal'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
+import { ProviderGridSkeleton } from './ProviderSkeletons'
 import { parsePlayDurationMinutes, isPsnReauthRequired, type PsnPlayedGame, type PsnTrophyTitle } from '../api/psnApi'
 import {
   mergeOwnership, psnKind, isHiddenEntry, visibleEntries, countHidden,
@@ -25,7 +26,7 @@ import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
-import { EmptyState, ProgressBar, RefreshButton, SwitchLine } from '../../../shared/ui'
+import { Button, EmptyState, ProgressBar, RefreshButton, Skeleton, SwitchLine } from '../../../shared/ui'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 import { num } from '../../../shared/utils/number'
 import { daysAgo } from '../../../shared/utils/dayWords'
@@ -54,6 +55,8 @@ const SORTS: readonly SortChoice<SortKey>[] = [
 function relativeDay(iso?: string): string | null {
   return iso ? daysAgo(differenceInCalendarDays(new Date(), new Date(iso))) : null
 }
+
+const GRID = 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3'
 
 function GameCard({ game, ownership, onOpen }: {
   game: PsnPlayedGame
@@ -222,7 +225,7 @@ function ConnectedView() {
           {avatar && <img src={avatar} alt="" className="w-11 h-11 rounded-control border border-line" />}
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-body font-bold text-fg">{p?.onlineId ?? (profile.isLoading ? 'Loading…' : 'PlayStation')}</p>
+              <p className="text-body font-bold text-fg">{p?.onlineId ?? (profile.isLoading ? <Skeleton className="my-0.5 h-4 w-28" /> : 'PlayStation')}</p>
               {p?.isPlus && (
                 <span className="chip">PS Plus</span>
               )}
@@ -251,11 +254,11 @@ function ConnectedView() {
 
       {view === 'library' && (
         <>
-          {/* A spinner only when there is genuinely nothing to show. With a
+          {/* Grey cards only when there is genuinely nothing to show. With a
               saved library the grid paints immediately and the refresh runs
               behind it. */}
           {played.isLoading && sourceGames.length === 0 && (
-            <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>
+            <ProviderGridSkeleton what="your PlayStation games" className={GRID} shape="aspect-square w-full" />
           )}
           {played.error && sourceGames.length === 0 && <LoadError error={played.error} what="your PlayStation games" />}
           {!played.isLoading && !played.error && games.length === 0 && sourceGames.length === 0 && (
@@ -326,7 +329,10 @@ function ConnectedView() {
                   ⚠ PS Plus data {purchased.data?.note?.startsWith('partial') ? 'loaded only partially' : 'could not be loaded'} — badges may be missing.
                 </p>
               )}
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+              {games.length === 0 && search.trim() !== '' && (
+                <EmptyState bordered icon={<SearchX />} title="No games match" action={<Button tip="Clear the search" onClick={() => setSearch('')}>Clear</Button>} />
+              )}
+              <div className={GRID}>
                 {games.map(g => (
                   <GameCard key={g.titleId} game={g} ownership={ownershipByTitleId.get(g.titleId)}
                     onOpen={() => setOpenGame(g)} />
@@ -339,12 +345,12 @@ function ConnectedView() {
 
       {view === 'trophies' && (
         <>
-          {titles.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading trophies…</div>}
+          {titles.isLoading && <ProviderGridSkeleton what="your trophies" className={GRID} shape="aspect-square w-full" />}
           {titles.error && <LoadError error={titles.error} what="your trophies" />}
           {(titles.data?.length ?? 0) > 0 && (
             <>
               <p className="text-meta text-fg-muted mb-3">{titles.data!.length} games</p>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+              <div className={GRID}>
                 {titles.data!.map(t => (
                   <TrophyCard key={t.npCommunicationId} title={t} onOpen={() => setOpenTitle(t)} />
                 ))}
@@ -476,7 +482,7 @@ export function PlayStationTab() {
   const hasSaved = dbGames.length > 0
 
   if (!hasSaved) {
-    if (status.isLoading || dbLoading) return <div className="text-body text-fg-muted py-12 text-center">Checking connection…</div>
+    if (status.isLoading || dbLoading) return <ProviderGridSkeleton what="your PlayStation games" className={GRID} shape="aspect-square w-full" />
     if (!status.data?.connected) return <NotConnected />
     if (isPsnReauthRequired(profile.error)) {
       return <NotConnected expired detail={profile.error.sonyMessage} />

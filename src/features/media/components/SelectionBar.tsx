@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ChevronUp, Heart, Trash2 } from 'lucide-react'
+import { ChevronUp, Heart, X } from 'lucide-react'
 import { useToastStore } from '../../../app/store'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useHistoryDismiss } from '../../../shared/hooks/useHistoryDismiss'
@@ -81,9 +81,9 @@ export function SelectionBar({ picked, shown, onAll, onNone, onDone, onSettle }:
             ))}
           </MenuItems>
         </Menu>
-        <Button size="sm" disabled={off} icon={<Heart className={cx(favorites && 'fill-current text-danger')} />} tip={favorites ? 'Favorite — take all of them off' : 'Favorite — all of them'} onClick={() => { void many.setFavorite(titles, !favorites) }} />
+        <Button size="sm" disabled={off} icon={<Heart className={cx(favorites && 'fill-current text-danger')} />} tip={favorites ? 'Favourite — take all of them off' : 'Favourite — all of them'} onClick={() => { void many.setFavorite(titles, !favorites) }} />
         <AddToListMenu items={titles.map(t => ({ type: t.type === 'movie' ? 'movie' : 'show', tmdb: t.tmdb, title: t.title }))} queue disabled={off} onAdded={() => onSettle(titles.map(t => t.key))} />
-        <Button size="sm" variant="ghost" disabled={off} className="text-danger" icon={<Trash2 />} tip="Remove from the library" onClick={() => { void many.remove(titles) }}><span className="hidden @[26rem]:inline">Remove</span></Button>
+        <Button size="sm" variant="ghost" disabled={off} className="text-danger" icon={<X />} tip="Remove from the library" onClick={() => { void many.remove(titles) }}><span className="hidden @[26rem]:inline">Remove</span></Button>
       </div>
     </div>
   )

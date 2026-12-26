@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { ArrowLeft, BookOpen, Tablet } from 'lucide-react'
-import { Card, EmptyState, ProgressBar, RowList, TonePill, Truncate } from '../../../../shared/ui'
+import { ArrowLeft, BookOpen, SearchX, Tablet } from 'lucide-react'
+import { Button, Card, EmptyState, ProgressBar, RowList, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { booksWith, collectionProgress, facets, type Facet, type FacetKind } from '../../libraryFacets'
 import { matchesSearch } from '../../readingAggregate'
@@ -16,8 +16,8 @@ const NOUN: Record<FacetKind, { one: string; many: string; empty: string }> = {
 }
 
 /** Every author / collection / category / subject as a card; one opens to its books. */
-export function FacetView({ books, kind, open, onOpen, query }: {
-  books: Book[]; kind: FacetKind; open: string | null; onOpen: (key: string | null) => void; query: string
+export function FacetView({ books, kind, open, onOpen, query, onClear }: {
+  books: Book[]; kind: FacetKind; open: string | null; onOpen: (key: string | null) => void; query: string; onClear: () => void
 }) {
   const list = useMemo(() => facets(books, kind), [books, kind])
   const picked = open ? list.find(f => f.key === open) ?? null : null
@@ -25,6 +25,7 @@ export function FacetView({ books, kind, open, onOpen, query }: {
   const q = query.trim().toLowerCase()
   const shown = q ? list.filter(f => f.label.toLowerCase().includes(q) || f.books.some(b => matchesSearch(b, query))) : list
   if (list.length === 0) return <EmptyState bordered icon={<BookOpen />} title={`No ${NOUN[kind].many} yet`} description={NOUN[kind].empty} />
+  if (shown.length === 0) return <EmptyState bordered icon={<SearchX />} title={`No ${NOUN[kind].many} match`} action={<Button tip="Clear the search" onClick={onClear}>Clear</Button>} />
   return (
     <Card>
       <p className="mb-3 text-meta text-fg-muted">{shown.length} {shown.length === 1 ? NOUN[kind].one.toLowerCase() : NOUN[kind].many}</p>

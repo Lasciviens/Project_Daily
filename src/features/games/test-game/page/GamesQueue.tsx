@@ -74,7 +74,7 @@ export function GamesQueue({ lib, frame, phone }: { lib: TestGameLibrary; frame:
         : lib.games.length === 0 ? <LibraryEmpty />
         : list.visible.length > 0 ? <TgQueueView games={list.visible} ranks={frame.ranks} onOpen={open} onPlan={plan} />
         : narrowed ? (
-          <EmptyState bordered icon={<SearchX />} title="No queued games match" description="The search or the filters leave nothing here."
+          <EmptyState bordered icon={<SearchX />} title="No queued games match"
             action={<Button tip="Clear the search and the filters" onClick={() => { clearFilters(); setSearch('') }}>Clear</Button>} />
         ) : (
           <EmptyState bordered icon={<ListVideo />} title="Your play queue is empty" description="Open any game and choose Add to queue to line up what to play next."
