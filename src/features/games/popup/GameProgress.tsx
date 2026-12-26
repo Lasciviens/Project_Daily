@@ -1,13 +1,13 @@
 import { useRef } from 'react'
 import { CalendarDays, Timer, X } from 'lucide-react'
+import { StarRating } from '../../../shared/components/StarRating'
 import { ToneDot } from '../../../shared/ui'
 import { haptic } from '../../../shared/utils/haptics'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
 import { formatPlaytime } from '../api/playtimeFormat'
 import { PLAY_STATUS_TONE } from '../playStatusTones'
-import { STATUS_TEXT, formatDay, formatStars, lastPlayedIso, playSeconds, type TgGame } from '../test-game/testGameModel'
+import { STATUS_TEXT, formatDay, lastPlayedIso, playSeconds, type TgGame } from '../test-game/testGameModel'
 import { useDetailState } from '../test-game/components/TgDetailState'
-import { TgStars } from '../test-game/components/TgStars'
 import type { PlayStatus } from '../types'
 import { useTapGuard } from './useTapGuard'
 
@@ -16,7 +16,7 @@ const CHIP = 'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full borde
 
 /** What the owner does with a game: how long and when it was played, its status, its stars. One tap writes, so only a meant one does (useTapGuard). */
 export function GameProgress({ game }: { game: TgGame }) {
-  const { status, hiddenByStatus, autoHidden, stars, setStatus, setStars } = useDetailState(game)
+  const { status, hiddenByStatus, autoHidden, rating, setStatus, setRating } = useDetailState(game)
   const box = useRef<HTMLDivElement>(null)
   const guard = useTapGuard(box)
   const seconds = playSeconds(game) ?? 0
@@ -62,10 +62,7 @@ export function GameProgress({ game }: { game: TgGame }) {
       </section>
       <div className="flex min-h-[44px] items-center justify-between gap-2">
         <h3 className="section-label">Your rating</h3>
-        <span className="flex items-center gap-2">
-          <TgStars stars={stars} size={24} onChange={setStars} />
-          <span className={`min-w-[1.75rem] text-right text-lead tabular-nums ${stars == null ? 'text-fg-faint' : 'font-bold text-fg'}`}>{stars == null ? '—' : formatStars(stars)}</span>
-        </span>
+        <StarRating value={rating} onChange={setRating} onClear={() => setRating(null)} />
       </div>
     </div>
   )

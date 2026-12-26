@@ -1,5 +1,5 @@
 import { formatPlaytime } from '../../api/playtimeFormat'
-import { playSeconds, starsFromRating, type TgGame } from '../testGameModel'
+import { playSeconds, ratingOf, type TgGame } from '../testGameModel'
 import type { TgaKpis, TgaTile } from './tgAnalyticsModel'
 import { fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
 
@@ -28,8 +28,8 @@ export function drillFigure(kind: TgaTile, games: TgGame[]): string {
     return secs > 0 ? `${formatPlaytime(secs / 60)} · ${count}` : count
   }
   if (kind === 'rating' && games.length) {
-    const avg = games.reduce((n, g) => n + (starsFromRating(g.rating) ?? 0), 0) / games.length
-    return `${(Math.round(avg * 100) / 100).toFixed(1)} average · ${count}`
+    const avg = games.reduce((n, g) => n + (ratingOf(g.rating) ?? 0), 0) / games.length
+    return `${(Math.round(avg * 100) / 100).toFixed(1)}/10 average · ${count}`
   }
   return count
 }

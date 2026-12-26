@@ -3,7 +3,7 @@
 
 import { formatDate, formatDayMonth } from '../../../../shared/utils/dateFormat'
 import { isRealSession } from '../../gameStats'
-import { lastPlayedIso, playSeconds, starsFromRating, type TgGame } from '../testGameModel'
+import { lastPlayedIso, playSeconds, ratingOf, type TgGame } from '../testGameModel'
 import { isCompletion, type TgaWindow, windowEnd, windowStart } from './tgAnalyticsModel'
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -15,7 +15,7 @@ export interface TgaColumn {
   tick: string
   /** A second axis line — the year under months, the month under days — shown where it changes. */
   group?: string
-  /** Tooltip and table heading — "September 2026", "12 Sep 2026", "4.5 stars". */
+  /** Tooltip and table heading — "September 2026", "12 Sep 2026", "8 of 10". */
   full: string
   count: number
 }
@@ -179,19 +179,19 @@ export function activitySeries(games: TgGame[], period: TgaWindow, today: number
 }
 
 /**
- * Personal ratings in half-star steps. A rating between steps (a legacy 9.5 is
- * 4.75 stars) counts in the step below — never rounded up into a rating
- * nobody gave. A zero column appears only when a zero rating exists.
+ * Personal ratings, a column per point out of 10. One between two (a legacy 9.5)
+ * counts in the point below — never rounded up into a rating nobody gave. A
+ * zero column appears only when a zero rating exists.
  */
 export function ratingSeries(games: TgGame[]): { columns: TgaColumn[]; rated: number; median: number | null } {
-  const steps = Array.from({ length: 11 }, (_, i) => i / 2)
+  const steps = Array.from({ length: 11 }, (_, i) => i)
   const counts = new Map<number, number>(steps.map(s => [s, 0]))
   const all: number[] = []
   for (const g of games) {
-    const stars = starsFromRating(g.rating)
-    if (stars == null) continue
-    all.push(stars)
-    const step = Math.floor(stars * 2) / 2
+    const rating = ratingOf(g.rating)
+    if (rating == null) continue
+    all.push(rating)
+    const step = Math.floor(rating)
     counts.set(step, (counts.get(step) ?? 0) + 1)
   }
   all.sort((a, b) => a - b)
@@ -201,8 +201,8 @@ export function ratingSeries(games: TgGame[]): { columns: TgaColumn[]; rated: nu
     .filter(s => s > 0 || (counts.get(0) ?? 0) > 0)
     .map(s => ({
       key: String(s),
-      tick: Number.isInteger(s) ? `${s}★` : '',
-      full: `${s === 1 ? '1 star' : `${s} stars`}`,
+      tick: String(s),
+      full: `${s} of 10`,
       count: counts.get(s) ?? 0,
     }))
   return { columns, rated: all.length, median }

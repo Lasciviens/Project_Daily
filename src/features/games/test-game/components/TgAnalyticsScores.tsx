@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Star, Trophy } from 'lucide-react'
-import { formatStars } from '../testGameModel'
+import { formatRating } from '../testGameModel'
 import type { scoreSeries } from './tgAnalyticsMore'
 import type { ratingSeries } from './tgAnalyticsSeries'
 import { fmtInt, plural } from './tgAnalyticsFormat'
@@ -14,8 +14,8 @@ const NOTE = 'mt-3 text-meta leading-relaxed text-fg-muted'
 
 /**
  * Two views of how games rate: the community's 0–100 score (ES-DE's scraped
- * rating or ScreenScraper's note) in ten-point steps, or your own stars in
- * half-star steps. Opens on the community view until you've rated five games.
+ * rating or ScreenScraper's note) in ten-point steps, or your own, point by
+ * point out of 10. Opens on the community view until you've rated five games.
  */
 export function TgAnalyticsScores({ ratings, scores, className = '' }: {
   ratings: ReturnType<typeof ratingSeries>
@@ -27,7 +27,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
   const community = view === 'community'
   const meta = community
     ? scores.scored ? `${fmtInt(scores.scored)} scored · median ${scores.median}/100` : undefined
-    : ratings.rated ? `${plural(ratings.rated, 'rated game')} · median ${formatStars(ratings.median)}` : undefined
+    : ratings.rated ? `${plural(ratings.rated, 'rated game')} · median ${formatRating(ratings.median)}/10` : undefined
 
   return (
     <TgAnalyticsCard label="Ratings" meta={meta} className={className}>
@@ -48,7 +48,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
         ) : ratings.rated ? (
           <TgAnalyticsColumns
             columns={ratings.columns} height={HEIGHT} allTicks noun={{ one: 'game', many: 'games' }}
-            caption="Games per personal rating, in half-star steps"
+            caption="Games per personal rating, out of 10"
           />
         ) : (
           <TgAnalyticsEmpty icon={Star} title="No ratings yet" hint="Rate a game with the stars in its detail panel." />
@@ -56,7 +56,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
       </div>
       {/* One line in both views, so switching never makes the card jump. */}
       <p className={NOTE}>
-        {community ? 'Community scores come from ES-DE and ScreenScraper (0–100).' : 'Your own ratings, in half-star steps.'}
+        {community ? 'Community scores come from ES-DE and ScreenScraper (0–100).' : 'Your own ratings, out of 10.'}
       </p>
     </TgAnalyticsCard>
   )

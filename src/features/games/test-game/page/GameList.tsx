@@ -1,12 +1,13 @@
 import { memo } from 'react'
-import { ArrowDown, ArrowUp, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import { StarIcon } from '../../../../shared/components/StarRating'
 import { ToneDot, Truncate } from '../../../../shared/ui'
 import { formatPlaytime } from '../../api/playtimeFormat'
 import { formatLength } from '../../igdb/igdbMatch'
 import { PLAY_STATUS_TONE } from '../../playStatusTones'
 import type { PlayStatus } from '../../types'
 import {
-  extraVariants, formatDay, formatStars, gameLengthSeconds, lastPlayedIso, platformInfo, playCount, playSeconds, starsFromRating, subtitleParts,
+  extraVariants, formatDay, formatRating, gameLengthSeconds, lastPlayedIso, platformInfo, playCount, playSeconds, ratingOf, subtitleParts,
   type TgGame, type TgSort,
 } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
@@ -24,7 +25,7 @@ const WIDE = 'hidden @[72rem]:block'
 
 const Row = memo(function Row({ game, tabIndex, onOpen }: { game: TgGame; tabIndex: number; onOpen: (id: string) => void }) {
   const seconds = playSeconds(game)
-  const stars = starsFromRating(game.rating)
+  const rating = ratingOf(game.rating)
   const launches = playCount(game)
   const length = formatLength(gameLengthSeconds(game))
   const status = cardStatus(game)
@@ -49,9 +50,9 @@ const Row = memo(function Row({ game, tabIndex, onOpen }: { game: TgGame; tabInd
       <span data-tone={tone} className="tone-text flex min-w-0 items-center gap-1.5 font-medium">
         <ToneDot tone={tone} /><Truncate>{status.label}</Truncate>
       </span>
-      {stars == null
+      {rating == null
         ? <span aria-label="Not rated" className="text-fg-faint">—</span>
-        : <span className="flex items-center gap-1"><Star aria-hidden className="h-3.5 w-3.5 fill-star text-star" strokeWidth={0} />{formatStars(stars)}</span>}
+        : <span className="flex items-center gap-1"><StarIcon />{formatRating(rating)}</span>}
       <span className={MID}>{seconds == null ? '—' : formatPlaytime(seconds / 60)}</span>
       <span className={MID}>{formatDay(lastPlayedIso(game))}</span>
       <span className={MID} title={length ? 'How long to beat (IGDB)' : undefined}>{length ?? '—'}</span>
