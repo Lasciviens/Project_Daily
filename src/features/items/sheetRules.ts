@@ -14,7 +14,6 @@ import type { GoogleTarget, ItemInput, RepeatInput } from './itemTypes'
 import type { QuickAddResult, QuickRepeat } from './quickAdd'
 import type { TaskDomain } from '../todo/types'
 import { afterDoneText } from '../todo/afterDone'
-import { likeFields, type EarlierItem } from './earlierItems'
 import { repeatSummary, weekdayOfIso } from '../daily/recurrence'
 import { formatWeekdayDate } from '../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../shared/utils/formatDuration'
@@ -156,20 +155,17 @@ export function readAsParts(parse: QuickAddResult, start: string): string[] {
  * this device has a Google connection. Without one, an item with a time in an
  * area that goes to Apple Calendar goes there (`appleArea`, 03.11.2026 — it
  * used to be saved with no calendar, so its event never went); anything else
- * stays on no calendar, as before. Null when there is no title. `like`: an earlier item picked from the list while
- * typing (256) — its area, priority, labels, category, length, list and rule come along; what the text says wins.
+ * stays on no calendar, as before. Null when there is no title.
  */
 export function itemFromQuickAdd(
   text: string, parse: QuickAddResult | null, today: string, googleConnected: boolean, appleArea = false, domain: TaskDomain = 'personal',
-  like: EarlierItem | null = null,
 ): ItemInput | null {
   const title = (parse ? parse.title : text).trim()
   if (!title) return null
   const date = parse?.date ?? today
   const time = parse?.time ?? null
   const repeat = parse?.repeat ? repeatInputFromColumns(repeatFromQuick(parse.repeat, date), date) : null
-  const google = googleConnected ? defaultGoogleTarget({ time, repeat }) : appleArea && time ? 'calendar' : 'none'
-  const item: ItemInput = {
+  return {
     title,
     domain,
     priority: 'medium',
@@ -177,8 +173,7 @@ export function itemFromQuickAdd(
     time,
     durationMinutes: time ? parse?.durationMinutes ?? null : null,
     repeat,
-    google,
+    google: googleConnected ? defaultGoogleTarget({ time, repeat }) : appleArea && time ? 'calendar' : 'none',
     ...(parse?.afterDone ? { repeatAfter: parse.afterDone } : {}),
   }
-  return like ? { ...item, ...likeFields(like, item, hasGoogleTasks(google)) } : item
 }

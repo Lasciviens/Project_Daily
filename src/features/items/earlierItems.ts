@@ -64,8 +64,15 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** A picked one counts while the title is still its own: other words are another item. */
 export const stillLike = (picked: EarlierItem | null, title: string): EarlierItem | null => (picked && same(picked.title, title) ? picked : null)
 
-/** What a picked one brings to a quick add, beside its title: never its day. Set days or a length in the text beat its rule and its length. */
-export function likeFields(e: EarlierItem, item: Pick<ItemInput, 'time' | 'durationMinutes' | 'repeat' | 'repeatAfter'>, onTasks: boolean): Partial<ItemInput> {
+/** What the text itself says of the item. */
+type Said = Pick<ItemInput, 'time' | 'durationMinutes' | 'repeatAfter'> & { repeat?: unknown; google?: ItemInput['google'] }
+
+/**
+ * A quick add like a picked earlier one: its area, priority, labels, category, length, Google Tasks list and after-done rule —
+ * never its day. Set days or a length in the text beat its rule and its length.
+ */
+export const likeEarlier = (e: EarlierItem, item: ItemInput): ItemInput => ({ ...item, ...likeFields(e, item) })
+function likeFields(e: EarlierItem, item: Said): Partial<ItemInput> {
   const rule = item.repeat || item.durationMinutes ? null : item.repeatAfter ?? e.repeatAfter
   return {
     domain: e.domain, priority: e.priority,
@@ -73,17 +80,19 @@ export function likeFields(e: EarlierItem, item: Pick<ItemInput, 'time' | 'durat
     ...(e.category ? { category: e.category, ...(item.repeat ? {} : { details: { category: e.category } }) } : {}),
     durationMinutes: item.durationMinutes ?? (item.time && !rule ? e.durationMinutes : null),
     ...(rule ? { repeatAfter: rule } : {}),
-    ...(onTasks && e.googleTasklistId ? { googleTaskList: e.googleTasklistId } : {}),
+    ...((item.google === 'tasks' || item.google === 'both') && e.googleTasklistId ? { googleTaskList: e.googleTasklistId } : {}),
   }
 }
 
-/** What it brings, in words, for the line under a quick add: "Work · High · #Kitchen · 4 weeks after done". */
-export function likeParts(e: EarlierItem, item: Pick<ItemInput, 'durationMinutes' | 'repeatAfter'> | null): string[] {
+/** What it brings, in words, for the line under a quick add: "Work · High priority · #Kitchen · 4 weeks after done". A length
+ *  or a rule the text itself says is on its Read as line already. */
+export function likeParts(e: EarlierItem, read: Said): string[] {
+  const item = likeFields(e, read)
   return [
     DOMAIN_LABEL[e.domain],
     ...(e.priority === 'medium' ? [] : [priorityWord(e)]),
     ...e.labels.map(l => `#${l}`),
-    ...(item?.durationMinutes ? [formatDurationMinutes(item.durationMinutes)] : []),
-    ...(item?.repeatAfter ? [afterDoneText(item.repeatAfter)] : []),
+    ...(item.durationMinutes && !read.durationMinutes ? [formatDurationMinutes(item.durationMinutes)] : []),
+    ...(item.repeatAfter && !read.repeatAfter ? [afterDoneText(item.repeatAfter)] : []),
   ]
 }

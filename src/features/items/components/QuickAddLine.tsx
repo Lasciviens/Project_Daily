@@ -1,14 +1,46 @@
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { History, SquarePen } from 'lucide-react'
 import { AddLine } from '../../../shared/components/AddLine'
 import { entityModal } from '../../../shared/modals'
 import { IconButton, MetaLine } from '../../../shared/ui'
 import type { TaskDomain } from '../../todo/types'
-import { likeFields, likeParts, stillLike, type EarlierItem } from '../earlierItems'
+import { lazyPart } from '../../../shared/utils/lazyPage'
+import { whenSettled } from '../../../shared/utils/whenIdle'
+import { likeEarlier, likeParts, stillLike, type EarlierItem } from '../earlierItems'
 import { parseQuickAdd } from '../quickAdd'
 import { useQuickAdd } from '../useQuickAdd'
-import { EarlierField } from './EarlierField'
 import { ReadAsLine } from './ReadAsLine'
+
+const EarlierField = lazyPart('EarlierField', () => import('./EarlierField').then(m => m.EarlierField))
+
+/** Whether the field may offer earlier items: its list's code comes once the page has its data (it is no part of the page's
+ *  first download). Until then the plain field stands there; a cursor in it stays when the other takes its place. */
+function useOffers(field: RefObject<HTMLInputElement | null>): boolean {
+  const qc = useQueryClient()
+  const [offers, setOffers] = useState(EarlierField.isLoaded)
+  const cursor = useRef<number | null>(null)
+  useEffect(() => {
+    if (offers) return
+    let here = true
+    const stop = whenSettled(qc, () => {
+      void EarlierField.preload().then(() => {
+        if (!here || !EarlierField.isLoaded()) return
+        const f = field.current
+        cursor.current = f && f === document.activeElement ? f.selectionStart ?? f.value.length : null
+        setOffers(true)
+      })
+    })
+    return () => { here = false; stop() }
+  }, [offers, qc, field])
+  useLayoutEffect(() => {
+    if (!offers || cursor.current === null) return
+    field.current?.focus({ preventScroll: true })
+    field.current?.setSelectionRange(cursor.current, cursor.current)
+    cursor.current = null
+  }, [offers, field])
+  return offers
+}
 
 /**
  * The quick add of a page (Home's day card, Work's bar): "Gym 17:30 1h every Mon" is read as it is typed and added at once
@@ -38,12 +70,14 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
   const quick = useQuickAdd(domain, like)
   const field = useRef<HTMLInputElement>(null)
   const below = useRef<HTMLDivElement>(null)
+  const offers = useOffers(field)
 
+  const type = (t: string) => { setText(t); if (!t.trim()) { setKeepText(false); setPicked(null) } }
   const clear = () => { setText(''); setKeepText(false); setPicked(null) }
   function add() {
     // The hook says the result (and any error). The line empties once it is saved, or kept to be sent later; a refused
     // one keeps its words, and so does one typed meanwhile.
-    void quick.add(text, parse, day).then(added => {
+    void quick.add(text, parse, day, like ? item => likeEarlier(like, item) : undefined).then(added => {
       if (!added) return
       setText(now => (now === text ? '' : now))
       setKeepText(false)
@@ -63,14 +97,14 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
     setPicked(e)
   }
 
-  const read = { time: parse?.time ?? null, durationMinutes: parse?.durationMinutes ?? null, repeat: null, repeatAfter: parse?.afterDone ?? null }
+  const said = { time: parse?.time ?? null, durationMinutes: parse?.durationMinutes ?? null, repeat: parse?.repeat, repeatAfter: parse?.afterDone }
   const lines = (parse || like) && (
     <div ref={below} className={linesClassName ?? 'flex flex-col gap-1'}>
       {parse && <ReadAsLine parse={parse} start={day} onKeepText={() => setKeepText(true)} />}
       {like && (
         <div className="flex min-w-0 items-start gap-1.5 text-meta text-fg-muted" aria-live="polite">
           <History className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600" aria-hidden />
-          <p className="min-w-0 flex-1 break-words">Like last time: <MetaLine as="span" items={likeParts(like, parse?.repeat ? null : { durationMinutes: null, repeatAfter: null, ...likeFields(like, read, false) })} /></p>
+          <p className="min-w-0 flex-1 break-words">Like last time: <MetaLine as="span" items={likeParts(like, said)} /></p>
           <button type="button" onClick={() => setPicked(null)} className="shrink-0 font-semibold text-accent-600 hover:underline" title="Clear — add it as a plain item">Clear</button>
         </div>
       )}
@@ -79,9 +113,9 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
   return (
     <>
       <AddLine
-        value={text} onChange={t => { setText(t); if (!t.trim()) { setKeepText(false); setPicked(null) } }} onAdd={add} busy={quick.busy} disabled={!title}
+        value={text} onChange={type} onAdd={add} inputRef={field} busy={quick.busy} disabled={!title}
         label={label} placeholder={placeholder} name={name} className={className}
-        field={props => <EarlierField {...props} value={text} title={title} onPick={pick} field={field} below={below} onChange={t => { setText(t); if (!t.trim()) { setKeepText(false); setPicked(null) } }} />}
+        field={offers ? props => <EarlierField {...props} value={text} title={title} onChange={type} onPick={pick} field={field} below={below} /> : undefined}
         extras={toScreen && <IconButton label={text.trim() ? 'Open it in the item screen' : 'New item'} bordered onClick={() => { quick.open(text, keepText, day); clear() }}><SquarePen /></IconButton>}
       >
         {!linesClassName && lines}

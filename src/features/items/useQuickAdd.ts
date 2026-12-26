@@ -12,11 +12,12 @@ import { describeSaved, itemWhenText } from './itemRules'
 import { itemOfTap, keptQuickAdd, tapOfItem } from './keptQuickAdd'
 import { itemFromQuickAdd } from './sheetRules'
 import type { EarlierItem } from './earlierItems'
+import type { ItemInput } from './itemTypes'
 import { useSaveItem } from './useItems'
 import type { QuickAddResult } from './quickAdd'
 import type { TaskDomain } from '../todo/types'
 
-/** `like`: an earlier item picked while typing (256) — what is added is like it (sheetRules.itemFromQuickAdd). */
+/** `like`: an earlier item picked while typing (256) — its area, and with `add`'s `shape` what else it brings (earlierItems). */
 export function useQuickAdd(domain: TaskDomain, like: EarlierItem | null = null) {
   // The result line names the calendar of the item's area (Work's is Work's).
   const calendarApp = useItemCalendarApp({ domain: like?.domain ?? domain, ...(like?.category ? { category: like.category } : {}) })
@@ -32,10 +33,11 @@ export function useQuickAdd(domain: TaskDomain, like: EarlierItem | null = null)
 
   /** Adds the text now, as read (`parse`: null = the words as typed). True once it is stored, or kept to be sent later;
    *  false when there was nothing to add or the save failed (the save's own toast said why). */
-  async function add(text: string, parse: QuickAddResult | null, day: string): Promise<boolean> {
+  async function add(text: string, parse: QuickAddResult | null, day: string, shape?: (item: ItemInput) => ItemInput): Promise<boolean> {
     // With no Google connection here, a timed item in an area on Apple Calendar still goes there (as Home's).
-    const input = itemFromQuickAdd(text, parse, day, googleConnected, calendarApp === 'apple', domain, like)
-    if (!input) return false
+    const read = itemFromQuickAdd(text, parse, day, googleConnected, calendarApp === 'apple', domain)
+    if (!read) return false
+    const input = shape ? shape(read) : read
     const tap = tapOfItem(input, googleConnected)
     try {
       if (tap && await kept.mutateAsync(tap) !== null) return true
