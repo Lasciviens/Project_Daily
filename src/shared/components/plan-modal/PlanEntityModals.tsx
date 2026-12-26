@@ -17,7 +17,7 @@
 //  A create request (no id) renders at once.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { UnifiedPlanModal } from './UnifiedPlanModal'
 import { useTaskById } from '../../../features/todo/hooks/useTodos'
@@ -30,7 +30,8 @@ import type { Task } from '../../../features/todo/types'
 import type { ScheduleBlock, TimeBlock } from '../../../features/daily/types'
 import { useTrainingPlanActions } from '../../../features/training/hooks/useTrainingPlanActions'
 import { repeatDayTaskQuery } from '../../../features/items/useWorkLog'
-import { isUnsent, UNSENT_TEXT } from '../../../features/items/unsentItems'
+import { isUnsent, unsentItem } from '../../../features/items/unsentItems'
+import { useUnsentItem } from '../../../features/items/useUnsentItem'
 import { todayStr } from '../../utils/dateUtils'
 
 /** A training session's Delete is the session's own (asks, deletes task +
@@ -115,14 +116,36 @@ function useRepeatDayOf(task: Task | undefined, slot: { slot: TimeBlock | null |
   return { waiting, plan: isDay ? plan : undefined, day: isDay ? day : null }
 }
 
-export function TaskEntityModal({ request, onClose }: EntityModalProps<'task'>) {
+/** Added here and still on its way (keptQuickAdd): the database has no item with this id, so the waiting one is edited. */
+function WaitingItemModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const [was] = useState(() => unsentItem(id))
+  const { change, remove, can } = useUnsentItem()
+  // On its way or sent already: said before anything is typed.
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let here = true
+    void can(id).then(ok => { if (here) { if (ok) setReady(true); else onClose() } })
+    return () => { here = false }
+    // Asked once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  return was && ready && (
+    <UnifiedPlanModal open onClose={onClose} mode="task" waiting={{ tap: was.input, onChange: tap => change(id, tap) }} onDeleteOverride={() => remove(id)} />
+  )
+}
+
+export function TaskEntityModal(props: EntityModalProps<'task'>) {
+  const { id } = props.request
+  return id && isUnsent(id) ? <WaitingItemModal id={id} onClose={props.onClose} /> : <StoredTaskModal {...props} />
+}
+
+function StoredTaskModal({ request, onClose }: EntityModalProps<'task'>) {
   const { id, defaults, config, source, onSaved } = request
   const query = useTaskById(id)
   const task = useFirstLoaded(query.data, query)
   const slot = useTaskSlot(task?.id)
   const repeatDay = useRepeatDayOf(task, slot)
-  // Added here and still on its way (keptQuickAdd): the database has no item with this id.
-  const load = !id ? {} : isUnsent(id) ? { loadError: { message: UNSENT_TEXT } } : !task ? loadStateOf(query, false, 'task')
+  const load = !id ? {} : !task ? loadStateOf(query, false, 'task')
     : repeatDay.waiting ? { loading: true } : loadStateOf(slot.query, slot.settled, 'item')
   const trainingDelete = useTrainingDelete(task, undefined)
   if (repeatDay.plan && repeatDay.day) {

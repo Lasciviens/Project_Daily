@@ -75,5 +75,12 @@ check('THEME makes it the default, quoting the owner, and names every raw list o
   && RAW_LISTS.every(f => theme.includes(path.basename(f, '.tsx'))), RAW_LISTS.filter(f => !theme.includes(path.basename(f, '.tsx'))).join(', '))
 check('…ui.md carries the rule, and says this script checks it', /FieldSelect/.test(ui) && /verify-dropdowns/.test(ui))
 
+{
+  // A search's list measures its room (and may scroll the screen up to its field) only while it is open: a closed one that did
+  // opened every item with a time scrolled down to its labels (26.12.2026).
+  const src = fs.readFileSync(path.join(root, SHARED[0]), 'utf8'), list = src.slice(src.indexOf('export function FieldOptions'))
+  check('a closed search list never moves the screen', /<ComboboxOptions[\s\S]*?>\s*<Room field=\{field\} gap=\{gap\} onRoom=\{setRoom\} \/>/.test(list) && !/useOptionsRoom\(/.test(list) && (src.match(/useOptionsRoom\(/g) ?? []).length === 1)
+}
+
 console.log(`\nverify-dropdowns: ${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

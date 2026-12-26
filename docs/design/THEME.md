@@ -115,7 +115,8 @@ use `data-tone="accent"`.
 **A tone as a word is darker than its dot in light mode** (26.12.2026): the plain `success`, `warn` and `danger` are 2.8–3.9 : 1
 on a pane or on their own soft tint, so `.tone-text`, `.tone-pill`, `.tone-badge` and the classes `text-success` / `text-warn` /
 `text-danger` use `--success-ink` / `--warn-ink` / `--danger-ink`, at least 4.5 (dark: the tones themselves). Dots, fills, rings
-and lines keep the tone.
+and lines keep the tone. The accent as a word (`text-accent-600`, a tone pill's `accent`) is its 400 in dark mode for the same
+reason (`--accent-ink`); its fills keep 500 and 600.
 
 Map a domain enum to tones **once**, next to the enum (e.g. `PRIORITY_TONE: Record<TaskPriority, Tone>`),
 and import that map everywhere. No per-component colour maps.
@@ -1239,7 +1240,11 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **A new thing starts with the cursor in its first field**, on a phone too: `autoFocus data-autofocus` on that field
   (`ModalShell` places it; Headless UI does it only with a mouse). An existing thing opens without a cursor, and so do pickers
   and the food logger, whose pictures a keyboard would cover. Whether the iPhone's keyboard comes up with it is up to iOS.
-- **A new thing** opens with the cursor in its first field; an existing one opens without.
+- **When a switch saves** (26.12.2026, the lead's rule, the owner's "Go"): on a settings page on the tap, with a toast that says what
+  it did — also in a card whose fields have a Save of their own: the tap saves the switch alone and leaves what is typed there
+  as it is. In a popup or form with a Save, everything waits for it. Two settings are such forms: a Kobo list (AutoWarmth's
+  times and warmth), which the Kobo stores as one table, and the calendar areas, where Update Apple Calendar asks first and
+  then writes to iCloud. While it saves the switch rests (`disabled`), and it goes back when the save failed.
 - **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
 
 ### Rows, lists and messages, one way

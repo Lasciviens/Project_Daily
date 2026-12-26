@@ -1,7 +1,9 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { qk } from '../../../shared/query'
 import { fieldsOf, isDay, isText, isTime, isUuid, sentLate, tapIds, type KeptWrite, type Tap } from '../../../shared/outbox'
+import { DELETED_SINCE } from '../../../shared/outbox/rules'
 import { localDayOf } from '../../../shared/utils/dateUtils'
+import { deletedSince } from '../../../shared/utils/deletedRows'
 import { eatenToMeal, type EatenRow } from '../../daily/api/dayNutritionApi'
 import { putInDay } from '../../daily/dayCache'
 import { addFoodLogEntries, type RangeFood } from '../api/foodLogApi'
@@ -84,6 +86,10 @@ export const keptFoodLog: KeptWrite<FoodLog, string[]> = {
   label: v => v.what,
   show: showLog,
   // Sent late, a row is made at the tap: the database takes its time of day from that (181), unless one was picked.
-  send: ({ entries }, tap) => addFoodLogEntries(entries, { ids: tapIds(tap, entries.length), userId: tap.userId, ...(sentLate(tap) && { at: tap.at }) }),
+  send: async ({ entries }, tap) => {
+    const ids = tapIds(tap, entries.length)
+    if (tap.tried && await deletedSince('food_log_entries', ids)) throw new Error(DELETED_SINCE)
+    return addFoodLogEntries(entries, { ids, userId: tap.userId, ...(sentLate(tap) && { at: tap.at }) })
+  },
   invalidates: ['nutrition'],
 }

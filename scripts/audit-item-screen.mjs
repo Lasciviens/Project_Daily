@@ -353,6 +353,12 @@ async function openNew(page) {
   await page.waitForTimeout(900)
 }
 const sheet = page => page.getByRole('dialog').last()
+/** Closes a new item: one with something in it asks "Discard your changes?" (since 26.12.2026). */
+async function closeNew(page) {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+  const discard = page.getByRole('button', { name: 'Discard', exact: true })
+  if (await discard.count()) { await discard.click(); await page.waitForTimeout(400) }
+}
 
 /** Scrolls the screen top to bottom, looking at each step. */
 async function sweep(page, label, found, shots) {
@@ -489,7 +495,7 @@ async function run() {
         await openNew(page)
         if (cat !== 'Daily') await pickCategory(page, cat)
         await sweep(page, `new ${cat}`, found, cat === 'Games' || cat === 'Daily' ? shot(`new-${cat.toLowerCase()}`) : null)
-        await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+        await closeNew(page)
       }
       // A long title and notes, a repeat, all-day, then no date.
       await openNew(page)

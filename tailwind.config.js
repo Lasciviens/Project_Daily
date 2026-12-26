@@ -53,7 +53,7 @@ export default {
         accent: scale('accent', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]),
       },
       // A tone as a word is darker than its dot or its fill in light mode (index.css `--*-ink`).
-      textColor: { success: rgb('success-ink'), warn: rgb('warn-ink'), danger: rgb('danger-ink') },
+      textColor: { success: rgb('success-ink'), warn: rgb('warn-ink'), danger: rgb('danger-ink'), accent: { 600: rgb('accent-ink') } },
       // A box takes its ground from where it stands (index.css `--box*`: white or dark on the page, see-through on a pane, solid
       // where it floats), so `bg-surface` needs no rule that beats a hover, a tone or a chosen colour. With an opacity
       // (`bg-surface/90`) it stays the plain colour.

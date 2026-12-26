@@ -103,3 +103,14 @@ export function notRestoredNote(snapshot: DeletedRows, result: RestoreResult, na
   const lost = [...new Set([...snapshot.hidden, ...result.skipped])].map(t => names[t] ?? t.replace(/_/g, ' '))
   return lost.length ? `Not brought back: ${lost.join(', ')}` : ''
 }
+
+/** Whether these rows were stored and then deleted (the activity log, 30 days): a tap whose first answer never came asks before
+ *  it is sent again, so a row deleted on another device meanwhile stays deleted. False too for one put back by an Undo. */
+export async function deletedSince(table: 'food_log_entries' | 'shop_items', ids: readonly string[]): Promise<boolean> {
+  const log = await supabase.from('audit_logs').select('row_id').eq('table_name', table).eq('operation', 'DELETE').in('row_id', [...ids]).limit(1)
+  if (log.error) throw log.error
+  if (!log.data?.length) return false
+  const now = await supabase.from(table).select('id').in('id', [...ids]).limit(1)
+  if (now.error) throw now.error
+  return !now.data?.length
+}

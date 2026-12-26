@@ -75,7 +75,8 @@ function readTap(raw: unknown): QuickAddTap | null {
 /** What quick add read (sheetRules.itemFromQuickAdd) as a tap, now; null when it can't be kept as it is. */
 export const tapOfItem = (item: ItemInput, googleConnected: boolean): QuickAddTap | null => readTap({
   title: item.title, domain: item.domain, date: item.date, time: item.time, durationMinutes: item.durationMinutes, repeat: item.repeat ?? null, google: item.google,
-  today: todayStr(), zone: phoneTimeZone(), googleConnected,
+  // A quick add is in the phone's zone; one edited while it waits says its own.
+  today: todayStr(), zone: item.timeZone ?? phoneTimeZone(), googleConnected,
 })
 
 /** The item the save takes. One that waited names the zone it was typed in: the database takes the sending phone's. */
@@ -126,7 +127,7 @@ export const keptQuickAdd: KeptWrite<QuickAddTap, SaveItemAnswer | null> = {
   },
   label: v => v.title,
   show: (qc, v, tap) => {
-    noteUnsent(tap.id)
+    noteUnsent(tap.id, v, tap.at)
     const row = rowOf(v, tap)
     if (!row) return
     for (const [key, data] of snapshotCache(qc, qk.tasks.all)) {

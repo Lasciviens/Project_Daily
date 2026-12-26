@@ -158,10 +158,18 @@ const tap = n => ({ id: id(n), at: at(n) })
   said.length = 0; E = fresh(); await E.startOutbox(qc, writes); await rest()
   check('one from more than 30 days ago is not sent, and said', !things().includes('old') && said.some(s => s.includes('old')) && device.size === 0)
 
+  // What can still be done with it here.
+  check('a tap that was sent is gone', E.stateOfTap(id(60)) === 'gone')
+  // Edited while it waits: the same tap with other words.
+  online = false; await E.sendOrKeep(write, { thing: 'typo', on: true }, tap(60))
+  check('a waiting tap can change before it is sent', await E.changeTap(id(60), { thing: 'fixed', on: true }) && E.stateOfTap(id(60)) === 'free' && device.get(id(60)).input.thing === 'fixed' && device.size === 1)
+  online = true; await fire('online'); check('…and is sent as it was changed, once', things().endsWith('fixed+') && !things().includes('typo') && device.size === 0)
+  check('…one that is not waiting any more is not changed', !await E.changeTap(id(60), { thing: 'late', on: true }) && device.size === 0)
+
   // The answer never came: it may be stored, so an Undo has to take it away there too.
   server.up = false; await E.sendOrKeep(write, { thing: 'maybe', on: true }, tap(40)); online = false
   let unsent = 0
-  check('a tap that was on its way is not simply dropped by an Undo', device.get(id(40))?.tried === true && !await E.takeTapBack(id(40)) && device.size === 1)
+  check('a tap that was on its way is not simply dropped by an Undo', device.get(id(40))?.tried === true && !await E.takeTapBack(id(40)) && E.stateOfTap(id(40)) === 'busy' && !await E.changeTap(id(40), { thing: 'x', on: true }) && device.size === 1)
   check('…when it can\'t be taken away on the server either, it goes on waiting, and that is said', await E.takeTapBack(id(40), async () => { throw new TypeError('Failed to fetch') }).then(() => false, e => /may be stored already/.test(e.message)) && device.size === 1)
   check('…and when it can, it is gone here and there', await E.takeTapBack(id(40), async () => { unsent++ }) && unsent === 1 && device.size === 0)
   server.up = true

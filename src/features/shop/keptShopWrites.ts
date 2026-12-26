@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { qk } from '../../shared/query'
 import { mapRowsInCache } from '../../shared/query/cachePatch'
 import { fieldsOf, isUuid, sentLate, type KeptWrite } from '../../shared/outbox'
-import { CHANGED_SINCE } from '../../shared/outbox/rules'
+import { CHANGED_SINCE, DELETED_SINCE } from '../../shared/outbox/rules'
+import { deletedSince } from '../../shared/utils/deletedRows'
 import { createShopItem, fetchShopState, updateShopItem, type ShopQuickRow } from './api/shopApi'
 import { quickAddInput } from './shopModel'
 import type { ShopItem, UpdateShopItemInput } from './types'
@@ -66,6 +67,9 @@ export const keptQuickAdd: KeptWrite<{ title: string; store: string; noRush: boo
     user_id: '', category_id: null, notes: null, price: null, price_source: null, url: null, priority: 'medium', region: null, planned_date: null,
     ...quickAddInput(v), id: tap.id, status: 'wishlist', source_type: 'manual', created_at: tap.at, updated_at: tap.at,
   } as ShopItem),
-  send: (v, tap) => createShopItem(quickAddInput(v), { id: tap.id, user_id: tap.userId, ...(sentLate(tap) ? { created_at: tap.at } : {}) }),
+  send: async (v, tap) => {
+    if (tap.tried && await deletedSince('shop_items', [tap.id])) throw new Error(DELETED_SINCE)
+    return createShopItem(quickAddInput(v), { id: tap.id, user_id: tap.userId, ...(sentLate(tap) ? { created_at: tap.at } : {}) })
+  },
   invalidates: [qk.shop.items()],
 }

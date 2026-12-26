@@ -12,20 +12,23 @@ import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Developer → AI → Settings: the master switch, the total monthly budget, the text log, and each job's own settings. Every choice
 // and limit comes from the function (`describe`), never a list of the app's own; what is saved here is input to
-// the function, which checks it again against the same lists and limits. Each card has one Save, and says its result.
+// the function, which checks it again against the same lists and limits. A switch saves on the tap (THEME §8); what is typed or
+// picked beside it waits for the card's Save, and a tap on a switch never saves or loses it.
 
 function GeneralForm({ stored, about }: { stored: AiSettings; about: Describe }) {
   const save = useSaveAiSettings()
-  const [aiEnabled, setAiEnabled] = useState(stored.ai_enabled)
   const [budget, setBudget] = useState(stored.monthly_budget_usd.toFixed(2))
-  const [logText, setLogText] = useState(stored.log_text)
   const [days, setDays] = useState(String(stored.log_days))
 
   const { monthlyBudgetMaxUsd, logDays, callsPerMinute, callsPerDay } = about.limits
   const budgetValue = readUsdInput(budget, monthlyBudgetMaxUsd)
   const daysValue = readIntInput(days, logDays.min, logDays.max)
   const valid = typeof budgetValue === 'number' && typeof daysValue === 'number'
-  const dirty = aiEnabled !== stored.ai_enabled || budgetValue !== stored.monthly_budget_usd || logText !== stored.log_text || daysValue !== stored.log_days
+  const dirty = budgetValue !== stored.monthly_budget_usd || daysValue !== stored.log_days
+  // A switch shows its tap at once, and what is stored when the save failed.
+  const shown = save.isPending ? save.variables.input : stored
+  const aiEnabled = shown.ai_enabled, logText = shown.log_text
+  const flip = (change: Partial<AiSettings>, done: string) => save.mutate({ input: { ...stored, ...change }, done })
 
   return (
     <Card className="flex flex-col gap-4">
@@ -34,13 +37,13 @@ function GeneralForm({ stored, about }: { stored: AiSettings; about: Describe })
           <SectionLabel>All AI</SectionLabel>
           <span className="flex shrink-0 items-center gap-1.5 text-meta font-medium text-fg-2">
             {aiEnabled ? 'On' : 'Off'}
-            <Switch on={aiEnabled} onChange={setAiEnabled} label="All AI: switched on" />
+            <Switch on={aiEnabled} disabled={save.isPending} onChange={on => flip({ ai_enabled: on }, on ? 'All AI switched on' : 'All AI switched off')} label="All AI: switched on" />
           </span>
         </div>
         <p data-tone={aiEnabled ? undefined : 'warn'} className={aiEnabled ? 'text-meta text-fg-muted' : 'tone-text text-meta font-medium'}>
           {aiEnabled
             ? 'The master switch. Off stops every AI job at once, the Kobo’s and the phone’s too; each is logged as “Switched off” and nothing is sent.'
-            : 'Off: every AI job is stopped, the Kobo’s and the phone’s too. Save to apply it.'}
+            : 'Off: every AI job is stopped, the Kobo’s and the phone’s too. Nothing is sent.'}
         </p>
       </div>
       <div className="border-t border-line pt-3">
@@ -64,7 +67,7 @@ function GeneralForm({ stored, about }: { stored: AiSettings; about: Describe })
           <SectionLabel>Keep the text of calls</SectionLabel>
           <span className="flex shrink-0 items-center gap-1.5 text-meta font-medium text-fg-2">
             {logText ? 'On' : 'Off'}
-            <Switch on={logText} onChange={setLogText} label="Keep the text of calls" />
+            <Switch on={logText} disabled={save.isPending} onChange={on => flip({ log_text: on }, on ? 'The text of calls is kept' : 'The text of calls is not kept')} label="Keep the text of calls" />
           </span>
         </div>
         <p className="text-meta text-fg-muted">What was sent and what came back, shown under Calls. Only you can read it.</p>
@@ -81,7 +84,7 @@ function GeneralForm({ stored, about }: { stored: AiSettings; about: Describe })
       </div>
       <div className="flex justify-end">
         <Button size="sm" disabled={!dirty || !valid} loading={save.isPending}
-          onClick={() => { if (typeof budgetValue === 'number' && typeof daysValue === 'number') save.mutate({ monthly_budget_usd: budgetValue, log_text: logText, log_days: daysValue, ai_enabled: aiEnabled }) }}>
+          onClick={() => { if (typeof budgetValue === 'number' && typeof daysValue === 'number') save.mutate({ input: { ...stored, monthly_budget_usd: budgetValue, log_days: daysValue } }) }}>
           Save
         </Button>
       </div>
@@ -109,12 +112,12 @@ export function AiSettingsView() {
       ? <FailedRead what="your AI settings" error={settings.error} onRetry={() => { void settings.refetch() }} retrying={settings.isFetching} />
       : !about.data || !stored
         ? <Skeleton rounded="rounded-card" className="h-[26rem] w-full" />
-        : <GeneralForm key={`${stored.monthly_budget_usd}|${stored.log_text}|${stored.log_days}|${stored.ai_enabled}`} stored={stored} about={about.data} />,
+        : <GeneralForm key={`${stored.monthly_budget_usd}|${stored.log_days}`} stored={stored} about={about.data} />,
     tools: toolSettings.isError
       ? <FailedRead what="your chat tool settings" error={toolSettings.error} onRetry={() => { void toolSettings.refetch() }} retrying={toolSettings.isFetching} />
       : !about.data || !toolSettings.isSuccess
         ? <Skeleton rounded="rounded-card" className="h-[30rem] w-full" />
-        : <ChatToolsCard key={JSON.stringify(toolSettings.data)} about={about.data} stored={toolSettings.data} />,
+        : <ChatToolsCard about={about.data} stored={toolSettings.data} />,
     words: instructions.isError
       ? <FailedRead what="your instructions" error={instructions.error} onRetry={() => { void instructions.refetch() }} retrying={instructions.isFetching} />
       : !about.data || !instructions.isSuccess
@@ -128,7 +131,7 @@ export function AiSettingsView() {
             ? Array.from({ length: jobsRoom }).map((_, i) => <Skeleton key={i} rounded="rounded-card" className="h-[15rem] w-full max-w-[40rem]" />)
             : about.data.jobs.map(job => {
               const own = jobSettingsOf(jobSettings.data, job.name)
-              return <AiJobSettingsCard key={`${job.name}|${JSON.stringify(own)}`} job={job} stored={own} about={about.data} />
+              return <AiJobSettingsCard key={`${job.name}|${JSON.stringify({ ...own, enabled: null })}`} job={job} stored={own} about={about.data} />
             })}
         </div>
       ),

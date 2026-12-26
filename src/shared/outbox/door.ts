@@ -103,6 +103,13 @@ export const takeTapBack = async (id: string, unsend?: () => Promise<unknown>): 
   const e = await ready().catch(() => null)
   return e ? e.takeTapBack(id, unsend) : false
 }
+/** What can still be done with a tap here (outbox.ts → stateOfTap). */
+export const stateOfTap = (id: string): Promise<'free' | 'busy' | 'gone'> => ready().then(e => e.stateOfTap(id), () => 'busy' as const)
+/** A waiting tap with other words in it (outbox.ts → changeTap). */
+export const changeTap = async (id: string, input: object): Promise<boolean> => {
+  const e = await ready().catch(() => null)
+  return e ? e.changeTap(id, input) : false
+}
 /** Before a sign-out: one more try. Answers how many are not known to be stored (without the engine: what the device holds). */
 export async function settleOutbox(): Promise<number> {
   if (!engine && !mayHoldTaps()) return 0

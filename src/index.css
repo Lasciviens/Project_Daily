@@ -57,6 +57,7 @@
     --accent-800: 30 58 138;
     --accent-900: 30 45 100;
     --accent-950: 23 32 70;
+    --accent-ink: 29 78 216;
     --on-accent:  255 255 255;
 
     /* Surfaces — canvas (page), cream-50 (panel), cream-100 (recessed),
@@ -973,6 +974,8 @@ select:focus-visible,
 [data-tone='upcoming'] { --tone: var(--upcoming); --tone-soft: var(--upcoming-soft); --tone-fg: var(--upcoming); }
 [data-tone='star']    { --tone: var(--star);    --tone-soft: var(--star-soft); --tone-fg: var(--star-fg); }
 [data-tone='accent']  { --tone: var(--accent-500); --tone-soft: var(--accent-50); --tone-fg: var(--accent-500); }
+/* In dark mode the accent's 500 is 3.7 : 1 as a word on its own tint; its 400 is over 4.5 in every accent. */
+:root.dark [data-tone='accent'] { --tone-fg: var(--accent-400); }
 .tone-dot  { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: rgb(var(--tone, var(--neutral))); flex-shrink: 0; }
 .tone-text { color: rgb(var(--tone-fg, var(--neutral-fg))); }
 /* A faint icon stays light: only words need the darker grey (THEME §2.2). One class strong, so a hover still wins. */

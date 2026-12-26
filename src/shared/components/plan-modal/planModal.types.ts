@@ -4,6 +4,7 @@
 //  public contract: anything a caller needs to drive the sheet lives here.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { QuickAddTap } from '../../../features/items/keptQuickAdd'
 import type { TimeBlock, ScheduleBlock, TimeBlockCategory } from '../../../features/daily/types'
 import type { Task, LiveTaskSection, TaskPriority, TaskDomain, TaskSourceType } from '../../../features/todo/types'
 import type { ItemLink } from '../../../features/items/itemTypes'
@@ -158,4 +159,7 @@ export interface UnifiedPlanModalProps {
    *  session and offers Undo — training/useTrainingPlanActions). Resolves true
    *  when it was deleted; the sheet then closes. */
   onDeleteOverride?: () => Promise<boolean>
+  /** An item added without a connection that still waits on this device (unsentItems): the screen opens as an edit of it, and
+   *  Save puts what a quick add can hold back into the waiting tap (waitingItem.ts). Resolves true when it did. */
+  waiting?: { tap: QuickAddTap; onChange: (tap: QuickAddTap) => Promise<boolean> }
 }
