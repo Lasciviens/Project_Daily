@@ -30,7 +30,7 @@ export function ChangedSettingsCard({ onOpenSettings }: { onOpenSettings: () => 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <Truncate className="min-w-0 text-body font-medium text-fg">{d.label}</Truncate>
-                    <HelpTip size="sm" label={`About “${d.label}”`}><SettingHelp def={d} /></HelpTip>
+                    <HelpTip label={`About “${d.label}”`}><SettingHelp def={d} /></HelpTip>
                   </div>
                   <p className="text-micro text-fg-muted">
                     {formatValue(d, v?.value ?? null)}{v?.pending ? ' · ' : ''}
