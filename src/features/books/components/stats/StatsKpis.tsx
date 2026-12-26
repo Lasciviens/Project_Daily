@@ -41,7 +41,7 @@ export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen,
         <StatTile label="This month" icon={<CalendarDays />} value={monthT.value} unit={monthT.unit} hint={`Since ${formatDate(month)}`} />
         <StatTile label="This year" icon={<CalendarRange />} value={yearT.value} unit={yearT.unit} hint={`Since ${formatDate(yearStart)}`} />
         <StatTile label="Finished" icon={<BookCheck />} value={finished} ready={booksReady} unit={finished === 1 ? 'book' : 'books'} hint={`In ${today.slice(0, 4)}`} />
-        <StatTile label="Pages" icon={<FileText />} value={pagesMonth} unit="pages" hint="This month, each page once" />
+        <StatTile label="Pages" icon={<FileText />} value={pagesMonth} unit="pages" hint="This month, each page once" hintLines={2} />
       </div>
       <p className="text-meta text-fg-muted">
         {lastSeen

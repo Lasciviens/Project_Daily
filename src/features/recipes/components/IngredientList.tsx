@@ -80,7 +80,7 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
 
       <Card padded={false} className="@container overflow-hidden">
         <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-          <p className="section-label mr-auto">Your foods <span className="count-badge ml-1 normal-case tracking-normal">{shown.length}{narrowed ? ` / ${library.length}` : ''}</span></p>
+          <p className="mr-auto text-lead font-semibold text-fg">Your foods <span className="count-badge ml-1">{shown.length}{narrowed ? ` / ${library.length}` : ''}</span></p>
           {/* Narrow card: label + sort on one row, search under them at full width. */}
           <ListSearch value={query} onChange={q => { setLimit(PAGE); setQuery(q) }} label="Search your foods" placeholder="Search" name="your-foods" className="order-last w-full @[30rem]:order-none @[30rem]:w-52" />
           <SortPick value={sort} options={FOOD_SORTS} onChange={setSort} label="Sort foods" />

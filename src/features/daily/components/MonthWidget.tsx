@@ -157,8 +157,8 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
 
       <div ref={gridRef}>
         <div className="mb-1 grid grid-cols-7">
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => (
-            <div key={i} className={cx('py-1 text-micro font-semibold text-fg-faint', withLines ? 'pl-1.5 text-left' : 'text-center')}>{label}</div>
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => (
+            <div key={label} className={cx('py-1 text-micro font-semibold uppercase text-fg-faint', withLines ? 'pl-1.5 text-left' : 'text-center')}>{label}</div>
           ))}
         </div>
 

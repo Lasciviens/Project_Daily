@@ -27,11 +27,11 @@ function StatusPick({ counts }: { counts: StatusCounts }) {
       label="Status" spoken={all ? 'all' : statuses.map(s => STATUS_TEXT[s]).join(', ')}
       buttonClassName={cx(LIST_PICK, 'min-w-0 flex-1 @[40rem]:w-auto @[40rem]:min-w-[10em] @[40rem]:flex-none')}
     >
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1.5">
         {statuses.length === 1 && <ToneDot tone={PLAY_STATUS_TONE[statuses[0]]} />}
         {all ? <><span className="@[40rem]:hidden">All</span><span className="hidden @[40rem]:inline">All statuses</span></> : <Truncate>{multiLabel(statuses, '', 'statuses', s => STATUS_TEXT[s as PlayStatus])}</Truncate>}
         {/* The number stands beside "All" on a phone and beside a pick on a wide card: never both words and number in a phone's half row. */}
-        <span className={cx('shrink-0 tabular-nums text-fg-muted', all ? '@[40rem]:hidden' : 'hidden @[40rem]:inline')}>{count > 0 || !all ? `· ${n(count)}` : ''}</span>
+        <span className={cx('shrink-0 tabular-nums text-fg-muted', all ? '@[40rem]:hidden' : 'hidden @[40rem]:inline')}>{count > 0 || !all ? n(count) : ''}</span>
       </span>
       <PickChevron />
     </FieldMultiSelect>

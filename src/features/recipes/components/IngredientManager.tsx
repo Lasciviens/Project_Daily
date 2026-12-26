@@ -164,11 +164,11 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
               visible either way and open the form once a product is picked. */}
           <button type="button" onClick={() => setFormOpen(o => !o)} aria-expanded={formOpen}
             className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5 text-left sm:hidden">
-            <Truncate className="section-label">{formTitle}</Truncate>
+            <Truncate className="text-lead font-semibold text-fg">{formTitle}</Truncate>
             <FoldArrow open={formOpen} />
           </button>
           <div className="hidden min-w-0 flex-1 sm:block">
-            <p className="section-label">{formTitle}</p>
+            <p className="text-lead font-semibold text-fg">{formTitle}</p>
             <p className="text-meta text-fg-muted">Macros per 100 {f.unit === 'ml' ? 'ml' : 'g'}</p>
           </div>
           {!editingId ? (

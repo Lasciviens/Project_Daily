@@ -122,7 +122,7 @@ export function SubscriptionSummary() {
       <div className="min-w-0">
         {/* min-h-6: the ⓘ's height, so the row doesn't grow when it arrives with the subscriptions. */}
         <div className="flex min-h-6 items-center gap-2">
-          <p className="text-micro text-fg-faint">Subscriptions · per month</p>
+          <p className="section-label">Subscriptions a month</p>
           {perCurrency.length > 0 && (
             <InfoBubble label="About the exchange rates">
               {converted
@@ -133,7 +133,7 @@ export function SubscriptionSummary() {
             </InfoBubble>
           )}
         </div>
-        <p className="text-lead font-semibold tabular-nums text-fg">{total}</p>
+        <p className="text-title font-bold tabular-nums text-fg">{total}</p>
         {converted && converted.amount > 0 && (
           <ApproxLine amount={converted.amount} currency={target} rates={rates} />
         )}
@@ -152,8 +152,8 @@ export function SubscriptionSummary() {
         </label>
       )}
       <div>
-        <p className="text-micro text-fg-faint">Next renewal</p>
-        <p className="text-body font-medium text-fg-2">
+        <p className="section-label flex min-h-6 items-center">Next renewal</p>
+        <p className="text-lead font-semibold text-fg">
           {next ? `${serviceLabel(next.service)} · ${formatDay(next.renews_on!)}` : 'None scheduled'}
         </p>
       </div>

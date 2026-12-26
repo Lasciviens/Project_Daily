@@ -4,7 +4,7 @@ import type { DayData } from './calendarModel'
 import { DayMarkGlyph, StravaBar } from './DayMarkGlyph'
 import { DAY_MARK_LABEL, dayMarkOf, weekSessionCount, type MonthWeek } from './monthGridModel'
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 // The week-total column only from a 22rem-wide calendar (container query):
 // on a phone the seven days get the width.
 const COLS = 'grid grid-cols-7 @[22rem]:grid-cols-[repeat(7,minmax(0,1fr))_2.75rem]'
@@ -44,8 +44,8 @@ export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, o
   return (
     <div role="group" aria-label="Training calendar" className="flex flex-col gap-0.5">
       <div aria-hidden className={COLS}>
-        {WEEKDAYS.map((d, i) => (
-          <span key={i} className="py-1 text-center text-micro font-semibold uppercase text-fg-muted">{d}</span>
+        {WEEKDAYS.map(d => (
+          <span key={d} className="py-1 text-center text-micro font-semibold uppercase text-fg-faint">{d}</span>
         ))}
         <span className="hidden py-1 text-center text-micro font-semibold uppercase text-fg-muted @[22rem]:block">Wk</span>
       </div>
