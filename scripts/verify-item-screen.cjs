@@ -423,7 +423,7 @@ console.log('\n== 10. Step 3: one screen for everything ==')
     && /taskId=\{scheduleBlock \? null : task\?\.id\}/.test(sheet))
   const item = src('src/features/todo/hooks/useTaskRowActions.tsx')
   check('"Set parent…" and "Move to list…" open the screen at the row; Work\'s Waiting chip too',
-    /onSetParent: \(\) => act\.edit\(task, 'parent'\)/.test(item) && /opensListRow\(task, googleConnected\) \? act\.edit\(task, 'list'\) : setPickingList\(true\)/.test(item)
+    /onSetParent: \(\) => \(unsent \? toast\.info\(UNSENT_TEXT\) : act\.edit\(task, 'parent'\)\)/.test(item) && /unsent \? toast\.info\(UNSENT_TEXT\) : opensListRow\(task, googleConnected\) \? act\.edit\(task, 'list'\) : setPickingList\(true\)/.test(item)
     && ['todo/components/ToDoItem', 'work/components/WorkListView', 'work/components/WorkTaskCard', 'projects/components/ProjectTaskRow'].every(f => /useTaskRowActions\(task, act,/.test(src(`src/features/${f}.tsx`)))
     && /act\.edit\(task, 'waiting'\)/.test(src('src/features/work/components/WorkTaskCard.tsx'))
     && !fs.existsSync(path.join(__dirname, '../src/features/todo/components/SetParentTaskSheet.tsx')))
