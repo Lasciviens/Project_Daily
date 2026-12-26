@@ -115,7 +115,8 @@ use `data-tone="accent"`.
 **A tone as a word is darker than its dot in light mode** (26.12.2026): the plain `success`, `warn` and `danger` are 2.8–3.9 : 1
 on a pane or on their own soft tint, so `.tone-text`, `.tone-pill`, `.tone-badge` and the classes `text-success` / `text-warn` /
 `text-danger` use `--success-ink` / `--warn-ink` / `--danger-ink`, at least 4.5 (dark: the tones themselves). Dots, fills, rings
-and lines keep the tone.
+and lines keep the tone. The accent as a word (`text-accent-600`, a tone pill's `accent`) is its 400 in dark mode for the same
+reason (`--accent-ink`); its fills keep 500 and 600.
 
 Map a domain enum to tones **once**, next to the enum (e.g. `PRIORITY_TONE: Record<TaskPriority, Tone>`),
 and import that map everywhere. No per-component colour maps.

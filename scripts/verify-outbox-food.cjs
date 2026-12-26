@@ -170,6 +170,26 @@ const dose = (o = {}) => ({ key: 'k', scheduleId: U(20), date: DAY, time: '08:00
     check('the stored line takes the shown one\'s place', same(qc.getQueryData(facts).taken.map(l => l.id), [U(77)]) && doses()[0].entryId === U(77))
   }
 
+  console.log('\n· A row deleted on another device meanwhile (food and shopping: the activity log knows it)')
+  {
+    const shop = require('../src/features/shop/keptShopWrites'), { deletedSince } = require('../src/shared/utils/deletedRows')
+    const keptAdd = Object.values(shop).find(w => w?.name === 'shop_quick_add'), asked = [], was = supabase.from
+    // What the log and the table answer; the insert says it stored.
+    const world = (log, there) => { calls.length = 0; asked.length = 0; supabase.from = table => { asked.push(table); return was(table) }; answer = (table, row) => (row ? { data: [].concat(row).map(r => ({ id: r.id, title: 'x' })), error: null } : { data: table === 'audit_logs' ? log : there, error: null }) }
+    const inserts = () => calls.filter(c => /^insert/.test(c.op)).length
+    const tried = { ...late(), tried: true, userId: 'the-owner' }, food = keptFoodLog.read(kept(guess)), milk = keptAdd.read(kept({ title: 'Milk', store: '', noRush: false }))
+    const send = (w, input, tap) => w.send(input, tap).then(() => 'sent', e => e.message)
+    for (const [name, w, input, table] of [['food', keptFoodLog, food, 'food_log_entries'], ['shopping', keptAdd, milk, 'shop_items']]) {
+      check(`${name}: the input of the test reads`, !!input)
+      world([{ row_id: 'x' }], []); check(`${name}: stored by the first try and deleted since: it stays deleted, and that is said`, /deleted since your tap/.test(await send(w, input, tried)) && inserts() === 0 && asked.includes(table))
+      world([{ row_id: 'x' }], [{ id: 'x' }]); check(`${name}: …deleted and put back by an Undo: it goes on as before`, !/deleted since/.test(await send(w, input, tried)) && inserts() === 1)
+      world([], []); check(`${name}: never stored: it is sent`, !/deleted since/.test(await send(w, input, tried)) && inserts() === 1)
+      world([{ row_id: 'x' }], []); check(`${name}: a tap on its first try asks nothing`, !/deleted since/.test(await send(w, input, late())) && !asked.includes('audit_logs') && inserts() === 1)
+    }
+    answer = () => ({ data: null, error: { message: 'TypeError: Failed to fetch' } }); check('no answer to that question: the tap goes on waiting', await deletedSince('shop_items', ['x']).then(() => false, e => /Failed to fetch/.test(e.message)))
+    supabase.from = was
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 })().catch(e => { console.error(e); process.exit(1) })

@@ -17,7 +17,7 @@
 //  A create request (no id) renders at once.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { UnifiedPlanModal } from './UnifiedPlanModal'
 import { useTaskById } from '../../../features/todo/hooks/useTodos'
@@ -119,8 +119,19 @@ function useRepeatDayOf(task: Task | undefined, slot: { slot: TimeBlock | null |
 /** Added here and still on its way (keptQuickAdd): the database has no item with this id, so the waiting one is edited. */
 function WaitingItemModal({ id, onClose }: { id: string; onClose: () => void }) {
   const [was] = useState(() => unsentItem(id))
-  const { change } = useUnsentItem()
-  return was && <UnifiedPlanModal open onClose={onClose} mode="task" waiting={{ tap: was.input, onChange: tap => change(id, tap) }} />
+  const { change, remove, can } = useUnsentItem()
+  // On its way or sent already: said before anything is typed.
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let here = true
+    void can(id).then(ok => { if (here) { if (ok) setReady(true); else onClose() } })
+    return () => { here = false }
+    // Asked once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  return was && ready && (
+    <UnifiedPlanModal open onClose={onClose} mode="task" waiting={{ tap: was.input, onChange: tap => change(id, tap) }} onDeleteOverride={() => remove(id)} />
+  )
 }
 
 export function TaskEntityModal(props: EntityModalProps<'task'>) {

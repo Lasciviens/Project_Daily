@@ -267,6 +267,12 @@ export async function takeTapBack(id: string, unsend?: () => Promise<unknown>): 
   return true
 }
 
+/** What can still be done with a tap here: 'free' (it only waits), 'busy' (on its way, or it may be stored already), 'gone' (sent). */
+export function stateOfTap(id: string): 'free' | 'busy' | 'gone' {
+  const w = list.find(x => x.id === id)
+  return !w ? (under.has(id) ? 'busy' : 'gone') : running || w.tried ? 'busy' : 'free'
+}
+
 /** A waiting tap with other words in it (edited before it was ever sent). False: it is on its way, may be stored, or is gone. */
 export async function changeTap(id: string, input: object): Promise<boolean> {
   const w = list.find(x => x.id === id)

@@ -1046,7 +1046,8 @@ export function UnifiedPlanModal({
   // until the field is cleared.
   function onTitle(text: string) {
     setTyped(text)
-    const reading = !editMode && !keepText
+    // One not sent yet was read when it was added: fixing a typo never moves its day.
+    const reading = !editMode && !waiting && !keepText
     if (!text.trim()) setKeepText(false)
     const next = reading ? parseQuickAdd(text, today) : null
     if (!reading && !parse) { patch({ title: text }); return }
@@ -1399,7 +1400,7 @@ export function UnifiedPlanModal({
           exceptDates={scheduleBlock?.except_dates}
           showMarks={prefs.showMarks} appleNotes={prefs.notes === 'notes+link' || prefs.notes === 'notes'} refused={refused}
           own={{ blockId: madeBlockId ?? item?.blockId, scheduleBlockId: item?.scheduleBlockId }}
-          onDelete={editMode ? () => { void handleDelete() } : undefined} deleting={working}
+          onDelete={editMode || waiting ? () => { void handleDelete() } : undefined} deleting={working}
           urlIssue={urlIssue} endIssue={endIssue} savedSection={task?.section} taskId={scheduleBlock ? null : task?.id}
           fill={{ button: <FillButton fill={fill} />, panel: <FillPanel fill={fill} />, rows: fill.rows }}
           phone={importMark && phone ? { mark: importMark, screen: phone, sending: importSend.busy, onSend: answerWaiting } : null}

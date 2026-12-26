@@ -102,6 +102,10 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
     { pendingTitle: { kind: 'movie', tmdbId: 1, title: 'x' } }].every(x => back(good, x) === null))
   const g = { ...good, google: 'calendar', googleConnected: true }
   check('signed out of Google meanwhile (no connection): it keeps the calendar it was typed for', back(g, { title: 'Swim' }, false)?.google === 'calendar' && back(g, {}, false)?.googleConnected === true)
+  const screen = src('src/shared/components/plan-modal/UnifiedPlanModal.tsx'), modals = src('src/shared/components/plan-modal/PlanEntityModals.tsx'), hook = src('src/features/items/useUnsentItem.ts'), row = src('src/features/todo/hooks/useTaskRowActions.tsx')
+  check('its screen has the bin too, and doesn\'t read its title as a new quick add', /onDelete=\{editMode \|\| waiting \?/.test(screen) && /onDeleteOverride=\{\(\) => remove\(id\)\}/.test(modals) && /const reading = !editMode && !waiting && !keepText/.test(screen))
+  check('one on its way, or sent already, says so before anything is typed or asked', /void can\(id\)\.then/.test(modals) && /if \(!was \|\| !await can\(id\)\) return false\n\s*return await confirmDelete/.test(hook) && /state === 'gone' \? SENT_TEXT : ON_ITS_WAY_TEXT/.test(hook))
+  check('a parent and a list wait for the stored item', (row.match(/unsent \? toast\.info\(UNSENT_TEXT\)/g) ?? []).length === 2)
   U.noteUnsent('x1', { ...good, waited: true }, tap.at)
   check('what is put back in the outbox can be read again (no mark of its own)', !!write.read(U.unsentItem('x1').input) && U.isUnsent('x1'))
 
