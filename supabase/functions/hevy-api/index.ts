@@ -1032,8 +1032,9 @@ async function hevyRequest(
   path: string,
   hevy: HevyAccess,
   body?: unknown,
+  /** What to add when the answer is lost and the write may have worked. */
+  lost = method === 'POST' ? ' It may be saved in Hevy already: press Sync before saving it again.' : '',
 ) {
-  const lost = method === 'POST' ? ' It may be saved in Hevy already: press Sync before saving it again.' : ''
   let answer: ServiceAnswer
   try {
     answer = await askHevy(path, hevy, { method, body: body ? JSON.stringify(body) : undefined }, method === 'GET' ? 'read' : 'busy', method === 'GET' ? HEVY_READ_MS : HEVY_WRITE_MS)
@@ -1124,6 +1125,8 @@ function pathId(v: unknown, action: string): string {
   if (typeof v !== 'string' || !HEVY_TEMPLATE_ID.test(v)) throw new Error(`payload.id is required for ${action} (an id from Hevy)`)
   return v
 }
+
+const pathIdOrNull = (v: unknown): string | null => (typeof v === 'string' && HEVY_TEMPLATE_ID.test(v) ? v : null)
 
 async function handleUpdateWorkout(
   supabase: SupabaseClient,
@@ -1233,23 +1236,18 @@ function readTargets(v: unknown): TargetExercise[] {
 
 interface FreshSet { index?: number; type?: string | null; weight_kg?: number | null; reps?: number | null; rep_range?: { start?: number | null; end?: number | null } | null; distance_meters?: number | null; duration_seconds?: number | null; custom_metric?: number | null }
 interface FreshExercise { index?: number; exercise_template_id: string; superset_id?: number | null; rest_seconds?: number | null; notes?: string | null; pinned_notes?: { content?: string | null }[] | null; sets?: FreshSet[] | null }
+interface FreshRoutine { title: string; notes?: string | null; exercises?: FreshExercise[] | null }
+/** A routine's exercise as Hevy takes it back. */
+type SentRoutineExercise = ReturnType<typeof asRead>[number]
+const isWorking = (s: { type: string }) => s.type === 'normal' || s.type === 'failure'
 
 /**
- * A routine as Hevy has it now, with the weights in it. Hevy's PUT replaces the whole routine, so everything read goes
- * back as it was: order, rest, supersets, notes (each on its own, never the joined text), warm-ups and drop sets. Only the
- * working sets' weight changes. Never the reps: they are the plan, and the progress engine reads it from this routine. An
- * exercise is left as it is, and named, when it is gone, has another number of working sets by now, was changed since
- * (`expect`), or is in the routine twice: the engine has one target for it, and which of the two it is for would be a guess.
+ * A routine's exercises as Hevy has them now, in the shape its POST and PUT take. A PUT replaces the whole routine, so
+ * everything read goes back as it was: order, rest, supersets, notes (each on its own, never the joined text), warm-ups and
+ * drop sets.
  */
-function routineWithTargets(routine: { title: string; notes?: string | null; exercises?: FreshExercise[] | null }, targets: TargetExercise[]) {
-  const targetOf = new Map(targets.map((t) => [t.exercise_template_id, t]))
-  const times = new Map<string, number>()
-  for (const ex of routine.exercises ?? []) times.set(ex.exercise_template_id, (times.get(ex.exercise_template_id) ?? 0) + 1)
-  const changed: { exercise_template_id: string; before: (number | null)[]; after: (number | null)[] }[] = []
-  const skipped: { exercise_template_id: string; why: 'sets' | 'gone' | 'twice' | 'changed' }[] = []
-  for (const id of targetOf.keys()) if (times.get(id) !== 1) skipped.push({ exercise_template_id: id, why: times.has(id) ? 'twice' : 'gone' })
-  let same = 0
-  const exercises = [...routine.exercises ?? []].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((ex) => {
+function asRead(routine: FreshRoutine) {
+  return [...routine.exercises ?? []].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((ex) => {
     const sets = [...ex.sets ?? []].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((s) => {
       const range = s.rep_range && (s.rep_range.start != null || s.rep_range.end != null) ? s.rep_range : null
       return {
@@ -1258,61 +1256,285 @@ function routineWithTargets(routine: { title: string; notes?: string | null; exe
         ...(range ? { rep_range: range } : {}),
       }
     })
-    const target = times.get(ex.exercise_template_id) === 1 ? targetOf.get(ex.exercise_template_id) : undefined
-    if (target) {
-      const { weights, expect } = target
-      const working = sets.filter((s) => s.type === 'normal' || s.type === 'failure')
-      const before = working.map((s) => s.weight_kg)
-      if (working.length !== weights.length) skipped.push({ exercise_template_id: ex.exercise_template_id, why: 'sets' })
-      else if (expect && expect.some((kg, i) => kg !== before[i])) skipped.push({ exercise_template_id: ex.exercise_template_id, why: 'changed' })
-      else {
-        working.forEach((s, i) => { s.weight_kg = expect ? weights[i] : weights[i] ?? s.weight_kg })
-        const after = working.map((s) => s.weight_kg)
-        if (after.some((kg, i) => kg !== before[i])) changed.push({ exercise_template_id: ex.exercise_template_id, before, after })
-        else same++
-      }
-    }
     const pinned = Array.isArray(ex.pinned_notes) ? ex.pinned_notes.flatMap((n) => (n?.content ? [{ content: n.content }] : [])) : null
     return {
       exercise_template_id: ex.exercise_template_id, superset_id: ex.superset_id ?? null, rest_seconds: ex.rest_seconds ?? null,
       ...(pinned ? { pinned_notes: pinned } : { notes: ex.notes ?? null }), sets,
     }
   })
-  // The routine's own note is not in Hevy's answer (its spec, 25.12.2026): sent only when it is, never as "none".
-  return { body: { title: routine.title, ...(routine.notes !== undefined ? { notes: routine.notes } : {}), exercises }, changed, skipped, same }
+}
+
+/** The body of a PUT. The routine's own note is not in Hevy's answer (its spec, 25.12.2026): sent only when it is, never as "none". */
+const bodyOf = (routine: FreshRoutine, exercises: SentRoutineExercise[]) =>
+  ({ title: routine.title, ...(routine.notes !== undefined ? { notes: routine.notes } : {}), exercises })
+
+/** How many times each exercise is in a routine. */
+function timesIn(routine: FreshRoutine): Map<string, number> {
+  const times = new Map<string, number>()
+  for (const ex of routine.exercises ?? []) times.set(ex.exercise_template_id, (times.get(ex.exercise_template_id) ?? 0) + 1)
+  return times
+}
+
+/**
+ * A routine as Hevy has it now, with the weights in it: only the working sets' weight changes. Never the reps: they are the
+ * plan, and the progress engine reads it from this routine. An exercise is left as it is, and named, when it is gone, has
+ * another number of working sets by now, was changed since (`expect`), or is in the routine twice: the engine has one target
+ * for it, and which of the two it is for would be a guess.
+ */
+function routineWithTargets(routine: FreshRoutine, targets: TargetExercise[]) {
+  const targetOf = new Map(targets.map((t) => [t.exercise_template_id, t]))
+  const times = timesIn(routine)
+  const changed: { exercise_template_id: string; before: (number | null)[]; after: (number | null)[] }[] = []
+  const skipped: { exercise_template_id: string; why: 'sets' | 'gone' | 'twice' | 'changed' }[] = []
+  for (const id of targetOf.keys()) if (times.get(id) !== 1) skipped.push({ exercise_template_id: id, why: times.has(id) ? 'twice' : 'gone' })
+  let same = 0
+  const exercises = asRead(routine)
+  for (const ex of exercises) {
+    const target = times.get(ex.exercise_template_id) === 1 ? targetOf.get(ex.exercise_template_id) : undefined
+    if (!target) continue
+    const { weights, expect } = target
+    const working = ex.sets.filter(isWorking)
+    const before = working.map((s) => s.weight_kg)
+    if (working.length !== weights.length) skipped.push({ exercise_template_id: ex.exercise_template_id, why: 'sets' })
+    else if (expect && expect.some((kg, i) => kg !== before[i])) skipped.push({ exercise_template_id: ex.exercise_template_id, why: 'changed' })
+    else {
+      working.forEach((s, i) => { s.weight_kg = expect ? weights[i] : weights[i] ?? s.weight_kg })
+      const after = working.map((s) => s.weight_kg)
+      if (after.some((kg, i) => kg !== before[i])) changed.push({ exercise_template_id: ex.exercise_template_id, before, after })
+      else same++
+    }
+  }
+  return { body: bodyOf(routine, exercises), changed, skipped, same }
 }
 // --- targets into a routine: end ---
+
+// --- a short version, and one change to a routine: start (pure; verify-short-session runs this part as it stands, after the one above) ---
+/** What the short version keeps of one exercise: its first `sets` working sets, each with its weight (null: the routine's own). */
+interface KeptExercise { exercise_template_id: string; sets: number; weights: (number | null)[] }
+
+/** The kept exercises as the app sends them, checked: each once, as many weights as sets. */
+function readKept(v: unknown): KeptExercise[] {
+  const bad = () => new Error('payload.exercises is not a list of exercises to keep')
+  if (!Array.isArray(v)) throw bad()
+  if (v.some((ex: unknown) => !isRecord(ex) || (ex as { expect?: unknown }).expect !== undefined)) throw bad()
+  const kept = readTargets(v).map(({ exercise_template_id, weights }, i) => ({ exercise_template_id, weights, sets: (v[i] as { sets?: unknown }).sets as number }))
+  if (kept.some((ex) => ex.sets !== ex.weights.length) || new Set(kept.map((ex) => ex.exercise_template_id)).size !== kept.length) throw bad()
+  return kept
+}
+
+/** An exercise's sets up to its `n`-th working set and the drop sets right after that one. So the warm-ups before a kept
+ *  set stay, and a drop set stays or goes with the working set it follows. */
+function firstSets<S extends { type: string }>(sets: readonly S[], n: number): S[] {
+  let working = 0
+  const next = sets.findIndex((s) => { if (isWorking(s)) working++; return working > n })
+  if (next < 0) return [...sets]
+  // Warm-ups between the last kept set and the next one belong to the next.
+  let end = next
+  while (end > 0 && sets[end - 1].type === 'warmup') end--
+  return sets.slice(0, end)
+}
+
+/** How a short version's routine in Hevy is known, besides its id (isStillShort). */
+const SHORT_NAME = ' · short'
+
+/**
+ * The short version of a routine as Hevy has it now: the kept exercises in its own order, each with its first sets and
+ * those weights; rest, rep ranges and notes as in the routine. A superset partner left alone is no superset. An exercise
+ * that is gone, or in the routine twice, is left out and named.
+ */
+function shortVersion(routine: FreshRoutine, kept: readonly KeptExercise[]) {
+  const times = timesIn(routine), keep = new Map(kept.map((k) => [k.exercise_template_id, k]))
+  const skipped = kept.filter((k) => times.get(k.exercise_template_id) !== 1)
+    .map((k) => ({ exercise_template_id: k.exercise_template_id, why: times.has(k.exercise_template_id) ? 'twice' as const : 'gone' as const }))
+  const exercises = asRead(routine).flatMap((ex) => {
+    const k = times.get(ex.exercise_template_id) === 1 ? keep.get(ex.exercise_template_id) : undefined
+    if (!k) return []
+    const sets = firstSets(ex.sets, k.sets)
+    sets.filter(isWorking).forEach((s, i) => { s.weight_kg = k.weights[i] ?? s.weight_kg })
+    // A POST takes no null in a range (a PUT does): an open end is left out.
+    for (const s of sets) if (s.rep_range) s.rep_range = Object.fromEntries(Object.entries(s.rep_range).filter(([, n]) => n != null))
+    return [{ ...ex, sets }]
+  })
+  const partners = new Map<number, number>()
+  for (const ex of exercises) if (ex.superset_id !== null) partners.set(ex.superset_id, (partners.get(ex.superset_id) ?? 0) + 1)
+  for (const ex of exercises) if (ex.superset_id !== null && partners.get(ex.superset_id) === 1) ex.superset_id = null
+  return { body: { title: `${routine.title}${SHORT_NAME}`, exercises }, skipped }
+}
+
+/** One change to a routine, on a tap: an exercise's rest, its place, one working set more, or (its Undo) that set gone again. */
+type RoutineChange = { exercise_template_id: string } & (
+  | { kind: 'rest'; seconds: number; expect?: number | null }
+  | { kind: 'move'; to: number; expect?: number }
+  | { kind: 'add_set'; expect?: number }
+  | { kind: 'drop_last_set'; expect_sets: number })
+
+function readChange(v: unknown): RoutineChange {
+  const bad = () => new Error('payload.change is not a change to a routine')
+  if (!isRecord(v)) throw bad()
+  const whole = (x: unknown, from: number, to: number): number => {
+    if (typeof x !== 'number' || !Number.isInteger(x) || x < from || x > to) throw bad()
+    return x
+  }
+  const { kind, exercise_template_id: id, expect } = v
+  if (typeof id !== 'string' || !HEVY_TEMPLATE_ID.test(id)) throw bad()
+  if (kind === 'rest') return { kind, exercise_template_id: id, seconds: whole(v.seconds, 30, 600), ...(expect === undefined ? {} : { expect: expect === null ? null : whole(expect, 0, 86_400) }) }
+  if (kind === 'move') return { kind, exercise_template_id: id, to: whole(v.to, 0, 99), ...(expect === undefined ? {} : { expect: whole(expect, 0, 99) }) }
+  if (kind === 'add_set') return { kind, exercise_template_id: id, ...(expect === undefined ? {} : { expect: whole(expect, 1, 98) }) }
+  if (kind === 'drop_last_set') return { kind, exercise_template_id: id, expect_sets: whole(v.expect_sets, 2, 99) }
+  throw bad()
+}
+
+/**
+ * A routine as Hevy has it now, with that one change in it; everything else goes back as it was read. `before`: the old
+ * rest, the old place, or the old number of working sets. `why`: nothing was changed, because the exercise is gone, is in
+ * the routine twice, is not what the caller expected any more, is held by a superset, or is so already.
+ */
+function routineWithChange(routine: FreshRoutine, change: RoutineChange) {
+  const exercises = asRead(routine)
+  const not = (why: 'gone' | 'twice' | 'changed' | 'superset' | 'same', before: number | null = null) => ({ body: null, changed: false as const, before, why })
+  const done = (before: number | null, list = exercises) => ({ body: bodyOf(routine, list), changed: true as const, before })
+  const times = timesIn(routine).get(change.exercise_template_id)
+  if (times !== 1) return not(times ? 'twice' : 'gone')
+  const at = exercises.findIndex((ex) => ex.exercise_template_id === change.exercise_template_id), ex = exercises[at]
+  if (change.kind === 'rest') {
+    const before = ex.rest_seconds
+    if (before === change.seconds) return not('same', before)
+    if (change.expect !== undefined && change.expect !== before) return not('changed', before)
+    ex.rest_seconds = change.seconds
+    return done(before)
+  }
+  if (change.kind === 'move') {
+    if (ex.superset_id !== null) return not('superset', at)
+    if (change.to === at) return not('same', at)
+    if ((change.expect !== undefined && change.expect !== at) || change.to >= exercises.length) return not('changed', at)
+    const list = exercises.filter((_, i) => i !== at), left = list[change.to - 1]?.superset_id ?? null
+    // A place between two partners would pull their superset apart.
+    if (left !== null && left === list[change.to]?.superset_id) return not('superset', at)
+    list.splice(change.to, 0, ex)
+    return done(at, list)
+  }
+  const working = ex.sets.filter(isWorking), before = working.length, last = ex.sets.lastIndexOf(working[before - 1])
+  if (change.kind === 'add_set') {
+    // `expect`: a second tap after a lost answer finds one set more, and adds none.
+    if (before === 0 || (change.expect !== undefined && change.expect !== before)) return not('changed', before)
+    ex.sets.splice(last + 1, 0, { ...ex.sets[last] })
+    return done(before)
+  }
+  if (before !== change.expect_sets) return not('changed', before)
+  ex.sets.splice(last, 1)
+  return done(before)
+}
+// --- a short version, and one change to a routine: end ---
+
+/** A routine as Hevy has it now, whole: everything in it is written back, so an answer that lacks a part would remove that part. */
+async function freshRoutine(hevy: HevyAccess, routineId: string): Promise<{ stored: HevyRoutine; fresh: FreshRoutine }> {
+  const fresh = unwrapEntity<HevyRoutine>(await hevyRequest('GET', `/v1/routines/${routineId}`, hevy), 'routine')
+  if (fresh?.id !== routineId || typeof fresh.title !== 'string' || !Array.isArray(fresh.exercises)
+    || !fresh.exercises.every((ex) => typeof ex?.exercise_template_id === 'string' && Array.isArray(ex.sets))) throw new Error('Hevy sent the routine only in part: nothing was changed')
+  return { stored: fresh, fresh: fresh as unknown as FreshRoutine }
+}
+
+/** The changed routine back into Hevy, and Hevy's answer stored here. `what` names the change in an error, with its verb. */
+async function putRoutine(supabase: SupabaseClient, userId: string, hevy: HevyAccess, routineId: string, body: unknown, [what, is]: [string, 'is' | 'are']) {
+  let saved: HevyRoutine
+  try {
+    saved = unwrapEntity<HevyRoutine>(await hevyRequest('PUT', `/v1/routines/${routineId}`, hevy, { routine: body }), 'routine')
+  } catch (err) {
+    // A refusal (4xx) changed nothing. Anything else is a lost answer: the change may be there all the same.
+    if (err instanceof HevyApiError && err.status >= 400 && err.status < 500) throw err
+    throw new HevyApiError(502, `${(err as Error).message}. The ${what} may be in Hevy already: press Sync (Training → Log), then look here`)
+  }
+  if (saved?.id !== routineId) throw new Error(`Hevy took the ${what} but sent nothing back: press Sync (Training → Log)`)
+  try {
+    await upsertRoutineToDb(supabase, userId, saved)
+  } catch (err) {
+    console.error(`hevy-api: ${what} sent, not stored: ${(err as { message?: string }).message}`)
+    throw new Error(`The ${what} ${is} in Hevy, but could not be stored here: press Sync (Training → Log)`, { cause: err })
+  }
+}
 
 /** The app's weights for the next session, written into its routine (owner, 25.12.2026: "Go for 1 and 3"), on a tap. */
 async function handleSendTargets(supabase: SupabaseClient, userId: string, hevy: HevyAccess, payload: Record<string, unknown>) {
   const routineId = pathId(payload.id, 'send_targets')
   const targets = readTargets(payload.exercises)
-  const fresh = unwrapEntity<HevyRoutine>(await hevyRequest('GET', `/v1/routines/${routineId}`, hevy), 'routine')
-  // Everything in it is written back: an answer that lacks a part would remove that part.
-  if (fresh?.id !== routineId || typeof fresh.title !== 'string' || !Array.isArray(fresh.exercises)
-    || !fresh.exercises.every((ex) => typeof ex?.exercise_template_id === 'string' && Array.isArray(ex.sets))) throw new Error('Hevy sent the routine only in part: nothing was changed')
-  const { body, changed, skipped, same } = routineWithTargets(fresh as unknown as Parameters<typeof routineWithTargets>[0], targets)
+  const { stored, fresh } = await freshRoutine(hevy, routineId)
+  const { body, changed, skipped, same } = routineWithTargets(fresh, targets)
   // Already there: what this app holds may be older, so it is stored all the same.
-  if (changed.length === 0) {
-    await upsertRoutineToDb(supabase, userId, fresh)
-    return { changed, skipped, same }
-  }
-  let saved: HevyRoutine
-  try {
-    saved = unwrapEntity<HevyRoutine>(await hevyRequest('PUT', `/v1/routines/${routineId}`, hevy, { routine: body }), 'routine')
-  } catch (err) {
-    // A refusal (4xx) changed nothing. Anything else is a lost answer: the weights may be there all the same.
-    if (err instanceof HevyApiError && err.status >= 400 && err.status < 500) throw err
-    throw new HevyApiError(502, `${(err as Error).message}. The new weights may be in Hevy already: press Sync (Training → Log), then look here`)
-  }
-  if (saved?.id !== routineId) throw new Error('Hevy took the weights but sent nothing back: press Sync (Training → Log) to see them here')
-  try {
-    await upsertRoutineToDb(supabase, userId, saved)
-  } catch (err) {
-    console.error(`hevy-api: weights sent, not stored: ${(err as { message?: string }).message}`)
-    throw new Error('The weights are in Hevy, but could not be stored here: press Sync (Training → Log)', { cause: err })
-  }
+  if (changed.length === 0) await upsertRoutineToDb(supabase, userId, stored)
+  else await putRoutine(supabase, userId, hevy, routineId, body, ['new weights', 'are'])
   return { changed, skipped, same }
+}
+
+/** One change to a routine in Hevy (its rest, an exercise's place, a set more), on a tap. */
+async function handleChangeRoutine(supabase: SupabaseClient, userId: string, hevy: HevyAccess, payload: Record<string, unknown>) {
+  const routineId = pathId(payload.id, 'change_routine')
+  const change = readChange(payload.change)
+  const { stored, fresh } = await freshRoutine(hevy, routineId)
+  const { body, ...answer } = routineWithChange(fresh, change)
+  if (!answer.changed) await upsertRoutineToDb(supabase, userId, stored)
+  else await putRoutine(supabase, userId, hevy, routineId, body, ['change', 'is'])
+  return answer
+}
+
+/** Whether the routine an earlier short version went into may be written over: false when it was deleted in the Hevy app.
+ *  One that no longer has a short version's name is somebody's own by now, so it stops here and nothing is written. */
+async function isStillShort(hevy: HevyAccess, id: string, title: string): Promise<boolean> {
+  let there: { id?: unknown; title?: unknown } | null
+  try {
+    there = unwrapEntity(await hevyRequest('GET', `/v1/routines/${id}`, hevy), 'routine')
+  } catch (err) {
+    if (err instanceof HevyApiError && err.status === 404) return false
+    throw err
+  }
+  if (there?.id !== id || typeof there.title !== 'string') throw new Error('Hevy sent the short version only in part: nothing was changed')
+  if (there.title.trim().endsWith(SHORT_NAME)) return true
+  throw new Error(`In Hevy the short version is called “${there.title}” now, so nothing was written over. Name it “${title}” again, or make a copy and delete it, then send again.`)
+}
+
+/**
+ * A short version of a session (owner, 26.12.2026: "Do rest as well"), on a tap: its own routine in Hevy, made the first
+ * time and written over after that, so the real routine is never touched. Which routine it was made from, and since when, is
+ * kept in training_short_sends (249): the database reads a workout done from it as the real routine's. The copy here
+ * of the short routine comes with Sync; no screen shows it.
+ */
+async function handleSendShort(supabase: SupabaseClient, userId: string, hevy: HevyAccess, payload: Record<string, unknown>) {
+  const sourceId = pathId(payload.id, 'send_short')
+  const kept = readKept(payload.exercises)
+  const sends = () => supabase.from('training_short_sends').select('short_routine_id').eq('user_id', userId)
+  const [last, itself] = await Promise.all([sends().order('sent_at', { ascending: false }).limit(1), sends().eq('short_routine_id', sourceId).limit(1)])
+  if (last.error || itself.error) throw last.error ?? itself.error
+  if ((itself.data ?? []).length > 0) throw new Error('This is the short version already')
+  const { body, skipped } = shortVersion((await freshRoutine(hevy, sourceId)).fresh, kept)
+  if (body.exercises.length === 0) throw new Error('None of these exercises can be taken from the routine in Hevy: press Sync (Training → Log)')
+
+  const sentAt = new Date().toISOString()
+  let id = pathIdOrNull((last.data as { short_routine_id: string }[] | null)?.[0]?.short_routine_id)
+  if (id && !(await isStillShort(hevy, id, body.title))) id = null
+  if (id) {
+    try {
+      await hevyRequest('PUT', `/v1/routines/${id}`, hevy, { routine: body }, ` “${body.title}” may be in Hevy already: send it again before you start it.`)
+    } catch (err) {
+      // Deleted in the Hevy app: made again.
+      if (!(err instanceof HevyApiError && err.status === 404)) throw err
+      id = null
+    }
+  }
+  const made = !id
+  if (!id) {
+    const saved = unwrapEntity<{ id?: unknown; title?: unknown } | null>(await hevyRequest('POST', '/v1/routines', hevy, { routine: { ...body, folder_id: null } },
+      ` “${body.title}” may be in Hevy already: if you see it there, delete it, then send again.`), 'routine')
+    // Kept only when the answer is the routine just sent: this id is written over next time.
+    id = typeof saved?.title === 'string' && saved.title.trim() === body.title.trim() && saved.id !== sourceId ? pathIdOrNull(saved.id) : null
+  }
+  const again = made ? 'delete it there, then send again' : 'send it again before you start it'
+  if (!id) throw new Error(`Hevy took “${body.title}” but sent no id back: ${again}`)
+  // Without this line a workout done from it would be nobody's session.
+  const problem = await saveFirmly(() => supabase.from('training_short_sends').insert({ user_id: userId, short_routine_id: id, source_routine_id: sourceId, sent_at: sentAt }))
+  if (problem) {
+    console.error(`hevy-api: short version sent, not noted: ${(problem as { message?: string }).message}`)
+    throw new Error(`“${body.title}” is in Hevy, but could not be noted here: ${again}`)
+  }
+  return { title: body.title, skipped }
 }
 
 async function handleUpsertBodyMeasurement(
@@ -1760,6 +1982,12 @@ Deno.serve(async (req) => {
           break
         case 'send_targets':
           result = await handleSendTargets(supabase, user.id, hevy, payload)
+          break
+        case 'change_routine':
+          result = await handleChangeRoutine(supabase, user.id, hevy, payload)
+          break
+        case 'send_short':
+          result = await handleSendShort(supabase, user.id, hevy, payload)
           break
         case 'upsert_body_measurement':
           result = await handleUpsertBodyMeasurement(supabase, user.id, hevy, payload)

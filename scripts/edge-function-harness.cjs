@@ -130,14 +130,14 @@ function memoryDb({ tables, rpc = {}, users = { 'owner-jwt': 'owner' }, fail = (
     return out
   }
   const from = (table) => {
-    const q = { op: 'select', filters: [], columns: '*', single: false, head: false, range: null, order: null, limit: null, returning: false }
+    const q = { op: 'select', filters: [], columns: '*', single: false, head: false, range: null, order: null, newestFirst: false, limit: null, returning: false }
     const b = {}
     const f = (name, test) => { b[name] = (c, v, w) => { q.filters.push(r => test(at(r, c), v, w)); return b } }
     f('eq', (x, v) => x === v); f('neq', (x, v) => x != null && x !== v); f('gt', (x, v) => x > v); f('gte', (x, v) => x >= v); f('lt', (x, v) => x < v); f('lte', (x, v) => x <= v)
     f('in', (x, v) => v.map(String).includes(String(x))); f('is', (x, v) => (v === null ? x == null : x === v)); f('not', (x, op, v) => (op === 'is' ? !(v === null ? x == null : x === v) : true))
     b.in = (c, v) => { q.filters.push(r => { const x = c.includes('->>') ? c.split(/->>?/).reduce((o, k) => (o == null ? o : o[k]), r) : at(r, c); return v.map(String).includes(String(x)) }); return b }
     b.or = (text) => { const tests = orTests(text); q.filters.push(r => tests.some(t => t(r))); return b }
-    b.order = (c) => { q.order ??= c; return b }
+    b.order = (c, opts) => { if (q.order === null) { q.order = c; q.newestFirst = opts?.ascending === false } return b }
     b.limit = (n) => { q.limit = n; return b }
     b.range = (a, z) => { q.range = [a, z]; return b }
     b.select = (columns, opts) => { q.columns = columns ?? '*'; q.head = !!opts?.head; q.returning = true; return b }
@@ -170,7 +170,7 @@ function memoryDb({ tables, rpc = {}, users = { 'owner-jwt': 'owner' }, fail = (
       }
       const count = rows.length
       if (q.op === 'select') {
-        if (q.order) rows = [...rows].sort((x, y) => (at(x, q.order) < at(y, q.order) ? -1 : at(x, q.order) > at(y, q.order) ? 1 : 0))
+        if (q.order) rows = [...rows].sort((x, y) => (at(x, q.order) < at(y, q.order) ? -1 : at(x, q.order) > at(y, q.order) ? 1 : 0) * (q.newestFirst ? -1 : 1))
         if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1)
         if (q.limit !== null) rows = rows.slice(0, q.limit)
       }

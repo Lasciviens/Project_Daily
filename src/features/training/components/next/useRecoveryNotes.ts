@@ -29,11 +29,11 @@ export function useRecoveryNotes(): { notes: RecoveryNote[]; isLoading: boolean;
     const base = personalBaseline(series, { from: baseFrom, to: shiftDateStr(today, -7), minPoints: 14 })
     return [
       last
-        ? sleepNote({ date: last.date, hours: last.total }, today, today)
+        ? sleepNote({ date: last.date, hours: last.total }, today, today, nightEndingOn(sleep?.nights ?? [], yesterday)?.total ?? null)
         : (sleep ? { tone: 'neutral' as const, text: 'No sleep recorded last night yet — it shows once your watch has synced.' } : null),
       restingHrNote(rhr7, base?.median ?? null),
     ].filter((n): n is RecoveryNote => n != null)
-  }, [sleep, rhr, today, weekStart, baseFrom])
+  }, [sleep, rhr, today, yesterday, weekStart, baseFrom])
 
   // isError: a failed read is no shape for the next visit's room (KeepRoom's remember).
   return { notes, isLoading: loadingSleep || loadingRhr, isError: sleepFailed || rhrFailed }

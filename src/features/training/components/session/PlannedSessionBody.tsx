@@ -11,6 +11,7 @@ import type { HevyRoutine } from '../../types.hevy'
 import { usualMinutes } from '../../plan/sessionRows'
 import { PlannedExerciseRows } from './PlannedExerciseRows'
 import { SendToHevy } from './SendToHevy'
+import { ShortVersion } from './ShortVersion'
 
 function lastDoneText(last: string | null, today: string): string {
   if (!last) return 'Not trained in the last 6 months'
@@ -19,7 +20,7 @@ function lastDoneText(last: string | null, today: string): string {
 }
 
 function RoutineExercises({ routine, todayStr }: { routine: HevyRoutine; todayStr: string }) {
-  const { rows, targetsLoading } = useRoutineSessionPlan(routine)
+  const { rows, targetsLoading, alertOf } = useRoutineSessionPlan(routine)
   const { data: history } = useTrainingHistory()
   const last = useMemo(() => (history ? lastTrainedByRoutine(history.sets).get(routine.id) ?? null : undefined), [history, routine.id])
   const minutes = history ? usualMinutes(history.workouts ?? [], routine.id) : null
@@ -28,9 +29,10 @@ function RoutineExercises({ routine, todayStr }: { routine: HevyRoutine; todaySt
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {!targetsLoading && <SendToHevy routine={routine} rows={rows} main={false} />}
+        {!targetsLoading && <ShortVersion routine={routine} rows={rows} />}
         {last !== undefined && <span className="text-meta text-fg-muted">{lastDoneText(last, todayStr)}{minutes ? ` · about ${minutes} min` : ''}</span>}
       </div>
-      <PlannedExerciseRows rows={rows} targetsLoading={targetsLoading} />
+      <PlannedExerciseRows rows={rows} targetsLoading={targetsLoading} alertOf={alertOf} />
     </section>
   )
 }

@@ -4,7 +4,7 @@
 //
 //  - Main lifts: each current-program routine's first exercise, its trend over the last 8 weeks. Estimated 1RM
 //    (e1RM) only from sets of 10 reps or fewer (S15, `est1RM`); the start and end are the better of the first two and
-//    the last two sessions (`plan/improvement.liftChange`, the same rule as the Improvement summary); within ±3 % is
+//    the last two sessions (`plan/improvement.liftChange`, the same rule as the Improvement summary); within ±5 % is
 //    flat (S16); an arrow only once the lift has 3 weeks of data (S13). A lift with no e1RM (every set above 10 reps,
 //    or a bodyweight move) shows its reps at one load instead (S12).
 //  - Weekly sets per muscle: hard sets — a direct set 1, a helper muscle's 0.5, warm-ups 0 (S17, the counting every
@@ -14,7 +14,9 @@
 //    weeks before this one, the longest break (S27) and the easy-week offer (S31/S32, the coach's own rule).
 
 import { metricKindForExerciseType, type ProgressSetRow } from '../progressAggregate'
-import { FLAT_BAND_PCT, exerciseSeries, liftChange, shiftDays, windowStart, type TemplateInfo } from './improvement'
+import { REPS_ARROW, exerciseSeries, liftChange, shiftDays, windowStart, type LiftStatus, type TemplateInfo } from './improvement'
+
+export { REPS_ARROW }
 import { MAJOR_MUSCLES, labelForSlug } from '../muscleMap'
 import { aggregateVolume, buildTplById, volumeRowsFromSets } from '../components/muscles/muscleVolumeModel'
 import { volumeBandOf, type VolumeBand } from './volumeBands'
@@ -70,7 +72,7 @@ export interface RepsTrend {
   earlierDate: string | null
   /** Sessions in the window with sets at that load. */
   sessions: number
-  /** More reps at the same load is progress (S12): the mean reps per set moved by 1 or more (S16: ±1 rep is noise);
+  /** More reps at the same load is progress (S12): the mean reps per set moved by REPS_ARROW or more (S16: less is noise);
    *  null until ARROW_MIN_SESSIONS sessions at the load span ARROW_MIN_DAYS (S13). */
   arrow: Arrow | null
 }
@@ -83,9 +85,8 @@ export interface MainLift {
 
 const WORKING = new Set(['normal', 'failure'])
 
-function arrowOf(changePct: number): Arrow {
-  return changePct >= FLAT_BAND_PCT ? 'up' : changePct <= -FLAT_BAND_PCT ? 'down' : 'flat'
-}
+/** The arrow is the change's own verdict (S16, `liftChange`). */
+const ARROW_OF: Partial<Record<LiftStatus, Arrow>> = { improved: 'up', declined: 'down', flat: 'flat' }
 
 /** Reps at one load: the latest session's heaviest working sets; the better of the first two sessions at that load
  *  against the better of the last two (the same rule as the e1RM trend, plan/improvement.liftChange). */
@@ -116,7 +117,7 @@ export function repsAtLoad(sets: readonly ProgressSetRow[], templateId: string):
   let arrow: Arrow | null = null
   if (start && atLoad.length >= ARROW_MIN_SESSIONS && dayDiff(atLoad[0].date, atLoad[atLoad.length - 1].date) >= ARROW_MIN_DAYS) {
     const d = mean(end.reps) - mean(start.reps)
-    arrow = d >= 1 ? 'up' : d <= -1 ? 'down' : 'flat'
+    arrow = d >= REPS_ARROW ? 'up' : d <= -REPS_ARROW ? 'down' : 'flat'
   }
   return { kind: 'reps', loadKg: load, latest: end.reps, latestDate: end.date, earlier: start?.reps ?? null, earlierDate: start?.date ?? null, sessions: atLoad.length, arrow }
 }
@@ -134,11 +135,11 @@ export function mainLiftTrend(sets: readonly ProgressSetRow[], template: Templat
       const spanDays = dayDiff(series[0].date, series[series.length - 1].date)
       const change = liftChange(series, 'est1rm', { templateId: template.id, title: template.title })
       const last2 = series.slice(-2).map(s => s.value)
-      // Whole percent, and the arrow reads the number shown (S16: no false precision).
-      const pct = change.changePct == null ? null : Math.round(change.changePct)
+      // Whole percent, cut towards zero, so the number shown never claims more than the arrow (S16).
+      const pct = change.changePct == null ? null : Math.trunc(change.changePct)
       return {
         kind: 'e1rm', start: change.start, end: change.end ?? Math.max(...last2), changePct: pct,
-        arrow: pct != null && series.length >= ARROW_MIN_SESSIONS && spanDays >= ARROW_MIN_DAYS ? arrowOf(pct) : null,
+        arrow: series.length >= ARROW_MIN_SESSIONS && spanDays >= ARROW_MIN_DAYS ? ARROW_OF[change.status] ?? null : null,
         sessions: series.length, spanDays,
       }
     }

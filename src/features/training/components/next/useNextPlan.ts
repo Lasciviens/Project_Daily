@@ -7,10 +7,10 @@ import { useCurrentProgramRoutines } from '../../hooks/useAthleteProfile'
 import { useTrainingHistory } from '../../hooks/useTrainingProgress'
 import { useProgressDataContext } from '../../progress/progressDataContext'
 import { lastTrainedByRoutine } from '../../progress-engine'
-import { resolveNextRoutine, buildTrainingAlerts, splitTodayAlerts, type NextRoutinePick, type PlannedRef, type TrainingAlert } from '../../plan/nextSession'
+import { resolveNextRoutine, type NextRoutinePick, type PlannedRef, type TrainingAlert } from '../../plan/nextSession'
 import type { PlanRow } from '../../plan/sessionPlan'
 import { groupRows, usualMinutes } from '../../plan/sessionRows'
-import { routinePlanRows } from '../../hooks/useRoutineSessionPlan'
+import { routineAlerts, routinePlanRows } from '../../hooks/useRoutineSessionPlan'
 import type { HevyRoutine } from '../../types.hevy'
 import type { NextTrainingSession } from '../../trainingPlanModel'
 
@@ -70,12 +70,7 @@ export function useNextPlan(): NextPlan {
     const routine = pick?.routineId ? routines.find(r => r.id === pick.routineId) ?? null : null
 
     const rows = routine ? routinePlanRows(routine, progress, history) : []
-    const all = buildTrainingAlerts(
-      progress.decisions,
-      id => progress.titleById.get(id) ?? 'Exercise',
-      progress.program ? { workload: progress.program.workload, corroboratingSignal: progress.program.corroboratingSignal, affectedCount: progress.program.affectedExerciseIds.length } : null,
-    )
-    const { byExercise, program: alerts } = splitTodayAlerts(all, rows.map(r => r.templateId))
+    const { byExercise, program: alerts } = routineAlerts(progress, rows, routine?.id ?? null)
     // Today's newest workout of a current-program routine; only what was done in it can change by it.
     const programIds = new Set((program ?? []).map(p => p.routine_id))
     const setsToday = history.sets.filter(s => s.date === today && s.routine_id && programIds.has(s.routine_id))
@@ -83,8 +78,9 @@ export function useNextPlan(): NextPlan {
       .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
     const doneRoutine = newest ? routines.find(r => r.id === newest.routine_id) : undefined
     const doneIds = new Set(setsToday.filter(s => s.workout_id === newest?.id).map(s => s.exercise_template_id))
+    // A short version changes no weight (249).
     const doneToday = newest && doneRoutine
-      ? { workoutId: newest.id, title: doneRoutine.title, changes: groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
+      ? { workoutId: newest.id, title: doneRoutine.title, changes: newest.is_short ? 0 : groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
       : null
     return {
       ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny, doneToday,

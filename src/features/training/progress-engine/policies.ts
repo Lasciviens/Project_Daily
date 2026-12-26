@@ -9,7 +9,7 @@ import type {
 } from './types'
 import { normalizeTokens } from '../exerciseGifResolver'
 
-export const ALGORITHM_VERSION = '3.0.0'
+export const ALGORITHM_VERSION = '3.1.0'
 
 export const DEFAULT_POLICY: ExerciseProgressionPolicy = {
   recentWindowSessions: 8,

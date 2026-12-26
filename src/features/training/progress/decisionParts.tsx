@@ -150,7 +150,7 @@ function NextTargetTiles({ result }: { result: ExerciseProgressResult }) {
   )
 }
 
-export function DecisionDetail({ result, sessions, metricKind, title }: { result: ExerciseProgressResult; sessions: CanonicalExerciseSession[]; metricKind: ProgressMetricKind; title: string }) {
+export function DecisionDetail({ result, sessions, metricKind, title }: { result: ExerciseProgressResult; sessions: readonly CanonicalExerciseSession[]; metricKind: ProgressMetricKind; title: string }) {
   const [showAllSessions, setShowAllSessions] = useState(false)
   const [showChart, setShowChart] = useState(false)
   const olderSessions = sessions.slice(0, -2).reverse()

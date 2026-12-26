@@ -242,9 +242,14 @@ export interface LoadStep {
   tooBig: boolean
 }
 
+/** One of several plans for the same exercise: the routines that share it, and their names. */
+export interface ExercisePlan { routineIds: readonly string[]; label: string }
+
 export interface ExerciseProgressResult {
   algorithmVersion: string
   exerciseTemplateId: string
+  /** Set by the model (exercisePlans.ts) when the current routines plan this exercise differently: whose result this is. */
+  plan?: ExercisePlan
   /** The exercise's own metric kind — required by the copy layer to decide
    *  whether "Load"/"kg"/percentage language is honest (weight-based
    *  metrics only) or must use metric-appropriate terminology instead

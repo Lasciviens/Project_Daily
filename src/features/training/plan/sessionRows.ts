@@ -38,9 +38,6 @@ const STAY_NOTE: Partial<Record<CurrentAction, string>> = {
   CONFIRM_AT_CURRENT_LOAD: 'Do every planned set, so the next step is clear.',
   LOG_COMPARABLE_SESSION: 'Last time could not be compared: use one weight for all sets.',
 }
-/** Said on the row whatever its group: the one target the engine has may be the other routine's. */
-export const otherPlanNote = (row: PlanRow): string | null => (row.otherPlan ? `Planned differently in ${row.otherPlan}.` : null)
-
 export function stayNote(row: PlanRow): string | null {
   return (row.decision && STAY_NOTE[row.decision.currentAction]) ?? null
 }
@@ -49,7 +46,8 @@ export const changesLabel = (n: number): string => `${n} ${n === 1 ? 'change' : 
 
 // ── How long it usually takes ───────────────────────────────────────────────
 
-export interface WorkoutTime { id: string; routine_id: string | null; start_time: string | null; end_time?: string | null }
+/** `is_short`: done from the routine's short version (249). */
+export interface WorkoutTime { id: string; routine_id: string | null; start_time: string | null; end_time?: string | null; is_short?: boolean }
 
 const LAST_N = 6
 const AT_LEAST = 3
@@ -57,10 +55,10 @@ const AT_LEAST = 3
 const MIN_MINUTES = 10
 const MAX_MINUTES = 240
 
-/** The middle one of the routine's last six workouts, in minutes; null with fewer than three. */
+/** The middle one of the routine's last six full workouts, in minutes; null with fewer than three. */
 export function usualMinutes(workouts: readonly WorkoutTime[], routineId: string): number | null {
   const minutes = workouts
-    .filter(w => w.routine_id === routineId && w.start_time && w.end_time)
+    .filter(w => w.routine_id === routineId && !w.is_short && w.start_time && w.end_time)
     .sort((a, b) => (b.start_time as string).localeCompare(a.start_time as string))
     .map(w => Math.round((Date.parse(w.end_time as string) - Date.parse(w.start_time as string)) / 60_000))
     .filter(m => m >= MIN_MINUTES && m <= MAX_MINUTES)

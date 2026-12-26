@@ -36,9 +36,9 @@ export function summarizeWorkingSets(sets: readonly Pick<ProgressSetRow, 'set_ty
 /** Sessions newest first, each exercise's working sets summarised. */
 export function sessionsFromHistory(history: TrainingHistory): CoachSession[] {
   const titleById = new Map(history.templates.map(t => [t.id, t.title]))
-  const byWorkout = new Map<string, { date: string; title: string | null; routineId: string | null; byExercise: Map<string, ProgressSetRow[]> }>()
+  const byWorkout = new Map<string, { date: string; title: string | null; routineId: string | null; short: boolean; byExercise: Map<string, ProgressSetRow[]> }>()
   for (const s of history.sets) {
-    const w = byWorkout.get(s.workout_id) ?? { date: s.date, title: s.workout_title ?? null, routineId: s.routine_id ?? null, byExercise: new Map() }
+    const w = byWorkout.get(s.workout_id) ?? { date: s.date, title: s.workout_title ?? null, routineId: s.routine_id ?? null, short: s.is_short === true, byExercise: new Map() }
     const bucket = w.byExercise.get(s.exercise_template_id) ?? []
     bucket.push(s)
     w.byExercise.set(s.exercise_template_id, bucket)
@@ -46,7 +46,8 @@ export function sessionsFromHistory(history: TrainingHistory): CoachSession[] {
   }
   return [...byWorkout.entries()]
     .map(([workoutId, w]) => ({
-      workoutId, date: w.date, title: w.title, routineId: w.routineId,
+      workoutId, date: w.date, title: w.title, routineId: w.routineId, ...(w.short ? { short: true } : {}),
+      workingSets: [...w.byExercise.values()].flat().filter(x => x.set_type !== 'warmup').length,
       exercises: [...w.byExercise.entries()].map(([tid, sets]) => ({
         title: titleById.get(tid) ?? 'Exercise',
         sets: summarizeWorkingSets([...sets].sort((a, b) => (a.set_index ?? 0) - (b.set_index ?? 0))),

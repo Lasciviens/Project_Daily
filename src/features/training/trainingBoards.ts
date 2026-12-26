@@ -44,17 +44,18 @@ export const PROGRAM_BOARD: BoardLayouts<ProgramSection> = {
 // Three plain cards and the exercise list (owner, 27.11.2026: "Yes" to Results = three simple cards with the
 // details behind a tap). A laptop reads Main lifts over the list in main and Consistency over Weekly sets in the
 // rail; a 1920 screen gives each card its own track beside the list's column; a 2450 one puts the list first and
-// the three cards beside it. The muscle watch (only during a cut) is a band on top; the details band is last.
-export const RESULTS_SECTIONS = ['watch', 'lifts', 'sets', 'consistency', 'exercises', 'more'] as const
+// the three cards beside it. Bands on top: the review every 8 weeks (on the day it is due, or when a tried change has
+// its answer) and the muscle watch (only during a cut). Bands at the end: when the next review is, then the details.
+export const RESULTS_SECTIONS = ['review', 'watch', 'lifts', 'sets', 'consistency', 'exercises', 'nextReview', 'more'] as const
 export type ResultsSection = typeof RESULTS_SECTIONS[number]
 // Main stops at 44rem: a lift or exercise row stretched to 56rem puts its pill far from its name; the board takes
 // its next track as soon as it fits (`early`).
 const RESULTS_MAIN = '44rem'
 export const RESULTS_BOARD: BoardLayouts<ResultsSection> = {
-  1: ['watch', 'lifts', 'sets', 'consistency', 'exercises', 'more'],
-  2: { main: RESULTS_MAIN, top: ['watch'], columns: [['lifts', 'exercises'], ['consistency', 'sets']], bottom: ['more'] },
-  3: { early: true, main: RESULTS_MAIN, top: ['watch'], columns: [['lifts', 'exercises'], ['consistency'], ['sets']], bottom: ['more'] },
-  4: { early: true, main: RESULTS_MAIN, top: ['watch'], columns: [['exercises'], ['lifts'], ['consistency'], ['sets']], bottom: ['more'] },
+  1: ['review', 'watch', 'lifts', 'sets', 'consistency', 'exercises', 'nextReview', 'more'],
+  2: { main: RESULTS_MAIN, top: ['review', 'watch'], columns: [['lifts', 'exercises'], ['consistency', 'sets']], bottom: ['nextReview', 'more'] },
+  3: { early: true, main: RESULTS_MAIN, top: ['review', 'watch'], columns: [['lifts', 'exercises'], ['consistency'], ['sets']], bottom: ['nextReview', 'more'] },
+  4: { early: true, main: RESULTS_MAIN, top: ['review', 'watch'], columns: [['exercises'], ['lifts'], ['consistency'], ['sets']], bottom: ['nextReview', 'more'] },
 }
 
 // ── Log (Hevy view) ─────────────────────────────────────────────────────────

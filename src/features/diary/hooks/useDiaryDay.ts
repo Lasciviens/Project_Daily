@@ -118,14 +118,14 @@ export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHig
     nights: nightsQ.data && !nightsQ.isPlaceholderData ? nightsQ.data.nights : null,
     steps: stepsQ.data && !stepsQ.isPlaceholderData ? stepsQ.data : null,
     workouts: pastWorkouts.data && !pastWorkouts.isPlaceholderData
-      ? pastWorkouts.data.map(w => ({ id: w.id, title: w.title, routine_id: w.routine_id, start_time: w.start_time, minutes: getWorkoutDuration(w) })) : null,
+      ? pastWorkouts.data.map(w => ({ id: w.id, title: w.title, routine_id: w.routine_id, start_time: w.start_time, minutes: getWorkoutDuration(w), is_short: w.is_short })) : null,
     workDays: pastTasks.data ?? null,
   }), [nightsQ.data, nightsQ.isPlaceholderData, stepsQ.data, stepsQ.isPlaceholderData, pastWorkouts.data, pastWorkouts.isPlaceholderData, pastTasks.data])
 
   const input: DiaryInput = useMemo(() => ({
     day, today,
     meals: (nut.data?.meals ?? []).filter(m => m.source === 'log'),
-    workouts: (workouts.data ?? []).map(w => ({ id: w.id, title: w.title, start_time: w.start_time, minutes: getWorkoutDuration(w), routine_id: w.routine_id })),
+    workouts: (workouts.data ?? []).map(w => ({ id: w.id, title: w.title, start_time: w.start_time, minutes: getWorkoutDuration(w), routine_id: w.routine_id, is_short: w.is_short })),
     watches: watching.last30,
     reading: reading.data ?? [],
     readingFrom: addDaysIso(today, -readingDays),

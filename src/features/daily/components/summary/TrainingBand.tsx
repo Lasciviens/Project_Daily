@@ -23,7 +23,7 @@ import { planRefOf, planStateWord, plannedOnNote, plansClosedBy } from '../../..
 import { SESSION_TONE, weekCount } from '../../../training/plan/sessionState'
 import { computeLiftChanges, summarizeImprovement } from '../../../training/plan/improvement'
 import { localDayBoundsIso, workoutLocalDay } from '../../../training/workoutDates'
-import { mondayOf } from '../../../training/progressAggregate'
+import { judgedSets, mondayOf } from '../../../training/progressAggregate'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { useNutritionCoach } from '../../hooks/useNutritionCoach'
 import { trainingWeekGlance } from '../../personalGlance'
@@ -90,7 +90,7 @@ export function TrainingBand({ date }: { date: string }) {
 
   const history = useTrainingHistory()
   const lifts = useMemo(() => history.data
-    ? summarizeImprovement(computeLiftChanges(history.data.sets, history.data.templates, date, LIFT_WEEKS))
+    ? summarizeImprovement(computeLiftChanges(judgedSets(history.data.sets), history.data.templates, date, LIFT_WEEKS))
     : null, [history.data, date])
 
   const { targets } = useDayTargets()
@@ -173,12 +173,12 @@ export function TrainingBand({ date }: { date: string }) {
             )}
           </StatBox>
 
-          {/* 5. Lifts over 4 weeks (the Improvement card's rule). */}
+          {/* 5. Lifts over 4 weeks (the Improvement card's rule; "unclear" = its No clear change, S16). */}
           <StatBox icon={<Trophy aria-hidden />} label="Lifts · 4 weeks">
             {!lifts ? <StatEmpty loading={history.isLoading} /> : lifts.judged === 0 ? <StatEmpty loading={false} text="Not enough sessions yet" /> : (
               <>
                 <StatValue tone={lifts.improved > 0 ? 'success' : undefined}>{lifts.improved} up</StatValue>
-                <StatNote>{lifts.flat} steady · {lifts.declined} down</StatNote>
+                <StatNote>{lifts.flat} unclear · {lifts.declined} down</StatNote>
               </>
             )}
           </StatBox>

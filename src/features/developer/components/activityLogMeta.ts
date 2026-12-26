@@ -21,7 +21,7 @@ const TABLE_LABEL: Record<string, string> = {
   athlete_profile: 'Athlete profile', athlete_limitations: 'Training limitation',
   athlete_muscle_preferences: 'Muscle preference', current_program_routines: 'Program routine',
   exercise_gif_overrides: 'Exercise GIF fix', exercise_target_overrides: 'Exercise target',
-  training_skips: 'Training skip', body_composition_reports: 'Body composition report',
+  training_skips: 'Training skip', training_reviews: 'Training review', body_composition_reports: 'Body composition report',
   games: 'Game', game_platforms: 'Game platform', games_prefs: 'Games setting', calendar_prefs: 'Calendar setting',
   scrape_decisions: 'Scrape decision', screenscraper_prefs: 'ScreenScraper setting',
   books: 'Book', book_deliveries: 'Kobo delivery', reading_settings: 'Reading setting',

@@ -1,14 +1,15 @@
 import {
-  metricKindForExerciseType, sessionsThisWeek, sessionsFromSets, lastCompleteWeek, bodyweightChange,
+  metricKindForExerciseType, sessionsThisWeek, sessionsFromSets, lastCompleteWeek, bodyweightChange, judgedSets,
   type BodyweightAnchor, type BodyweightChange, type ProgressSetRow,
 } from './progressAggregate'
 import {
   buildCanonicalSessions, evaluateExerciseProgress, resolveExpectation, inferEquipmentClass, liftClassFor, routineTargetFromSets,
   computeProgramDecision, sleepCorroboratingSignal, filterToCurrentProgram, suggestCurrentProgramRoutineIds,
-  isImproving, isAnalyzable, DEFAULT_POLICY,
+  DEFAULT_POLICY,
   type ExerciseProgressResult, type RoutineTargetLookup, type UserOverrideLookup, type CanonicalExerciseSession,
-  type ProgressMetricKind, type ProgramDecision,
+  type ProgressMetricKind, type ProgramDecision, type ExercisePlan,
 } from './progress-engine'
+import { planGroups, sessionsOfResult } from './exercisePlans'
 import { RECENT_DAYS, daysAgo } from './progress/decisionTabs'
 import { buildTemplateMuscleMap, type TemplateMuscleCredit } from './muscleMap'
 import { computeSleepSummary } from '../health/healthAggregate'
@@ -57,6 +58,8 @@ export interface ProgressData {
    *  the progress chart render straight from this. */
   sessionsByTemplateId: Map<string, CanonicalExerciseSession[]>
   metricKindByTemplateId: Map<string, ProgressMetricKind>
+  /** The exercises the current routines plan differently, with their plans; `decisions` has a result for each. */
+  plansByTemplateId: Map<string, ExercisePlan[]>
   /** The body slugs each exercise trains — its primary and its secondaries
    *  (muscleMap.buildTemplateMuscleMap, from the exercise templates). The
    *  decision table's Muscle filter reads it. */
@@ -77,7 +80,7 @@ export function emptyProgressData(today: string, over: Partial<ProgressData> = {
   return {
     isLoading: true, needsCurrentProgram: false, staleProgram: false, suggestedRoutines: [], decisions: [], program: null,
     summary: null, titleById: new Map(), sessionsByTemplateId: new Map(), metricKindByTemplateId: new Map(),
-    musclesByTemplateId: new Map(), routineIdsByTemplateId: new Map(), activeRoutines: [], today, ...over,
+    musclesByTemplateId: new Map(), routineIdsByTemplateId: new Map(), plansByTemplateId: new Map(), activeRoutines: [], today, ...over,
   }
 }
 
@@ -156,7 +159,8 @@ export function computeProgressModel(input: ProgressModelInput): ProgressData {
   // In scope = at least one current routine: one lists it, or it was trained
   // in one lately.
   const inScope = (id: string) => routineIdsByTemplateId.has(id)
-  const templateIds = [...new Set(filteredSets.map(s => s.exercise_template_id))].filter(inScope)
+  // An exercise only ever done in a short session has nothing to be judged by yet.
+  const templateIds = [...new Set(judgedSets(filteredSets).map(s => s.exercise_template_id))].filter(inScope)
   const titleById = new Map(history.templates.map(t => [t.id, t.title]))
   const typeById = new Map(history.templates.map(t => [t.id, t.type]))
   const primaryGroupById = new Map(history.templates.map(t => [t.id, t.primary_muscle_group]))
@@ -164,32 +168,42 @@ export function computeProgressModel(input: ProgressModelInput): ProgressData {
 
   const sessionsByTemplateId = new Map<string, CanonicalExerciseSession[]>()
   const metricKindByTemplateId = new Map<string, ProgressMetricKind>()
-  const decisions: ExerciseProgressResult[] = templateIds.map(templateId => {
+  const plansByTemplateId = new Map<string, ExercisePlan[]>()
+  const decisions: ExerciseProgressResult[] = templateIds.flatMap(templateId => {
     const metricKind = metricKindForExerciseType(typeById.get(templateId) ?? 'weight_reps')
     const sessions = buildCanonicalSessions(filteredSets, templateId)
     sessionsByTemplateId.set(templateId, sessions)
     metricKindByTemplateId.set(templateId, metricKind)
-    const fallbackTargetSets = sessions[sessions.length - 1]?.comparableWorkingSets.length || 3
-    const expectation = resolveExpectation(templateId, metricKind, fallbackTargetSets, routineTarget, userOverride)
     const equipmentClass = inferEquipmentClass(titleById.get(templateId) ?? '')
     const liftClass = liftClassFor(primaryGroupById.get(templateId))
-    return evaluateExerciseProgress({ exerciseTemplateId: templateId, metricKind, sessions, expectation, equipmentClass, liftClass }, DEFAULT_POLICY)
+    const evaluate = (own: readonly CanonicalExerciseSession[], target: RoutineTargetLookup) => {
+      const fallbackTargetSets = own[own.length - 1]?.comparableWorkingSets.length || 3
+      const expectation = resolveExpectation(templateId, metricKind, fallbackTargetSets, target, userOverride)
+      return evaluateExerciseProgress({ exerciseTemplateId: templateId, metricKind, sessions: own, expectation, equipmentClass, liftClass }, DEFAULT_POLICY)
+    }
+    const groups = planGroups(activeRoutines, templateId, userOverride(templateId))
+    if (groups.length === 0) return [evaluate(sessions, routineTarget)]
+    // Planned differently in two routines: a result each, from that plan's own sessions (none yet: no result yet).
+    plansByTemplateId.set(templateId, groups.map(g => ({ routineIds: g.routineIds, label: g.label })))
+    return groups.flatMap(({ target, ...plan }) => {
+      const own = sessionsOfResult({ exerciseTemplateId: templateId, plan }, sessions)
+      return own.length > 0 ? [{ ...evaluate(own, () => target), plan }] : []
+    })
   }).sort((a, b) => b.comparableSessions - a.comparableSessions || a.exerciseTemplateId.localeCompare(b.exerciseTemplateId))
 
   const signal = sleepCorroboratingSignal(computeWeeklySleepTrend(computeSleepSummary([...sleepPoints])), lastCompleteWeek(today))
   const program = computeProgramDecision(decisions, signal)
 
-  const analyzable = decisions.filter(isAnalyzable)
   const summary: SummaryCards = {
     adherence: { completedThisWeek: sessionsThisWeek(sessionsFromSets(filteredSets), today), target: targetDays },
-    exerciseProgress: { improving: analyzable.filter(isImproving).length, analyzable: analyzable.length },
+    exerciseProgress: { improving: program.improvingCount, analyzable: program.analyzableCount },
     bodyweight: bodyweightChange([...bodyweight], today),
-    dataConfidence: { reliable: program.reliableCount, total: decisions.length },
+    dataConfidence: { reliable: program.reliableCount, total: new Set(decisions.map(d => d.exerciseTemplateId)).size },
   }
 
   return {
     isLoading: false, needsCurrentProgram: false, staleProgram: false, suggestedRoutines: [], decisions, program, summary, titleById,
-    sessionsByTemplateId, metricKindByTemplateId, musclesByTemplateId, routineIdsByTemplateId,
+    sessionsByTemplateId, metricKindByTemplateId, musclesByTemplateId, routineIdsByTemplateId, plansByTemplateId,
     activeRoutines, today,
   }
 }

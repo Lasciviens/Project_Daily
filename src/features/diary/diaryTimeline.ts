@@ -120,7 +120,7 @@ export interface DiaryInput {
   /** Eaten lines only (Food's diary, never a planned row). A taken dose's line (`logEntry.supplement_schedule_id`)
    *  is the Supplements row's, not a meal's, once the doses have loaded. */
   meals: readonly ({ id: string; source: 'plan' | 'log'; meal_slot: string; title: string; exact?: MacroAmounts; eaten_time?: string | null; logEntry?: { supplement_schedule_id?: string | null } | null } & MacroAmounts)[]
-  workouts: readonly { id: string; title: string; start_time: string | null; minutes: number | null; routine_id?: string | null }[]
+  workouts: readonly { id: string; title: string; start_time: string | null; minutes: number | null; routine_id?: string | null; is_short?: boolean }[]
   watches: readonly { at: string; day: string; kind: 'movie' | 'episode'; title: string; season?: number; episode?: number; tmdbId: number }[]
   reading: readonly { book_id: string; started_at: string; duration_seconds: number }[]
   /** yyyy-MM-dd: the first day the reading read covers (a book first read on `day` is "started" only inside it). */

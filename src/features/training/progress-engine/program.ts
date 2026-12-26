@@ -60,9 +60,11 @@ export function computeProgramDecision(
   results: readonly ExerciseProgressResult[],
   corroboratingSignal: { label: string } | null,
 ): ProgramDecision {
-  const analyzable = results.filter(isAnalyzable)
-  const improving = analyzable.filter(isImproving)
-  const declining = analyzable.filter(isDeclining)
+  // Exercises are counted, not results: one planned differently in two routines has two (exercisePlans.ts).
+  const exercises = (list: readonly ExerciseProgressResult[]) => [...new Set(list.map(r => r.exerciseTemplateId))]
+  const analyzable = exercises(results.filter(isAnalyzable))
+  const improving = exercises(results.filter(isImproving))
+  const declining = exercises(results.filter(r => isAnalyzable(r) && isDeclining(r)))
 
   let progressVerdict: ProgressVerdict = 'insufficient_data'
   if (analyzable.length > 0) progressVerdict = improving.length / analyzable.length > 0.5 ? 'progressing' : 'mixed'
@@ -73,8 +75,8 @@ export function computeProgramDecision(
     progressVerdict, workload,
     analyzableCount: analyzable.length,
     improvingCount: improving.length,
-    reliableCount: results.filter(isReliable).length,
-    affectedExerciseIds: declining.map(d => d.exerciseTemplateId),
+    reliableCount: exercises(results.filter(isReliable)).length,
+    affectedExerciseIds: declining,
     corroboratingSignal: workload === 'review_workload' ? (corroboratingSignal?.label ?? null) : null,
   }
 }

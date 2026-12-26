@@ -13,6 +13,7 @@
 // answer — and a `tier` so the UI never lets a heuristic read as a
 // measurement. Kept import-free of runtime deps (only type-only imports),
 // same convention as progressAggregate.ts, so it's testable via sucrase.
+import { resultKey } from './exercisePlans'
 import { lastCompleteWeek, shiftWeek } from './progressAggregate'
 import type {
   ConsistencyWeek, WeeklyVolumePoint, RepBucketCount, RelativeStrengthPoint,
@@ -309,11 +310,11 @@ export function computeExerciseTrendFindings(inputs: readonly ExerciseTrendFindi
     if (trend.recentProgressTrend === 'INSUFFICIENT_HISTORY' || result.evidence.progress === 'limited') continue
     const basis = `over your last ${trend.recentWindowSessions} comparable sessions (${trend.recentPositiveSignals} step${trend.recentPositiveSignals === 1 ? '' : 's'} forward, ${trend.recentNegativeSignals} back)`
     if (trend.recentProgressTrend === 'PROGRESSING') {
-      out.push({ id: `exercise-progressing-${result.exerciseTemplateId}`, tier: 'measured', positive: true, text: `${title} is progressing ${basis}.` })
+      out.push({ id: `exercise-progressing-${resultKey(result)}`, tier: 'measured', positive: true, text: `${title} is progressing ${basis}.` })
     } else if (trend.recentProgressTrend === 'REGRESSION_RISK') {
-      out.push({ id: `exercise-regressing-${result.exerciseTemplateId}`, tier: 'measured', positive: false, text: `${title} has slipped back ${basis}. Check grip, tempo, equipment, sleep and recovery before reading it as lost strength — none of them is recorded.` })
+      out.push({ id: `exercise-regressing-${resultKey(result)}`, tier: 'measured', positive: false, text: `${title} has slipped back ${basis}. Check grip, tempo, equipment, sleep and recovery before reading it as lost strength — none of them is recorded.` })
     } else if (trend.currentLoadProgress === 'POSSIBLE_PLATEAU') {
-      out.push({ id: `exercise-plateau-${result.exerciseTemplateId}`, tier: 'measured', positive: null, text: `${title} has been flat for ${trend.currentLoadCycleSessions} sessions at the same load. Flat is normal and not a problem by itself — see its row in the table for the next target.` })
+      out.push({ id: `exercise-plateau-${resultKey(result)}`, tier: 'measured', positive: null, text: `${title} has been flat for ${trend.currentLoadCycleSessions} sessions at the same load. Flat is normal and not a problem by itself — see its row in the table for the next target.` })
     }
   }
   return out

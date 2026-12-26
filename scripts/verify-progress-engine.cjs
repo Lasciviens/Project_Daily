@@ -1832,7 +1832,7 @@ console.log('\n== 23. Progression rules 3.0 — the owner\'s example (27.11.2026
   check('groups: a new weight below the minimum builds (never "Check")', groupOf(newWeight) === 'add_reps')
   check('groups: Repeat builds; Step back is on "Check"', groupOf(twelveOnce) === 'add_reps' && groupOf(stepBack) === 'check')
 
-  check('ALGORITHM_VERSION is bumped to 3.0.0', ALGORITHM_VERSION === '3.0.0')
+  check('ALGORITHM_VERSION is 3.1.0 (a result per plan, 26.12.2026)', ALGORITHM_VERSION === '3.1.0')
   check('no target line says "must", "failed" or "behind"', [first, eights, eightsTop, twelveOnce, twelveTwice, fourteen, bench, worse, newWeight, gaining, stepBack, back, tight].every(r => !/\b(must|failed|behind)\b/i.test(headline(r) + ' ' + buildExplanationSentence(r))))
 }
 

@@ -1,3 +1,4 @@
+import { resultTitle } from '../exercisePlans'
 import { actionLabel, formatSetTargets, formatSessionSets, progressVerdictHeadline, workloadLabel, type ExerciseProgressResult } from '../progress-engine'
 import { MOVEMENT_PATTERN_LABEL, labelForSlug, movementPatternLabel, resolveMovementPattern } from '../muscleMap'
 import { volumeBandOf } from '../plan/volumeBands'
@@ -26,7 +27,7 @@ import type { CoachBalance } from './coachModel'
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface CoachSetLine { title: string; sets: string }
-export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; exercises: CoachSetLine[] }
+export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; workingSets: number; /** The short version of its routine (249): fewer sets on purpose. */ short?: boolean; exercises: CoachSetLine[] }
 export interface CoachMuscleDose { slug: string; sets: number; restriction: 'avoid' | 'limit' | null }
 export interface CoachDay { date: string; value: number }
 export interface CoachSleepNight { date: string; total: number; deep: number; rem: number }
@@ -113,7 +114,7 @@ export function formatPtSnapshot(d: CoachData): string {
       lines.push(`PROGRESS: ${progressVerdictHeadline(progress.program.progressVerdict)} — ${progress.program.improvingCount}/${progress.program.analyzableCount} lifts improving · workload: ${workloadLabel(progress.program.workload)}${progress.program.corroboratingSignal ? ` (${progress.program.corroboratingSignal})` : ''}`)
     }
     for (const r of progress.decisions) {
-      const title = progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId
+      const title = resultTitle(r, progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId)
       const latest = r.currentState.latest ? formatSessionSets(r.currentState.latest.sets, r.metricKind, { rpe: true }) : '—'
       const next = nextTargetText(r)
       const nextText = next ? ` · next: ${next}` : ''
@@ -127,10 +128,10 @@ export function formatPtSnapshot(d: CoachData): string {
     lines.push('WORKOUTS: none logged.')
   } else {
     const prevByTitle = new Map<string, string>()
-    for (const s of d.sessions.slice(1)) for (const ex of s.exercises) if (!prevByTitle.has(ex.title)) prevByTitle.set(ex.title, ex.sets)
-    lines.push(`LATEST WORKOUT (${latest.date === d.today ? 'TODAY' : latest.date}): ${latest.title ?? 'Workout'}`)
+    for (const s of d.sessions.slice(1)) if (!s.short) for (const ex of s.exercises) if (!prevByTitle.has(ex.title)) prevByTitle.set(ex.title, ex.sets)
+    lines.push(`LATEST WORKOUT (${latest.date === d.today ? 'TODAY' : latest.date}): ${latest.title ?? 'Workout'}${latest.short ? ' (short version: fewer sets on purpose)' : ''}`)
     for (const ex of latest.exercises) {
-      const prev = prevByTitle.get(ex.title)
+      const prev = latest.short ? undefined : prevByTitle.get(ex.title)
       lines.push(`  ${ex.title}: ${ex.sets}${prev ? ` (previous: ${prev})` : ''}`)
     }
     lines.push(`Recent workout days: ${d.sessions.slice(0, 4).map(s => s.date).join(', ')}`)
@@ -252,7 +253,7 @@ export function buildCoachJson(d: CoachData, windowDays: number): Record<string,
       }
   if (!progress.needsCurrentProgram) {
     ctx.progress = progress.decisions.map(r => ({
-      n: progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId,
+      n: resultTitle(r, progress.titleById.get(r.exerciseTemplateId) ?? r.exerciseTemplateId),
       tid: r.exerciseTemplateId,
       action: r.currentAction,
       last: r.currentState.latest ? formatSessionSets(r.currentState.latest.sets, r.metricKind, { rpe: true }) : null,
@@ -262,7 +263,7 @@ export function buildCoachJson(d: CoachData, windowDays: number): Record<string,
     }))
   }
 
-  ctx.workouts = d.sessions.filter(s => s.date >= from).map(s => ({ d: s.date, t: s.title, ex: s.exercises.map(e => ({ n: e.title, s: e.sets })) }))
+  ctx.workouts = d.sessions.filter(s => s.date >= from).map(s => ({ d: s.date, t: s.title, ...(s.short ? { short: true } : {}), ex: s.exercises.map(e => ({ n: e.title, s: e.sets })) }))
   ctx.routines = d.routines.map(r => ({
     id: r.id,
     t:  r.title,

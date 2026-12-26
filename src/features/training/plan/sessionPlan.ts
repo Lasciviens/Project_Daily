@@ -61,9 +61,6 @@ export interface PlanRow {
   lastDate: string | null
   /** The last session's effort read from its RPE, or null (too few rated sets). */
   lastEffort: LastEffort | null
-  /** Another current routine that plans this exercise with other sets or reps. The engine has one target per exercise, so
-   *  it may be that routine's. */
-  otherPlan: string | null
 }
 
 // ─── Effort from RPE (informational only) ───────────────────────────────────
@@ -108,7 +105,8 @@ export function lastSessionEffort(sets: readonly CanonicalSet[]): LastEffort | n
   return { averageRpe, ratedSets: rated.length, workingSets: working.length, note, text }
 }
 
-function routineLoadsText(sets: readonly RoutineSetInput[], kind: ProgressMetricKind): string | null {
+/** The loads the routine itself stores, as one line; null without a weight. */
+export function routineLoadsText(sets: readonly RoutineSetInput[], kind: ProgressMetricKind): string | null {
   const working = sets.filter(s => s.type !== 'warmup')
   if (working.length === 0 || !working.some(s => s.weight_kg != null && s.weight_kg > 0)) return null
   return formatSessionSets(working.map((s, i) => ({
@@ -123,24 +121,12 @@ function parseRest(v: string | number | null | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-interface OtherRoutine { title: string; exercises?: readonly RoutineExerciseInput[] }
-const planKey = (sets: readonly RoutineSetInput[]) => { const t = routineTargetFromSets(sets); return t ? `${t.targetSets}×${t.repMin}-${t.repMax}` : null }
-
-/** The first of `others` that plans this exercise with another number of sets or other reps. */
-function otherPlanOf(ex: RoutineExerciseInput, others: readonly OtherRoutine[]): string | null {
-  const mine = planKey(ex.sets ?? [])
-  const other = others.find(r => (r.exercises ?? []).some(e => e.exercise_template_id === ex.exercise_template_id && planKey(e.sets ?? []) !== mine))
-  return other?.title ?? null
-}
-
 export function buildSessionPlan(
   exercises: readonly RoutineExerciseInput[],
   ctx: {
     decisionById: ReadonlyMap<string, ExerciseProgressResult>
     sessionsById: ReadonlyMap<string, readonly CanonicalExerciseSession[]>
     metricKindById: ReadonlyMap<string, ProgressMetricKind>
-    /** The other routines of the current program. */
-    others?: readonly OtherRoutine[]
   },
 ): PlanRow[] {
   return [...exercises].sort((a, b) => a.index - b.index).map((ex, i) => {
@@ -161,7 +147,6 @@ export function buildSessionPlan(
       target, targetHeadline: next?.headline ?? null, decision,
       lastSets: latest ? formatSessionSets(latest.allSets, kind) : null, lastDate: latest?.date ?? null,
       lastEffort: latest ? lastSessionEffort(latest.allSets) : null,
-      otherPlan: decision ? otherPlanOf(ex, ctx.others ?? []) : null,
     }
   })
 }

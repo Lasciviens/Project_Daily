@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.0 — a result per plan (26.12.2026)
+
+An exercise that the current routines plan differently (other reps or another number of sets: heavy on one day, light on
+another) has one result per plan, from that plan's own sessions and with its own range (`exercisePlans.ts`, fed by
+`progressModel.ts`). Before, it had one result with the first routine's range and whichever session came last: the light
+day's weight could stand on the heavy day, and a heavy day after a light one read as a jump. The rules themselves did not
+change: an exercise planned alike everywhere, or in one routine, has the same result as in 3.0.0. The owner's own rep range
+for an exercise holds in every routine. The program verdict, the easy-week rule and the counts count exercises, not results.
+
 ## 3.0.0 — progression rules (27.11.2026)
 
 Owner, 27.11.2026: "this page forces me always to go up in weight asap... It does not feel

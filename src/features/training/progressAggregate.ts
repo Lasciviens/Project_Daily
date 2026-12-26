@@ -32,7 +32,13 @@ export interface ProgressSetRow {
   set_index?:       number
   /** hevy_workouts.title — e.g. "Pull Day". Optional for the same reason. */
   workout_title?:   string | null
+  /** hevy_workouts.is_short (249) — a set of a short session. It counts as training everywhere (volume, days since a
+   *  muscle, sessions done); what judges progress leaves it out (judgedSets). */
+  is_short?:        boolean
 }
+
+/** The sets progress is judged by: a short session has fewer sets on purpose, so it is never a worse one and never a step. */
+export const judgedSets = <T extends { is_short?: boolean }>(sets: readonly T[]): T[] => sets.filter(s => !s.is_short)
 
 export interface ProgressTemplateRow {
   id:   string

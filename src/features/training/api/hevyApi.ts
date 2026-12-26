@@ -21,6 +21,8 @@ import type {
 import { workoutPictures, type WorkoutPicture } from '../hevyPictures'
 import type { CustomExercisePayload } from '../hevyEnums'
 import type { SentTargets, TargetExercise } from '../plan/hevyTargets'
+import type { RoutineChange, RoutineChangeAnswer } from '../plan/reviewChange'
+import type { KeptExercise, SentShort } from '../plan/shortSession'
 import type { WorkoutTime } from '../plan/sessionRows'
 import type { HevyHistorySet } from '../exerciseHistory'
 import type { HevySyncParts, MissingWorkoutsResult } from '../hevyAccountModel'
@@ -290,10 +292,15 @@ type HistorySetRow = {
 }
 
 export async function fetchTrainingHistory(fromISO: string, toISO: string): Promise<TrainingHistory> {
-  type W = WorkoutDateRow & { title: string | null; routine_id: string | null; end_time: string | null }
-  const { workouts, exRows, sets: rows } = await fetchWorkoutTree<W, HistorySetRow>(
-    'id, title, start_time, end_time, hevy_created_at, routine_id',
-    'id, hevy_exercise_id, exercise_template_id, index, type, weight_kg, reps, duration_seconds, distance_meters, rpe', fromISO, toISO)
+  type W = WorkoutDateRow & { title: string | null; routine_id: string | null; end_time: string | null; is_short?: boolean }
+  const read = (cols: string) => fetchWorkoutTree<W, HistorySetRow>(
+    cols, 'id, hevy_exercise_id, exercise_template_id, index, type, weight_kg, reps, duration_seconds, distance_meters, rpe', fromISO, toISO)
+  const cols = 'id, title, start_time, end_time, hevy_created_at, routine_id'
+  // Before migration 249 there is no is_short: no short session either. The second read can go once 249 has run everywhere.
+  const { workouts, exRows, sets: rows } = await read(`${cols}, is_short`).catch((e: unknown) => {
+    if (isMissingColumn(e as PgError)) return read(cols)
+    throw e
+  })
   if (!workouts.length) return { sets: [], templates: [] }
 
   // A session is filed under the LOCAL day it started (the same day the
@@ -315,7 +322,7 @@ export async function fetchTrainingHistory(fromISO: string, toISO: string): Prom
       set_type: s.type, weight_kg: s.weight_kg, reps: s.reps,
       duration_seconds: s.duration_seconds, distance_meters: s.distance_meters,
       routine_id: w.routine_id ?? null, rpe: s.rpe,
-      set_index: s.index, workout_title: w.title ?? null,
+      set_index: s.index, workout_title: w.title ?? null, ...(w.is_short ? { is_short: true } : {}),
     })
   }
 
@@ -336,7 +343,7 @@ export async function fetchTrainingHistory(fromISO: string, toISO: string): Prom
   return {
     sets,
     templates: templates.map(t => ({ ...t, secondary_muscle_groups: secondariesByTemplate.get(t.id) ?? [] })),
-    workouts: workouts.map(w => ({ id: w.id, routine_id: w.routine_id ?? null, start_time: w.start_time ?? null, end_time: w.end_time ?? null })),
+    workouts: workouts.map(w => ({ id: w.id, routine_id: w.routine_id ?? null, start_time: w.start_time ?? null, end_time: w.end_time ?? null, ...(w.is_short ? { is_short: true } : {}) })),
   }
 }
 
@@ -496,14 +503,28 @@ export async function sendHevyTargets(input: { id: string; exercises: TargetExer
   return await callHevyApi('send_targets', input) as SentTargets
 }
 
+/** One change in one routine in Hevy (its rest, an exercise's place, one set more): read there first, the rest left as it is. */
+export async function changeHevyRoutine(id: string, change: RoutineChange): Promise<RoutineChangeAnswer> {
+  return await callHevyApi('change_routine', { id, change }) as RoutineChangeAnswer
+}
+
+/** A short version of a session as a routine of its own in Hevy (one, written over each time): the server makes it from the
+ *  routine there (`id`), which stays as it is. */
+export async function sendHevyShort(input: { id: string; exercises: KeptExercise[] }): Promise<SentShort> {
+  return await callHevyApi('send_short', input) as SentShort
+}
+
 // ─── Routines ─────────────────────────────────────────────────────────────────
 // Hevy's public API has no routine DELETE endpoint (checked against its
 // published OpenAPI, 2026-09-27: /v1/routines has GET/POST, /{id} GET/PUT).
 // A routine is deleted in the Hevy app and disappears here on the next Sync,
 // which prunes local routines Hevy no longer returns.
 
-export function fetchHevyRoutines(): Promise<HevyRoutine[]> {
-  return linkedOr('routines', fetchHevyRoutinesLinked, fetchHevyRoutinesLevelByLevel)
+/** Every routine of the owner's own. The one that holds a session's short version (249) is no routine to pick, plan or
+ *  judge, so no screen gets it. */
+export async function fetchHevyRoutines(): Promise<HevyRoutine[]> {
+  const all = await linkedOr('routines', fetchHevyRoutinesLinked, fetchHevyRoutinesLevelByLevel)
+  return all.filter(r => !r.is_short)
 }
 
 /** Every routine with its folder, exercises and their sets from one linked request (it took four rounds). */

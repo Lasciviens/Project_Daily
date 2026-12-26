@@ -70,21 +70,27 @@ export function routinesInNextOrder(
 
 /** Exercises sorted by the next session's order: by routine (routinesInNextOrder), then their place in it; one in no
  *  routine goes last, A–Z by title. */
-export function sortByNextSession<T extends { exerciseTemplateId: string }>(
+export function sortByNextSession<T extends { exerciseTemplateId: string; plan?: { routineIds: readonly string[] } }>(
   list: readonly T[],
   routineOrder: readonly string[],
   routines: readonly { id: string; exercises?: readonly { exercise_template_id: string; index: number }[] }[],
   titleOf: (id: string) => string,
 ): T[] {
   const rank = new Map<string, number>()
+  const inRoutine = new Map<string, number>()
   routineOrder.forEach((rid, r) => {
     const routine = routines.find(x => x.id === rid)
     for (const e of [...(routine?.exercises ?? [])].sort((a, b) => a.index - b.index)) {
-      if (!rank.has(e.exercise_template_id)) rank.set(e.exercise_template_id, r * 1000 + e.index)
+      const place = r * 1000 + e.index
+      if (!rank.has(e.exercise_template_id)) rank.set(e.exercise_template_id, place)
+      if (!inRoutine.has(`${rid} ${e.exercise_template_id}`)) inRoutine.set(`${rid} ${e.exercise_template_id}`, place)
     }
   })
-  const at = (id: string) => rank.get(id) ?? Number.POSITIVE_INFINITY
-  return [...list].sort((a, b) => at(a.exerciseTemplateId) - at(b.exerciseTemplateId)
+  // A result that is one plan's own (exercisePlans.ts) stands where its own routines come.
+  const at = (x: T) => (x.plan ? Math.min(...x.plan.routineIds.map(rid => inRoutine.get(`${rid} ${x.exerciseTemplateId}`) ?? Number.POSITIVE_INFINITY))
+    : rank.get(x.exerciseTemplateId) ?? Number.POSITIVE_INFINITY)
+  const between = (a: T, b: T) => { const x = at(a), y = at(b); return x === y ? 0 : x - y }
+  return [...list].sort((a, b) => between(a, b)
     || titleOf(a.exerciseTemplateId).localeCompare(titleOf(b.exerciseTemplateId)))
 }
 

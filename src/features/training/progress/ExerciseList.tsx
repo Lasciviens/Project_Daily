@@ -1,3 +1,4 @@
+import { resultKey, resultTitle, sessionsOfResult } from '../exercisePlans'
 import { useMemo, useState } from 'react'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useProgressDataContext } from './progressDataContext'
@@ -44,7 +45,7 @@ function MuscleRoleChip({ role, muscle }: MuscleRoleTag) {
 }
 
 function ExerciseRow({ result, sessions, metricKind, title, muscleRole, groupLabel }: {
-  result: ExerciseProgressResult; sessions: CanonicalExerciseSession[]; metricKind: ProgressMetricKind; title: string; muscleRole: MuscleRoleTag | null
+  result: ExerciseProgressResult; sessions: readonly CanonicalExerciseSession[]; metricKind: ProgressMetricKind; title: string; muscleRole: MuscleRoleTag | null
   groupLabel: string
 }) {
   const [open, setOpen] = useState(false)
@@ -151,10 +152,10 @@ export function ExerciseList() {
         <ul className="flex flex-col">
           {shown.map(d => (
             <ExerciseRow
-              key={d.exerciseTemplateId} result={d}
-              sessions={sessionsByTemplateId.get(d.exerciseTemplateId) ?? []}
+              key={resultKey(d)} result={d}
+              sessions={sessionsOfResult(d, sessionsByTemplateId.get(d.exerciseTemplateId) ?? [])}
               metricKind={metricKindByTemplateId.get(d.exerciseTemplateId) ?? 'est1rm'}
-              title={titleById.get(d.exerciseTemplateId) ?? 'Unknown exercise'}
+              title={resultTitle(d, titleById.get(d.exerciseTemplateId) ?? 'Unknown exercise')}
               muscleRole={roleOf(d.exerciseTemplateId)}
               groupLabel={groupLabel}
             />
