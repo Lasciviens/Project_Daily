@@ -484,10 +484,27 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | How far back | the glass switch with `periodWord` | "7 days", "30 days", "90 days", "1 year"; a list with the same words from six choices on |
 | Taking a row away | ⋯ (`RowMenu`) from two actions on; else `DeleteButton` or `TakeOffButton` | a bin deletes the thing, × only takes it off this list |
 | Type a line and add it | `AddLine` | a field and a round +; other ways in stand before the + |
-| A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak's number stays plain, its flame is lit |
+| A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak is `star` (§2.4), never green |
 | Something didn't load | `FailedRead` | one line and Try again, with the reason and Copy where there is one |
 | A number with − and + | `Stepper` | typed too, its unit in the box |
-| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3) |
+| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3); a week is a `DayStrip` |
+| A card's heading | `CardHeader` | the title; small capitals (`section-label`) name a part inside a card or a popup |
+| The way from a heading to its page | `HeadingLink` | the page's own name and ›: "Food ›" |
+| The name over a form field | `.field-label` | small capitals, above the field |
+| The rest of a list | `ShowAll` · `ShowMore` (pages) | "All · 12" / "Fewer" · "More · 40" |
+| Nothing here | `EmptyState` for a page, `EmptyLine` inside a card or popup | a box with an icon · one quiet line with its action |
+| A button that is working | `Button loading` | its words stay, the spinner covers them |
+| Ask for the newest | `RefreshButton` | an icon without a box; it turns |
+| ⋯ | `RowMenu`, or `MoreButton` in a menu of its own (`ui/RowMenu.tsx`) | one size, one grey |
+| From one title to the next in a popup | `TitleSteps` | "3 / 28" and ‹ › in one pill beside × |
+| Edit · explain a word | `Pencil` · `HelpTip` / `InfoBubble` (ⓘ) | never another pencil, never "?" |
+| A count beside a heading | `.count-badge` | the number alone |
+| How far something is | `ProgressBar` | one bar, 6 px |
+
+The words for the same act (§11): a popup is titled "New X" or "Edit X"; its button says "Add" or "Save". "Delete" ends a
+thing, "Remove" only takes it off a list.
+
+`verify-one-look` keeps these: no second look comes back by hand.
 
 ### Drag to reorder (every list the owner orders)
 

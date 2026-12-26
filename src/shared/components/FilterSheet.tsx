@@ -43,8 +43,8 @@ export function FilterChips({ label, all, onClear, options, picked, onToggle, ch
 
 /** A long list's filters that have no place in its bar (Games' library, Media's). They act at once; the button only closes. */
 export function FilterSheet({ shown, picked, resetTip, onReset, onClose, children }: {
-  /** How many titles the filters leave now. */
-  shown: number
+  /** How many rows the filters leave now; absent where nothing is counted ("Done"). */
+  shown?: number
   /** Something is picked: Reset shows. */
   picked: boolean
   resetTip: string
@@ -56,7 +56,7 @@ export function FilterSheet({ shown, picked, resetTip, onReset, onClose, childre
     <ModalShell
       onClose={onClose} title="Filters"
       headerActions={picked && <Button size="sm" variant="ghost" tip={resetTip} onClick={onReset}>Reset</Button>}
-      footer={<Button variant="primary" block onClick={onClose}>{`Show ${shown.toLocaleString('en-GB')}`}</Button>}
+      footer={<Button variant="primary" block onClick={onClose}>{shown === undefined ? 'Done' : `Show ${shown.toLocaleString('en-GB')}`}</Button>}
     >
       <div className="flex flex-col gap-5">{children}</div>
     </ModalShell>

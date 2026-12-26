@@ -12,18 +12,22 @@ export const LIST_PICK = 'input flex cursor-pointer items-center justify-between
 export const PickChevron = ({ className }: { className?: string }) => <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint', className)} />
 
 /** The search field. "/" jumps to it (⌘K / Ctrl+K is the app's own search, over everything). */
-export function ListSearch({ value, onChange, onClear, onEnter, label, placeholder, name, className = 'min-w-0 flex-1 @[40rem]:max-w-md' }: {
+export function ListSearch({ value, onChange, onClear, onEnter, label, placeholder, name, slash = true, autoFocus, className = 'min-w-0 flex-1 @[40rem]:max-w-md' }: {
   value: string; onChange: (value: string) => void
   /** ✕ and Escape, when they do more than empty the field; the field then keeps the focus only if it had it. */
   onClear?: () => void
   /** Enter, the phone keyboard's Search. */
   onEnter?: () => void
   label: string; placeholder: string; name: string
+  /** "/" jumps to it; off where a page has two of them, or in a popup. */
+  slash?: boolean
+  autoFocus?: boolean
   className?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const clear = () => (onClear ? onClear() : onChange(''))
   useEffect(() => {
+    if (!slash) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '/' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || dialogIsOpen(e.target)) return
       e.preventDefault()
@@ -31,13 +35,13 @@ export function ListSearch({ value, onChange, onClear, onEnter, label, placehold
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [slash])
   return (
     <div className={cx('relative', className)}>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
       <input
         ref={input} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" spellCheck={false} name={name}
-        aria-label={label} aria-keyshortcuts="/" placeholder={placeholder}
+        aria-label={label} aria-keyshortcuts={slash ? '/' : undefined} autoFocus={autoFocus} placeholder={placeholder}
         value={value} onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Enter') { onEnter?.(); e.currentTarget.blur() } // the phone's keyboard goes, the covers show

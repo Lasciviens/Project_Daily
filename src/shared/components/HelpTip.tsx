@@ -3,13 +3,13 @@ import { cx } from '../ui'
 import { HoverPeek } from './HoverPeek'
 
 /**
- * A "?" that explains something in plain words — a `HoverPeek`: opens on
+ * An ⓘ that explains something in plain words — a `HoverPeek`: opens on
  * hover with a mouse, on tap or click anywhere, and on Enter/Space; Esc or a
  * press elsewhere closes it.
  */
 export function HelpTip({ children, label, className, size = 'md' }: {
   children: ReactNode
-  /** What the "?" explains, for screen readers — e.g. "About Reconnect Wi-Fi on wake". */
+  /** What the ⓘ explains, for screen readers — e.g. "About Reconnect Wi-Fi on wake". */
   label: string
   className?: string
   size?: 'sm' | 'md'
@@ -17,7 +17,7 @@ export function HelpTip({ children, label, className, size = 'md' }: {
   return (
     <HoverPeek
       label={label}
-      trigger="?"
+      trigger="i"
       panelClassName="w-80 leading-relaxed"
       className={open => cx(
         'relative inline-flex shrink-0 items-center justify-center rounded-full border font-bold leading-none transition-colors',
