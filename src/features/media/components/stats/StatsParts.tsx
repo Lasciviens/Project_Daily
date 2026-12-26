@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ProgressBar, ToneDot } from '../../../../shared/ui'
+import { EmptyLine, ProgressBar, StatTile, ToneDot } from '../../../../shared/ui'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, type LibraryBucket } from '../../libraryModel'
@@ -58,7 +58,7 @@ export interface RankRow { key: string; label: string; value: number; display: s
 
 /** A ranked list with a bar per row, scaled to the first. */
 export function RankBars({ rows, onPick, empty }: { rows: RankRow[]; onPick: (key: string) => void; empty: string }) {
-  if (rows.length === 0) return <p className="text-meta text-fg-muted">{empty}</p>
+  if (rows.length === 0) return <EmptyLine>{empty}</EmptyLine>
   const max = Math.max(1, rows[0].value)
   return (
     <ul className="flex flex-col gap-1">
@@ -80,7 +80,7 @@ export function RankBars({ rows, onPick, empty }: { rows: RankRow[]; onPick: (ke
 /** When you watch: weekdays, active days, the busiest day and the longest run of days. */
 export function HabitsCard({ r, onWeekday }: { r: YearReview; onWeekday: (day: number) => void }) {
   const top = [...r.weekdays].sort((a, b) => b.plays - a.plays)[0]
-  if (r.activeDays === 0) return <StatsCard title="When you watch"><p className="text-meta text-fg-muted">No dated plays in this period.</p></StatsCard>
+  if (r.activeDays === 0) return <StatsCard title="When you watch"><EmptyLine>No dated plays in this period.</EmptyLine></StatsCard>
   return (
     <StatsCard title="When you watch" note="By the date each title or episode was last watched.">
       <ColumnBars height="h-24" onPick={k => onWeekday(Number(k))}
@@ -107,16 +107,16 @@ function Fact({ label, value, sub }: { label: string; value: string; sub?: strin
 
 /** Your ratings: average against TMDB users and how you spread them. */
 export function RatingsCard({ ratings: s }: { ratings: RatingStats }) {
-  if (s.count === 0) return <StatsCard title="Your ratings"><p className="text-meta text-fg-muted">Rate titles in their popup (1–10) to see how you compare with TMDB users.</p></StatsCard>
+  if (s.count === 0) return <StatsCard title="Your ratings"><EmptyLine>Rate titles in their popup (1–10) to see how you compare with TMDB users.</EmptyLine></StatsCard>
   const max = Math.max(1, ...s.histogram)
   const diff = s.mine != null && s.tmdb != null ? Math.round((s.mine - s.tmdb) * 10) / 10 : null
   return (
     <StatsCard title="Your ratings" note={`${s.count} rated title${s.count === 1 ? '' : 's'} in this period.`}>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-1">
-        <div><p className="text-meta text-fg-muted">You</p><p className="text-lead font-bold text-fg tabular-nums"><span data-tone="star" className="tone-text">★</span> {s.mine}/10</p></div>
-        {s.tmdb != null && <div><p className="text-meta text-fg-muted">TMDB users, same titles</p><p className="text-lead font-bold text-fg-2 tabular-nums">★ {s.tmdb}/10</p></div>}
+      <div className="grid grid-cols-2 gap-2">
+        <StatTile inset label="You" value={String(s.mine)} unit="/10" tone="star" />
+        {s.tmdb != null && <StatTile inset label="TMDB users" value={String(s.tmdb)} unit="/10" />}
       </div>
-      {diff != null && <p className="text-meta text-fg-2">{diff === 0 ? 'You rate like TMDB users on average.' : `You rate ${Math.abs(diff)} point${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'higher' : 'lower'} than TMDB users on average.`}</p>}
+      {diff != null && <p className="text-meta text-fg-2">{diff === 0 ? 'You rate like TMDB users on average, on the same titles.' : `You rate ${Math.abs(diff)} point${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'higher' : 'lower'} than TMDB users on average, on the same titles.`}</p>}
       <div className="flex h-16 items-end gap-1" aria-label="How you spread your ratings">
         {s.histogram.map((n, i) => (
           <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5" title={`${i + 1}/10: ${n}`}>

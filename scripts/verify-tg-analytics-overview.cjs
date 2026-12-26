@@ -54,7 +54,7 @@ ok(V.libLine('playstation', 1), 'PlayStation: 1 game', 'library line')
 // ── KPI copy ──
 const k = (over = {}) => ({
   games: 10, platforms: 2, playing: 3, queued: 2, completed: 2, completionBase: 8, playtimeSeconds: 0, playedGames: 0,
-  avgStars: null, rated: 0, backlog: 4, backlogUnplayed: 3, played: 6, started: 5, stalePlaying: 0, ...over,
+  avgRating: null, rated: 0, backlog: 4, backlogUnplayed: 3, played: 6, started: 5, stalePlaying: 0, ...over,
 })
 ok(C.playingSub(k()), '2 in your play queue', 'playing: queue when nothing is idle')
 ok(C.playingSub(k({ queued: 0 })), 'Nothing queued next', 'playing: empty queue')

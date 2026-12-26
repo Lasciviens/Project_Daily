@@ -1,4 +1,4 @@
-import { RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { RotateCcw, Settings2 } from 'lucide-react'
 import { Button, Card, CardHeader, IconButton, RowList, TonePill, Truncate } from '../../../../shared/ui'
 import { HelpTip } from '../../../../shared/components/HelpTip'
 import { useEntityModal } from '../../../../shared/modals'
@@ -16,7 +16,7 @@ export function ChangedSettingsCard({ onOpenSettings }: { onOpenSettings: () => 
   const changed = ALL.filter(d => s.isChanged(d.key))
   return (
     <Card>
-      <CardHeader title="Your changes" icon={<SlidersHorizontal />}
+      <CardHeader title="Your changes" icon={<Settings2 />}
         subtitle={changed.length ? `${changed.length} ${changed.length === 1 ? 'setting' : 'settings'} set from the app` : undefined}
         action={<Button size="sm" onClick={onOpenSettings}>Open settings</Button>} />
       {changed.length === 0 ? (

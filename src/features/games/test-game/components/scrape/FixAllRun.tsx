@@ -139,8 +139,8 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
 
 function Figure({ label, n, tone }: { label: string; n: number; tone: Parameters<typeof ToneDot>[0]['tone'] }) {
   return (
-    <div className="flex flex-col-reverse">
-      <dt className="text-meta text-fg-muted">{label}</dt>
+    <div className="flex flex-col">
+      <dt className="order-last text-meta text-fg-muted">{label}</dt>
       <dd className={cx('flex items-center gap-1.5 text-title font-bold tabular-nums', n > 0 ? 'text-fg' : 'text-fg-faint')}><ToneDot tone={tone} />{nf(n)}</dd>
     </div>
   )

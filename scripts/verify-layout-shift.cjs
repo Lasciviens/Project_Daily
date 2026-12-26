@@ -228,8 +228,8 @@ check('Football: the lists keep their room only while ESPN answers or a failed r
   /const listsLoading = loading \|\| retrying/.test(football) && (football.match(/loading=\{listsLoading\}/g) || []).length === 2
     && (football.match(/remember=\{failed\.length === 0\}/g) || []).length === 2 && !/MATCH_LIST_ROOM/.test(football))
 check('Football: neither list says it has nothing when ESPN failed',
-  /: failed\.length === 0 && <p className="text-body text-fg-muted">No matches in the next 30 days\.<\/p>/.test(football)
-    && /: failed\.length === 0 && <p className="text-body text-fg-muted">No results in the last 10 days\.<\/p>/.test(football))
+  /: failed\.length === 0 && <EmptyLine>No matches in the next 30 days\.<\/EmptyLine>/.test(football)
+    && /: failed\.length === 0 && <EmptyLine>No results in the last 10 days\.<\/EmptyLine>/.test(football))
 check('Football: the lists\' memory is keyed by a follow the owner has, never by the raw ?f= of a link',
   /const listKey = current \? filterKey\(current\) : 'all'/.test(football) && /`football:coming:\$\{listKey\}`/.test(football)
     && /`football:results:\$\{listKey\}`/.test(football) && !/football:(coming|results):\$\{picked/.test(football))

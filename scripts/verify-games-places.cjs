@@ -180,13 +180,13 @@ for (const f of mine) {
 }
 const more = code('page/GamesMore.tsx'), bar = code('page/LibraryBar.tsx')
 const shared = f => fs.readFileSync(path.join(__dirname, '..', 'src/shared', f), 'utf8')
-yes(/aria-label=\{label\} aria-keyshortcuts="\/"/.test(shared('components/ListBar.tsx')), 'the search says its name and its key')
+yes(/aria-label=\{label\} aria-keyshortcuts=\{slash \? '\/' : undefined\}/.test(shared('components/ListBar.tsx')), 'the search says its name and its key')
 for (const [what, re] of Object.entries({
-  'Add game': /label="Add game"/, Random: /label="Random"/, List: /label="List"/, 'Show hidden': /label="Show hidden"/, Steam: /setSection\('steam'\)/,
+  'New game': /label="New game"/, Random: /label="Random"/, List: /label="List"/, 'Show hidden': /label="Show hidden"/, Steam: /setSection\('steam'\)/,
   PlayStation: /setSection\('playstation'\)/, IGDB: /setSection\('igdb'\)/, 'Scrape one game': /setSection\('scrape'\)/, 'What to save': /openFields\(true\)/,
   Duplicates: /setSection\('duplicates'\)/, 'Left-out platforms': /openLeftOut\(true\)/, Refresh: /refresh\.run\(\)/,
 })) yes(re.test(more), `More still leads to ${what}`)
-for (const [what, re] of Object.entries({ search: /<ListSearch\s[^>]*label="Search games"/, status: /<FieldMultiSelect/, platform: /label="Platform"/, sort: /label="Sort"/, 'genre and studio': /<GameFilterSheet/ })) {
+for (const [what, re] of Object.entries({ search: /<ListSearch\s[^>]*label="Search games"/, status: /<FieldMultiSelect/, platform: /label="Platform"/, sort: /<SortPick value=\{sort\} options=\{SORTS\}/, 'genre and studio': /<GameFilterSheet/ })) {
   yes(re.test(bar), `the bar still has ${what}`)
 }
 const tiles = code('page/GameGrid.tsx') + code('page/GameList.tsx')
