@@ -1,4 +1,4 @@
-import { FIXED, ON_MINE, VALUES, passes, pickLabel } from './libraryFilters'
+import { FIXED, ON_MINE, VALUES, isEpisodeLength, passes, pickLabel } from './libraryFilters'
 import type { LibraryItem } from './libraryModel'
 import { FILTER_KINDS, type FilterKind, type LibraryFilters } from './libraryPlace'
 
@@ -21,7 +21,7 @@ const order: Partial<Record<FilterKind, (a: Choice, b: Choice) => number>> = {
  * ticked.
  */
 export function filterGroups(items: readonly LibraryItem[], f: LibraryFilters): FilterGroup[] {
-  return FILTER_KINDS.map(kind => {
+  return FILTER_KINDS.flatMap(kind => {
     const all = new Map<string, number>(f[kind].map(v => [v, 0])), left = new Map<string, number>()
     for (const i of items) {
       const fits = passes(i, f, kind)
@@ -33,6 +33,10 @@ export function filterGroups(items: readonly LibraryItem[], f: LibraryFilters): 
     const count = (v: string) => left.get(v) ?? 0
     const choices: FilterChoice[] = FIXED[kind]?.filter(o => all.has(o.value)).map(o => ({ ...o, count: count(o.value) }))
       ?? [...all].map(([value, n]) => ({ value, label: pickLabel(kind, value), count: count(value), all: n })).sort(order[kind] ?? most)
-    return { kind, label: kind === 'length' && items[0]?.mediaType === 'tv' ? 'Episode length' : LABEL[kind], choices }
+    // A film's length and an episode's are two questions: among both, each has its own heading.
+    const episodes = kind === 'length' ? choices.filter(c => isEpisodeLength(c.value)) : []
+    if (episodes.length === 0) return { kind, label: LABEL[kind], choices }
+    const films = choices.filter(c => !isEpisodeLength(c.value))
+    return [...(films.length ? [{ kind, label: 'Movie length', choices: films }] : []), { kind, label: 'Episode length', choices: episodes }]
   })
 }

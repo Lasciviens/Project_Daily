@@ -3,11 +3,13 @@ import { useState } from 'react'
 import { ChevronDown, EyeOff, Search } from 'lucide-react'
 import { Button, Skeleton, SwitchLine } from '../../../shared/ui'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
-import { useGenres } from '../hooks/useDiscover'
-import { useWatchProviders } from '../hooks/useTMDB'
+import { useGenreChoices, useServiceChoices } from '../hooks/useTypeChoices'
 import { useMediaPrefs } from '../mediaPrefsStore'
-import { DISCOVER_LANGUAGES, NO_FILTERS, activeFilterCount, ignoredFilters, sameFilters, type DiscoverFilters, type DiscoverSort, type DiscoverTab } from '../discoverModel'
-import type { MediaType } from '../types'
+import { DISCOVER_LANGUAGES, ignoredFilters, type DiscoverSort, type DiscoverTab } from '../discoverModel'
+import { clearedPicks, pickCount, samePicks, type DiscoverPicks } from '../discoverPicks'
+import { hiddenNames, hiddenOnlyIn, withHidden } from '../genres'
+import { TYPE_NAME } from '../typePick'
+import type { TypePick } from '../types'
 import { POSTER_GRID } from './PosterTile'
 import { Select } from '../../../shared/components/Select'
 
@@ -74,12 +76,12 @@ function HideChecklist<T extends string | number>({ label, options, picked, onCh
  * changes sends one request with all of them (each pick used to refetch the
  * list at once). Remount it (key) to start from the applied filters again.
  */
-export function FilterRow({ type, filters, onApply, tab, trending }: { type: MediaType; filters: DiscoverFilters; onApply: (f: DiscoverFilters) => void; tab: DiscoverTab; trending: boolean }) {
-  const { data: genres = [] } = useGenres(type)
+export function FilterRow({ type, filters, onApply, tab, trending }: { type: TypePick; filters: DiscoverPicks; onApply: (f: DiscoverPicks) => void; tab: DiscoverTab; trending: boolean }) {
+  const genres = useGenreChoices(type)
   const [draft, setDraft] = useState(filters)
-  const set = (patch: Partial<DiscoverFilters>) => setDraft(d => ({ ...d, ...patch }))
+  const set = (patch: Partial<DiscoverPicks>) => setDraft(d => ({ ...d, ...patch }))
   const num = (v: string) => (v ? Number(v) : null)
-  const dirty = !sameFilters(draft, filters)
+  const dirty = !samePicks(draft, filters)
   const ignored = ignoredFilters(tab, draft)
   return (
     <form
@@ -87,9 +89,9 @@ export function FilterRow({ type, filters, onApply, tab, trending }: { type: Med
       onSubmit={e => { e.preventDefault(); onApply(draft) }}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <Select aria-label="Genre" className={SELECT} value={draft.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
+        <Select aria-label="Genre" className={SELECT} value={draft.genre?.name ?? ''} onChange={e => set({ genre: genres.find(g => g.name === e.target.value) ?? null })}>
           <option value="">Genre</option>
-          {genres.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+          {genres.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
         </Select>
         <Select aria-label="Released from" className={SELECT} value={draft.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
           <option value="">Year</option>
@@ -110,12 +112,13 @@ export function FilterRow({ type, filters, onApply, tab, trending }: { type: Med
           </Select>
         )}
         <SwitchLine dense on={draft.hideLibrary} onChange={on => set({ hideLibrary: on })} label="Not in library" tip="Hide titles already in my library" />
-        <HideChecklist label="Genres" options={genres.map(g => ({ value: g.id, label: g.name }))} picked={draft.hideGenres} onChange={hideGenres => set({ hideGenres })} />
+        <HideChecklist label="Genres" options={genres.map(g => { const only = hiddenOnlyIn(draft.hideGenres, g, type); return { value: g.name, label: only ? `${g.name} · ${TYPE_NAME[only]} only` : g.name } })}
+          picked={hiddenNames(draft.hideGenres, genres, type)} onChange={names => set({ hideGenres: withHidden(draft.hideGenres, genres, type, names) })} />
         <HideChecklist label="Languages" options={DISCOVER_LANGUAGES.map(l => ({ value: l.code, label: l.label }))} picked={draft.hideLanguages} onChange={hideLanguages => set({ hideLanguages })} />
         <Button type="submit" size="sm" variant="primary" icon={<Search />} disabled={!dirty}>Search</Button>
         {dirty && <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(filters)}>Undo</Button>}
-        {(activeFilterCount(draft) > 0 || activeFilterCount(filters) > 0) && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(NO_FILTERS); onApply(NO_FILTERS) }}>Clear</Button>
+        {(pickCount(draft, type) > 0 || pickCount(filters, type) > 0) && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => { const none = clearedPicks(draft, type); setDraft(none); onApply(none) }}>Clear</Button>
         )}
       </div>
       <p className="text-micro text-fg-muted empty:hidden" aria-live="polite">
@@ -125,15 +128,15 @@ export function FilterRow({ type, filters, onApply, tab, trending }: { type: Med
   )
 }
 
-export function ServicesPicker({ type, onDone }: { type: MediaType; onDone?: () => void }) {
+export function ServicesPicker({ type, onDone }: { type: TypePick; onDone?: () => void }) {
   const { services, toggleService } = useMediaPrefs()
-  const providers = useWatchProviders(type, true)
+  const providers = useServiceChoices(type)
   return (
     <div className="space-y-2">
       <p className="text-meta text-fg-muted">Pick the services you pay for in Norway. <span className="text-micro text-fg-faint">{JUSTWATCH_CREDIT}</span></p>
       {providers.isLoading ? <SkeletonGrid count={6} /> : (
         <div className="flex flex-wrap gap-2">
-          {(providers.data ?? []).slice(0, 24).map(p => (
+          {providers.data.slice(0, 24).map(p => (
             <button key={p.provider_id} type="button" aria-pressed={services.includes(p.provider_id)} onClick={() => toggleService(p.provider_id)}
               className="press-feedback flex min-h-[44px] items-center gap-2 group-box rounded-control px-2 aria-pressed:border-accent-500 aria-pressed:bg-accent-50">
               <img src={posterUrl(p.logo_path, 'w92')} alt="" className="h-7 w-7 rounded-md" />

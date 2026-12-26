@@ -1,5 +1,5 @@
 import { BUCKET_ORDER, SORTS_OF, defaultSortFor, type LibraryBucket, type LibrarySort } from './libraryModel'
-import type { MediaType } from './types'
+import type { TypePick } from './types'
 
 // What the library is narrowed to, and how the address names it, so a link, a reload and Back from another page bring it
 // back. It is the page's, like the words (mediaSearchRules.ts): every view's address names it, and what is picked now wins over
@@ -59,5 +59,5 @@ export function placeToQuery(p: LibraryPlace, q: URLSearchParams): URLSearchPara
 }
 
 /** The order the open status is in: the one picked in it, else its own. */
-export const sortOf = (p: LibraryPlace, type: MediaType): LibrarySort =>
+export const sortOf = (p: LibraryPlace, type: TypePick): LibrarySort =>
   (p.sort?.status === p.status && SORTS_OF[type].includes(p.sort.by) ? p.sort.by : defaultSortFor(p.status))

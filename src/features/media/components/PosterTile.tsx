@@ -24,8 +24,8 @@ export const DISCOVER_GRID = `${POSTER_GRID} @[70rem]:grid-cols-[repeat(auto-fil
 interface Props {
   posterPath: string | null
   title: string
-  /** One line under the title (year or coming date, type…). */
-  meta?: string
+  /** One line under the title (year or coming date, type…); a string is cut to fit. */
+  meta?: ReactNode
   /** Your own rating → the end of that line, never on the cover. The library's covers have it. */
   rating?: number | null
   /** Library status → its mark on the cover (StatusMark). */

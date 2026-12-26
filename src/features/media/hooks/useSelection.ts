@@ -6,7 +6,7 @@ const NONE: ReadonlySet<string> = new Set()
 
 /**
  * Ticked titles by their key. On from the first tick (or `start`) until Done, Esc or Back (SelectionBar); scrolling, filters,
- * the search and Movies | TV leave them ticked. Never more than one action takes (MOST_TITLES).
+ * the search and All | Shows | Movies leave them ticked. Never more than one action takes (MOST_TITLES).
  */
 export function useSelection() {
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)

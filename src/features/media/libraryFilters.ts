@@ -20,6 +20,7 @@ export const FIXED: Partial<Record<FilterKind, { value: string; label: string; t
   marks: [{ value: 'favorite', label: 'Favorites' }, { value: 'cinema', label: 'Cinema', tip: 'Cinema — seen at a cinema' }],
 }
 
+export const isEpisodeLength = (value: string) => value.startsWith('episode')
 const ownOf = (r: number | null) => (r == null ? 'none' : r >= 9 ? '9-10' : r >= 7 ? '7-8' : '1-6')
 const lengthOf = (i: LibraryItem) => (min => (i.mediaType === 'tv'
   ? min < 30 ? 'episode-30' : min <= 50 ? 'episode-50' : 'episode-long'
@@ -69,8 +70,9 @@ export function pickLabel(kind: FilterKind, value: string): string {
   if (value === ON_MINE) return 'My services'
   return FIXED[kind]?.find(o => o.value === value)?.label ?? value
 }
-/** The same pick on its own, over the covers. */
-export function chipLabel(kind: FilterKind, value: string): string {
+/** The same pick on its own, over the covers. `mixed`: films and shows together, where a length says whose it is. */
+export function chipLabel(kind: FilterKind, value: string, mixed = false): string {
   const label = pickLabel(kind, value)
+  if (mixed && kind === 'length') return `${isEpisodeLength(value) ? 'Episode' : 'Movie'} ${label}`
   return kind === 'rt' ? `RT ${label}` : kind === 'own' && value !== 'none' ? `★ ${label}` : label
 }

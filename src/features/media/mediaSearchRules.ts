@@ -1,10 +1,12 @@
-import type { MediaType } from './types'
+import { pickFrom } from './typePick'
+import type { TypePick } from './types'
 
 // Media's one search and the browser's history. Pure (scripts/verify-media-search.cjs plays whole visits through it).
 //
-// The words — and Movies | TV, and the library's status and filters (libraryPlace.ts) — are the page's: the same on the
-// Overview and in the Library, kept while Lists or Stats is open. Every view's address names them, so a reload and Back from another page bring them back; an address left behind
-// with older words is put right when it is landed on. Three kinds of history entries:
+// The words — and All | Shows | Movies, and the library's status and filters (libraryPlace.ts) — are the page's: the same
+// on the Overview and in the Library, kept while Lists or Stats is open. Every view's address names them, so a reload and
+// Back from another page bring them back; an address left behind with older words is put right when it is landed on.
+// Three kinds of history entries:
 //   · a view: each switch between Overview, Library, Lists and Stats is a step of its own, words and all;
 //   · the start: the first letter typed on the overview pushes ONE entry, since the results take the overview's place.
 //     Back from it leaves the search (the words go), not the page; ✕ there takes the entry away;
@@ -14,19 +16,33 @@ import type { MediaType } from './types'
 
 export interface LiveSearch {
   words: string
-  type: MediaType
+  type: TypePick
+  /** The type was named by an address or picked here, not only what this device was last set to: the address names it. */
+  named: boolean
   /** The place in the history of the entry the search was started with; null: it started in the library, or by a link. */
   startedAt: number | null
   /** The last words were left by Back (Forward may bring them again), not cleared. */
   left: boolean
 }
 /** An entry as its address and its state name it. */
-export interface MediaEntry { words: string; type: MediaType; start: boolean; at: number }
+export interface MediaEntry {
+  words: string
+  /** null: it names none. */
+  type: TypePick | null
+  start: boolean
+  at: number
+}
 
 const live = (words: string) => words.trim() !== ''
 
-/** The page opens here (a link, a reload, Back from another page): the address is all there is. */
-export const openedOn = (e: MediaEntry): LiveSearch => ({ words: e.words, type: e.type, startedAt: e.start ? e.at : null, left: true })
+/** Films, as the page always opened, until something is picked on this device. */
+const FIRST: TypePick = 'movie'
+/**
+ * The page opens here (a link, a reload, Back from another page): the address is all there is. One that names no type
+ * opens on `last`, what the switch was last set to on this device.
+ */
+export const openedOn = (e: MediaEntry, last: TypePick | null): LiveSearch =>
+  ({ words: e.words, type: e.type ?? last ?? FIRST, named: e.type !== null, startedAt: e.start ? e.at : null, left: true })
 
 /** Back or Forward inside the page landed on `e`. `passOver`: nothing to show there that the next one doesn't. */
 export function landedOn(now: LiveSearch, e: MediaEntry, back: boolean): { search: LiveSearch; passOver: boolean } {
@@ -38,12 +54,18 @@ export function landedOn(now: LiveSearch, e: MediaEntry, back: boolean): { searc
   return { search: now, passOver: e.start }
 }
 
-export const typeOf = (q: URLSearchParams): MediaType => (q.get('kind') === 'tv' ? 'tv' : 'movie')
-/** The same address with the page's words and type. (`type` itself is a push's: useNoticeTitleLanding.) */
-export function withSearch(q: URLSearchParams, words: string, type: MediaType): URLSearchParams {
+export const typeOf = (q: URLSearchParams): TypePick | null => pickFrom(q.get('kind'))
+/** A push's own names in the address (useNoticeLanding.ts, which takes them out): they say nothing of the page's lists. */
+const PUSHED = ['tmdb', 'type', 'notice', 'notices']
+/**
+ * The same address with the page's words and type. The type is named as soon as the address says anything else of the
+ * page, or once it was picked: Back to it shows the same list whatever is picked later. The plain address stays plain.
+ */
+export function withSearch(q: URLSearchParams, { words, type, named }: Pick<LiveSearch, 'words' | 'type' | 'named'>): URLSearchParams {
   const next = new URLSearchParams(q)
+  next.delete('kind')
   if (live(words)) next.set('q', words.trim()); else next.delete('q')
-  if (type === 'tv') next.set('kind', 'tv'); else next.delete('kind')
+  if (named || [...next.keys()].some(k => !PUSHED.includes(k))) next.set('kind', type)
   return next
 }
 

@@ -775,7 +775,8 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   fashioned. Apple has a good glass view and when you change it slides" · "Do that on every single one that use that on the
   pic". A see-through track with a pill of glass on the chosen one. A tap lifts the pill, it stretches on its way and lands; a
   finger on it lifts it, and it can be dragged to another place (sideways only: up and down still scrolls the page). The look
-  is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own.
+  is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own. One sets the
+  pill's two colours to the accent: Media's All | Shows | Movies, after the owner's picture (26.12.2026).
 - **Tabs slide.** The highlight of a `.seg-btn`, a `.pill-tab` in a `TabTrack` or the phone's tab bar is its `::before`, behind the words of the whole row, and it
   travels to the tab that was tapped (0.3 s). A tab row with a look of its own (the week strip, the meal plan's days) takes
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on

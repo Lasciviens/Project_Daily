@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SearchX, SlidersHorizontal } from 'lucide-react'
 import { Button, EmptyState } from '../../../shared/ui'
-import { useGenres } from '../hooks/useDiscover'
+import { useGenreChoices } from '../hooks/useTypeChoices'
 import { NO_SEARCH_FILTERS, applySearchFilters, searchFilterCount, type SearchFilters, type SearchSort } from '../searchFilters'
-import { useSearchTitles } from '../hooks/useTMDB'
+import { useSearchHits } from '../hooks/useSearchHits'
 import { useInYourLibrary } from '../hooks/useInYourLibrary'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { libraryKey } from '../listModel'
 import { quoted } from '../mediaSearchRules'
+import { TYPE_NAME, TYPE_NOUN, kindMark, typesOf } from '../typePick'
 import { InYourLibrary } from './InYourLibrary'
 import { PeopleRow } from './PeopleRow'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { SkeletonGrid } from './DiscoverFilters'
-import type { MediaType, OpenMediaDetail, TMDBSearchMovie, TMDBSearchTV } from '../types'
+import { MixedLine } from './MixedLine'
+import { TypeMissing } from './TypeMissing'
+import type { OpenMediaDetail, TypePick } from '../types'
 import { Select } from '../../../shared/components/Select'
 
 interface Props {
@@ -22,11 +25,11 @@ interface Props {
   query: string
   /** Typing has not settled yet (or the box is empty): show placeholders. */
   pending?: boolean
-  mediaType: MediaType
+  type: TypePick
   onOpenDetail: OpenMediaDetail
   onClear: () => void
   /** The other type, with the same words. */
-  onType: (type: MediaType) => void
+  onType: (type: TypePick) => void
   /** The library, with the same words. */
   onLibrary: () => void
 }
@@ -35,52 +38,48 @@ const SELECT = 'input w-auto min-h-[36px] shrink-0 py-0 pl-2.5 pr-7 text-meta [@
 const YEARS = [2025, 2020, 2010, 2000, 1990, 1980]
 const num = (v: string) => (v === '' ? null : Number(v))
 
-const isMovie = (r: TMDBSearchMovie | TMDBSearchTV): r is TMDBSearchMovie => 'title' in r
-
 /**
  * Search results in place of the overview: a poster grid with your library
  * status on each cover. A title opens as a popup over this screen, so closing
  * it (or Back) lands right here at the same scroll position. Both types are
- * searched, so the other type's count is one tap away.
+ * searched, so the other type's count is one tap away; on All they are one
+ * list, best match first (bothLists.ts).
  */
-export function MediaSearchResults({ words, query, pending, mediaType, onOpenDetail, onClear, onType, onLibrary }: Props) {
+export function MediaSearchResults({ words, query, pending, type, onOpenDetail, onClear, onType, onLibrary }: Props) {
   const q = query.trim()
-  const movies = useSearchTitles('movie', q)
-  const tv = useSearchTitles('tv', q)
   const index = useLibraryIndex()
-  const { data: genres = [] } = useGenres(mediaType)
-  const [filters, setFilters] = useState<SearchFilters>(NO_SEARCH_FILTERS)
+  const genres = useGenreChoices(type)
+  const [picked, setFilters] = useState<SearchFilters>(NO_SEARCH_FILTERS)
   const set = (p: Partial<SearchFilters>) => setFilters(f => ({ ...f, ...p }))
-  const active = mediaType === 'movie' ? movies : tv
-  const other = mediaType === 'movie' ? tv : movies
-  const hits = useMemo(() => {
-    const seen = new Set<number>()
-    return (active.data?.pages ?? []).flatMap(p => p.results)
-      .filter(h => (seen.has(h.id) ? false : (seen.add(h.id), true)))
-      .map(h => ({ ...h, date: (isMovie(h) ? h.release_date : h.first_air_date) || null, rating: h.vote_average, votes: h.vote_count ?? 0, genres: h.genre_ids ?? [] }))
-  }, [active.data])
-  const mine = useInYourLibrary(words, mediaType)
+  // A genre only the other type has is set aside, and is back with that type.
+  const filters = genres.some(g => g.name === picked.genre) ? picked : { ...picked, genre: null }
+  const active = useSearchHits(q, type, genres)
+  const { hits, total } = active
+  const mine = useInYourLibrary(words, type)
   // A title stands once: in the row of your own, or in the grid.
-  const inRow = new Set(filters.notInLibrary ? [] : mine.strip.map(i => i.tmdbId))
-  const unique = applySearchFilters(hits, filters, id => index.has(libraryKey(mediaType, id))).filter(h => !inRow.has(h.id))
+  const inRow = new Set(filters.notInLibrary ? [] : mine.strip.map(i => libraryKey(i.mediaType, i.tmdbId)))
+  const unique = applySearchFilters(hits, filters, h => index.has(libraryKey(h.type, h.id))).filter(h => !inRow.has(libraryKey(h.type, h.id)))
   const filterCount = searchFilterCount(filters)
   const narrowed = filterCount > 0
   const [showFilters, setShowFilters] = useState(false)
-  const sequence = unique.map(h => ({ tmdbId: h.id, mediaType }))
-  const total = (r: typeof movies) => r.data?.pages[0]?.total
-  const left = (total(active) ?? 0) - hits.length
+  const sequence = unique.map(h => ({ tmdbId: h.id, mediaType: h.type }))
+  const left = typesOf(type).reduce((n, t) => n + total(t), 0) - hits.length
 
   // Filters run over loaded pages: when they leave too few, load a few more by themselves.
-  const loaded = active.data?.pages.length ?? 0
+  const { isFetching, fetchMore } = active
+  const short = unique.length < (narrowed ? 12 : 1) && active.hasNextPage && !active.isError && active.missing.length === 0 && active.asked < 6
+  const further = useRef(fetchMore)
+  useEffect(() => { further.current = fetchMore })
   useEffect(() => {
-    if (unique.length < (narrowed ? 12 : 1) && active.hasNextPage && !active.isFetchingNextPage && loaded < 6) void active.fetchNextPage()
-  }, [narrowed, unique.length, active, loaded])
+    if (short && !isFetching) further.current()
+  }, [short, isFetching])
 
-  const yours = !filters.notInLibrary && <InYourLibrary {...mine} type={mediaType} onLibrary={onLibrary} onOpenDetail={onOpenDetail} />
-  const named = useMemo(() => [movies.data, tv.data].flatMap(d => d?.pages[0]?.results ?? []).map(h => ({ title: isMovie(h) ? h.title : h.name, votes: h.vote_count ?? 0 })), [movies.data, tv.data])
-  const people = <PeopleRow words={words} query={q} titles={named} />
-  const elsewhere = total(other) ?? 0, otherName = mediaType === 'movie' ? 'TV' : 'Movies'
-  const otherType = <Button variant="primary" tip={`${otherName} — ${elsewhere.toLocaleString('en-GB')} found there`} onClick={() => onType(mediaType === 'movie' ? 'tv' : 'movie')}>{otherName} · {elsewhere.toLocaleString('en-GB')}</Button>
+  const yours = !filters.notInLibrary && <InYourLibrary {...mine} type={type} onLibrary={onLibrary} onOpenDetail={onOpenDetail} />
+  const people = <PeopleRow words={words} query={q} titles={active.named} />
+  // On one type, the other one: where the same words found something too.
+  const other = type === 'all' ? null : type === 'movie' ? 'tv' : 'movie'
+  const elsewhere = other ? total(other) : 0
+  const otherType = other && elsewhere > 0 && <Button variant="primary" tip={`${TYPE_NAME[other]} — ${elsewhere.toLocaleString('en-GB')} found there`} onClick={() => onType(other)}>{TYPE_NAME[other]} · {elsewhere.toLocaleString('en-GB')}</Button>
 
   if (pending || !q) {
     return <section aria-label="Search results" className="card @container p-3 sm:p-5">{people}{yours}<SkeletonGrid count={9} /></section>
@@ -110,9 +109,9 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
       </div>
       {showFilters && (
         <div role="group" aria-label="Filters" className="mb-3 flex flex-wrap items-center gap-1.5">
-          <Select aria-label="Genre" className={`${SELECT} max-w-[11rem]`} value={filters.genre ?? ''} onChange={e => set({ genre: num(e.target.value) })}>
+          <Select aria-label="Genre" className={`${SELECT} max-w-[11rem]`} value={filters.genre ?? ''} onChange={e => set({ genre: e.target.value || null })}>
             <option value="">Genre</option>
-            {genres.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            {genres.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
           </Select>
           <Select aria-label="Released from" className={SELECT} value={filters.fromYear ?? ''} onChange={e => set({ fromYear: num(e.target.value) })}>
             <option value="">Year</option>
@@ -127,23 +126,24 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
         </div>
       )}
 
+      {!active.isLoading && active.missing.map(t => <TypeMissing key={t} type={t} onRetry={active.retry} />)}
       {active.isLoading ? (
         <SkeletonGrid count={9} />
       ) : active.isError ? (
         <p className="text-body text-fg-muted">
           Couldn't search. {(active.error as Error)?.message}{' '}
-          <button type="button" className="font-semibold text-accent-600" onClick={() => { void active.refetch() }}>Try again</button>
+          <button type="button" className="font-semibold text-accent-600" onClick={active.refetch}>Try again</button>
         </p>
       ) : unique.length === 0 && active.isFetchingNextPage ? (
         <SkeletonGrid count={3} />
       ) : unique.length === 0 && !narrowed && inRow.size > 0 ? (
-        <p className="flex min-h-[44px] flex-wrap items-center gap-x-3 text-body text-fg-muted">Nothing else found{elsewhere > 0 && otherType}</p>
+        <p className="flex min-h-[44px] flex-wrap items-center gap-x-3 text-body text-fg-muted">Nothing else found{otherType}</p>
       ) : unique.length === 0 ? (
-        <EmptyState icon={<SearchX />} title={`No ${mediaType === 'movie' ? 'movies' : 'TV series'} found`}
-          description={narrowed ? 'Nothing matches these filters.' : elsewhere > 0 ? `${quoted(q)} is found under ${otherName}.` : 'Try another spelling or fewer words.'}
+        <EmptyState icon={<SearchX />} title={`No ${type === 'all' ? 'movies or shows' : TYPE_NOUN[type]} found`}
+          description={narrowed ? 'Nothing matches these filters.' : other && elsewhere > 0 ? `${quoted(q)} is found under ${TYPE_NAME[other]}.` : 'Try another spelling or fewer words.'}
           action={(
             <div className="flex flex-wrap justify-center gap-2">
-              {!narrowed && elsewhere > 0 && otherType}
+              {!narrowed && otherType}
               <Button onClick={onClear}>Clear search</Button>
             </div>
           )} />
@@ -151,20 +151,21 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
         <>
           <ul className={`${POSTER_GRID} transition-opacity ${active.isPlaceholderData ? 'opacity-60' : ''}`}>
             {unique.map(h => {
-              const lib = index.get(libraryKey(mediaType, h.id))
+              const lib = index.get(libraryKey(h.type, h.id))
+              const year = h.date?.slice(0, 4), score = h.rating > 0 ? `TMDB ${h.rating.toFixed(1)}` : null
               return (
-                <li key={h.id} className="min-w-0">
+                <li key={`${h.type}:${h.id}`} className="min-w-0">
                   <PosterTile
-                    posterPath={h.poster_path}
-                    title={isMovie(h) ? h.title : h.name}
-                    meta={[h.date?.slice(0, 4), h.vote_average > 0 ? `TMDB ${h.vote_average.toFixed(1)}` : null].filter(Boolean).join(' · ') || undefined}
-                    language={h.original_language}
+                    posterPath={h.posterPath}
+                    title={h.title}
+                    meta={type === 'all' ? <MixedLine parts={[kindMark(h.type, true), year, score]} /> : [year, score].filter(Boolean).join(' · ') || undefined}
+                    language={h.language}
                     bucket={lib?.bucket} rewatch={lib?.rewatch}
                     rt={lib?.rt}
                     favorite={lib?.favorite}
                     cinema={lib?.cinema}
-                    bookmark={isMovie(h) ? { tmdbId: h.id, title: h.title, posterPath: h.poster_path, releaseDate: h.date } : null}
-                    onOpen={() => onOpenDetail(h.id, mediaType, sequence)}
+                    bookmark={h.type === 'movie' ? { tmdbId: h.id, title: h.title, posterPath: h.posterPath, releaseDate: h.date } : null}
+                    onOpen={() => onOpenDetail(h.id, h.type, sequence)}
                   />
                 </li>
               )
@@ -172,7 +173,7 @@ export function MediaSearchResults({ words, query, pending, mediaType, onOpenDet
           </ul>
           {active.hasNextPage && (
             <div className="mt-3 flex justify-center">
-              <Button onClick={() => { void active.fetchNextPage() }} loading={active.isFetchingNextPage}>
+              <Button onClick={active.fetchMore} loading={active.isFetchingNextPage}>
                 {left > 0 ? `More · ${left.toLocaleString('en-GB')}` : 'Show more'}
               </Button>
             </div>

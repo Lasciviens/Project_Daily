@@ -4,7 +4,7 @@
  *   1. the model (libraryModel.ts): Coming soon vs Wishlist by date, bucket counts, every order, and the default order per
  *      status (the search is verify-media-search);
  *   2. the filters (libraryFilters.ts, libraryFilterGroups.ts): each kind alone and together, the counts, a pick the
- *      open type has nothing of, and what the sheet offers;
+ *      open type has nothing of, what the sheet offers, and films and shows together (All);
  *   3. where to watch (watchServices.ts, api/titleStateApi.ts): the stored names, the owner's services among them, and a
  *      title nobody has checked yet — counted, never taken for one that streams nowhere;
  *   4. the address (libraryPlace.ts): it round-trips, forged values do nothing, and leaving the library takes it all out;
@@ -120,20 +120,38 @@ ok(F.livePicks(films, pick({ watch: ['Netflix'] })), pick({ watch: ['Netflix'] }
     ok(F.applyFilters(films, { ...base, [group.kind]: [c.value] }).length, c.count, `${group.label} · ${c.label}: the number is what it leaves`)
   }
 }
+{
+  // All: films and shows in one list.
+  const all = [...films, ...shows], ids = list => list.map(i => `${i.mediaType}:${i.tmdbId}`)
+  ok([M.SORTS_OF.all.includes('watched'), M.SORTS_OF.all.includes('length')], [false, true], 'no "Last watched" among shows; the length stands: an episode or a film, what fits the evening')
+  ok(M.sortLibrary(all, 'length').map(i => i.runtime).slice(0, 5), [22, 45, 51, 89, 90], 'shortest first across both')
+  ok(ids(F.applyFilters(all, pick({ genres: ['Drama', 'Sci-Fi & Fantasy'] }))), ['movie:1', 'movie:2', 'movie:4', 'tv:1', 'tv:2', 'tv:3'], 'genres by their names, a film\'s and a show\'s side by side')
+  ok(ids(F.applyFilters(all, pick({ length: ['film-90', 'episode-30'] }))), ['movie:1', 'tv:2'], 'a film\'s length and an episode\'s are each their own')
+  const groups = filterGroups(all, pick({})).filter(x => x.kind === 'length')
+  ok(groups.map(x => [x.label, x.choices.map(c => c.label)]), [['Movie length', ['< 90 min', '90–120 min', '> 2 h']], ['Episode length', ['< 30 min', '30–50 min', '> 50 min']]], '… under a heading of its own')
+  ok([filterGroups(films, pick({})), filterGroups(shows, pick({}))].map(x => x.filter(k => k.kind === 'length').map(k => k.label)), [['Length'], ['Episode length']], '… and as before with one type')
+  ok(new Set(filterGroups(all, pick({})).map(x => x.label)).size, filterGroups(all, pick({})).length, 'no two headings are the same')
+  ok([F.chipLabel('length', 'film-90', true), F.chipLabel('length', 'episode-30', true), F.chipLabel('length', 'film-90')], ['Movie < 90 min', 'Episode < 30 min', '< 90 min'], 'over the covers the pick says whose length it is')
+  ok(F.livePicks(all, pick({ marks: ['cinema'], length: ['episode-30'] })), pick({ marks: ['cinema'], length: ['episode-30'] }), 'a pick of either type counts')
+  ok(P.sortOf({ ...P.WHOLE_LIBRARY, sort: { by: 'watched', status: 'all' } }, 'all'), 'added', '"Last watched" picked under Movies falls back on All, and is there again under Movies')
+  ok(M.bucketCounts(all).watching, 3, 'a status counts both')
+}
 ok([F.chipLabel('own', '9-10'), F.chipLabel('own', 'none'), F.chipLabel('rt', '80'), F.chipLabel('languages', 'no'), F.chipLabel('watch', F.ON_MINE)], ['★ 9–10', 'Not rated', 'RT 80% +', 'Norwegian', 'My services'], 'a pick reads on its own over the covers')
 
 // ── 3. Where to watch ───────────────────────────────────────────────────────
 const row = (media_type, tmdb_id, providers) => ({ media_type, tmdb_id, providers })
 const list = [{ provider_id: 8, provider_name: 'Netflix' }, { provider_id: 76, provider_name: 'Viaplay' }, { provider_id: 383, provider_name: 'TV 2 Play' }]
 ok(W.namesOf([8, 383, 9999], list), ['Netflix', 'TV 2 Play'], 'the picked services by TMDB\'s names; an id TMDB no longer lists names nothing')
-const known = W.servicesById([row('movie', 1, ['Viaplay', 'NETFLIX']), row('movie', 2, ['Viaplay']), row('movie', 3, []), row('movie', 4, null), row('tv', 5, ['Netflix'])], 'movie', ['Netflix'])
-const on = W.withServices(films, known)
+const ofFilms = W.servicesById([row('movie', 1, ['Viaplay', 'NETFLIX']), row('movie', 2, ['Viaplay']), row('movie', 3, []), row('movie', 4, null), row('tv', 5, ['Netflix'])], 'movie', ['Netflix'])
+const known = { movie: ofFilms }, on = W.withServices(films, known)
 ok(on.map(i => i.services), [[F.ON_MINE, 'Viaplay', 'NETFLIX'], ['Viaplay'], [], null, null], 'the owner\'s first; none; not answered; no row — and a show\'s row is not the film\'s with that number')
 ok([left({ watch: ['Viaplay'] }, on), left({ watch: [F.ON_MINE] }, on), left({ watch: [F.ON_MINE, 'Viaplay'] }, on)], [[1, 2], [1], [1, 2]], 'a service, the owner\'s services, either')
 ok([F.uncheckedCount(on, pick({})), F.uncheckedCount(on, pick({ genres: ['Drama'], watch: ['Viaplay'] })), F.uncheckedCount(on, pick({ genres: ['Crime'] }))], [2, 1, 0], 'titles nobody checked yet are counted, within the other picks')
 ok(filterGroups(on, pick({})).find(x => x.kind === 'watch').choices.map(c => `${c.label} ${c.count}`), ['My services 1', 'Viaplay 2', 'NETFLIX 1'], 'My services stands first')
 ok(F.livePicks(on, pick({ watch: ['Max', 'Viaplay'] })), pick({ watch: ['Viaplay'] }), 'once read, a service none of the titles is on is set aside')
 ok(W.withServices(films, undefined), films, 'before the read nothing is claimed')
+ok(W.withServices([films[0], { ...shows[0], tmdbId: 1 }], { movie: ofFilms, tv: W.servicesById([row('tv', 1, ['TV 2 Play'])], 'tv', []) }).map(i => i.services), [[F.ON_MINE, 'Viaplay', 'NETFLIX'], ['TV 2 Play']], 'on All a film and a show with the same number each have their own')
+ok(W.withServices(shows, known).map(i => i.services), [undefined, undefined, undefined], 'a type not read yet claims nothing either')
 ok(W.servicesById([row('movie', 1, ['TV 2 Play'])], 'movie', ['TV2 Play']).get(1), [F.ON_MINE, 'TV 2 Play'], 'a name found whatever its spaces')
 ok(W.servicesById([row('movie', 1, ['Apple TV'])], 'movie', ['Apple TV+']).get(1), ['Apple TV'], 'Apple TV+ is not Apple TV')
 
@@ -165,10 +183,10 @@ const src = fs.readdirSync(path.join(root, 'src'), { recursive: true }).map(Stri
 const grid = media('components/LibraryGrid.tsx'), viewCode = media('components/LibraryView.tsx'), placeHook = media('hooks/useMediaSearchSession.ts')
 yes(/useGridWindow<HTMLUListElement>\(\{ kind: 'posters', count: items\.length, listKey \}\)/.test(grid) && /items\.slice\(from, to\)\.map\(/.test(grid) && !/items\.map\(/.test(grid), 'only the rows around the screen are in the page …')
 yes(/style=\{\{ height: room\.above \}\}/.test(grid) && /style=\{\{ height: room\.below \}\}/.test(grid) && /count: items\.length/.test(grid) && !/\.slice\(0, \d+\)/.test(grid + viewCode), '… with the room of all the rest: no title is left out')
-yes(/i\.year \?\? NO_YEAR/.test(grid) && /POSTER_COLUMNS/.test(grid) && !/POSTER_GRID/.test(grid), 'every cover has its line (rows of one height), and no scroll animation on a windowed list')
+yes(/i\.year\]\.filter\(Boolean\)\.join\(' · '\) \|\| NO_YEAR/.test(grid) && /POSTER_COLUMNS/.test(grid) && !/POSTER_GRID/.test(grid), 'every cover has its line (rows of one height), and no scroll animation on a windowed list')
 yes(/memo\(function Cover/.test(grid), 'a cover is drawn again only when it changed')
-yes(/useScreenScroll\(root, listKey\)/.test(viewCode) && /useListPage\('media', true\)/.test(viewCode) && /useRandomKey\(onRandom\)/.test(viewCode) && /pickRandom\(list\.current,/.test(viewCode), 'the place is kept, and Pick for me draws from what is shown')
-yes(/whenHistorySettled\(/.test(placeHook) && /replace: true, state: at\.state/.test(placeHook) && /placeToQuery\(place, withSearch\(q, w, type\)\)/.test(placeHook), 'the address waits until no popup\'s own history entry is on top, and a filter is no step of its own')
+yes(/useScreenScroll\(root, listKey\)/.test(viewCode) && /useListPage\('media', true\)/.test(viewCode) && /useRandomKey\(onRandom\)/.test(viewCode) && /pickRandom\(list\.current, i => libraryKey\(i\.mediaType, i\.tmdbId\)/.test(viewCode), 'the place is kept, and Pick for me draws from what is shown')
+yes(/whenHistorySettled\(/.test(placeHook) && /replace: true, state: at\.state/.test(placeHook) && /withSearch\(placeToQuery\(place, q\), \{ words: w, type, named: typeNamed \}\)/.test(placeHook), 'the address waits until no popup\'s own history entry is on top, and a filter is no step of its own')
 yes(/const found = useMemo\(\(\) => findTitles\(sorted, now\.words\)/.test(viewCode) && /const offered = useMemo\(\(\) => inBucket\(found\.titles, now\.status\)/.test(viewCode) && /<LazyLibraryFilters items=\{offered\}/.test(viewCode) && /uncheckedCount\(offered, picks\)/.test(viewCode), 'the filters count within the status and the words')
 yes(/lazyPart\('media-library-filters'/.test(media('components/mediaParts.ts')) && src.filter(f => /from '[^']*LibraryFilterSheet'/.test(code(f))).length === 0, 'the filters\' sheet is no part of the first download')
 yes(/<FilterSheet\b/.test(media('components/LibraryFilterSheet.tsx')) && /<FilterSheet\b/.test(code('src/features/games/test-game/page/GameFilterSheet.tsx')), 'one filter sheet, Games\' and this one')

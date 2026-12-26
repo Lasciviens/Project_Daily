@@ -1,5 +1,5 @@
 import { rewatchOf } from './rewatch'
-import type { MediaType, UserMovieEntry, UserTVEntry } from './types'
+import type { MediaType, TypePick, UserMovieEntry, UserTVEntry } from './types'
 import type { Tone } from '../../shared/ui/Tone'
 import { stageTones, type Stage } from '../../shared/theme/stage'
 
@@ -138,11 +138,9 @@ export const inBucket = (items: readonly LibraryItem[], bucket: LibraryBucket | 
  */
 export const showsEpisodes = (status: string | null | undefined) => status === 'watching' || status === 'completed'
 
-/** The orders a type offers: a show's last watch is not in the library's read. */
-export const SORTS_OF: Record<MediaType, readonly LibrarySort[]> = {
-  movie: ['added', 'title', 'year', 'release', 'rating', 'rt', 'length', 'watched'],
-  tv: ['added', 'title', 'year', 'release', 'rating', 'rt', 'length'],
-}
+const EVERY_SORT: readonly LibrarySort[] = ['added', 'title', 'year', 'release', 'rating', 'rt', 'length']
+/** The orders a type offers: a show's last watch is not in the library's read, so among shows (All too) there is no such order. */
+export const SORTS_OF: Record<TypePick, readonly LibrarySort[]> = { all: EVERY_SORT, tv: EVERY_SORT, movie: [...EVERY_SORT, 'watched'] }
 
 /** The order a status opens in: Coming soon by release date (nearest first), everything else newest added. */
 export const defaultSortFor = (bucket: LibraryBucket | 'all'): LibrarySort => (bucket === 'coming' ? 'release' : 'added')

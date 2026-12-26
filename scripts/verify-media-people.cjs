@@ -3,7 +3,7 @@
  * Verification — people in Media (sucrase, no test framework):
  *   1. who a search means (people.ts → peopleFor): somebody known by those words, never a row of strangers;
  *   2. a person's page: what counts as a role (followRules' own rules, for shows too), each title once, the two orders,
- *      what it opens on, and how many you have seen;
+ *      what it opens on, films and shows together (All), and how many you have seen;
  *   3. an id joins TMDB's address only as a whole number, and nothing of TMDB's is drawn as HTML.
  */
 process.env.TZ = 'Europe/Oslo'
@@ -50,6 +50,13 @@ eq(ids(P.sortTitles([t(1, 5, '2001-01-01'), t(2, 90, '1990-01-01'), t(3, 50, nul
 eq(ids(P.sortTitles([t(1, 9000, '2001-01-01', { type: 'tv', episodes: 1 }), t(2, 10, '1990-01-01', { type: 'tv', episodes: 40 })], 'known')), [2, 1], 'a guest part in a famous show comes after the shows they were in')
 eq([P.openingRole(f, 'Acting'), P.openingRole(f, 'Directing'), P.openingRole(f, 'Creator'), P.openingRole(f, 'Sound'), P.openingRole(P.filmography({ cast: [show(1)] }), 'Directing')],
   [{ type: 'movie', role: 'acting' }, { type: 'movie', role: 'directing' }, { type: 'movie', role: 'writing' }, { type: 'movie', role: 'acting' }, { type: 'tv', role: 'acting' }], 'opens on what they are known for, or on what there is')
+// All: both types together.
+eq([P.titlesIn(f, 'all', 'acting'), P.titlesIn(f, 'all', 'writing'), P.titlesIn(f, 'tv', 'acting')].map(l => l.map(x => `${x.type}:${x.tmdbId}`)), [['movie:1', 'movie:10', 'tv:20'], ['movie:41', 'tv:43'], ['tv:20']], 'their films and shows in a role')
+const only = P.filmography({ cast: [film(1), film(2)] }), kinds = P.filmography({ cast: [film(1)], crew: [show(5, { job: 'Creator', department: 'Creator' }), show(6, { job: 'Creator', department: 'Creator' })] })
+eq([P.roleIn(kinds, 'tv', 'acting'), P.roleIn(kinds, 'all', 'acting'), P.roleIn(kinds, 'movie', 'writing')], ['writing', 'acting', 'acting'], 'the open role stays where there is any of it')
+eq([null, 'movie', 'tv', 'all'].map(last => P.openingOn(f, 'Acting', last)), [{ type: 'movie', role: 'acting' }, { type: 'movie', role: 'acting' }, { type: 'movie', role: 'acting' }, { type: 'all', role: 'acting' }], 'opens as before, and on both where All was last picked on this device')
+eq([P.openingOn(only, 'Acting', 'all'), P.hasType(only, 'tv'), P.hasType(only, 'all'), P.hasType(P.filmography(null), 'all')], [{ type: 'movie', role: 'acting' }, false, true, false], 'with one type only there is no both')
+eq(P.sortTitles([t(1, 50, '2001-01-01'), t(1, 90, '2005-01-01', { type: 'tv', episodes: 20 }), t(2, 70, '2010-01-01'), t(3, 9000, '2011-01-01', { type: 'tv', episodes: 1 })], 'known').map(x => `${x.type}:${x.tmdbId}`), ['tv:1', 'movie:2', 'movie:1', 'tv:3'], 'known best first across both, a guest part last')
 eq(P.seenOf([t(1, 0, '2001-01-01'), t(2, 0, '2002-01-01'), t(3, 0, '2030-01-01'), t(4, 0, null)], x => x.tmdbId === 1, '2026-12-24'), { seen: 1, out: 2, coming: 2 }, 'seen of what is out')
 
 // ── 3. Input ────────────────────────────────────────────────────────────────

@@ -9,25 +9,27 @@ import { useScreenScroll } from '../../../shared/list/useScreenScroll'
 import { Button, EmptyState } from '../../../shared/ui'
 import { useKnownSearchTotal } from '../hooks/useTMDB'
 import { useSelection } from '../hooks/useSelection'
-import { useWatchServices } from '../hooks/useWatchServices'
+import { useLibraryServices } from '../hooks/useWatchServices'
 import { ON_MINE, applyFilters, chipLabel, filterCount, livePicks, toggleFilter, uncheckedCount } from '../libraryFilters'
 import { bucketCounts, inBucket, sortLibrary, type LibraryItem } from '../libraryModel'
 import { FILTER_KINDS, NO_LIBRARY_FILTERS, sortOf, type FilterKind, type LibraryFilters, type LibraryPlace } from '../libraryPlace'
 import { findTitles, searchLibrary, searchWords } from '../librarySearch'
 import { libraryKey } from '../listModel'
 import { quoted } from '../mediaSearchRules'
-import type { MediaType, OpenMediaDetail } from '../types'
+import { TYPE_NAME, TYPE_NOUN, foundCounts } from '../typePick'
+import type { MediaType, OpenMediaDetail, TypePick } from '../types'
 import { withServices } from '../watchServices'
 import { LibraryBar } from './LibraryBar'
 import { LibraryGrid, LibraryGridSkeleton } from './LibraryGrid'
+import { TypeMissing } from './TypeMissing'
 import { LazyLibraryFilters, LazySelectionBar } from './mediaParts'
 
 const NONE: readonly string[] = []
 const n = (x: number) => x.toLocaleString('en-GB')
 
 /** What narrows the covers, over them: how many titles are left, each pick to take off, and the way to the same words on all of TMDB. */
-function NarrowedLine({ filters, shown, total, closest, unchecked, onToggle, onClear, everywhere }: {
-  filters: LibraryFilters; shown: number; total: number
+function NarrowedLine({ filters, mixed, shown, total, closest, unchecked, onToggle, onClear, everywhere }: {
+  filters: LibraryFilters; mixed: boolean; shown: number; total: number
   /** Nothing has these words: the titles are one typo away. */
   closest: boolean
   /** Titles nobody has looked up yet, while a service is picked and applied. */
@@ -35,7 +37,7 @@ function NarrowedLine({ filters, shown, total, closest, unchecked, onToggle, onC
   onToggle: (kind: FilterKind, value: string) => void; onClear: () => void
   everywhere: ReactNode
 }) {
-  const picks = FILTER_KINDS.flatMap(kind => filters[kind].map(value => ({ kind, value, label: chipLabel(kind, value) })))
+  const picks = FILTER_KINDS.flatMap(kind => filters[kind].map(value => ({ kind, value, label: chipLabel(kind, value, mixed) })))
   return (
     <div className="flex flex-col gap-1 text-meta text-fg-muted">
       <div className="flex min-h-[32px] flex-wrap items-center gap-1.5">
@@ -54,35 +56,37 @@ function NarrowedLine({ filters, shown, total, closest, unchecked, onToggle, onC
 }
 
 interface Props {
-  type: MediaType
-  onType: (type: MediaType) => void
+  type: TypePick
+  onType: (type: TypePick) => void
   /** The page's words, the same as on the overview (useMediaSearchSession). */
   words: string
   onWords: (words: string) => void
   onClearWords: () => void
   /** The same words on all of TMDB: the overview's results. */
   onEverywhere: () => void
-  /** The open type's titles. */
+  /** The picked titles. */
   items: readonly LibraryItem[]
   /** …and any type's: the other one's count while searching. */
-  itemsOf: (type: MediaType) => readonly LibraryItem[]
+  itemsOf: (type: TypePick) => readonly LibraryItem[]
   loading: boolean; error: unknown; onRetry: () => void
+  /** On All: a type whose titles could not be read, beside the other's. */
+  missing: MediaType | null
   place: LibraryPlace
   onPlace: (change: (p: LibraryPlace) => LibraryPlace) => void
   onOpenDetail: OpenMediaDetail
 }
 
-/** The whole library of one type as covers, with its search, status, order and filters. */
+/** The whole library, or one type of it, as covers, with its search, status, order and filters. */
 export function LibraryView(props: Props) {
   return <ListPageProvider value={useListPage('media', true)}><Library {...props} /></ListPageProvider>
 }
 
-function Library({ type, onType, words, onWords, onClearWords, onEverywhere, items: titles, itemsOf, loading, error, onRetry, place, onPlace, onOpenDetail }: Props) {
+function Library({ type, onType, words, onWords, onClearWords, onEverywhere, items: titles, itemsOf, loading, error, onRetry, missing, place, onPlace, onOpenDetail }: Props) {
   const root = useRef<HTMLElement>(null)
   const [open, setOpen] = useState(false)
   const { status } = place
 
-  const watch = useWatchServices(type, open || place.filters.watch.length > 0)
+  const watch = useLibraryServices(type, open || place.filters.watch.length > 0)
   const items = useMemo(() => withServices(titles, watch.byId), [titles, watch.byId])
   const picks = useMemo(() => livePicks(items, place.filters), [items, place.filters])
   // A service picked before its read has answered: the covers wait for it, rather than show the wrong ones first.
@@ -96,15 +100,17 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   const now = useDeferredValue(useMemo(() => ({ items, type, status, sort, filters, words }), [items, type, status, sort, filters, words]))
   const searching = searchWords(now.words).length > 0
   const sorted = useMemo(() => sortLibrary(now.items, now.sort), [now.items, now.sort])
-  // The words first, over every title of the type; status and filters narrow what they find.
+  // The words first, over every picked title; status and filters narrow what they find.
   const found = useMemo(() => findTitles(sorted, now.words), [sorted, now.words])
   const left = useMemo(() => applyFilters(found.titles, now.filters), [found, now.filters])
   const counts = useMemo(() => bucketCounts(left), [left])
   const shown = useMemo(() => inBucket(left, now.status), [left, now.status])
   /** What the filters choose from: this status, these words. */
   const offered = useMemo(() => inBucket(found.titles, now.status), [found, now.status])
-  const other: MediaType = type === 'movie' ? 'tv' : 'movie'
-  const others = useMemo(() => (searching ? searchLibrary(itemsOf(other), now.words).length : 0), [searching, itemsOf, other, now.words])
+  // On one type, the other one: how many of it have the words.
+  const other = type === 'all' ? null : type === 'movie' ? 'tv' : 'movie'
+  const others = useMemo(() => (searching && other ? searchLibrary(itemsOf(other), now.words).length : 0), [searching, itemsOf, other, now.words])
+  const ofType = (t: MediaType) => (t === other ? others : found.closest ? 0 : found.titles.filter(i => i.mediaType === t).length)
   const inStatus = useMemo(() => inBucket(items, status), [items, status])
   const listKey = ['library', now.type, now.status, now.sort, ...FILTER_KINDS.map(k => now.filters[k].join(',')), now.words.trim()].join('|')
   useScreenScroll(root, listKey)
@@ -114,7 +120,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   const openTitle = useCallback((i: LibraryItem) => {
     onOpenDetail(i.tmdbId, i.mediaType, list.current.map(x => ({ tmdbId: x.tmdbId, mediaType: x.mediaType })))
   }, [onOpenDetail])
-  const last = useRef<number | null>(null)
+  const last = useRef<string | null>(null)
   const select = useSelection()
   const { on: selecting, toggle: tick, range } = select
   const keys = useMemo(() => shown.map(i => libraryKey(i.mediaType, i.tmdbId)), [shown])
@@ -128,8 +134,8 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
     else openTitle(i)
   }, [selecting, tick, range, openTitle])
   const openRandom = useCallback(() => {
-    const pick = pickRandom(list.current, i => i.tmdbId, last.current)
-    last.current = pick?.tmdbId ?? null
+    const pick = pickRandom(list.current, i => libraryKey(i.mediaType, i.tmdbId), last.current)
+    last.current = pick && libraryKey(pick.mediaType, pick.tmdbId)
     if (pick) openTitle(pick)
   }, [openTitle])
   const onRandom = !waiting && shown.length > 0 ? openRandom : undefined
@@ -140,11 +146,11 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   const picked = filterCount(picks)
 
   const known = useKnownSearchTotal(type, words)
-  const everywhere = { icon: <Search />, tip: `Search all ${type === 'movie' ? 'movies' : 'shows'} on TMDB for ${quoted(words)}`, onClick: onEverywhere }
+  const everywhere = { icon: <Search />, tip: `Search all ${type === 'all' ? 'movies and shows' : TYPE_NOUN[type]} on TMDB for ${quoted(words)}`, onClick: onEverywhere }
   return (
     <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-3 sm:p-5">
       <LibraryBar
-        type={type} onType={onType} found={searching ? { [type]: n(found.titles.length), [other]: n(others) } as Record<MediaType, string> : undefined} total={titles.length} words={words} onWords={onWords} onClearWords={onClearWords}
+        type={type} onType={onType} found={searching ? { ...foundCounts({ movie: ofType('movie'), tv: ofType('tv') }), [type]: n(found.titles.length) } : undefined} total={titles.length} words={words} onWords={onWords} onClearWords={onClearWords}
         status={status} counts={counts} onStatus={s => onPlace(p => ({ ...p, status: s }))}
         sort={sort} onSort={by => onPlace(p => ({ ...p, sort: { by, status: p.status } }))}
         picked={picked} onFilters={() => setOpen(true)} onRandom={onRandom}
@@ -152,22 +158,23 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
       />
       {(picked > 0 || searching) && (
         <NarrowedLine
-          filters={picks} shown={shown.length} total={inStatus.length} closest={found.closest && shown.length > 0} unchecked={filters.watch.length > 0 ? uncheckedCount(offered, picks) : null} onToggle={toggle} onClear={clear}
+          filters={picks} mixed={type === 'all'} shown={shown.length} total={inStatus.length} closest={found.closest && shown.length > 0} unchecked={filters.watch.length > 0 ? uncheckedCount(offered, picks) : null} onToggle={toggle} onClear={clear}
           everywhere={searching && shown.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" {...everywhere}>Search all{known != null && <span className="font-normal tabular-nums text-fg-muted">{n(known)}</span>}</Button>}
         />
       )}
       {watchFailed && (
         <p role="alert" className="text-meta text-fg-muted">Services couldn't be read, so not applied. <button type="button" onClick={watch.retry} className="font-semibold text-accent-600">Try again</button></p>
       )}
+      {!waiting && missing && titles.length > 0 && <TypeMissing type={missing} onRetry={onRetry} />}
       {waiting ? <LibraryGridSkeleton />
         : error != null && titles.length === 0 ? <ErrorNotice where="Media library" title="Couldn't load your library." error={error} onRetry={onRetry} />
-        : shown.length > 0 ? <LibraryGrid items={shown} listKey={listKey} picked={selecting ? select.picked : null} onPress={press} onHold={tick} />
+        : shown.length > 0 ? <LibraryGrid items={shown} mixed={now.type === 'all'} listKey={listKey} picked={selecting ? select.picked : null} onPress={press} onHold={tick} />
         : searching ? (
           <NothingFound
             words={now.words} type={type} everywhere={<Button variant={known === 0 ? 'secondary' : 'primary'} {...everywhere}>Search all{known ? ` · ${n(known)}` : ''}</Button>}
             // Under another status, or without the filters.
             elsewhere={found.titles.length} closest={found.closest} onElsewhere={() => onPlace(p => ({ ...p, status: 'all', filters: NO_LIBRARY_FILTERS }))}
-            other={others} sure={known === 0} onOther={() => onType(other)}
+            other={other && others > 0 ? { type: other, count: others } : null} sure={known === 0} onType={onType}
           />
         )
         : picked > 0 ? <EmptyState title="Nothing matches" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
@@ -187,24 +194,25 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
 }
 
 /** No title here has the words: where they are found instead, each one tap away. */
-function NothingFound({ words, type, everywhere, elsewhere, closest, onElsewhere, other, sure, onOther }: {
-  words: string; type: MediaType; everywhere: ReactNode
+function NothingFound({ words, type, everywhere, elsewhere, closest, onElsewhere, other, sure, onType }: {
+  words: string; type: TypePick; everywhere: ReactNode
   /** Found, but under another status or left out by the filters; `closest`: one typo away. */
   elsewhere: number; closest: boolean; onElsewhere: () => void
-  other: number
+  /** The other type has some. */
+  other: { type: MediaType; count: number } | null
   /** TMDB has none of this type either. */
   sure: boolean
-  onOther: () => void
+  onType: (type: TypePick) => void
 }) {
-  const noun = type === 'movie' ? 'movies' : 'shows', otherName = type === 'movie' ? 'TV' : 'Movies'
+  const yours = type === 'all' ? 'library has' : `${TYPE_NOUN[type]} have`
   return (
     <EmptyState
-      icon={<SearchX aria-hidden />} title={elsewhere > 0 ? 'Nothing matches here' : `Not in your ${noun}`}
-      description={elsewhere > 0 ? `${closest ? `The closest match for ${quoted(words)} is` : `Your ${noun} have ${n(elsewhere)} for ${quoted(words)}`} under another status or filter.` : `No title has ${quoted(words)}.`}
+      icon={<SearchX aria-hidden />} title={elsewhere > 0 ? 'Nothing matches here' : `Not in your ${type === 'all' ? 'library' : TYPE_NOUN[type]}`}
+      description={elsewhere > 0 ? `${closest ? `The closest match for ${quoted(words)} is` : `Your ${yours} ${n(elsewhere)} for ${quoted(words)}`} under another status or filter.` : `No title has ${quoted(words)}.`}
       action={(
         <div className="flex flex-wrap justify-center gap-2">
           {elsewhere > 0 && <Button tip={`Show ${n(elsewhere)} — every status, no filters`} onClick={onElsewhere}>Show {n(elsewhere)}</Button>}
-          {other > 0 && <Button variant={sure ? 'primary' : 'secondary'} tip={`${otherName} — ${n(other)} found there`} onClick={onOther}>{otherName} · {n(other)}</Button>}
+          {other && <Button variant={sure ? 'primary' : 'secondary'} tip={`${TYPE_NAME[other.type]} — ${n(other.count)} found there`} onClick={() => onType(other.type)}>{TYPE_NAME[other.type]} · {n(other.count)}</Button>}
           {everywhere}
         </div>
       )}
