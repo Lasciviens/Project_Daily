@@ -86,6 +86,13 @@ mock answers as the database does for the allowed owner.
 (a table, an RPC, a function) and every blocked outside call — the list to work
 from when a page shows an empty state it shouldn't.
 
+### Pictures for the owner
+
+Owner, 26.12.2026: "Use right size for mobile." A phone picture the owner sees comes from `iphone.cjs`: the owner's
+iPhone (402×874 at three times the pixels, as their own screenshots are), with the clock bar's and the home line's
+room, at Display scale 80 % (what their screenshots of 27.11.2026 showed; `scale: 100` for another). Several in one
+picture go through its `sideBySide`, which keeps each one's proportions: a flex row of plain `<img>` stretches them.
+
 ### In your own Playwright script
 
 ```js
