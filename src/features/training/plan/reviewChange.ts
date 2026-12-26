@@ -56,11 +56,15 @@ export function hevyChangeOf(c: ReviewChange): RoutineChange | null {
   return null
 }
 
-/** Undo of a change Hevy made: the old value back, only while Hevy still has the new one. */
+/** The rests hevy-api writes, in seconds. */
+const REST_MIN = 30, REST_MAX = 600
+
+/** Undo of a change Hevy made: the old value back, only while Hevy still has the new one. Null when there is nothing to
+ *  put back, or the old rest is one that can't be written (none, or outside 30 s – 10 min). */
 export function hevyUndoOf(done: RoutineChange, answer: RoutineChangeAnswer): RoutineChange | null {
   const { exercise_template_id } = done
   if (!answer.changed || answer.before == null) return null
-  if (done.kind === 'rest') return { kind: 'rest', exercise_template_id, seconds: answer.before, expect: done.seconds }
+  if (done.kind === 'rest') return answer.before < REST_MIN || answer.before > REST_MAX ? null : { kind: 'rest', exercise_template_id, seconds: answer.before, expect: done.seconds }
   if (done.kind === 'move') return { kind: 'move', exercise_template_id, to: answer.before, expect: done.to }
   if (done.kind === 'add_set') return { kind: 'drop_last_set', exercise_template_id, expect_sets: answer.before + 1 }
   return null

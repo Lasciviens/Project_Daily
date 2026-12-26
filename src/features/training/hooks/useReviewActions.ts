@@ -8,8 +8,8 @@ import { removeReview, saveReview, saveReviewOutcome, type LastReview, type NewR
 import { NOT_CHANGED, changeWords, hevyChangeOf, hevyUndoOf, type RoutineChange } from '../plan/reviewChange'
 import type { ReviewOutcome, StoredReview } from '../plan/blockReview'
 
-/** What Undo takes back: the review, and what the tap wrote in Hevy. */
-interface Saved { review: StoredReview; back: { routineId: string; change: RoutineChange } | null; inHevy: boolean }
+/** What Undo takes back: the review, and what the tap wrote in Hevy. `canUndo`: false when Hevy's old value can't be written. */
+interface Saved { review: StoredReview; back: { routineId: string; change: RoutineChange } | null; inHevy: boolean; canUndo: boolean }
 
 function savedWords({ review, inHevy }: Saved): string {
   if (review.decision !== 'accepted' || !review.change) return review.check_on ? `Next look on ${formatDate(review.check_on)}` : 'Review closed'
@@ -43,17 +43,17 @@ export function useCloseReview() {
     silent:         'onSuccess says it, with Undo',
     mutationFn: async v => {
       const change = v.decision === 'accepted' && v.change ? hevyChangeOf(v.change) : null
-      if (!v.change || !change) return { review: await saveReview(v), back: null, inHevy: false }
+      if (!v.change || !change) return { review: await saveReview(v), back: null, inHevy: false, canUndo: true }
       const routineId = v.change.routine_id
       const answer = await changeHevyRoutine(routineId, change)
       // 'same': Hevy has it already, so there is nothing to put back.
       if (!answer.changed && answer.why !== 'same') throw new Error(NOT_CHANGED[answer.why ?? 'changed'])
       const back = hevyUndoOf(change, answer)
       try {
-        return { review: await saveReview(v), back: back && { routineId, change: back }, inHevy: true }
+        return { review: await saveReview(v), back: back && { routineId, change: back }, inHevy: true, canUndo: !answer.changed || back != null }
       } catch (e) {
         // Not stored, so not done: Hevy goes back too.
-        const isBack = !back || await changeHevyRoutine(routineId, back).then(b => b.changed, () => false)
+        const isBack = !answer.changed || (back != null && await changeHevyRoutine(routineId, back).then(b => b.changed, () => false))
         throw isBack ? e : new Error(`The review could not be saved, but “${v.change.routine}” is changed in Hevy: ${changeWords(v.change)}.`)
       }
     },
@@ -61,7 +61,8 @@ export function useCloseReview() {
     onSuccess: saved => {
       // The row the write answered with: the card is gone at once, not after the next read.
       qc.setQueryData<LastReview>(qk.training.lastReview(), { ready: true, last: saved.review })
-      toast.undo(savedWords(saved), () => undo.mutate(saved))
+      if (saved.canUndo) toast.undo(savedWords(saved), () => undo.mutate(saved))
+      else toast.success(savedWords(saved))
     },
   })
 }

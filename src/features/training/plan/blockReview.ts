@@ -1,11 +1,13 @@
 // The review every 8 weeks (owner, 26.12.2026: "Do rest as well", with the picture of it): keep, change or drop each
 // exercise, one suggested change, and a look back four weeks later. Pure; verify-block-review.
 //
-// It works out no number of its own. Sessions come from the week model (results.tallyWeeks), up / flat / down from the
-// Main lifts card's rule and noise band (results.mainLiftTrend, S16), a plateau and falling reps from the progress
-// engine (S13), sets per muscle from the volume model (S18), the easy week from the coach's own rule (S31). What is new is the word for each exercise, the ladder and the check.
+// It works out no number of its own. Sessions come from the week model (results.tallyWeeks), up / down / no clear change
+// from the Main lifts card's rule and noise band (results.mainLiftTrend, S16), a plateau and falling reps from the
+// progress engine (S13), sets per muscle from the volume model (S18), the easy week from the coach's own rule (S31). A
+// short session is left out of every comparison (the engine's sessions hold none; judgedSets) and stays in the sessions
+// done and the weekly sets. What is new is the word for each exercise, the ladder (S35) and the look back.
 
-import { est1RM, metricKindForExerciseType, mondayOf, type ProgressMetricKind, type ProgressSetRow } from '../progressAggregate'
+import { est1RM, judgedSets, metricKindForExerciseType, mondayOf, type ProgressMetricKind, type ProgressSetRow } from '../progressAggregate'
 import { resultInRoutine, resultKey, resultTitle, sessionsInRoutine } from '../exercisePlans'
 import { bestComparableSet, buildLoadCycles, buildRepresentativePoints, formatKg, formatSessionSets, isPositiveLoadChange } from '../progress-engine'
 import type { CanonicalExerciseSession, CanonicalSet, ExercisePlan, ExerciseProgressResult } from '../progress-engine/types'
@@ -18,7 +20,7 @@ import type { TrainingWeek } from './sessionState'
 import { VOLUME_MIN_SETS, VOLUME_TARGET, wholeSets } from './volumeBands'
 import { changeTitle, type ReviewChange } from './reviewChange'
 
-/** The block (the owner's "every 8 weeks"). */
+/** The block: every 8 weeks, as in the plan the owner approved. */
 export const REVIEW_WEEKS = 8
 /** The shortest block that can be read: a lift trained once a week needs 4 weeks for its 4 sessions (S13). */
 export const SHORTEST_WEEKS = 4
@@ -150,6 +152,7 @@ interface Spot { routine: ReviewRoutine; place: number; exercise: RoutineExercis
 /** One result of the program: an exercise, or one of its plans when its routines plan it differently. */
 interface Lift { key: string; templateId: string; title: string; name: string; result: ExerciseProgressResult | undefined; sessions: readonly CanonicalExerciseSession[]; spots: Spot[] }
 
+const routineName = (r: ReviewRoutine): string => r.title.trim() || 'Untitled routine'
 const withoutEquipment = (title: string): string => title.replace(/\s*\([^()]*\)\s*$/, '') || title
 
 /** The plan's exercises: each routine's first one before the others, else in the routines' order. */
@@ -185,11 +188,12 @@ function liftsOf(routines: readonly ReviewRoutine[], p: ReviewInput['progress'])
   return [...all.filter(main), ...all.filter(l => !main(l))]
 }
 
-/** How often it was left out of its routines' last workouts, from its first one there on. */
+/** How often it was left out of its routines' last workouts, from its first one there on. A short session leaves
+ *  exercises out on purpose, so it is not one of them. */
 function leftOut(lift: Lift, sets: readonly ProgressSetRow[], today: string): { out: number; of: number } {
   const ids = new Set(lift.spots.map(s => s.routine.id))
   const workouts = new Map<string, { date: string; done: boolean }>()
-  for (const s of sets) {
+  for (const s of judgedSets(sets)) {
     if (!s.routine_id || !ids.has(s.routine_id) || s.date > today || s.set_type === 'warmup') continue
     const w = workouts.get(s.workout_id) ?? { date: s.date, done: false }
     w.done ||= s.exercise_template_id === lift.templateId
@@ -319,7 +323,7 @@ function repsFall(lift: Lift, routineId: string): boolean {
  *  never for one lift alone. Null: nothing to change yet. */
 function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
   const make = (kind: ReviewChange['kind'], spot: Spot, from: number | null, to: number | null, reason: string): Suggestion => {
-    const change = { kind, exercise_template_id: lift.templateId, routine_id: spot.routine.id, exercise: lift.name, routine: spot.routine.title, from, to }
+    const change = { kind, exercise_template_id: lift.templateId, routine_id: spot.routine.id, exercise: lift.name, routine: routineName(spot.routine), from, to }
     return { change, title: changeTitle(change), reason }
   }
   const once = lift.spots.filter(s => !s.twice)
@@ -348,7 +352,7 @@ function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
   const { stalled, regression } = stalledAndDown(i.progress.decisions)
   const signs = easyWeekReasons({ weeksSinceEasy: null, stalled, regression, feeling: null, workloadReview: i.progress.workloadReview })
   if (signs.length === 0) return null
-  return make('easy', lift.spots[0], null, null, `The same sessions for one week, with about half the sets. Then carry on, and in 4 weeks the app checks if it helped.`)
+  return make('easy', lift.spots[0], null, null, 'The same sessions for one week, with about half the sets. Then carry on, and in 4 weeks the app checks if it helped.')
 }
 
 // ── The review ──────────────────────────────────────────────────────────────
@@ -380,8 +384,8 @@ export function buildReview(i: ReviewInput): BlockReview {
   let suggestion: Suggestion | null = change ? ladder(change, i) : null
   if (!change && drop >= 0) {
     const l = lifts[drop], at = l.spots[0].routine
-    const c: ReviewChange = { kind: 'drop', exercise_template_id: l.templateId, routine_id: at.id, exercise: l.name, routine: at.title, from: null, to: null }
-    suggestion = { change: c, title: changeTitle(c), reason: `${rows[drop].why}. If you don’t miss it, take it out of ${at.title}.` }
+    const c: ReviewChange = { kind: 'drop', exercise_template_id: l.templateId, routine_id: at.id, exercise: l.name, routine: routineName(at), from: null, to: null }
+    suggestion = { change: c, title: changeTitle(c), reason: `${rows[drop].why}. If you don’t miss it, take it out of ${c.routine}.` }
   }
   return { rows, suggestion, carryOn: suggestion == null && (change != null || !rows.some(r => r.word === 'keep')), muscles: musclesLine(i) }
 }
