@@ -191,7 +191,7 @@ async function main() {
     const hookRoom = code('src/features/diary/hooks/useUsualRoom.ts')
     ok(/const ANY_DAY = 'diary-usual'/.test(hookRoom) && /const key = `\$\{ANY_DAY\}:\$\{day\}`/.test(hookRoom) && /if \(!landed\) return\s+rememberLayout\(key, shown\)\s+rememberLayout\(ANY_DAY, shown\)/.test(hookRoom),
       'the memory is the app\'s layout memory: a landed day is learned under its own short key and as the last landed day')
-    ok(/const own = rememberedLayout\(key\)\s+const last = typeof own === 'number' \? own : rememberedLayout\(ANY_DAY\)/.test(hookRoom) && /usualRoom\(typeof last === 'number' \? last : undefined, rows, highlights, waiting, \{ day, today: todayStr\(\) \}\)/.test(hookRoom),
+    ok(/const own = rememberedLayout\(key\)\s+const last = typeof own === 'number' \? own : rememberedLayout\(ANY_DAY\)/.test(hookRoom) && /usualRoom\(typeof last === 'number' \? last : undefined, rows, highlights, waiting, \{ day, today \}\)\s+\}, \[key, day, rows, highlights, waiting, today\]\)/.test(hookRoom) && /const today = useTodayStr\(\)/.test(hookRoom),
       'a day seen for the first time goes by the day that landed last (KeepRoom\'s way: the day\'s, else any day\'s) — less what it cannot get')
     ok(/forgetLayouts/.test(src('src/security/accountState.ts')), '…and it goes at sign-out with the rest of the layout memory')
     // The Diary's share of the layout memory: the days that landed last keep a number of their own, no more.
