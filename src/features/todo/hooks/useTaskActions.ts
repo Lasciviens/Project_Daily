@@ -175,7 +175,7 @@ export function useTaskActions() {
       else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
-    await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Item deleted', afterUndo })
+    await remove.run([task.id], { title: 'Delete this item?', message: task.title, done: 'Item deleted', afterUndo })
   }
 
   /** The item screen; `row` opens it at that row ("Set parent…", "Move to list…", a Waiting chip — step 3). */

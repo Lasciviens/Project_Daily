@@ -167,7 +167,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
         {/* Serving scaler + cook actions on one row (Cook mode is icon-only below sm). */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="section-label">Servings</span>
-          <Stepper small label="Servings" min={1} value={servings} emptyIs={1} onChange={n => setServings(n ?? 1)} />
+          <Stepper small label="Servings" min={1} value={servings} onChange={n => { if (n !== null) setServings(n) }} />
           {servings !== recipe.servings && (
             <button type="button" onClick={() => setServings(recipe.servings)} className="min-h-[44px] px-1 text-meta font-semibold text-accent-600">Reset</button>
           )}

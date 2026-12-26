@@ -539,7 +539,7 @@
 //  2026-10-13 · v14 · One delete flow + faster saves (migration 144):
 //                    Delete goes through the shared delete hooks' run(): it
 //                    asks, deletes with one call that returns what went with
-//                    the row, and says "Task deleted · Undo" (Undo puts back
+//                    the row, and says "Item deleted · Undo" (Undo puts back
 //                    the same rows — slot, skip, links — and makes the Calendar
 //                    event again). Save is no longer "Saving…" while the
 //                    question is open. Unscheduling deletes the slot in the

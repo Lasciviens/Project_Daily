@@ -264,10 +264,11 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
         )}
 
         {kind !== 'custom' && (
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+          <div className="grid grid-cols-5 gap-1.5">
             {TILES.map(t => (
-              <StatTile key={t.key} inset className="!px-2" label={t.label} unit={t.key === 'calories' ? undefined : 'g'}
-                value={String(Math.round(nextExact[t.key]))} icon={<span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: t.color }} />} />
+              <StatTile key={t.key} inset className="!px-1.5 !py-2" label={t.label} value={String(Math.round(nextExact[t.key]))}
+                // Its colour in the bar under it (which has no legend of its own here).
+                unit={<span className="inline-flex items-center gap-1">{t.key !== 'calories' && 'g'}<span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: t.color }} /></span>} />
             ))}
           </div>
         )}

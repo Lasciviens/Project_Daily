@@ -49,7 +49,7 @@ export function StarRating({ value, onChange, onClear, disabled, size = 24, numb
   const shown = hover ?? saved
   const said = number && <span className="min-w-[2.6rem] text-meta font-semibold tabular-nums text-fg-muted">{shown ? `${shown}/10` : '—'}</span>
 
-  if (!onChange || disabled) {
+  if (!onChange) {
     return (
       <span role="img" aria-label={words(saved)} className={cx('inline-flex items-center gap-2', className)}>
         <span className="inline-flex items-center gap-[2px]">{PLACES.map(n => <StarIcon key={n} size={size} fill={fillOf(saved ?? 0, n)} />)}</span>
@@ -58,12 +58,12 @@ export function StarRating({ value, onChange, onClear, disabled, size = 24, numb
     )
   }
   const set = (next: number | null) => {
-    if (next === saved) return
+    if (disabled || next === saved) return
     if (next === null) onClear?.()
     else onChange(next)
   }
   // A finger leaves its hover behind: the stars go by the value once tapped, so a failed save shows the old one again.
-  const pick = (next: number, star: HTMLElement) => { haptic('light'); setHover(null); popIcon(star); set(next === saved && onClear ? null : next) }
+  const pick = (next: number, star: HTMLElement) => { if (disabled) return; haptic('light'); setHover(null); popIcon(star); set(next === saved && onClear ? null : next) }
   const onKeyDown = (e: KeyboardEvent) => {
     const now = saved ?? 0
     const next = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? Math.min(10, now + 1)
@@ -78,13 +78,13 @@ export function StarRating({ value, onChange, onClear, disabled, size = 24, numb
   return (
     <span className={cx('inline-flex items-center gap-2', className)}>
       <span
-        role="slider" tabIndex={0} aria-label="Your rating" aria-valuemin={0} aria-valuemax={10} aria-valuenow={saved ?? 0} aria-valuetext={words(saved)}
+        role="slider" tabIndex={0} aria-label="Your rating" aria-disabled={disabled || undefined} aria-valuemin={0} aria-valuemax={10} aria-valuenow={saved ?? 0} aria-valuetext={words(saved)}
         onKeyDown={onKeyDown} onPointerLeave={() => setHover(null)}
-        className="inline-flex min-h-11 cursor-pointer items-center rounded-control"
+        className={cx('inline-flex min-h-11 items-center rounded-control', !disabled && 'cursor-pointer')}
       >
         {PLACES.map(n => (
           <span key={n} className="flex min-w-9 items-center justify-center self-stretch"
-            onPointerMove={e => { if (e.pointerType === 'mouse') setHover(valueAt(e, n)) }} onClick={e => pick(valueAt(e, n), e.currentTarget)}>
+            onPointerMove={e => { if (!disabled && e.pointerType === 'mouse') setHover(valueAt(e, n)) }} onClick={e => pick(valueAt(e, n), e.currentTarget)}>
             <StarIcon size={size} fill={fillOf(shown ?? 0, n)} />
           </span>
         ))}

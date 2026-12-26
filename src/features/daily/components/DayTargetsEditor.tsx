@@ -109,7 +109,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
 
           <EditorSection title="Daily targets" hint="Each phase remembers its own targets. Leave carbs or fat empty and they’re worked out from calories and protein (the grey number). Fiber ≈ 14 g per 1,000 kcal.">
             <StepperRow label="Calories">
-              <Stepper label="Calorie target" value={draft.calories} step={50} unit="kcal" onChange={v => patch({ calories: v ?? 0 })} />
+              <Stepper emptyIs={0} label="Calorie target" value={draft.calories} step={50} unit="kcal" onChange={v => patch({ calories: v ?? 0 })} />
             </StepperRow>
             {draft.calories < coach.calorieFloor && (
               <p data-tone="warn" className="tone-text -mt-1 text-meta">
@@ -117,7 +117,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
               </p>
             )}
             <StepperRow label="Protein">
-              <Stepper label="Protein target" value={draft.protein} step={10} unit="g" onChange={v => patch({ protein: v ?? 0 })} />
+              <Stepper emptyIs={0} label="Protein target" value={draft.protein} step={10} unit="g" onChange={v => patch({ protein: v ?? 0 })} />
             </StepperRow>
             <StepperRow label="Carbs">
               <Stepper label="Carb target" value={draft.carbs} from={workedCarbs} step={10} unit="g" onChange={v => patch({ carbs: v })} />
@@ -126,7 +126,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
               <Stepper label="Fat target" value={draft.fat} from={workedFat} step={5} unit="g" onChange={v => patch({ fat: v })} />
             </StepperRow>
             <StepperRow label="Water">
-              <Stepper label="Water target" value={draft.water} step={250} unit="ml" onChange={v => patch({ water: v ?? 0 })} />
+              <Stepper emptyIs={0} label="Water target" value={draft.water} step={250} unit="ml" onChange={v => patch({ water: v ?? 0 })} />
             </StepperRow>
           </EditorSection>
         </div>

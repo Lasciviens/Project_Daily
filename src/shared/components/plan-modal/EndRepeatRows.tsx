@@ -66,7 +66,7 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
           <DatePill wide live label={`Last day ${formatDate(until)} — change it`} value={{ date: until, time: '' }} min={from} onChange={v => onChange({ until: v.date })} bad={!!problem}>
             {v => displayDate(v.date)}
           </DatePill>
-        ) : count !== null ? <Stepper inRow label="Times" value={count} min={1} max={MAX_REPEAT_COUNT} unit={count === 1 ? 'time' : 'times'} onChange={n => onChange({ count: n ?? 1 })} /> : undefined} />
+        ) : count !== null ? <Stepper inRow raw label="Times" invalid={!!problem} value={count} min={1} max={MAX_REPEAT_COUNT} unit={count === 1 ? 'time' : 'times'} onChange={n => onChange({ count: n ?? 0 })} /> : undefined} />
       {problem ? <NoteRow tone="danger">{problem}</NoteRow> : preview && (
         <NoteRow>
           <MetaLine as="span" items={[

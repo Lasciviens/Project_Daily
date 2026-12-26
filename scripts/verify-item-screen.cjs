@@ -638,7 +638,7 @@ console.log('\n== 13. Every dropdown on the item screen is the shared field list
     && /\{repeating && REPEAT_EDITED\.has\(form\.recurrence\) && \(/.test(time) && /lists kind=\{false\}/.test(time) && !/TapRow label="Repeat"/.test(time)
     && /\{kind && \(\n\s*<ChoiceSelect lists=\{lists\}/.test(fields))
   check('…End Repeat is one row: its kind, and an end\'s value beside it (the date pill, or − count + said once), then the next dates and the last, or the problem',
-    /after=\{until !== null \? \(/.test(end) && /<Stepper inRow label="Times" value=\{count\} min=\{1\} max=\{MAX_REPEAT_COUNT\}/.test(end) && /shown=\{kind === 'never' \? undefined : null\}/.test(end)
+    /after=\{until !== null \? \(/.test(end) && /<Stepper inRow raw label="Times" invalid=\{!!problem\} value=\{count\} min=\{1\} max=\{MAX_REPEAT_COUNT\}/.test(end) && /shown=\{kind === 'never' \? undefined : null\}/.test(end)
     && /`Next \$\{preview\.next\.map/.test(end) && /\{problem \? <NoteRow tone="danger">\{problem\}<\/NoteRow> : preview && \(/.test(end) && !/<Row label="Times">|<Row label="Last day">/.test(end))
   check('…a row\'s spoken value says what the eye reads: the List row "Pick one" when empty, the Calendar row its refused or warned state',
     /spoken=\{name \? `\$\{name\}\$\{isNew \? ', new' : ''\}` : 'Pick one'\}/.test(opts) && /refused && `not sent — \$\{refused\}`/.test(opts)
