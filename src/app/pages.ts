@@ -21,6 +21,7 @@ export const ProjectsPage = lazyPage('projects-page',  () => import('../features
 export const ProjectPage  = lazyPage('project-page',   () => import('../features/projects/pages/ProjectPage').then(m => m.ProjectPage))
 export const WishesPage   = lazyPage('wishes-page',    () => import('../features/wishes/pages/WishesPage').then(m => m.WishesPage))
 export const DatesPage    = lazyPage('dates-page',     () => import('../features/dates/pages/DatesPage').then(m => m.DatesPage))
+export const GoalsPage    = lazyPage('goals-page',     () => import('../features/goals/pages/GoalsPage').then(m => m.GoalsPage))
 export const BooksPage    = lazyPage('books-page',     () => import('../features/books/pages/BooksPage').then(m => m.BooksPage))
 export const DeveloperPage = lazyPage('developer-page', () => import('../features/developer/pages/DeveloperPage').then(m => m.DeveloperPage))
 export const NotificationsPage = lazyPage('notifications-page', () => import('../features/notifications/pages/NotificationsPage').then(m => m.NotificationsPage))
@@ -29,13 +30,13 @@ export const SettingsPage = lazyPage('settings-page',  () => import('../features
 // Most used first: the tab-bar pages, then the rest.
 const PRELOAD_ORDER = [
   HomePage, DailyPage, RecipesPage, MediaPage, TrainingPage, HealthPage, ShopPage,
-  WishesPage, DatesPage, BooksPage, FootballPage, WorkPage, ProjectsPage, ProjectPage, SettingsPage, NotificationsPage, DeveloperPage,
+  WishesPage, DatesPage, GoalsPage, BooksPage, FootballPage, WorkPage, ProjectsPage, ProjectPage, SettingsPage, NotificationsPage, DeveloperPage,
 ]
 
 const BY_PATH: Record<string, { preload: () => Promise<void> }> = {
   '': HomePage, home: HomePage, daily: DailyPage, shop: ShopPage, recipes: RecipesPage, media: MediaPage,
   football: FootballPage, work: WorkPage, training: TrainingPage, health: HealthPage, projects: ProjectsPage,
-  wishes: WishesPage, dates: DatesPage, books: BooksPage, developer: DeveloperPage, settings: SettingsPage, notifications: NotificationsPage,
+  wishes: WishesPage, dates: DatesPage, goals: GoalsPage, books: BooksPage, developer: DeveloperPage, settings: SettingsPage, notifications: NotificationsPage,
 }
 
 /**

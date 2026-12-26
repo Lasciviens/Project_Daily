@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { PageBoard, PageContainer, cx, useBoardStep } from '../../../shared/ui'
+import { Suspense, useState, type ReactNode } from 'react'
+import { KeepRoom, PageBoard, PageContainer, Skeleton, cx, useBoardStep } from '../../../shared/ui'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { DailyBrief } from '../components/DailyBrief'
 import { WeatherAlertSlot } from '../components/WeatherAlertSlot'
@@ -13,6 +13,7 @@ import { TrainingHomeWidget, TrainingTile } from '../components/TrainingHomeWidg
 import { GamesHomeWidget, GamesTile } from '../components/GamesHomeWidget'
 import { BooksHomeWidget, BooksTile } from '../components/BooksHomeWidget'
 import { RecentMediaWidget, RecentMediaTile } from '../components/RecentMediaWidget'
+import { GOALS_CARD, GOALS_ROOM } from '../components/goalsPart'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { GLANCE_GROUP_GRID, GLANCE_ROW_TEMPLATE, homeBoardFor, homeBoardWidthRem, newsIsBand, newsRows, type HomeSection } from './homeBoard'
 import { useTodayStr } from '../../../shared/hooks/useToday'
@@ -70,6 +71,15 @@ function DayCardCell({ day, onDay }: { day: string; onDay: (day: string) => void
   )
 }
 
+/** The year's goals, when it has any: the card's code loads on its own, in the room it took last time. */
+function HomeGoals() {
+  return (
+    <Suspense fallback={<KeepRoom ids={GOALS_ROOM} loading first="none" remember={false} skeleton={<Skeleton rounded="rounded-card" className="min-h-[inherit]" />} />}>
+      <GOALS_CARD />
+    </Suspense>
+  )
+}
+
 /** A list on a phone; from the laptop up a band of cards across the bottom of the page. */
 function HomeNews() {
   const step = useBoardStep()
@@ -105,6 +115,7 @@ export function HomePage() {
     tiles: <GlanceTiles />,
     weatherTile: <WeatherTile large />,
     glanceRow: <GlanceRow />,
+    goals: <HomeGoals />,
     news: <HomeNews />,
     weather: <WeatherWidget />,
     currency: <CurrencyWidget />,

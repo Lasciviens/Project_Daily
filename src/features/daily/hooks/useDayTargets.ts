@@ -64,7 +64,8 @@ export function useDayTargets() {
       if (ctx?.previous) qc.setQueryData(QK, ctx.previous)
       if (ctx?.previousProfiles) qc.setQueryData(PROFILES_QK, ctx.previousProfiles)
     },
-    invalidates: [QK, PROFILES_QK, qk.athlete.profile],
+    // The goal weight is also a goal's target (goals_progress).
+    invalidates: [QK, PROFILES_QK, qk.athlete.profile, qk.goals.all],
   })
 
   // Until the real row has loaded, `targets` are the placeholder defaults —

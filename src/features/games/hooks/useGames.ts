@@ -4,6 +4,7 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { confirmDelete } from '../../../shared/modals'
 import { unpackUnder } from '../../../shared/query/packedAnswers'
+import { qk } from '../../../shared/query/keys'
 import {
   fetchGameDetail,
   createGame, updateGame, reorderQueue, addToQueue, removeFromQueue,
@@ -157,6 +158,7 @@ function settleRowEdit(qc: QC, ctx: EditCtx | undefined) {
   qc.invalidateQueries({ queryKey: STATS_QK })
   qc.invalidateQueries({ queryKey: ['games', 'detail'] })
   qc.invalidateQueries({ queryKey: TEXTS_QK })
+  qc.invalidateQueries({ queryKey: qk.goals.all })
   const interrupted = new Set(ctx?.interrupted ?? [])
   if (interrupted.size) qc.refetchQueries({ predicate: q => interrupted.has(q.queryHash) })
 }

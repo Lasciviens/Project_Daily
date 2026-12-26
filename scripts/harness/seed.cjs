@@ -982,6 +982,13 @@ function buildTables(now = new Date()) {
     period_label, city, country, url: null, priority, status: i === 6 ? 'planned' : 'idea', promoted_task_id: null, sort_order: i, ...stamp(-70 + i * 4),
   }))
 
+  // ── Goals (255): the running year's; goals_progress in rpc.cjs works out where each stands ─
+  tables.goals = [
+    ['books', 4], ['workouts', 30], ['films', 12], ['steps', 8000], ['sleep', 7.5], ['weight', null], ['own', 20, 'Try 20 new recipes', 14],
+  ].map(([kind, target, title = null, tally = 0], i) => ({
+    id: `60a15000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, user_id: owner, year, kind, target, title, tally, sort_order: i + 1, ...stamp(-60, '12:00'),
+  }))
+
   // ── Developer: activity, errors, memory, requests ──────────────────────────
   const firstTask = tasks[5]
   tables.audit_logs = [

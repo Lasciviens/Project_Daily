@@ -44,7 +44,7 @@ if (AT != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(AT)) {
   process.exit(2)
 }
 const BASE = opt('base', 'http://127.0.0.1:5371')
-const ROUTES = opt('routes', 'home,daily,recipes,shop,training,health,wishes,media,football,books,games,work,projects,settings,developer').split(',')
+const ROUTES = opt('routes', 'home,daily,recipes,shop,training,health,wishes,goals,media,football,books,games,work,projects,settings,developer').split(',')
 const WIDTHS = opt('widths', '402,874,1469,2450').split(',').map(Number)
 // 874 is the phone turned sideways: a touch screen, so the app keeps the phone layout.
 const VIEW = { 402: [402, 874, true], 874: [874, 402, true], 1469: [1469, 680, false], 2450: [2450, 1130, false] }

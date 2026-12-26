@@ -78,6 +78,8 @@ export type EntityModalRequest =
   | { kind: 'important-date'; id?: string }
   /** One paid service (service_subscriptions, 115), by id: what a renewal's notice opens. */
   | { kind: 'subscription'; id: string }
+  /** A goal of a year (255) by `id`, or a new one of that year. */
+  | { kind: 'goal'; year: number; id?: string }
   /** A Shop item: open by `id` (a wishlist row as its record; `fact` opens that fact's editor — an old "Could sell for"'s "update it"), or add one (`defaults` picks the list, a title, a category, a store, a general wish). */
   | { kind: 'shop-item'; id?: string; fact?: RecordFact; section?: 'money' | 'purchase'; defaults?: { list?: 'wishlist' | 'quick'; general?: boolean } & WishDefaults }
   /** Sell or give away one of your things (with its accessories), and where the money goes. */

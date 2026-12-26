@@ -118,7 +118,7 @@ check('split step 2: no independent column stacks — every card above the glanc
   B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).columns.length === 0)
 check('split step 2: transit and the day card are in different rows, so a tall transit stretches only the brief',
   (rows => rows.findIndex(r => r.some(c => c.stack.includes('transit'))) !== rows.findIndex(r => r.some(c => c.stack.includes('pair'))))(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).rows))
-check('split step 2: the glance row starts under both rows, then news', eq(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).bottom, ['glanceRow', 'news']))
+check('split step 2: the glance row starts under both rows, then the year\'s goals, then news', eq(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).bottom, ['glanceRow', 'goals', 'news']))
 check('HomePage.tsx: the day card stretches with its row cell (h-full), one card — never a second list of the day', (() => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../src/features/home/pages/HomePage.tsx'), 'utf8')
   const pair = src.slice(src.indexOf('function DayCardCell'), src.indexOf('function HomeNews'))
@@ -157,7 +157,7 @@ check('HomePage.tsx lays the groups out with GLANCE_GROUP_GRID', (() => {
   return src.includes('GLANCE_GROUP_GRID.all') && src.includes('GLANCE_GROUP_GRID.row')
     && !/grid-cols-\d/.test(src.slice(src.indexOf('function GlanceTiles'), src.indexOf('function HeroAndTasks')))
 })())
-check('step 1 keeps the phone order (brief → the weekly report card, when there is one → the day card → transit → tiles → news)', eq(HOME_BOARD[1], ['brief', 'report', 'tasks', 'transit', 'tiles', 'news']))
+check('step 1 keeps the phone order (brief → the weekly report card, when there is one → the day card → transit → tiles → the year\'s goals, when there are any → news)', eq(HOME_BOARD[1], ['brief', 'report', 'tasks', 'transit', 'tiles', 'goals', 'news']))
 check('step 2 (laptop) uses compact tiles, the owner\'s call', B.keysAt(HOME_BOARD, 2).includes('tiles'))
 check('main column is brief → the weekly report card → (week | tasks side by side) from step 2 up', [2, 3, 4].every(s => eq(B.resolveBoardLayout(HOME_BOARD, s).columns[0].stack, ['brief', 'report', 'pair'])))
 check('step 3: weather column ends with games, the page-card column with books', (() => {
@@ -167,7 +167,7 @@ check('step 3: weather column ends with games, the page-card column with books',
 check('news is a full-width band under the columns from step 2 up (owner, 07.10.2026), never in a column',
   [2, 3, 4].every(s => {
     const l = B.resolveBoardLayout(HOME_BOARD, s)
-    return eq(l.bottom, ['news']) && l.columns.every(c => !c.stack.includes('news')) && H.newsIsBand(s)
+    return eq(l.bottom, ['goals', 'news']) && l.columns.every(c => !c.stack.includes('news')) && H.newsIsBand(s)
   }) && !H.newsIsBand(1))
 check('news is last on the phone (a list) and lists more headlines as the band widens',
   HOME_BOARD[1][HOME_BOARD[1].length - 1] === 'news' && H.newsRows(1) === 8 && H.newsRows(2) < H.newsRows(3) && H.newsRows(3) < H.newsRows(4))

@@ -248,6 +248,8 @@ export const qk = {
   wishes: { all: ['wish-items'] as const },
   /** Birthdays, anniversaries and other yearly days (important_dates, 254): one read for every surface. */
   dates: { all: ['important-dates'] as const },
+  /** A year's goals with their figures (goals_progress, migration 255). */
+  goals: { all: ['goals'] as const, year: (year: number) => ['goals', year] as const },
   books: {
     all: ['books'] as const,
     deliveries: () => ['books', 'deliveries'] as const,

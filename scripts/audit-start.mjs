@@ -32,7 +32,7 @@ const BASE = arg('base', 'http://127.0.0.1:5399/Project_Daily/')
 const SLOW = Number(arg('slow', 150))
 const CPU = Number(arg('cpu', 1))
 const RUNS = Math.max(1, Number(arg('runs', 3)))
-const ROUTES = arg('routes', 'home,daily,recipes,media,training,health,shop,wishes,books,football,games,work,projects,settings,notifications').split(',')
+const ROUTES = arg('routes', 'home,daily,recipes,media,training,health,shop,wishes,goals,books,football,games,work,projects,settings,notifications').split(',')
 
 function chromePath() {
   const root = '/opt/pw-browsers'

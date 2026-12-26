@@ -138,6 +138,7 @@ valid UUIDs, the same on every run.
 | Work, Projects | work tasks, notes, weekly goals, pinned links; 4 projects with phases, tasks, parts table, log, links and decisions |
 | Dates | 7 important dates around today (one today, one tomorrow, a 29.02, one without reminders) and one notice of each of 254's kinds |
 | Wishes, Developer, Games, Books, Football, Settings | wishes with seasons; activity, errors, memory, dev requests; 8 games; 6 books with reading sessions; followed teams; subscriptions and a home stop |
+| Goals | seven goals of the running year (books, workouts, films, steps, sleep, the goal weight, an own one); `goals_progress` works out where each stands from the rows above |
 | Developer → AI | ten days of ✨ calls in the ledger (`ai_calls`: mostly answered, every other outcome once, two on the stronger model; the newest with their text, the oldest without), the AI settings and one job's own budget; `ai_usage` is answered from those rows, and the `claude` function (`claude.cjs`) describes itself, answers ✨ with a fixed fill and writes each run to the ledger |
 
 Nothing is real: names are placeholders (Ola and Kari Nordmann), places public

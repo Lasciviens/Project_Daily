@@ -27,7 +27,7 @@ export const SNAPSHOT_FILE = 'supabase/claude-src/docs-snapshot.ts'
 // the app does.
 export const DOCS_ALLOW = [
   'docs/features/README.md', 'docs/features/ai.md', 'docs/features/books.md', 'docs/features/daily.md', 'docs/features/delete-undo.md',
-  'docs/features/dev-requests.md', 'docs/features/developer.md', 'docs/features/food.md', 'docs/features/football.md', 'docs/features/games.md',
+  'docs/features/dev-requests.md', 'docs/features/developer.md', 'docs/features/food.md', 'docs/features/football.md', 'docs/features/games.md', 'docs/features/goals.md',
   'docs/features/health.md', 'docs/features/home.md', 'docs/features/iphone.md', 'docs/features/media.md', 'docs/features/planning-calendar.md',
   'docs/features/projects.md', 'docs/features/settings.md', 'docs/features/shop.md', 'docs/features/supplements.md', 'docs/features/tasks.md',
   'docs/features/training.md', 'docs/features/wishes.md', 'docs/features/work.md',

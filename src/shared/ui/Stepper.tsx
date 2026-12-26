@@ -9,7 +9,7 @@ import { readTyped, stepTo } from './stepperRules'
  * (`from` while the field is empty, which is then its placeholder). `null` is only sent when `from` is given. A typed number
  * that can't be turns the box red and isn't sent; leaving the field brings back the last one that can.
  */
-export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small, next, emptyIs, raw, invalid, id, tight, inRow }: {
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small, next, emptyIs, raw, invalid, id, tight, inRow, autoFocus }: {
   label: string
   value: number | null
   onChange: (value: number | null) => void
@@ -38,6 +38,8 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
   tight?: boolean
   /** In a 44 px row with its own label (the item screen): 32 px at every pointer, the unit after the +. */
   inRow?: boolean
+  /** The first field of a new thing: the cursor starts here (THEME §8). */
+  autoFocus?: boolean
 }) {
   // What is being typed ("1," on the way to "1,5"); the number itself decides again once the field is left.
   const [typed, setTyped] = useState<string | null>(null)
@@ -63,7 +65,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
       {button(-1)}
       <span className="relative">
         <input
-          id={id} type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" disabled={disabled}
+          id={id} type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" disabled={disabled} autoFocus={autoFocus} data-autofocus={autoFocus || undefined}
           aria-invalid={wrong || undefined} title={reading?.is === 'off' ? `${min} to ${max}` : undefined}
           aria-label={from !== undefined ? `${label} (empty: ${from}${word ? ` ${word}` : ''}, worked out)` : label}
           value={typed ?? (value === null ? '' : String(value))} placeholder={from !== undefined ? String(from) : undefined}

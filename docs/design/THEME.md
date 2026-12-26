@@ -505,7 +505,7 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | Type a line and add it | `AddLine` | a field and a round +; other ways in stand before the + |
 | A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak is `star` (§2.4), never green |
 | Something didn't load | `FailedRead` | one line and Try again, with the reason and Copy where there is one |
-| A number with − and + | `Stepper` | typed too, its unit in the box |
+| A number with − and + | `Stepper` | typed too, its unit in the box; `autoFocus` when it is a new thing's first field |
 | The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3); a week is a `DayStrip`; a public holiday's number is red (`tone-text`, danger), as on a Norwegian calendar — only a number, never a status |
 | A card's heading | `CardHeader` | the title; small capitals (`section-label`) name a part inside a card or a popup |
 | The way from a heading to its page | `HeadingLink` | the page's own name and ›: "Food ›" |
@@ -519,7 +519,7 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | From one title to the next in a popup | `TitleSteps` | "3 / 28" and ‹ › in one pill beside × |
 | Edit · explain a word | `Pencil` · `HelpTip` / `InfoBubble` (ⓘ) | never another pencil, never "?" |
 | A count beside a heading | `.count-badge` | the number alone |
-| How far something is | `ProgressBar` | one bar, 6 px |
+| How far something is | `ProgressBar` | one bar, 6 px; `mark` is a short line over it to compare with (a goal's even pace today) |
 
 The words for the same act (§11): a popup is titled "New X" or "Edit X"; its button says "Add" or "Save". "Delete" ends a
 thing, "Remove" only takes it off a list.
@@ -549,7 +549,7 @@ One shared component (`src/shared/ui/dragReorder/`, built for the Media Queue, P
 - **The keyboard and menu fallback stays:** `<ReorderControls>` puts ↑ ↓ in the row from a container width (`@container`, `wide="26rem"|"30rem"`) and Up / Down (Top on long lists) in ⋯ below it, where the arrows would squeeze the title. A ⋯ with lines of its own (a phase's, a block's) lists Move up / Move down itself.
 - **Saving:** each list keeps its own order write, called through `useOrderSave` (`useMutationWithFeedback` inside): shown at once, moves during a save wait and only the newest order is sent, a refused save puts back the last saved order. A form's list (a table's columns) only changes the form; its Save stores it.
 - **Code size:** `@dnd-kit/core` is ~12 kB; a list that is not the page's main content loads it as a `lazyPart` (Media's Queue, Books' Up next, Settings → Food's Quick guess editor) and shows the same rows without it until it lands.
-- Lists that have it: Media → Queue; Books → Up next, Kobo menu order; Food → Quick guesses; Projects → phases, blocks, a table's columns; Games → Play queue. Not To-do items: no order write exists for them (25.11.2026). `verify-drag-reorder` checks the shared part and each list.
+- Lists that have it: Media → Queue; Books → Up next, Kobo menu order; Food → Quick guesses; Projects → phases, blocks, a table's columns; Games → Play queue; Goals. Not To-do items: no order write exists for them (25.11.2026). `verify-drag-reorder` checks the shared part and each list.
 
 ## 6. Layout
 
