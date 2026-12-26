@@ -9,6 +9,7 @@ import { useProgressDataContext } from '../../progress/progressDataContext'
 import { lastTrainedByRoutine } from '../../progress-engine'
 import { resolveNextRoutine, buildTrainingAlerts, splitTodayAlerts, type NextRoutinePick, type PlannedRef, type TrainingAlert } from '../../plan/nextSession'
 import type { PlanRow } from '../../plan/sessionPlan'
+import { groupRows, usualMinutes } from '../../plan/sessionRows'
 import { routinePlanRows } from '../../hooks/useRoutineSessionPlan'
 import type { HevyRoutine } from '../../types.hevy'
 import type { NextTrainingSession } from '../../trainingPlanModel'
@@ -27,6 +28,10 @@ export interface NextPlan {
   today: string
   /** The last day any routine was trained (6 months of history), for the break note (S27–S29). */
   lastTrained: string | null
+  /** How long the next routine usually takes, in minutes. */
+  minutes: number | null
+  /** The routine done today, and how many of its exercises change next time. */
+  doneToday: { workoutId: string; title: string; changes: number } | null
 }
 
 /** Everything the Today tab renders: which routine is next (the planned
@@ -49,7 +54,7 @@ export function useNextPlan(): NextPlan {
   const isLoading = progress.isLoading || loadingSession || loadingRoutines || loadingProgram || loadingHistory
 
   return useMemo<NextPlan>(() => {
-    const empty: NextPlan = { isLoading, needsCurrentProgram: progress.needsCurrentProgram, pick: null, routine: null, session: session ?? null, rows: [], alerts: [], alertByExercise: new Map(), today, lastTrained: null }
+    const empty: NextPlan = { isLoading, needsCurrentProgram: progress.needsCurrentProgram, pick: null, routine: null, session: session ?? null, rows: [], alerts: [], alertByExercise: new Map(), today, lastTrained: null, minutes: null, doneToday: null }
     if (isLoading || !routines || !history) return empty
 
     const block = session?.kind === 'block' ? blocks?.find(b => b.id === session.id) : undefined
@@ -71,6 +76,19 @@ export function useNextPlan(): NextPlan {
       progress.program ? { workload: progress.program.workload, corroboratingSignal: progress.program.corroboratingSignal, affectedCount: progress.program.affectedExerciseIds.length } : null,
     )
     const { byExercise, program: alerts } = splitTodayAlerts(all, rows.map(r => r.templateId))
-    return { ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny }
+    // Today's newest workout of a current-program routine; only what was done in it can change by it.
+    const programIds = new Set((program ?? []).map(p => p.routine_id))
+    const setsToday = history.sets.filter(s => s.date === today && s.routine_id && programIds.has(s.routine_id))
+    const newest = (history.workouts ?? []).filter(w => setsToday.some(s => s.workout_id === w.id))
+      .sort((a, b) => (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
+    const doneRoutine = newest ? routines.find(r => r.id === newest.routine_id) : undefined
+    const doneIds = new Set(setsToday.filter(s => s.workout_id === newest?.id).map(s => s.exercise_template_id))
+    const doneToday = newest && doneRoutine
+      ? { workoutId: newest.id, title: doneRoutine.title, changes: groupRows(routinePlanRows(doneRoutine, progress, history)).changes.filter(r => doneIds.has(r.templateId)).length }
+      : null
+    return {
+      ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny, doneToday,
+      minutes: routine ? usualMinutes(history.workouts ?? [], routine.id) : null,
+    }
   }, [isLoading, progress, session, blocks, routines, program, history, today])
 }

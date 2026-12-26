@@ -135,7 +135,7 @@ check('Training Today: the session and its context lead in the rail, the exercis
   const l = B.resolveBoardLayout(T.NEXT_BOARD, s)
   return l.lead === 1 && eq(l.columns[0].stack, ['session', 'week', 'recovery', 'alerts']) && l.columns[1].stack[0] === 'exercises' && l.columns[1].span === s - 1
 }))
-check('Training Today: phone order unchanged', eq(T.NEXT_BOARD[1], ['session', 'week', 'recovery', 'alerts', 'exercises', 'note']))
+check('Training Today: on a phone the exercises come right after the session (the owner\'s pick from the pictures, 25.12.2026)', eq(T.NEXT_BOARD[1], ['session', 'exercises', 'note', 'week', 'recovery', 'alerts']))
 check('Training Program: routines stack in the main column, never a band under the tallest column', [2, 3, 4].every(s => {
   const l = B.resolveBoardLayout(T.PROGRAM_BOARD, s)
   return l.bottom.length === 0 && l.columns[0].stack.includes('routines') && l.columns[0].stack[0] === 'current'

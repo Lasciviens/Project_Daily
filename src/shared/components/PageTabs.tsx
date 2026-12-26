@@ -6,13 +6,15 @@ import { cx } from '../ui/cx'
  * A page's own tabs as pills in its header (Training, Books, Settings, Developer). The tap lights its pill at once and
  * the page follows (useViewTap). The strip scrolls sideways where it does not fit; `follow` keeps the lit pill in sight.
  */
-export function PageTabs<T extends string>({ label, tabs, value, onChange, follow = false, className }: {
+export function PageTabs<T extends string>({ label, tabs, value, onChange, follow = false, tight = false, className }: {
   /** What the tabs switch, for screen readers. */
   label: string
   tabs: readonly { id: T; label: string }[]
   value: T
   onChange: (id: T) => void
   follow?: boolean
+  /** Six short names fit one row of a phone: narrower pills there, the usual ones from 768px. */
+  tight?: boolean
   className?: string
 }) {
   const tap = useViewTap(value, onChange)
@@ -21,7 +23,7 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange, follo
     if (follow) lit.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   }, [follow, tap.shown])
   return (
-    <div role="tablist" aria-label={label} data-coming={tap.coming || undefined} className={cx('scroll-x flex gap-1', className)}>
+    <div role="tablist" aria-label={label} data-coming={tap.coming || undefined} className={cx('scroll-x flex', tight ? 'justify-between md:justify-start md:gap-1' : 'gap-1', className)}>
       {tabs.map(t => (
         <button
           key={t.id}
@@ -30,7 +32,7 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange, follo
           aria-selected={tap.shown === t.id}
           ref={tap.shown === t.id ? lit : undefined}
           onClick={() => tap.pick(t.id)}
-          className="pill-tab shrink-0"
+          className={cx('pill-tab shrink-0', tight && 'max-md:px-2.5')}
         >
           {t.label}
         </button>

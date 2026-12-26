@@ -20,7 +20,7 @@ export function routinePlanRows(routine: HevyRoutine, progress: ProgressData, hi
   for (const ex of routine.exercises ?? []) {
     if (!sessionsById.has(ex.exercise_template_id)) sessionsById.set(ex.exercise_template_id, buildCanonicalSessions(history.sets, ex.exercise_template_id))
   }
-  return buildSessionPlan(routine.exercises ?? [], { decisionById, sessionsById, metricKindById })
+  return buildSessionPlan(routine.exercises ?? [], { decisionById, sessionsById, metricKindById, others: progress.activeRoutines.filter(r => r.id !== routine.id) })
 }
 
 /** `routinePlanRows` for the progress data in context (TrainingProgressProvider).

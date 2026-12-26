@@ -84,7 +84,7 @@ A device, webhook or cron caller uses its own secret header instead (checked in 
 - **Server secret:** Supabase Vault or Edge Function secrets (never in a file, never `VITE_`); add a
   row to `docs/backend/environment.md`; the function answers `not_configured` until it exists.
 - Setting a value is a step only the owner can do: write it as an exact, short instruction in
-  `docs/deploy-checklist.md`. Never change a secret or the Supabase dashboard yourself, and never ask
+  your report, for the chat and the PR (the owner doesn't read `docs/deploy-checklist.md`). Never change a secret or the Supabase dashboard yourself, and never ask
   the owner to paste a key, password or database URL into the chat — say where it is set.
 
 ## Common failures

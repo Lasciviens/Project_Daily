@@ -17,14 +17,18 @@ function ThumbSlot({ title, templateId }: { title: string; templateId: string })
 }
 
 /**
- * One exercise in the session popup: collapsed to a single line (GIF · name ·
+ * One exercise on Today and in the session popup: collapsed to a single line (GIF · name ·
  * a one-line summary), tap to expand its detail below. Rows expand
  * independently, so two lifts can be compared side by side.
  */
-export function ExerciseRow({ title, templateId, meta, trailing, open, onToggle, children }: {
+export function ExerciseRow({ title, templateId, order, meta, sub, trailing, open, onToggle, children }: {
   title: string
   templateId: string
+  /** Its place in the routine, when the rows are not all in that order. */
+  order?: number
   meta: ReactNode
+  /** One more line, in full (a reason, a note): it carries a message, so it wraps. */
+  sub?: ReactNode
   /** Right of the text, before the chevron (a status pill). */
   trailing?: ReactNode
   open: boolean
@@ -42,8 +46,9 @@ export function ExerciseRow({ title, templateId, meta, trailing, open, onToggle,
           className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
         >
           <span className="min-w-0 flex-1">
-            <Truncate lines={2} className="text-body font-medium leading-snug text-fg">{title}</Truncate>
+            <Truncate lines={2} className="text-body font-medium leading-snug text-fg">{order != null ? `${order}. ${title}` : title}</Truncate>
             <Truncate className="text-meta tabular-nums text-fg-muted">{meta}</Truncate>
+            {sub && <span className="block text-meta text-fg-muted">{sub}</span>}
           </span>
           {trailing}
           <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform duration-150', open && 'rotate-180')} />

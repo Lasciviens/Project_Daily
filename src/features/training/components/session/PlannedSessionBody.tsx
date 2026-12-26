@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { Dumbbell } from 'lucide-react'
-import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 import { SkeletonText } from '../../../../shared/ui'
 import { daysBetween } from '../../plan/nextSession'
@@ -8,9 +7,10 @@ import { lastTrainedByRoutine } from '../../progress-engine'
 import { useRoutineSessionPlan } from '../../hooks/useRoutineSessionPlan'
 import { useTrainingHistory } from '../../hooks/useTrainingProgress'
 import { TrainingProgressProvider } from '../next/TrainingProgressProvider'
-import { SourceNote } from '../program/SourceNote'
 import type { HevyRoutine } from '../../types.hevy'
+import { usualMinutes } from '../../plan/sessionRows'
 import { PlannedExerciseRows } from './PlannedExerciseRows'
+import { SendToHevy } from './SendToHevy'
 
 function lastDoneText(last: string | null, today: string): string {
   if (!last) return 'Not trained in the last 6 months'
@@ -22,22 +22,15 @@ function RoutineExercises({ routine, todayStr }: { routine: HevyRoutine; todaySt
   const { rows, targetsLoading } = useRoutineSessionPlan(routine)
   const { data: history } = useTrainingHistory()
   const last = useMemo(() => (history ? lastTrainedByRoutine(history.sets).get(routine.id) ?? null : undefined), [history, routine.id])
-
+  const minutes = history ? usualMinutes(history.workouts ?? [], routine.id) : null
+  if (rows.length === 0) return <p className="text-body text-fg-muted">This routine has no exercises yet.</p>
   return (
-    <section>
-      <div className="mb-1 flex items-center gap-1.5">
-        <p className="section-label">Exercises · {rows.length}</p>
-        <InfoBubble label="About the targets">
-          <b>The same targets as Training → Today.</b> The progress engine compares your last comparable sessions of each exercise
-          with its rep target and uses double progression: add reps at the same load until every set reaches the top of the range,
-          then add load. Tap an exercise for last time and the routine&apos;s own plan.
-          <span className="mt-1.5 block"><SourceNote ids={['acsm2009', 'plotkin2022']} /></span>
-        </InfoBubble>
-        {last !== undefined && <span className="ml-auto text-meta text-fg-muted">{lastDoneText(last, todayStr)}</span>}
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {!targetsLoading && <SendToHevy routine={routine} rows={rows} main={false} />}
+        {last !== undefined && <span className="text-meta text-fg-muted">{lastDoneText(last, todayStr)}{minutes ? ` · about ${minutes} min` : ''}</span>}
       </div>
-      {rows.length > 0
-        ? <PlannedExerciseRows rows={rows} targetsLoading={targetsLoading} />
-        : <p className="text-body text-fg-muted">This routine has no exercises yet.</p>}
+      <PlannedExerciseRows rows={rows} targetsLoading={targetsLoading} />
     </section>
   )
 }
