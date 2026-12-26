@@ -272,6 +272,43 @@ const RPCS = {
     return answer
   },
 
+  // 253: "Search everything" — the owner's things whose name has the words, as app_search answers (the best kind first, 6 of each).
+  app_search: ({ p_query }, store) => {
+    const norm = v => String(v ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/ı/g, 'i').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const q = norm(p_query), words = q.split(' ').slice(0, 8)
+    if (q.length < 2) return []
+    const by = (table, id) => store.rows(table).find(r => r.id === id), year = d => (d ? Number(String(d).slice(0, 4)) : undefined)
+    const cut = body => { const t = body.replace(/\s+/g, ' ').trim(), at = Math.max(0, norm(t).indexOf(words[0]) - 20); return `${at ? '…' : ''}${t.slice(at, at + 118)}${t.length > at + 118 ? '…' : ''}` }
+    const out = []
+    const add = (kind, rows, title, also, over, facts, tmdb = () => null) => {
+      const found = rows.map(r => {
+        const all = norm([title(r), also(r)].filter(Boolean).join(' '))
+        if (!words.every(w => all.includes(w))) return null
+        const fit = all.startsWith(q) ? (norm(title(r)) === q || all === q ? 0 : 1) : words.every(w => ` ${all}`.includes(` ${w}`)) ? 2 : 3
+        return fit === 3 && Math.max(...words.map(w => w.length)) < 3 ? null : { r, fit: kind === 'diary' ? Math.max(2, fit) : fit, over: over(r) }
+      }).filter(Boolean).sort((a, b) => (a.fit === 3) - (b.fit === 3) || a.over - b.over || a.fit - b.fit || String(b.r.created_at ?? b.r.day ?? '').localeCompare(String(a.r.created_at ?? a.r.day ?? ''))).slice(0, 6)
+      if (found.length) out.push({ best: Math.min(...found.map(f => f.fit)), rows: found.map(({ r, fit }) => ({ kind: kind === 'task' && (r.hevy_routine_id || r.source_type === 'training_session') ? 'session' : kind, id: r.id ?? '00000000-0000-4000-8000-0000000000dd', tmdb_id: tmdb(r), title: title(r), fit, facts: facts(r) })) })
+    }
+    const none = () => null, no = () => false
+    add('task', store.rows('tasks').filter(t => t.status !== 'cancelled' && !(t.schedule_block_id && t.status === 'done')), t => t.title, none, t => t.status === 'done',
+      t => ({ state: t.status, day: t.due_date ?? t.occurrence_date, time: t.due_time, done_at: t.completed_at, domain: t.domain }))
+    add('repeat', store.rows('schedule_blocks'), b => b.title, none, no, b => ({ time: b.start_time, rule: b }))
+    for (const [kind, entries, titles, ref, on] of [['movie', 'user_movie_entries', 'movies', 'movie_id', 'release_date'], ['tv', 'user_tv_entries', 'tv_series', 'tv_series_id', 'first_air_date']]) {
+      const of = e => by(titles, e[ref]) ?? {}
+      add(kind, store.rows(entries), e => of(e).title, e => [of(e).original_title, year(of(e)[on])].filter(Boolean).join(' '), no, e => ({ state: e.status, year: year(of(e)[on]) }), e => of(e).tmdb_id)
+    }
+    add('book', store.rows('books').filter(b => b.kind !== 'news'), b => b.title, b => [b.author, b.series].filter(Boolean).join(' '), no, b => ({ state: b.read_status, author: b.author }))
+    add('game', store.rows('games').filter(g => g.play_status !== 'hidden'), g => g.title, g => g.release_year, no, g => ({ state: g.play_status, year: g.release_year, library: g.library, system: store.rows('game_platforms').find(p => p.game_id === g.id)?.system }))
+    add('recipe', store.rows('recipes').filter(r => !r.is_temp), r => r.title, none, no, r => ({ category: r.category, kcal: r.calories && Math.round(r.calories) }))
+    add('food', store.rows('recipe_ingredient_library'), f => f.name, none, no, f => ({ unit: f.unit, kcal: f.calories && Math.round(f.calories) }))
+    add('shop', store.rows('shop_items').filter(i => i.list !== 'quick' || i.status === 'wishlist'), i => i.title, none, i => !!i.disposal || ['dropped', 'fulfilled'].includes(i.status),
+      i => ({ state: i.status, list: i.list, kept: i.kept, disposal: i.disposal, category: by('shop_categories', i.category_id)?.name }))
+    add('project', store.rows('projects'), p => p.name, none, p => ['completed', 'archived'].includes(p.status), p => ({ state: p.status, area: p.area }))
+    add('wish', store.rows('wish_items'), w => w.title, w => [w.city, w.country].filter(Boolean).join(' '), w => ['done', 'dropped'].includes(w.status), w => ({ state: w.status, city: w.city, country: w.country, period: w.period_label, from: w.period_start, to: w.period_end }))
+    add('diary', store.rows('diary_entries'), none, d => d.body, no, d => ({ day: d.day, cut: cut(d.body) }))
+    return out.sort((a, b) => a.best - b.best).flatMap(g => g.rows)
+  },
+
   // 155: Settings' "Convert old items" preview — nothing old to convert.
   app_convert_preview: () => ({ futureStandaloneBlocks: 0, pastStandaloneBlocks: 0, plans: 0, tasksWithSlots: 0, autoClearedEpisodes: 0, examples: [] }),
 

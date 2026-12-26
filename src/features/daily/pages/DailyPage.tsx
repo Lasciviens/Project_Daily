@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, type ReactNode } from 'react'
+import { Suspense, startTransition, useState, useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { addDays, startOfMonth, endOfMonth, isSameDay, differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatWeekdayDate, formatTime } from '../../../shared/utils/dateFormat'
@@ -28,19 +28,22 @@ import { rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { daysAgo, inDays, upperFirst } from '../../../shared/utils/dayWords'
+import { tabAddress } from '../../../shared/utils/tabAddress'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DailyPage — one header: ‹ date › + context on the left, the period switcher
 //  on the right (wraps under on phones). Today · Month · Tasks · Diary at every
 //  width; another day is reached with ‹ › or a day in the week strip or the
-//  month (the Yesterday, Tomorrow and Week tabs went, owner 23.11.2026).
+//  month (the Yesterday, Tomorrow and Week tabs went, owner 23.11.2026). The
+//  open view is in the address (?view=month | tasks | diary; Today leaves
+//  none), so a reload and Back land on it; a picked day is not remembered.
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Mode = 'day' | 'month' | 'tasks' | 'diary'
 
 // The month calendar reads a month of every kind (its lines under the dates: Training's,
 // Shop's and the year review's rules), so it loads on its own, read ahead once the page
-// has settled (the view always opens on Today) — Daily's first download stays in budget.
+// has settled (the tab bar always opens Today) — Daily's first download stays in budget.
 const MonthWidget = lazyPart('daily-month', () => import('../components/MonthWidget').then(m => m.MonthWidget))
 // The picked day's What happened reads the month's lines too, so it loads with them, apart from the first download.
 const MonthDayHappened = lazyPart('daily-month-day', () => import('../components/MonthDayHappened').then(m => m.MonthDayHappened))
@@ -66,44 +69,53 @@ function dateFromParam(raw: string | null): Date | null {
 }
 
 /**
- * The one link that opens a view: `?date=D&view=diary` (the day story's notice, `day_story_ready`) opens that day's
- * Diary. Any other value is the day view, as before; the view stays component state from then on (no saved tab).
+ * The view in the address. `?date=D&view=diary` (the day story's notice, `day_story_ready`) opens that day's Diary;
+ * a value that is no view is the day view.
  */
 function modeFromLink(view: string | null): Mode {
-  return view === 'diary' ? 'diary' : 'day'
+  return view === 'month' || view === 'tasks' || view === 'diary' ? view : 'day'
 }
 
 export function DailyPage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const dateParam = searchParams.get('date')
-  const viewParam = searchParams.get('view')
-  const [mode,     setMode]     = useState<Mode>(() => modeFromLink(viewParam))
+  const mode = modeFromLink(searchParams.get('view'))
   useIdlePreload(LATER_PARTS)
   const [viewDate, setViewDate] = useState<Date>(() => dateFromParam(dateParam) ?? new Date())
-  // A new ?date= (or ?view=diary) while Daily is already open (render-time adjustment).
-  const linkKey = `${dateParam ?? ''}|${viewParam ?? ''}`
-  const [seenParam, setSeenParam] = useState(linkKey)
-  if (seenParam !== linkKey) {
-    setSeenParam(linkKey)
+  // A link while Personal is already open (render-time adjustment): its day, or the plain address's today.
+  const link = searchParams.toString()
+  const [seen, setSeen] = useState(link)
+  if (seen !== link) {
+    setSeen(link)
     const d = dateFromParam(dateParam)
     if (d) setViewDate(d)
-    if (d || viewParam === 'diary') setMode(modeFromLink(viewParam))
+    else if (mode === 'day') setViewDate(new Date())
   }
 
   useFollowToday(formatLocalDate(viewDate), day => setViewDate(new Date(`${day}T00:00:00`)))
 
-  function handleDayClick(date: Date) {
-    setViewDate(date)
-    setMode('day')
-  }
-
   const today = useTodayStr(), onToday = formatLocalDate(viewDate) === today
+
+  /** Another view of the page, on a day: the view goes into the address in place of the last one (as Training's and Health's tabs do), and both change together. */
+  function openView(next: Mode, date: Date) {
+    const to = tabAddress(searchParams, 'view', next === 'day' ? null : next, formatLocalDate(date), today)
+    startTransition(() => {
+      setViewDate(date)
+      setSeen(to.toString())
+      setSearchParams(to, { replace: true })
+    })
+  }
+  /** Another day: the Diary stays the Diary, Month and Tasks open the day. */
+  function stepTo(date: (from: Date) => Date) {
+    if (mode === 'day' || mode === 'diary') setViewDate(date); else openView('day', date(viewDate))
+  }
+  const handleDayClick = (date: Date) => stepTo(() => date)
+
   const period: Period = mode !== 'day' ? mode : onToday ? 'today' : 'other'
 
   function pickPeriod(p: Period) {
-    if (p === 'month' || p === 'tasks' || p === 'diary') { setMode(p); return }
-    setViewDate(new Date())
-    setMode('day')
+    if (p === 'month' || p === 'tasks' || p === 'diary') openView(p, viewDate)
+    else openView('day', new Date())
   }
 
   const diff = differenceInCalendarDays(viewDate, parseISO(today))
@@ -130,13 +142,13 @@ export function DailyPage() {
             // One width for every day (the widest, "Wed 04.11.2026", is 7.84em; "Fri" is 6.9em): the arrows and
             // Today never move when ‹ › change the date.
             labelClassName="w-[7.9em] text-head font-bold tracking-tight text-fg sm:text-page"
-            onPrev={() => { setViewDate(d => addDays(d, -1)); setMode(m => (m === 'diary' ? m : 'day')) }}
-            onNext={() => { setViewDate(d => addDays(d,  1)); setMode(m => (m === 'diary' ? m : 'day')) }}
-            onToday={() => { setViewDate(new Date()); setMode(m => (m === 'diary' ? m : 'day')) }}
+            onPrev={() => stepTo(d => addDays(d, -1))}
+            onNext={() => stepTo(d => addDays(d, 1))}
+            onToday={() => stepTo(() => new Date())}
             // The date's own Today link: shown only off today, whichever view is open (never beside the Today segment).
             isToday={onToday}
             value={formatLocalDate(viewDate)}
-            onPick={d => { setViewDate(new Date(`${d}T12:00:00`)); setMode(m => (m === 'diary' ? m : 'day')) }}
+            onPick={d => stepTo(() => new Date(`${d}T12:00:00`))}
           />
         }
         subtitle={<span className="block pl-1 tabular-nums"><DayLine oneLine date={formatLocalDate(viewDate)} lead={context} /></span>}
@@ -152,7 +164,7 @@ export function DailyPage() {
         }
       />
 
-      {mode === 'day' && <DaySection date={viewDate} onDayClick={handleDayClick} onOpenTasks={() => setMode('tasks')} />}
+      {mode === 'day' && <DaySection date={viewDate} onDayClick={handleDayClick} onOpenTasks={() => openView('tasks', viewDate)} />}
       {mode === 'month' && <MonthSection onDayClick={handleDayClick} selectedDate={viewDate} />}
       {mode === 'tasks' && <TasksPanel />}
       {mode === 'diary' && <div data-step-view={formatLocalDate(viewDate)}><Suspense fallback={<SkeletonTab />}><DiaryView day={formatLocalDate(viewDate)} /></Suspense></div>}

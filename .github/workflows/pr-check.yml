@@ -825,6 +825,14 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # 252 and 253: "Search everything" — how a text is compared and how well it fits, every kind found with its facts, what is
+      # left out, 6 of a kind and 40 in all, the diary's cut, no other account's rows, nothing kept, and its time on 2,000 games.
+      # On a database built from every migration; both run twice.
+      - name: Search everything database scenarios
+        run: node scripts/verify-db-app-search.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each

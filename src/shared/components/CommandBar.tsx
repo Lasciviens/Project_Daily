@@ -7,7 +7,7 @@ import { ModalShell } from '../modals'
 // time after start: the shell's first download holds the shortcut and the dialog.
 
 /**
- * ⌘K palette: jump to a page, find a task (opens its editor), or quick-add
+ * ⌘K palette: find any of the owner's things by its name (docs/features/search.md), jump to a page, or quick-add
  * with "add <title>". A centred palette on wide screens, a sheet on phones.
  */
 export function CommandBar() {
@@ -34,7 +34,9 @@ export function CommandBar() {
       onClose={closeBar}
       size="lg"
       bodyClassName="p-0"
-      panelClassName="sm:mt-[12vh] sm:self-start"
+      // A phone's sheet keeps one height: the field stays put while results come and go, above the keyboard. Wider: as high
+      // as the screen under it allows, so a long list ends inside it.
+      panelClassName="max-sm:h-[92dvh] sm:mt-[12vh] sm:!max-h-[calc(88dvh-2rem)] sm:self-start"
       ariaLabel="Search or jump to"
     >
       {/* Mounted only while open, so the query and task reads reset with it. */}
