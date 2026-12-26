@@ -8,15 +8,17 @@ import { useFollows } from '../hooks/useFollows'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { usePerson } from '../hooks/usePeople'
 import { libraryKey } from '../listModel'
-import { ROLES, filmography, jobOf, openingRole, seenOf, sortTitles, type PersonSort, type PersonTitle, type Role } from '../people'
+import { useMediaPrefs } from '../mediaPrefsStore'
+import { ROLES, filmography, hasType, jobOf, openingOn, roleIn, seenOf, sortTitles, titlesIn, type PersonSort, type PersonTitle, type Role } from '../people'
 import { useTraktStatus } from '../trakt/useTrakt'
-import type { MediaType, OpenMediaDetail } from '../types'
+import { TYPE_PICKS, kindMark, pickFrom } from '../typePick'
+import type { OpenMediaDetail, TypePick } from '../types'
 import { MediaTypeSwitch } from './MediaTypeSwitch'
 import { PersonFace } from './PersonFace'
 import { POSTER_COLUMNS, POSTER_GRID, PosterTile } from './PosterTile'
 
 /** What a person's page shows and how far down it is: kept by the popup, so Back from a title finds it so. */
-export interface PersonPlace { type: MediaType; role: Role; sort: PersonSort; top: number }
+export interface PersonPlace { type: TypePick; role: Role; sort: PersonSort; top: number }
 export type PersonPlaces = RefObject<Map<string, PersonPlace>>
 
 const ROLE: Record<Role, string> = { acting: 'Acting', directing: 'Directing', writing: 'Writing' }
@@ -41,16 +43,20 @@ export function PersonHero({ id, onBack }: { id: number; onBack?: () => void }) 
   )
 }
 
-/** All of a person's films and shows, with your status on each: by type, by role, best known or newest first. */
+/**
+ * All of a person's films and shows, with your status on each: by type, by role, best known or newest first. A type picked
+ * here is this person's: what the page's own switch was set to stays.
+ */
 export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number; places: PersonPlaces; place: string; onOpenDetail?: OpenMediaDetail }) {
   const { data, error, isError, refetch } = usePerson(id)
   const all = useMemo(() => filmography(data?.combined_credits), [data])
   const index = useLibraryIndex()
   const [kept] = useState(() => places.current.get(at))
-  const [picked, setPicked] = useState<{ type: MediaType; role: Role } | null>(kept ?? null)
+  const [picked, setPicked] = useState<{ type: TypePick; role: Role } | null>(kept ?? null)
   const [sort, setSort] = useState<PersonSort>(kept?.sort ?? 'known')
-  const { type, role } = picked ?? openingRole(all, data?.known_for_department)
-  const titles = useMemo(() => sortTitles(all[type][role], sort), [all, type, role, sort])
+  const [last] = useState(() => pickFrom(useMediaPrefs.getState().type))
+  const { type, role } = picked ?? openingOn(all, data?.known_for_department, last)
+  const titles = useMemo(() => sortTitles(titlesIn(all, type, role), sort), [all, type, role, sort])
 
   // Kept while it is open, read when Back shows it again; the grid is there at once, its answer is cached.
   const root = useRef<HTMLDivElement>(null)
@@ -68,10 +74,10 @@ export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number
     return () => scroller.removeEventListener('scroll', note)
   }, [kept])
 
-  const has = (t: MediaType) => ROLES.some(r => all[t][r].length > 0)
-  const roles = ROLES.filter(r => all[type][r].length > 0)
-  const count = (t: MediaType) => { const most = all[t][role].length || Math.max(...ROLES.map(r => all[t][r].length)); return most.toLocaleString('en-GB') }
-  const setType = (t: MediaType) => setPicked({ type: t, role: all[t][role].length > 0 ? role : ROLES.reduce((best, r) => (all[t][r].length > all[t][best].length ? r : best)) })
+  const both = hasType(all, 'movie') && hasType(all, 'tv')
+  const roles = ROLES.filter(r => titlesIn(all, type, r).length > 0)
+  /** Each choice's titles, in the role it opens on. */
+  const counts = Object.fromEntries(TYPE_PICKS.map(t => [t, titlesIn(all, t, roleIn(all, t, role)).length.toLocaleString('en-GB')])) as Record<TypePick, string>
   const seen = seenOf(titles, t => { const mine = index.get(libraryKey(t.type, t.tmdbId)); return mine?.bucket === 'completed' || !!mine?.watchedAt }, todayStr())
 
   return (
@@ -84,14 +90,14 @@ export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number
         </div>
       ) : !data ? (
         <div role="status" aria-label="Loading" className={POSTER_COLUMNS}>{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} rounded="rounded-md" className="aspect-[2/3] w-full" />)}</div>
-      ) : !has('movie') && !has('tv') ? (
+      ) : !hasType(all, 'all') ? (
         <EmptyState icon={<Clapperboard aria-hidden />} title="No films or shows" description="TMDB lists none for them." />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            {has('movie') && has('tv') && <MediaTypeSwitch value={type} onChange={setType} counts={{ movie: count('movie'), tv: count('tv') }} />}
+            {both && <MediaTypeSwitch value={type} onChange={t => setPicked({ type: t, role: roleIn(all, t, role) })} counts={counts} />}
             {roles.length > 1 && <SegmentedControl<Role> label="Role" fit value={role} onChange={r => setPicked({ type, role: r })} options={roles.map(r => ({ value: r, label: ROLE[r] }))} />}
-            {type === 'movie' && role !== 'writing' && titles.length > 0 && <SaveList id={id} name={data.name} kind={role === 'acting' ? 'actor' : 'director'} />}
+            {type !== 'tv' && role !== 'writing' && all.movie[role].length > 0 && <SaveList id={id} name={data.name} kind={role === 'acting' ? 'actor' : 'director'} />}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p className="text-body text-fg-2 tabular-nums">
@@ -100,20 +106,20 @@ export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number
             </p>
             <span className="ml-auto"><SegmentedControl<PersonSort> label="Order" size="xs" value={sort} onChange={setSort} options={[{ value: 'known', label: 'Known', tip: 'Known best first' }, { value: 'new', label: 'New', tip: 'New ones first' }]} /></span>
           </div>
-          <ul className={POSTER_GRID}>{titles.map(t => <PersonCover key={t.tmdbId} title={t} mine={index.get(libraryKey(t.type, t.tmdbId))} onOpen={onOpenDetail} />)}</ul>
+          <ul className={POSTER_GRID}>{titles.map(t => <PersonCover key={`${t.type}:${t.tmdbId}`} title={t} mixed={type === 'all'} mine={index.get(libraryKey(t.type, t.tmdbId))} onOpen={onOpenDetail} />)}</ul>
         </>
       )}
     </div>
   )
 }
 
-function PersonCover({ title: t, mine, onOpen }: { title: PersonTitle; mine: ReturnType<ReturnType<typeof useLibraryIndex>['get']>; onOpen?: OpenMediaDetail }) {
+function PersonCover({ title: t, mixed, mine, onOpen }: { title: PersonTitle; mixed: boolean; mine: ReturnType<ReturnType<typeof useLibraryIndex>['get']>; onOpen?: OpenMediaDetail }) {
   const coming = t.date == null || t.date > todayStr()
   return (
     <li className="min-w-0">
       <PosterTile
         posterPath={t.posterPath} title={t.title} language={t.language} bucket={mine?.bucket} rewatch={mine?.rewatch} rt={mine?.rt} favorite={mine?.favorite} cinema={mine?.cinema}
-        meta={t.date == null ? 'TBA' : coming ? formatDate(t.date) : t.date.slice(0, 4)}
+        meta={[kindMark(t.type, mixed), t.date == null ? 'TBA' : coming ? formatDate(t.date) : t.date.slice(0, 4)].filter(Boolean).join(' · ')}
         bookmark={t.type === 'movie' ? { tmdbId: t.tmdbId, title: t.title, posterPath: t.posterPath, releaseDate: t.date } : null}
         onOpen={() => onOpen?.(t.tmdbId, t.type)}
       />

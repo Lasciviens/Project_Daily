@@ -21,8 +21,10 @@ function nameOf(title: string): Name {
   const joined = folded.split(/\s+/).map(split).filter(parts => parts.length > 1).map(parts => parts.join(''))
   return { plain: bare(words).join(' '), tokens: [...words, ...joined] }
 }
-const names = new WeakMap<LibraryItem, Name[]>()
-function namesOf(i: LibraryItem): Name[] {
+/** What a title is found by: the library's, or one TMDB found. */
+export interface Named { title: string; originalTitle?: string | null; year: number | null }
+const names = new WeakMap<Named, Name[]>()
+function namesOf(i: Named): Name[] {
   let known = names.get(i)
   if (!known) names.set(i, known = [i.title, ...(i.originalTitle && i.originalTitle !== i.title ? [i.originalTitle] : [])].map(nameOf))
   return known
@@ -30,16 +32,19 @@ function namesOf(i: LibraryItem): Name[] {
 
 const isYear = (word: string) => /^(19|20)\d\d$/.test(word)
 /** The word is the release year, or a word begins with it. */
-const begins = (word: string, i: LibraryItem, all: Name[]) => (isYear(word) && i.year === Number(word)) || all.some(n => n.tokens.some(t => t.startsWith(word)))
+const begins = (word: string, i: Named, all: Name[]) => (isYear(word) && i.year === Number(word)) || all.some(n => n.tokens.some(t => t.startsWith(word)))
 
 /** How well a title fits: 0 it is the title, 1 the title begins with it, 2 its words begin with it, 3 it is somewhere in it; null it isn't. */
-function fit(i: LibraryItem, words: string[]): number | null {
+function fit(i: Named, words: string[]): number | null {
   const all = namesOf(i), whole = words.join(' '), run = words.join('')
   if (all.some(n => n.plain === whole)) return 0
   if (all.some(n => n.plain.startsWith(whole))) return 1
   if (words.every(w => begins(w, i, all)) || (words.length > 1 && all.some(n => n.tokens.some(t => t.startsWith(run))))) return 2
   return words.every(w => begins(w, i, all) || all.some(n => n.tokens.some(t => t.includes(w)))) ? 3 : null
 }
+
+/** The same for a title TMDB found, whatever it found it by: 4 when its name hasn't the words (`searchWords`). */
+export const fitOf = (i: Named, words: string[]): number => fit(i, words) ?? 4
 
 /** The titles that fit, the best first; equally good ones stay in the order given. */
 export function searchLibrary(items: readonly LibraryItem[], query: string): LibraryItem[] {

@@ -1,7 +1,8 @@
 import type { TMDBPersonCredit, TMDBPersonHit } from './api/peopleApi'
 import { searchWords } from './librarySearch'
 import { followRejectReason } from './trakt/followRules'
-import type { MediaType } from './types'
+import { typesOf } from './typePick'
+import type { MediaType, TypePick } from './types'
 
 // People in Media: which of TMDB's people a search means, and what a person's page lists. Pure (scripts/verify-media-people.cjs).
 
@@ -101,7 +102,15 @@ export const sortTitles = (titles: readonly PersonTitle[], by: PersonSort): Pers
   // Announced without a day is the newest of all.
   : (a, b) => (b.date ?? '9999').localeCompare(a.date ?? '9999') || b.votes - a.votes)
 
-/** What the page opens on: what TMDB knows them for, if there is any of it; else whatever there is most of. */
+/** What they did in a role, of one type or of both. */
+export const titlesIn = (f: Filmography, pick: TypePick, role: Role): PersonTitle[] => typesOf(pick).flatMap(t => f[t][role])
+const mostIn = (f: Filmography, pick: TypePick) => ROLES.reduce((best, r) => (titlesIn(f, pick, r).length > titlesIn(f, pick, best).length ? r : best))
+/** The role another type opens on: the open one, where there is any of it; else the one there is most of. */
+export const roleIn = (f: Filmography, pick: TypePick, role: Role): Role => (titlesIn(f, pick, role).length > 0 ? role : mostIn(f, pick))
+/** Whether there are titles of this type at all: with both, the switch is there. */
+export const hasType = (f: Filmography, pick: TypePick) => titlesIn(f, pick, mostIn(f, pick)).length > 0
+
+/** What TMDB knows them for, if there is any of it, as films or as shows, whichever is more; else whatever there is most of. */
 export function openingRole(f: Filmography, department: string | null | undefined): { type: MediaType; role: Role } {
   const wanted: Role | null = department === 'Acting' ? 'acting' : department === 'Directing' ? 'directing' : department === 'Writing' || department === 'Creator' ? 'writing' : null
   const all = (['movie', 'tv'] as const).flatMap(type => ROLES.map(role => ({ type, role, n: f[type][role].length })))
@@ -109,6 +118,12 @@ export function openingRole(f: Filmography, department: string | null | undefine
   const own = wanted && most(all.filter(x => x.role === wanted))
   const { type, role } = own && own.n > 0 ? own : most(all)
   return { type, role }
+}
+
+/** What the page opens on: that — with their films and shows together when the switch was last set to All on this device (`last`) and they have both. */
+export function openingOn(f: Filmography, department: string | null | undefined, last: TypePick | null): { type: TypePick; role: Role } {
+  const own = openingRole(f, department)
+  return last === 'all' && hasType(f, 'movie') && hasType(f, 'tv') ? { ...own, type: 'all' } : own
 }
 
 /** Of what is out: how many are watched. */

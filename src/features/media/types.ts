@@ -173,6 +173,8 @@ export interface TMDBSearchTV {
 
 export type MediaStatus = 'watching' | 'wishlist' | 'completed' | 'dropped' | 'paused' | 'upcoming'
 export type MediaType = 'movie' | 'tv'
+/** What the type switch picks (typePick.ts): one type, or both. */
+export type TypePick = MediaType | 'all'
 
 /** One title, for the popup's previous/next: the list a title was opened from, in its on-screen order. */
 export interface MediaRef { tmdbId: number; mediaType: MediaType }

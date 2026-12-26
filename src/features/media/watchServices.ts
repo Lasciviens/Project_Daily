@@ -20,5 +20,7 @@ export function servicesById(rows: readonly TitleServices[], type: MediaType, mi
     r.providers?.some(p => own.has(keyOf(p))) ? [ON_MINE, ...r.providers] : r.providers]))
 }
 
-export const withServices = (items: readonly LibraryItem[], known: ReadonlyMap<number, readonly string[] | null> | undefined): readonly LibraryItem[] =>
-  (known ? items.map(i => ({ ...i, services: known.get(i.tmdbId) ?? null })) : items)
+/** Each type's services by TMDB id (films and shows number theirs apart); a type not read yet has none here. */
+export type KnownServices = Partial<Record<MediaType, ReturnType<typeof servicesById>>>
+export const withServices = (items: readonly LibraryItem[], known: KnownServices | undefined): readonly LibraryItem[] =>
+  (known ? items.map(i => { const of = known[i.mediaType]; return of ? { ...i, services: of.get(i.tmdbId) ?? null } : i }) : items)

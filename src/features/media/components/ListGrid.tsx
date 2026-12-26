@@ -5,6 +5,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTmdbBasic } from '../hooks/useTMDB'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { LIST_FILTERS, LIST_FILTER_LABEL, filterList, listCounts, withLibrary, type ListFilter, type ListRow, type ListSort, type ListTitle } from '../listModel'
+import { kindMark } from '../typePick'
 import type { OpenMediaDetail } from '../types'
 import { POSTER_GRID, PosterTile } from './PosterTile'
 import { Select } from '../../../shared/components/Select'
@@ -21,7 +22,7 @@ function Tile({ row, onOpen, corner }: { row: ListRow; onOpen: () => void; corne
     <PosterTile
       posterPath={poster ?? data?.poster_path ?? null}
       title={row.title}
-      meta={[row.type === 'tv' ? 'TV' : null, row.item?.bucket === 'coming' && release ? formatDate(release) : row.year].filter(Boolean).join(' · ') || undefined}
+      meta={[kindMark(row.type, true), row.item?.bucket === 'coming' && release ? formatDate(release) : row.year].filter(Boolean).join(' · ') || undefined}
       bucket={row.item?.bucket} rewatch={row.item?.rewatch}
       rt={row.item?.rt}
       favorite={row.item?.favorite}

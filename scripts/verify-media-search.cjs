@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /*
  * Verification — Media's one search (sucrase, no test framework):
- *   1. the filters over TMDB's results (searchFilters.ts);
+ *   1. the filters over TMDB's results (searchFilters.ts), and All: films and shows as one list, step by step, best match
+ *      first (bothLists.ts, which Discover uses too: verify-media-lists), and the switch's words (typePick.ts);
  *   2. finding a title of the library by its words (librarySearch.ts);
  *   3. the words and the browser's history (mediaSearchRules.ts): whole visits played through the rules — kept in every
- *      view, on Back and after a reload, never two presses for one step, never a cleared word back;
+ *      view, on Back and after a reload, never two presses for one step, never a cleared word back; and what the switch
+ *      opens on: the address, else what was last picked on this device, else films;
  *   4. a year among the words, the last searches, and that the page writes no address per letter.
  */
 process.env.TZ = 'Europe/Oslo'
@@ -15,23 +17,56 @@ const { applySearchFilters, searchFilterCount, NO_SEARCH_FILTERS } = require('..
 let n = 0
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error('FAIL', m, a, b); process.exit(1) } n++ }
 const hits = [
-  { id: 1, date: '2010-05-01', rating: 7.5, votes: 900, genres: [18] },
-  { id: 2, date: '2022-01-01', rating: 8.2, votes: 10, genres: [28] },
+  { id: 1, date: '2010-05-01', rating: 7.5, votes: 900, genres: ['Drama'] },
+  { id: 2, date: '2022-01-01', rating: 8.2, votes: 10, genres: ['Action'] },
   { id: 3, date: null, rating: 0, votes: 0, genres: [] },
-  { id: 4, date: '1999-09-09', rating: 6.1, votes: 300, genres: [28, 18] },
+  { id: 4, date: '1999-09-09', rating: 6.1, votes: 300, genres: ['Action', 'Drama'] },
 ]
 const none = () => false
 const ids = r => r.map(h => h.id)
 eq(ids(applySearchFilters(hits, NO_SEARCH_FILTERS, none)), [1, 2, 3, 4], 'no filters keep TMDB order')
-eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, genre: 18 }, none)), [1, 4], 'genre')
+eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, genre: 'Drama' }, none)), [1, 4], 'genre')
 eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, fromYear: 2000 }, none)), [1, 2], 'from year drops undated')
 eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, minRating: 7 }, none)), [1], 'score needs enough votes')
-eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, notInLibrary: true }, id => id === 1)), [2, 3, 4], 'not in library')
+eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, notInLibrary: true }, h => h.id === 1)), [2, 3, 4], 'not in library')
 eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, sort: 'newest' }, none)), [2, 1, 4, 3], 'newest, undated last')
 eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, sort: 'oldest' }, none)), [4, 1, 2, 3], 'oldest, undated last')
 eq(ids(applySearchFilters(hits, { ...NO_SEARCH_FILTERS, sort: 'rating' }, none)), [2, 1, 4, 3], 'rating')
 eq(searchFilterCount({ ...NO_SEARCH_FILTERS, sort: 'newest' }), 0, 'sort is not a filter')
-eq(searchFilterCount({ genre: 1, fromYear: 2000, minRating: 7, notInLibrary: true, sort: 'relevance' }), 4, 'count')
+eq(searchFilterCount({ genre: 'Drama', fromYear: 2000, minRating: 7, notInLibrary: true, sort: 'relevance' }), 4, 'count')
+
+// All: two lists TMDB answers apart.
+const T = require('../src/features/media/typePick.ts'), B = require('../src/features/media/bothLists.ts')
+eq([T.TYPE_PICKS.map(p => T.TYPE_NAME[p]), T.typesOf('all'), T.typesOf('tv'), T.typesOf('movie')], [['All', 'Shows', 'Movies'], ['movie', 'tv'], ['tv'], ['movie']], 'the three choices, in the owner\'s order; All is both')
+eq(['all', 'tv', 'movie', 'person', '', null, undefined, {}, '__proto__'].map(T.pickFrom), ['all', 'tv', 'movie', null, null, null, null, null, null], 'a pick from an address or this device: one of the three, or none')
+eq([T.foundCounts({ movie: 1312, tv: 40 }), T.foundCounts({ movie: 5, tv: '…' }), T.foundCounts({ movie: '!', tv: 4 })], [{ all: '1,352', tv: '40', movie: '1,312' }, { all: '…', tv: '…', movie: '5' }, { all: '!', tv: '4', movie: '!' }], 'All counts both, once both are known')
+eq([T.kindMark('tv', true), T.kindMark('tv', false), T.kindMark('movie', true)], ['TV', null, null], 'a show says so among films, only there')
+const pg = (...ids) => ({ results: ids.map(id => ({ id })) }), at = rows => rows.map(r => `${r.type[0]}${r.id}`)
+const both = (films, shows, steps, merge) => at(B.joined([B.rowsOf('movie', films), B.rowsOf('tv', shows)], steps, merge))
+eq(at(B.rowsOf('movie', [pg(1, 2), pg(2, 3)])), ['m1', 'm2', 'm3'], 'a title on two pages stands once')
+eq(both([pg(1, 2, 3)], [pg(1, 9)], 1, B.inTurns), ['m1', 't1', 'm2', 't9', 'm3'], 'in turns; a film and a show with the same number are two titles')
+eq(both([pg(1, 2), pg(3)], [pg(7)], 2, B.inTurns), ['m1', 't7', 'm2', 'm3'], 'a later step comes after, whatever it brings')
+eq(both([pg(1, 2), pg(3)], [pg(7)], 1, B.inTurns), ['m1', 't7', 'm2'], '…and waits until both have answered it')
+eq([[{ pages: 1, more: true }, { pages: 1, more: true }], [{ pages: 2, more: true }, { pages: 1, more: true }], [{ pages: 3, more: true }, { pages: 1, more: false }], [{ pages: 2, more: false }, { pages: 1, more: false }], [{ pages: 1, more: true }], []].map(B.wholeSteps), [1, 1, 3, 2, 1, 0], 'the steps both have: one still on its way holds back, one at its end doesn\'t')
+{
+  const hit = (title, votes, year = 2000) => ({ title, votes, year }), names = parts => B.bestFirst('dune')(parts).map(h => h.title)
+  const films = [hit('Dune', 12000), hit('Dune: Part Two', 6000), hit('Jodorowsky\'s Dune', 500), hit('Dune Drifter', 40)], shows = [hit('Dune: Prophecy', 900), hit('Frank Herbert\'s Dune', 300), hit('Arrakis', 9000)]
+  eq(names([films, shows]), ['Dune', 'Dune: Part Two', 'Dune: Prophecy', 'Jodorowsky\'s Dune', 'Dune Drifter', 'Frank Herbert\'s Dune', 'Arrakis'], 'the better fit first, then the more votes, each type in TMDB\'s own order; a name without the words last')
+  eq([names([films, []]), names([[], shows])], [films, shows].map(l => l.map(h => h.title)), 'one alone stays as TMDB gave it')
+  const kept = l => names([films, shows]).filter(t => l.some(h => h.title === t)); eq([kept(films), kept(shows)], [films, shows].map(l => l.map(h => h.title)), '…and so does each of the two')
+}
+{ // Two reads as one: what is shown while one waits or fails, and what a press asks.
+  const calls = [], read = (type, o = {}) => ({ type, read: { data: { pages: [pg(1)] }, error: null, isLoading: false, isError: false, isFetching: false, isPlaceholderData: false, hasNextPage: true, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => calls.push(`${type} next`), refetch: () => calls.push(`${type} again`), ...o } })
+  const took = f => { calls.length = 0; f(); return [...calls] }, down = { data: undefined, isError: true, error: 'x', hasNextPage: false }
+  eq(took(B.asOne([read('movie'), read('tv')]).fetchMore), ['movie next', 'tv next'], 'Show more goes on for both')
+  eq(took(B.asOne([read('movie', { hasNextPage: false }), read('tv')]).fetchMore), ['tv next'], '…for the one that has more')
+  eq(took(B.asOne([read('movie', { data: { pages: [pg(1), pg(2)] } }), read('tv')]).fetchMore), ['tv next'], '…and never past a step the other still owes')
+  eq(took(B.asOne([read('movie')]).fetchMore), ['movie next'], 'one type asks one list')
+  const half = B.asOne([read('movie'), read('tv', down)]); eq([half.isError, half.missing, half.steps, took(half.retry)], [false, ['tv'], 1, ['tv again']], 'one that failed is named; the other\'s titles are there')
+  const late = B.asOne([read('movie', { data: { pages: [pg(1), pg(2)] } }), read('tv', { isError: true, isFetchNextPageError: true })]); eq([late.missing, late.steps, took(late.retry)], [['tv'], 2, ['tv next']], '…one that failed on a later step holds nothing back, and is asked for that step')
+  const none = B.asOne([read('movie', down), read('tv', down)]); eq([none.isError, none.missing, none.error], [true, [], 'x'], 'both failed: an error')
+  eq([B.asOne([read('movie', { isLoading: true, data: undefined }), read('tv')]).isLoading, B.asOne([]).steps, B.asOne([]).isError], [true, 0, false], 'both are waited for, so no cover moves when the slower one lands')
+}
 
 // ── 2. The library's search ─────────────────────────────────────────────────
 const L = require('../src/features/media/librarySearch.ts')
@@ -69,13 +104,15 @@ eq([['abcd', 'abcd', true], ['abcd', 'abdc', true], ['abcd', 'abc', true], ['abc
 
 // ── 3. The words and the history ────────────────────────────────────────────
 const H = { ...require('../src/features/media/mediaSearchRules.ts'), ...require('../src/features/media/searchYear.ts') }
-/** A visit: the browser's entries and the page's live search, moved as useMediaSearchSession moves them. */
-function visit(before = 1) {
-  const entries = Array.from({ length: before }, () => ({ page: 'other' })).concat({ page: 'media', view: 'overview', words: '', type: 'movie', start: false })
+/** A visit: the browser's entries and the page's live search, moved as useMediaSearchSession moves them. `last`: what this device was last set to. */
+function visit(before = 1, last = null) {
+  const entries = Array.from({ length: before }, () => ({ page: 'other' })).concat({ page: 'media', view: 'overview', words: '', type: null, start: false })
   let at = entries.length - 1, live, presses = 0
   const entry = () => { const e = entries[at]; return { words: e.words, type: e.type, start: e.start, at } }
-  const open = () => { live = H.openedOn(entry()) }
-  const write = () => { const e = entries[at]; e.words = live.words.trim(); e.type = live.type } // the settled replace
+  const open = () => { live = H.openedOn(entry(), last) }
+  /** The type an address names, as withSearch writes it. */
+  const named = (view, words) => H.typeOf(H.withSearch(new URLSearchParams(view === 'overview' ? '' : `view=${view}`), { ...live, words }))
+  const write = () => { const e = entries[at]; e.words = live.words.trim(); e.type = named(e.view, live.words) } // the settled replace
   const push = e => { entries.length = at + 1; entries.push({ page: 'media', ...e }); at++ }
   const land = back => {
     const e = entries[at]
@@ -86,12 +123,14 @@ function visit(before = 1) {
   const step = by => { const from = at; do at += by; while (entries[at]?.dead); if (!entries[at]) at = from; else { const was = entries[from].page; if (was !== 'media' && entries[at].page === 'media') open(); else if (entries[at].page === 'media') land(by < 0) } }
   open()
   const v = {
-    see: () => (entries[at].page !== 'media' ? 'elsewhere' : `${entries[at].view}:${live.words}${live.type === 'tv' ? ' tv' : ''}`), address: () => entries[at].words, size: () => entries.length,
-    type: w => { if (entries[at].view === 'overview' && !live.words.trim() && w.trim()) { push({ view: 'overview', words: w[0], type: live.type, start: true }); live = { ...live, startedAt: at } } live = { ...live, words: w }; write(); return v },
+    see: () => (entries[at].page !== 'media' ? 'elsewhere' : `${entries[at].view}:${live.words}${live.type === 'movie' ? '' : ` ${live.type}`}`), address: () => entries[at].words, size: () => entries.length,
+    type: w => { if (entries[at].view === 'overview' && !live.words.trim() && w.trim()) { push({ view: 'overview', words: w[0], type: named('overview', w), start: true }); live = { ...live, startedAt: at } } live = { ...live, words: w }; write(); return v },
     // Without words there is no ✕ to press.
     clear: () => { if (!live.words.trim()) return v; live = { ...live, words: '', startedAt: null, left: false }; if (entries[at].view === 'overview' && entries[at].start) { entries[at].dead = true; at--; land(true) } else write(); return v },
-    go: view => { push({ view, words: live.words.trim(), type: live.type, start: false }); return v }, tv: () => { live = { ...live, type: 'tv' }; write(); return v },
+    go: view => { push({ view, words: live.words.trim(), type: named(view, live.words), start: false }); return v }, pick: type => { last = type; live = { ...live, type, named: true }; write(); return v }, tv: () => v.pick('tv'),
     back: () => { presses++; step(-1); return v }, forward: () => { step(1); return v }, reload: () => { open(); return v }, leave: () => { push({ page: 'other' }); return v },
+    /** Media opened again from the menu, or by a link into it. */
+    menu: () => { push({ view: 'overview', words: '', type: null, start: false }); open(); write(); return v }, link: type => { push({ view: 'library', words: '', type, start: false }); open(); write(); return v },
   }
   return v
 }
@@ -128,10 +167,19 @@ eq(walk(visit(), ['type', 'dune'], ['go', 'library'], 'clear', 'reload', 'back',
   all([], 5)
   eq(bad, null, 'every visit of five steps'); if (visits < 5000) throw new Error(`too few visits: ${visits}`)
 }
-const q = s => new URLSearchParams(s)
-eq(H.withSearch(q('view=library&genre=Drama'), ' dune ', 'tv').toString(), 'view=library&genre=Drama&q=dune&kind=tv', 'the address names the words and the type, the rest stays')
-eq(H.withSearch(q('q=dune&kind=tv&view=lists'), '', 'movie').toString(), 'view=lists', '…and nothing when there is nothing')
-eq([H.typeOf(q('kind=tv')), H.typeOf(q('kind=bogus')), H.typeOf(q('type=tv'))], ['tv', 'movie', 'movie'], 'a type it doesn\'t know is films; `type` is a push\'s')
+// The switch: what it opens on, and that Back shows what was there.
+eq([visit().see(), visit(1, 'tv').see(), visit(1, 'all').see()], ['overview:', 'overview: tv', 'overview: all'], 'films, until something was picked on this device; then that')
+eq(walk(visit(), ['pick', 'all'], ['go', 'library'], 'reload', 'leave', 'back', 'back', 'back'), ['overview: all', 'library: all', 'library: all', 'elsewhere', 'library: all', 'overview: all', 'elsewhere'], 'All in every view, after a reload and on Back')
+eq(walk(visit(1, 'all'), ['go', 'library'], 'leave', 'menu', ['pick', 'movie'], 'back', 'back'), ['library: all', 'elsewhere', 'overview: all', 'overview:', 'elsewhere', 'library: all'], 'an entry shows what it showed, whatever was picked since')
+eq(walk(visit(1, 'all'), ['link', 'tv'], 'leave', 'menu'), ['library: tv', 'elsewhere', 'overview: all'], 'an address that names a type wins, and is no pick')
+eq(walk(visit(1, 'tv'), ['link', null]), ['library: tv'], 'an old address that names none opens on the last pick')
+eq(walk(visit(), ['link', null]), ['library:'], '…and on films where nothing was ever picked, as it always did')
+const q = s => new URLSearchParams(s), on = (words, type, named = true) => ({ words, type, named })
+eq(H.withSearch(q('view=library&genre=Drama'), on(' dune ', 'tv')).toString(), 'view=library&genre=Drama&q=dune&kind=tv', 'the address names the words and the type, the rest stays')
+eq(['movie', 'all'].map(t => H.withSearch(q('q=dune&kind=tv&view=lists'), on('', t)).toString()), ['view=lists&kind=movie', 'view=lists&kind=all'], '…each of the three by its name')
+eq([['', false], ['view=library', false], ['kind=tv', false], ['', true]].map(([a, named]) => H.withSearch(q(a), on('', 'movie', named)).toString()), ['', 'view=library&kind=movie', '', 'kind=movie'], 'the plain page stays plain until something is picked; an address that says more names the type too')
+eq(H.withSearch(q('tmdb=7&type=tv&notice=n1'), on('', 'all', false)).toString(), 'tmdb=7&type=tv&notice=n1', 'a push\'s own names are not the page\'s: nothing is written over them')
+eq([H.typeOf(q('kind=tv')), H.typeOf(q('kind=all')), H.typeOf(q('kind=bogus')), H.typeOf(q('type=tv'))], ['tv', 'all', null, null], 'a type it doesn\'t know is none; `type` is a push\'s')
 
 // ── 4. The year, the last searches, the page ────────────────────────────────
 eq([H.yearInWords('dune 2021', 2026), H.yearInWords('Dune (2021)', 2026), H.yearInWords('2021', 2026), H.yearInWords('blade runner 2049', 2026), H.yearInWords('2001 a space odyssey', 2026), H.yearInWords('dune', 2026)],
@@ -157,9 +205,14 @@ yes(account.includes(`'${R.RECENT_SEARCHES_KEY}'`) && /localStorage\.removeItem\
 yes(/useDebouncedValue\(words, 200\)/.test(hook) && /if \(seen\.passOver \|\| settled !== words\) return/.test(hook) && /state: START/.test(hook) && (hook.match(/setParams\(/g) ?? []).length === 3 && /toast\.undo\('Search removed'/.test(read('src/features/media/components/MediaSearch.tsx')), 'the address is written once typing settles; only the first letter on the overview pushes')
 yes(/replace: true, state: at\.state/.test(hook), 'a replace carries the entry\'s own state on, so the search\'s entry stays known')
 yes((page.match(/<MediaSearch\b/g) ?? []).length === 1 && /<MediaSearch\b/.test(read('src/features/media/components/LibraryBar.tsx')) && /<ListSearch\b/.test(read('src/features/media/components/MediaSearch.tsx')) && /words=\{search\.text\}/.test(page) && !/useState\(''\)/.test(view), 'one box, on the shared field ("/" and the phone\'s Search), with the page\'s words in both places')
-yes(/\.filter\(h => !inRow\.has\(h\.id\)\)/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /Nothing else found/.test(read('src/features/media/components/MediaSearchResults.tsx')), 'a title of the row of your own stands once')
-yes(['src/features/media/pages/MediaPage.tsx', 'src/features/media/components/LibraryBar.tsx'].every(f => (read(f).match(/<MediaTypeSwitch\b/g) ?? []).length === 1), 'one switch for Movies | TV')
+yes(/\.filter\(h => !inRow\.has\(libraryKey\(h\.type, h\.id\)\)\)/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /Nothing else found/.test(read('src/features/media/components/MediaSearchResults.tsx')), 'a title of the row of your own stands once')
+yes(['src/features/media/pages/MediaPage.tsx', 'src/features/media/components/LibraryBar.tsx'].every(f => (read(f).match(/<MediaTypeSwitch\b/g) ?? []).length === 1), 'one switch for All | Shows | Movies')
 yes(/<InYourLibrary\b/.test(read('src/features/media/components/MediaSearchResults.tsx')) && /onEverywhere/.test(view) && /findTitles\(sorted, now\.words\)/.test(view) && /findTitles\(/.test(read('src/features/media/hooks/useInYourLibrary.ts')) && /'Closest match · '/.test(view), 'each view leads to the other; a typo is forgiven only when no title at all has the words, and said')
 yes(/getQueryData<InfiniteData<\{ total: number \}>>/.test(tmdb) && !/useSearchTitles/.test(view), 'the library asks TMDB nothing: its count shows only when it is known')
 yes(/dated \|\| words\.results\.some\(r => \('title' in r \? r\.title : r\.name\)\.includes\(String\(dated\.year\)\)\)/.test(tmdb.replace('!dated', 'dated')) && /primary_release_year: String\(year\)/.test(read('src/features/media/api/tmdbApi.ts')) && /first_air_date_year: String\(year\)/.test(read('src/features/media/api/tmdbApi.ts')), 'a year goes to TMDB\'s own parameter only when no title found has it')
+const swap = read('src/features/media/components/MediaTypeSwitch.tsx'), results = read('src/features/media/components/MediaSearchResults.tsx'), hitsHook = read('src/features/media/hooks/useSearchHits.ts')
+yes(/<SegmentedControl<TypePick>/.test(swap) && /tip: counts \? `\$\{TIP\[t\]\} · \$\{counts\[t\]\}` : TIP\[t\]/.test(swap) && /t !== value \? PICTURE\[t\]/.test(swap) && /<MediaTypeSwitch\b/.test(read('src/features/media/components/PersonPage.tsx')), 'the switch is the shared glass one in all three places: an icon alone has its whole name, and its count, as tip and accessible name')
+yes(/const setType = \(t: TypePick\) => \{ useMediaPrefs\.getState\(\)\.setType\(t\)/.test(hook) && (hook.match(/setType\(t\)/g) ?? []).length === 1 && !/useMediaPrefs\.getState\(\)\.setType/.test(read('src/features/media/components/PersonPage.tsx')), 'only a pick on the page is remembered on this device')
+yes(/movie: useSearchTitles\('movie', query\), tv: useSearchTitles\('tv', query\)/.test(hitsHook) && /useSearchTitles\('movie', searching/.test(page) && /useSearchTitles\('tv', searching/.test(page), 'both types were always asked, for their counts: All asks TMDB nothing more')
+yes(/const sequence = unique\.map\(h => \(\{ tmdbId: h\.id, mediaType: h\.type \}\)\)/.test(results) && /onOpenDetail\(h\.id, h\.type, sequence\)/.test(results), 'previous and next go through the same mixed list')
 console.log(`verify-media-search: ${n} assertions passed`)

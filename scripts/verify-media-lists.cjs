@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Verification — listModel.ts (every list view's filter/sort/progress) and
- * discoverModel.ts (Discover's TMDB requests + client filters), via sucrase. */
+ * discoverModel.ts (Discover's TMDB requests + client filters), with genres.ts
+ * and discoverPicks.ts (films and shows at once), via sucrase. */
 require('sucrase/register')
 const assert = require('node:assert/strict')
 const L = require('../src/features/media/listModel')
@@ -120,5 +121,36 @@ ok(D.ignoredFilters('popular', { ...F, minRating: 7 }), [], 'popular uses the sc
 ok([D.languageName('ja'), D.languageName('hi'), D.languageName('cn'), D.languageName('xx'), D.languageName(null)], ['Japanese', 'Hindi', 'Cantonese', null, null], 'full language names')
 ok(D.languageName('fa'), 'Persian', 'unlisted codes via Intl')
 ok([D.coverLanguage('en'), D.coverLanguage('ko')], [null, 'Korean'], 'cover shows non-English only')
+
+// ── All: films and shows at once (genres.ts, discoverPicks.ts, bothLists.ts) ──
+const G = require('../src/features/media/genres'), K = require('../src/features/media/discoverPicks'), B = require('../src/features/media/bothLists')
+const lists = { movie: [{ id: 28, name: 'Action' }, { id: 18, name: 'Drama' }, { id: 27, name: 'Horror' }], tv: [{ id: 10759, name: 'Action & Adventure' }, { id: 18, name: 'Drama' }] }
+const every = G.genreChoices(lists), named = name => every.find(c => c.name === name)
+ok(every.map(c => c.name), ['Action', 'Action & Adventure', 'Drama', 'Horror'], 'every genre once, by its name')
+ok(named('Drama').ids, { movie: 18, tv: 18 }, 'with its number in each type')
+ok(G.genreChoices({ movie: undefined, tv: lists.tv }).map(c => c.name), ['Action & Adventure', 'Drama'], 'one type: its own')
+ok([K.tabsOf('all').map(t => t.key), K.tabsOf('movie').map(t => t.key).includes('airing'), K.tabsOf('tv').map(t => t.key).includes('cinemas')], [['today', 'popular', 'top', 'cinemas', 'airing', 'upcoming', 'norway', 'turkey', 'services'], false, false], 'All has every list')
+const P0 = K.NO_PICKS, asked = (pick, tab, p = P0) => K.askedTypes(pick, tab, p)
+ok([asked('all', 'popular'), asked('movie', 'popular'), asked('tv', 'week'), asked('all', 'cinemas'), asked('all', 'airing')], [['movie', 'tv'], ['movie'], ['tv'], ['movie'], ['tv']], 'one list a type, never one of a type not picked; a list only one type has is that type\'s')
+ok([asked('all', 'popular', { ...P0, genre: named('Drama') }), asked('all', 'popular', { ...P0, genre: named('Horror') }), asked('all', 'airing', { ...P0, genre: named('Horror') })], [['movie', 'tv'], ['movie'], []], 'a genre only films have asks for no shows')
+const hides = { movie: [27, 99], tv: [18] }
+const drama = { ...P0, genre: named('Drama'), hideGenres: hides, minRating: 7 }
+ok([K.filtersOf(drama, 'movie'), K.filtersOf(drama, 'tv')], [{ ...F, genre: 18, hideGenres: [27, 99], minRating: 7 }, { ...F, genre: 18, hideGenres: [18], minRating: 7 }], 'each type\'s request has its own number and its own hidden genres')
+ok(K.filtersOf({ ...P0, genre: named('Horror') }, 'tv'), null, 'a genre it doesn\'t have: nothing of it, never all of it')
+ok(['movie', 'tv'].map(t => D.discoverKey('popular', t, K.filtersOf(P0, t), TODAY)), ['movie', 'tv'].map(t => D.discoverKey('popular', t, F, TODAY)), 'the same requests, so the same cached lists, as Movies and Shows')
+ok([G.hiddenNames(hides, every, 'all'), G.hiddenNames(hides, every, 'movie'), G.hiddenNames(hides, every, 'tv')], [['Drama', 'Horror'], ['Horror'], ['Drama']], 'hidden in one type is hidden')
+ok([G.hiddenOnlyIn(hides, named('Drama'), 'all'), G.hiddenOnlyIn(hides, named('Horror'), 'all'), G.hiddenOnlyIn(hides, named('Drama'), 'tv')], ['tv', null, null], '… and All says when it is only one of the two')
+ok(G.withHidden(hides, every, 'all', ['Drama', 'Horror', 'Action']), { movie: [27, 99, 28], tv: [18] }, 'one more hidden leaves the others as they are')
+ok(G.withHidden(hides, every, 'all', ['Horror']), { movie: [27, 99], tv: [] }, 'shown again in each type')
+ok(G.withHidden({ movie: [], tv: [] }, every, 'all', ['Drama']), { movie: [18], tv: [18] }, 'hidden on All is hidden in both')
+ok(G.withHidden(hides, G.genreChoices({ movie: lists.movie }), 'movie', []), { movie: [], tv: [18] }, 'Show all under Movies leaves the shows\' alone')
+ok([K.clearedPicks(drama, 'movie').hideGenres, K.clearedPicks(drama, 'all').hideGenres], [{ movie: [], tv: [18] }, { movie: [], tv: [] }], 'Clear clears what is open')
+ok([K.pickCount(drama, 'all'), K.pickCount({ ...P0, hideGenres: hides }, 'movie'), K.pickCount({ ...P0, hideGenres: { movie: [], tv: [18] } }, 'movie'), K.pickCount({ ...P0, sort: 'rating' }, 'all', 'today')], [3, 1, 0, 0], 'the count is of what the open types use')
+ok([K.samePicks(P0, { ...P0 }), K.samePicks(P0, drama), K.samePicks(P0, { ...P0, hideGenres: { movie: [], tv: [18] } })], [true, false, false], 'a changed pick is not the same')
+{ // In turns, after each type's own filters.
+  const t = (id, genre) => ({ id, genre_ids: [genre], vote_average: 8, release_date: '2024-01-01' }), p = { ...P0, hideGenres: { movie: [27], tv: [10759] } }
+  const kept = (type, ...rows) => D.applyClientFilters('today', B.rowsOf(type, [{ results: rows }]), K.filtersOf(p, type), () => false)
+  ok(B.joined([kept('movie', t(1, 27), t(2, 18), t(3, 28)), kept('tv', t(1, 18), t(2, 10759), t(4, 18))], 1, B.inTurns).map(r => `${r.type}:${r.id}`), ['movie:2', 'tv:1', 'movie:3', 'tv:4'], 'a film, a show, a film: what is hidden in each stays hidden')
+}
 
 console.log(`verify-media-lists: ${n} assertions passed`)

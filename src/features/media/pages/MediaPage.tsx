@@ -15,6 +15,7 @@ import { useNoticeTitleLanding } from '../../notifications/hooks/useNoticeLandin
 import { LazyLibraryView, LazyListsView, LazyMediaStats, LazySearchResults, MEDIA_PARTS } from '../components/mediaParts'
 import { ContinueWatching } from '../components/ContinueWatching'
 import { libraryItems } from '../libraryModel'
+import { foundCounts, typesOf } from '../typePick'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useMovies } from '../hooks/useMovies'
 import { useTVSeries } from '../hooks/useTVSeries'
@@ -25,7 +26,7 @@ import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { IMAGE_HOST } from '../../../integrations/tmdb/client'
 import { MEDIA_BOARD, type MediaSection } from '../mediaBoard'
-import type { MediaType, OpenMediaDetail } from '../types'
+import type { OpenMediaDetail, TypePick } from '../types'
 
 /** One empty list for a read not in yet, so nothing is worked out again for it. */
 const NONE: never[] = []
@@ -42,9 +43,9 @@ export function MediaPage() {
   const viewParam = params.get('view')
   // ?view=year is the old address of Stats.
   const view: View = viewParam === 'library' || viewParam === 'lists' ? viewParam : viewParam === 'stats' || viewParam === 'year' ? 'stats' : 'overview'
-  // The words, Movies | TV and the library's status, order and filters are the page's: kept in every view.
+  // The words, All | Shows | Movies and the library's status, order and filters are the page's: kept in every view.
   const search = useMediaSearchSession(view === 'overview')
-  const { searching, type: mediaType } = search
+  const { searching, type } = search
   const modal = useEntityModal()
   // A push about a film or show (218's media alerts) opens its popup here.
   useNoticeTitleLanding()
@@ -54,11 +55,10 @@ export function MediaPage() {
   const searchedMovies = useSearchTitles('movie', searching && !search.pending ? search.settled : '')
   const searchedTv = useSearchTitles('tv', searching && !search.pending ? search.settled : '')
   const countOf = (r: typeof searchedMovies) => {
-    const n = r.data?.pages[0]?.total
-    return r.isError ? '!' : n == null ? '…' : n.toLocaleString('en-GB')
+    return r.isError ? '!' : r.data?.pages[0]?.total ?? '…'
   }
   const searchCounts = searching && !search.pending && search.settled.trim()
-    ? { movie: countOf(searchedMovies), tv: countOf(searchedTv) }
+    ? foundCounts({ movie: countOf(searchedMovies), tv: countOf(searchedTv) })
     : undefined
 
   // Each view is a step in the address, so Back returns to the one before.
@@ -68,7 +68,8 @@ export function MediaPage() {
   const movies = useMovies(), tv = useTVSeries()
   const { data: movieEntries = NONE, isLoading: moviesLoading } = movies
   const { data: tvEntries = NONE, isLoading: tvLoading } = tv
-  const ofType = mediaType === 'movie' ? movies : tv
+  const reads = typesOf(type).map(t => ({ type: t, read: t === 'movie' ? movies : tv }))
+  const failed = reads.filter(r => r.read.isError)
 
   const { remember } = search
   const openDetail: OpenMediaDetail = useCallback((tmdbId, mediaType, sequence) => { remember(); modal.open({ kind: 'media', tmdbId, mediaType, sequence }) }, [modal, remember])
@@ -76,8 +77,8 @@ export function MediaPage() {
 
   const libraryLoading = moviesLoading || tvLoading
   const cinema = useCinemaMovieIds()
-  const itemsOf = useCallback((type: MediaType) => libraryItems(type === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, todayStr(), cinema), [movieEntries, tvEntries, cinema])
-  const items = useMemo(() => itemsOf(mediaType), [itemsOf, mediaType])
+  const itemsOf = useCallback((pick: TypePick) => typesOf(pick).flatMap(t => libraryItems(t === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, todayStr(), cinema)), [movieEntries, tvEntries, cinema])
+  const items = useMemo(() => itemsOf(type), [itemsOf, type])
   // Library posters by type:tmdb, so Trakt-only tiles (Continue watching) skip a TMDB read when the title is known.
   const posters = useMemo(() => new Map<string, string | null>([
     ...movieEntries.map(e => [`movie:${e.movie.tmdb_id}`, e.movie.poster_path] as const),
@@ -96,8 +97,8 @@ export function MediaPage() {
         <section className="card relative z-10 p-3 sm:p-4">
           {/* One row from the tablet up; on a phone the type switch wraps under the box. */}
           <div className="flex flex-wrap items-center gap-2">
-            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and TV" placeholders={['Search movies and TV…', 'Search…']} />
-            <MediaTypeSwitch value={mediaType} onChange={search.setType} counts={searchCounts} />
+            <MediaSearch className="w-full max-w-md" value={search.text} onChange={search.change} onClear={search.clear} label="Search movies and shows" placeholders={['Search movies and shows…', 'Search…']} />
+            <MediaTypeSwitch value={type} onChange={search.setType} counts={searchCounts} />
             <WhatToWatchButton movieEntries={movieEntries} tvEntries={tvEntries} onOpenDetail={openDetail} />
           </div>
         </section>
@@ -107,21 +108,21 @@ export function MediaPage() {
     ),
     // The films bookmarked for the weekly report: only while there are some (hidden while searching, like Coming soon).
     bookmarks: searching || !bookmarksShown ? null : <div className="max-w-[56rem]"><BookmarkedList onOpenDetail={openDetail} /></div>,
-    discovery: <DiscoveryTabs mediaType={mediaType} onOpenDetail={openDetail} />,
+    discovery: <DiscoveryTabs type={type} onOpenDetail={openDetail} />,
   }
   // While searching, the results take Discover's place (the search card stays
   // mounted, so typing keeps focus).
   const shown: Record<MediaSection, ReactNode> = searching
     ? {
         ...sections,
-        discovery: <Suspense fallback={<SkeletonTab />}><LazySearchResults words={search.text} query={search.settled} pending={search.pending} mediaType={mediaType} onOpenDetail={openDetail} onClear={search.clear} onType={search.setType} onLibrary={() => search.go('library', true)} /></Suspense>,
+        discovery: <Suspense fallback={<SkeletonTab />}><LazySearchResults words={search.text} query={search.settled} pending={search.pending} type={type} onOpenDetail={openDetail} onClear={search.clear} onType={search.setType} onLibrary={() => search.go('library', true)} /></Suspense>,
       }
     : sections
 
   return (
     <PageContainer>
       {/* One control in the header (with the film strip behind it, the page's
-          header art); the Movies | TV switch sits with what it scopes (the
+          header art); the All | Shows | Movies switch sits with what it scopes (the
           search card, the Library view). */}
       <PageHeader title="Media" art={<MediaHeroArt />}>
         <SegmentedControl<View>
@@ -137,8 +138,9 @@ export function MediaPage() {
         ? (
           <Suspense key="library" fallback={<SkeletonTab />}>
             <LazyLibraryView
-              type={mediaType} onType={search.setType} words={search.text} onWords={search.change} onClearWords={search.clear} onEverywhere={() => setView('overview')}
-              items={items} itemsOf={itemsOf} loading={ofType.isLoading} error={ofType.error} onRetry={() => { void ofType.refetch() }}
+              type={type} onType={search.setType} words={search.text} onWords={search.change} onClearWords={search.clear} onEverywhere={() => setView('overview')}
+              items={items} itemsOf={itemsOf} loading={reads.some(r => r.read.isLoading)} error={failed[0]?.read.error} onRetry={() => { for (const r of failed) void r.read.refetch() }}
+              missing={failed.find(r => !r.read.data)?.type ?? null}
               place={search.place} onPlace={search.setPlace} onOpenDetail={openDetail}
             />
           </Suspense>
