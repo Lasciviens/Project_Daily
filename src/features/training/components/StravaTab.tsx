@@ -36,7 +36,7 @@ function ActivityCard({ activity }: { activity: StravaActivity }) {
   if (activity.elevation_gain_m != null && activity.elevation_gain_m > 0) stats.push({ icon: Mountain, label: 'Elevation gain', text: `${activity.elevation_gain_m} m` })
 
   return (
-    <Card padded={false} className="flex items-start gap-3 p-3">
+    <Card className="flex items-start gap-3">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2">
         <StravaTypeIcon type={activity.type} />
       </span>

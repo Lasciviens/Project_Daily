@@ -16,7 +16,7 @@ export function SetAside() {
   const [source, setSource] = useState<SetAsideSource | ''>('weekly_batch')
   const [after, setAfter] = useState('')
   return (
-    <Fold className="card p-3" title={<span className="flex items-center gap-1.5 text-body text-fg"><ShieldOff aria-hidden className="h-4 w-4" />Set aside what was learned</span>}>
+    <Fold className="card p-4 sm:p-5" title={<span className="flex items-center gap-1.5 text-body text-fg"><ShieldOff aria-hidden className="h-4 w-4" />Set aside what was learned</span>}>
       <p className="mt-1 text-meta text-fg-muted">Notes wait for you again, cases are set aside, rules wait again. Nothing is deleted, and Undo puts each one back.</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-col"><span className="field-label">From</span>

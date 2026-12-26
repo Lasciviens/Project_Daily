@@ -49,7 +49,7 @@ export function QuickAddCustom({ query, busy, onLog }: Props) {
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent-50 text-accent-600"><Zap className="h-4 w-4" aria-hidden /></span>
         <span className="min-w-0 flex-1">
           <Truncate className="text-body font-medium text-accent-700">{`Quick add “${parsed.title}”`}</Truncate>
-          <span className="block text-meta text-fg-muted">A one-off line with just calories — no ingredient saved</span>
+          <span className="block text-meta text-fg-muted">A one-off line with just calories — no food saved</span>
         </span>
       </button>
     )

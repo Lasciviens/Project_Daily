@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { HandCoins, PenLine, Send, TrendingDown } from 'lucide-react'
+import { HandCoins, Pencil, Send, TrendingDown } from 'lucide-react'
 import { Button, CardHeader, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -45,7 +45,7 @@ export function RecordListing({ r }: { r: ShopRecordModel }) {
   return (
     <div>
       <CardHeader title="Selling" variant="label" className="mb-1"
-        action={!open && !isLoading && <Button size="sm" variant="ghost" icon={<PenLine />} onClick={() => setWriting(true)} tip="Ad — write it">Ad</Button>} />
+        action={!open && !isLoading && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setWriting(true)} tip="Ad — write it">Ad</Button>} />
       {!open && !isLoading && (
         <p className="text-meta text-fg-muted">Write the ad from your template for the marketplace, copy it and post it yourself — the app never posts anything. Then mark it listed here.</p>
       )}

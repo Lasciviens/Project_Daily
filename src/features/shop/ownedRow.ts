@@ -16,6 +16,7 @@ import { cleanPrice } from './wishTile'
 import { listingTag } from './sellingModel'
 import type { ShopListing } from './resaleTypes'
 import type { ShopItem, ShopPriceWatch } from './types'
+import { inDays } from '../../shared/utils/dayWords'
 
 /** A return window is counted down in days from two weeks ahead (as Needs a look lists it). */
 export const RETURN_COUNT_DAYS = 14
@@ -45,9 +46,7 @@ function deadlineTone(daysLeft: number, later: Tone): Tone {
 
 /** "Return today", "Return tomorrow", "Return in 5 days", or past two weeks "Return by 15.01.2027". */
 export function returnWords(daysLeft: number, day: string): string {
-  if (daysLeft <= 0) return 'Return today'
-  if (daysLeft === 1) return 'Return tomorrow'
-  return daysLeft <= RETURN_COUNT_DAYS ? `Return in ${daysLeft} days` : `Return by ${formatDate(day)}`
+  return daysLeft <= RETURN_COUNT_DAYS ? `Return ${inDays(daysLeft)}` : `Return by ${formatDate(day)}`
 }
 
 /**

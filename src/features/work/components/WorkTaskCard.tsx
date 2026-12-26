@@ -90,7 +90,7 @@ export default function WorkTaskCard({ task, accentTone, act, onStatusChange, is
                 className="tone-pill max-w-[10rem] [@media(hover:hover)]:hover:brightness-95"
               >
                 <Hourglass aria-hidden className="h-3 w-3 shrink-0" />
-                {task.waiting_for ? <Truncate>{task.waiting_for}</Truncate> : <span className="italic opacity-70">add…</span>}
+                {task.waiting_for ? <Truncate>{task.waiting_for}</Truncate> : <span className="italic opacity-70">add</span>}
               </button>
             )}
           </div>

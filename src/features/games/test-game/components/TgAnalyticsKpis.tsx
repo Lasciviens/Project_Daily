@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleCheck, CirclePlay, Clock3, Gamepad2, Hourglass, LibraryBig, Star } from 'lucide-react'
+import { CircleCheck, CirclePlay, Clock, Gamepad2, Hourglass, LibraryBig, Star } from 'lucide-react'
 import { StatTile } from '../../../../shared/ui'
 import { formatPlaytime } from '../../api/playtimeFormat'
 import type { TgaKpis, TgaTile } from './tgAnalyticsModel'
@@ -34,7 +34,7 @@ export function TgAnalyticsKpis({ k, windowed, ready, onOpen }: {
       {k.rated < 3
         ? tile('played', 'Played', <Gamepad2 />, k.played, playedSub(k))
         : tile('rating', 'Average rating', <Star />, k.avgRating != null ? k.avgRating.toFixed(1) : '—', `from ${plural(k.rated, 'rated game')}`, '/10')}
-      {tile('backlog', 'Backlog', <Clock3 />, k.backlog, backlogSub(k, windowed))}
+      {tile('backlog', 'Backlog', <Clock />, k.backlog, backlogSub(k, windowed))}
     </ul>
   )
 }

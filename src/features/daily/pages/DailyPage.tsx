@@ -1,6 +1,6 @@
 import { Suspense, useState, useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { addDays, startOfMonth, endOfMonth, isToday, isYesterday, isTomorrow, isSameDay, differenceInCalendarDays } from 'date-fns'
+import { addDays, startOfMonth, endOfMonth, isToday, isSameDay, differenceInCalendarDays } from 'date-fns'
 import { formatWeekdayDate, formatTime } from '../../../shared/utils/dateFormat'
 import { DayAgenda } from '../components/DayAgenda'
 import { WeekStrip } from '../components/WeekStrip'
@@ -27,6 +27,7 @@ import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
+import { daysAgo, inDays, upperFirst } from '../../../shared/utils/dayWords'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DailyPage — one header: ‹ date › + context on the left, the period switcher
@@ -112,10 +113,7 @@ export function DailyPage() {
 
   // The viewed date's line shows in every section (the date above it does too).
   const context = isToday(viewDate) ? `${greeting} · ${timeStr}`
-    : isYesterday(viewDate) ? 'Yesterday'
-    : isTomorrow(viewDate)  ? 'Tomorrow'
-    : diff > 0 ? `In ${diff} day${diff !== 1 ? 's' : ''}`
-    : `${Math.abs(diff)} day${Math.abs(diff) !== 1 ? 's' : ''} ago`
+    : upperFirst(diff > 0 ? inDays(diff) : daysAgo(-diff))
 
   return (
     <PageContainer>

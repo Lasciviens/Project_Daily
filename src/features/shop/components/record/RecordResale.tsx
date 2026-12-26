@@ -178,7 +178,7 @@ function EvidenceRow({ e, notes, quotes }: { e: ResaleEvidenceRow; notes: readon
 function ConditionSelect({ value, onChange }: { value: ResaleCondition | null; onChange: (c: ResaleCondition | null) => void }) {
   return (
     <Select value={value ?? ''} onChange={e => onChange((e.target.value || null) as ResaleCondition | null)} aria-label="Condition" className="select w-auto min-w-0">
-      <option value="">Condition…</option>
+      <option value="">Condition</option>
       {RESALE_CONDITIONS.map(c => <option key={c} value={c}>{conditionChoice(c)}</option>)}
     </Select>
   )

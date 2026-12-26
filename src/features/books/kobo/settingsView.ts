@@ -51,7 +51,7 @@ export function formatValue(def: SettingDef, v: Value): string {
 function formatList(def: SettingDef, v: (number | null)[]): string {
   const spec = def.list
   if (!spec) return v.join(', ')
-  if (spec.editor === 'pair') return v.map(x => x ?? '–').join(' / ') + (def.unit === '%' ? '%' : '')
+  if (spec.editor === 'pair') return v.map(x => x ?? '—').join(' / ') + (def.unit === '%' ? '%' : '')
   const labels = spec.labels
   if (spec.editor === 'schedule') {
     return v.map((x, i) => x === null ? null : `${labels[i] ?? i + 1} ${formatHours(x)}`).filter(Boolean).join(' · ')
@@ -60,7 +60,7 @@ function formatList(def: SettingDef, v: (number | null)[]): string {
   const parts: string[] = []
   for (let i = Math.floor((v.length - 1) / 2); i >= 0; i--) {
     const x = v[i]
-    parts.push(`${labels[i] ?? i + 1} ${x === null ? '–' : x > 100 ? `${x - 1000}% + night` : `${x}%`}`)
+    parts.push(`${labels[i] ?? i + 1} ${x === null ? '—' : x > 100 ? `${x - 1000}% + night` : `${x}%`}`)
   }
   return parts.join(' · ')
 }

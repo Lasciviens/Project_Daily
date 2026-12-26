@@ -41,7 +41,7 @@ export function DurationInput({ def, value, onChange, disabled }: { def: Setting
     <div className="flex flex-col items-end gap-0.5">
       <div className="flex items-center gap-1.5">
         <input inputMode="decimal" className="input min-h-[44px] w-20 text-right tabular-nums" value={shown} disabled={disabled || isOff} aria-label={def.label}
-          placeholder={isOff ? '–' : undefined}
+          placeholder={isOff ? '—' : undefined}
           onChange={e => setDraft(e.target.value)} onBlur={() => draft !== null && commit(draft, activeUnit)}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         {units.length > 1 || def.off !== undefined ? (

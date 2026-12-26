@@ -77,7 +77,7 @@ function Body({ target, onClose }: { target: MatchTarget; onClose: () => void })
           {target.previousName} may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.
         </p>
       )}
-      <ListSearch autoFocus slash={false} name="trakt-match" label="Search TMDB by title" placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB…`}
+      <ListSearch autoFocus slash={false} name="trakt-match" label="Search TMDB by title" placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB`}
         value={text} onChange={words => { setText(words); setSelected(null) }} className="w-full" />
       {search.isError && <ErrorNotice where="Settings → Trakt → pick a match" title="TMDB search failed." error={search.error} onRetry={() => search.refetch()} />}
       {search.isLoading && <div className="flex flex-col gap-2"><Skeleton className="h-[72px]" /><Skeleton className="h-[72px]" /></div>}

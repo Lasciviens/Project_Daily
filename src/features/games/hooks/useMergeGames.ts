@@ -63,7 +63,7 @@ export function useMergeGames() {
       const journalId = result.journal_id
       // Before migration 246 a merge has no journal row: it is said without Undo.
       if (journalId) toast.undo('Games merged', () => undo.mutate([{ journalId, title: v.dropTitle }]))
-      else toast.success('Games merged ✓')
+      else toast.success('Games merged')
       refresh(qc)
     },
   })

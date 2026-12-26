@@ -8,6 +8,8 @@ import { VOLUME_BANDS, VOLUME_TARGET } from '../../plan/volumeBands'
 import { useBandColors } from '../muscleBandColors'
 import { MuscleExerciseList } from './MuscleExerciseList'
 import { FLAG_META, TREND_TONE, bandGuidance, daysAgoText, trendIcon, type MuscleRead } from './muscleVolumeModel'
+import { daysAgo } from '../../../../shared/utils/dayWords'
+import { periodWord } from '../../../../shared/utils/periodWord'
 
 /** One selected muscle: status, plain guidance, cues, exercises and days. */
 export function MuscleDetailCard({ read, windowDays, priorHasData }: {
@@ -72,7 +74,7 @@ export function MuscleDetailCard({ read, windowDays, priorHasData }: {
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-meta">
           <span className="flex items-center gap-1 text-fg-2">
-            trained <strong className="tabular-nums text-fg">{sessions}×</strong> in {windowDays}d
+            trained <strong className="tabular-nums text-fg">{sessions}×</strong> in {periodWord(windowDays)}
             <InfoBubble><p>Days you <strong>directly</strong> trained this muscle (~{freqPerWeek.toFixed(1)}/week). Days it only assisted another lift aren't counted here. Same weekly sets usually feel better split over 2 days — frequency distributes volume, it isn't a growth multiplier by itself.</p></InfoBubble>
           </span>
           {priorHasData ? (trend && (
@@ -86,7 +88,7 @@ export function MuscleDetailCard({ read, windowDays, priorHasData }: {
           {daysSince != null && (
             <span data-tone={daysSince > 7 ? 'warn' : undefined} className={`flex items-center gap-1 ${daysSince > 7 ? 'tone-text' : 'text-fg-muted'}`}>
               {daysSince > 7 && <Clock className="h-3 w-3" aria-hidden />}
-              last trained {daysSince === 0 ? 'today' : `${daysSince}d ago`}
+              last trained {daysAgo(daysSince)}
             </span>
           )}
         </div>

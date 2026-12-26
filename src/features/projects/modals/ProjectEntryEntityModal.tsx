@@ -58,7 +58,7 @@ function EntrySheet({ block, entry, siblings, onClose }: {
   const needsTitle = block.kind !== 'table' && block.kind !== 'log'
   const problem = block.kind === 'table' ? cellErrors[0] ?? null
     : block.kind === 'links' && urlBad ? 'A link starts with https://'
-    : needsTitle && !title.trim() ? 'It needs a title.'
+    : needsTitle && !title.trim() ? 'Give it a name'
     : block.kind === 'log' && !title.trim() && !body.trim() ? 'Write what happened.'
     : null
 

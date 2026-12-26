@@ -276,7 +276,7 @@ export function FootballMatchModal({ request, onClose }: EntityModalProps<'footb
             <div className="flex flex-col items-center text-center">
               {scoreText(m)
                 ? <span className={cx('text-kpi tabular-nums', m.state === 'in' ? 'text-success' : 'text-fg')}>{scoreText(m)}</span>
-                : <span className="text-head tabular-nums text-fg">{m.timeValid ? time : '–'}</span>}
+                : <span className="text-head tabular-nums text-fg">{m.timeValid ? time : '—'}</span>}
               <span className="text-meta text-fg-muted">
                 {m.state === 'in' ? <span className="text-success">{m.clock || 'Live'}</span>
                   : m.state === 'post' ? 'Full time'

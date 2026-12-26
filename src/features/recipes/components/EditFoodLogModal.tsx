@@ -178,7 +178,7 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
       Object.assign(patch, { quantity: amount, unit: 'serving', ...recipeSnapshot(recipe, amount) })
       name = recipe.title
     } else {
-      if (!title.trim()) { toast.error('Enter a name'); return }
+      if (!title.trim()) { toast.error('Give it a name'); return }
       Object.assign(patch, { custom_title: title.trim(), ...macros })
       name = title.trim()
     }

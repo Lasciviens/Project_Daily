@@ -174,13 +174,13 @@ function WhatSearch({ name, recipes, foods, onPick }: {
       key: `f:${x.id}`, source: { kind: 'food', id: x.id } as Source, label: x.name,
       meta: ['Food', x.calories != null && `${num(Math.round(x.calories))} kcal / 100 ${amountUnit(x.unit)}`].filter(Boolean).join(' · '),
     }))
-    return [...r, ...f, { key: 'c', source: { kind: 'custom', title: q }, label: `“${q}”`, meta: 'As a one-off line — no ingredient saved' }]
+    return [...r, ...f, { key: 'c', source: { kind: 'custom', title: q }, label: `“${q}”`, meta: 'As a one-off line — no food saved' }]
   }, [recipes, foods, query])
 
   return (
     <Combobox value={null as Option | null} by="key" onChange={o => { if (o) onPick(o.source) }} onClose={() => setQuery('')}>
       <ComboboxInput
-        aria-label="What is planned" placeholder="Search a recipe or food, or type a meal…" autoComplete="off"
+        aria-label="What is planned" placeholder="Search a recipe or food, or type a meal" autoComplete="off"
         displayValue={() => name}
         onChange={e => setQuery(e.target.value)}
         className="input w-full font-semibold"

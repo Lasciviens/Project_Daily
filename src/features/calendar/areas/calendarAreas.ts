@@ -122,7 +122,7 @@ export function readCalendarSettings(raw: unknown): CalendarSettings {
 
 /** What a saved choice is checked against in the form (the same limits readCalendarPrefs applies). */
 export function areaProblem(a: CalendarArea): string | null {
-  if (!a.name.trim()) return 'Give the calendar a name'
+  if (!a.name.trim()) return 'Give it a name'
   if (a.name.trim().length > NAME_MAX) return `A name is at most ${NAME_MAX} characters`
   if ([...a.emoji.trim()].length > EMOJI_MAX) return 'Use one emoji (or none)'
   if (!/^#[0-9a-f]{6}$/i.test(a.color)) return 'Pick a colour'

@@ -63,7 +63,7 @@ export default function QuickNotesWidget() {
         value={content}
         onChange={e => handleChange(e.target.value)}
         disabled={!initialized && !isError}
-        placeholder="Jot something down…"
+        placeholder="Jot something down"
         aria-label="Work notes"
         className="input min-h-[8rem] resize-y"
       />

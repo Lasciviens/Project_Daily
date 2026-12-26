@@ -113,11 +113,11 @@ const isRpeList = (v: RpeInput): v is readonly (number | null | undefined)[] => 
 
 /** " @ RPE 8" for a rated set; '' when nothing was rated. Several sets written
  *  as one group read " @ RPE 8/9/10" in set order (" @ RPE 9" when all were
- *  the same), and an unrated set inside a partly rated group shows "–". */
+ *  the same), and an unrated set inside a partly rated group shows "—". */
 export function rpeSuffix(rpe: RpeInput): string {
   const list = isRpeList(rpe) ? rpe : [rpe]
   if (!list.some(hasRpe)) return ''
-  const texts = list.map(v => (hasRpe(v) ? formatRpe(v) : '–'))
+  const texts = list.map(v => (hasRpe(v) ? formatRpe(v) : '—'))
   return ` @ RPE ${new Set(texts).size === 1 ? texts[0] : texts.join('/')}`
 }
 

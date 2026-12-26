@@ -404,8 +404,8 @@ const MEAL_WORDS: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lun
 const BASIS_WORDS: Record<string, string> = { preset: 'Your own saved preset (exact figures)', recipe: 'Your own recipe (per serving)', diary: 'Your earlier diary line (one portion)', estimate: 'Estimate (the AI\'s, no database value)' }
 const SOURCE_WORDS: Record<string, string> = { yours: 'your foods', kassalapp: 'Kassalapp', openfoodfacts: 'Open Food Facts' }
 const FIGURE_LABELS: Record<string, string> = { title: 'Title', calories: 'Calories', protein_g: 'Protein', carbs_g: 'Carbs', fat_g: 'Fat' }
-/** A stored figure as the card shows it: the saved number itself (two decimals at most, as the database keeps a food line), or "–" when empty. */
-const figure = (key: string, v: unknown): string => (key === 'title' ? `“${typeof v === 'string' ? v : ''}”` : typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 100) / 100} ${key === 'calories' ? 'kcal' : 'g'}` : '–')
+/** A stored figure as the card shows it: the saved number itself (two decimals at most, as the database keeps a food line), or "—" when empty. */
+const figure = (key: string, v: unknown): string => (key === 'title' ? `“${typeof v === 'string' ? v : ''}”` : typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 100) / 100} ${key === 'calories' ? 'kcal' : 'g'}` : '—')
 /** A food line's figures from a database are the grams eaten (the saved row says so: quantity grams, unit g). */
 const inGrams = (args: Record<string, unknown>) => args.basis === 'yours' || args.basis === 'kassalapp' || args.basis === 'openfoodfacts'
 

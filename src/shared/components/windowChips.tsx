@@ -92,7 +92,7 @@ export function WindowChips({ value, onChange, className }: {
           type="button"
           onClick={() => setPickerOpen(o => !o)}
           className={`${CHIP_BASE} ${isCustom ? CHIP_ON : CHIP_OFF}`}
-        >Pick dates…</button>
+        >Pick dates</button>
         {hasValue && (
           <button
             type="button"

@@ -152,7 +152,7 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
   const known = useKnownSearchTotal(type, words)
   const everywhere = { icon: <Search />, tip: `Search all ${type === 'all' ? 'movies and shows' : TYPE_NOUN[type]} on TMDB for ${quoted(words)}`, onClick: onEverywhere }
   return (
-    <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-3 sm:p-5">
+    <section ref={root} aria-label="Library" className="card @container flex flex-col gap-3 p-4 sm:p-5">
       <LibraryBar
         type={type} onType={onType} found={hits} total={titles.length} words={words} onWords={onWords} onClearWords={onClearWords}
         status={status} counts={counts} onStatus={s => onPlace(p => ({ ...p, status: s }))}

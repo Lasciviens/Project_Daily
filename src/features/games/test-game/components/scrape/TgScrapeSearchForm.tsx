@@ -88,7 +88,7 @@ export function TgScrapeSearchForm({ form, onChange, onSearch, searching, hasTar
 
   return (
     <form
-      className="card flex flex-col gap-3 p-3 sm:p-4"
+      className="card flex flex-col gap-3 p-4 sm:p-5"
       onSubmit={e => { e.preventDefault(); onSearch() }}
       aria-label="Search ScreenScraper"
     >

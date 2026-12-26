@@ -61,7 +61,7 @@ function KeyDatesForm({ stored }: { stored: KeyDates | null }) {
         <label className="flex flex-col items-start">
           <span className="field-label">Last 4</span>
           <input className="input w-20 font-mono" value={hint} maxLength={4} autoComplete="off" spellCheck={false}
-            aria-label="Last 4: the key's last 4 characters (optional, to tell keys apart)" placeholder="optional"
+            aria-label="Last 4: the key's last 4 characters (optional, to tell keys apart)" placeholder="Optional"
             onChange={e => setHint(e.target.value.slice(0, 4))} />
         </label>
       </div>

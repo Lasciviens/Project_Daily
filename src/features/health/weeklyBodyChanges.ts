@@ -127,7 +127,7 @@ export function buildWeeklyChanges(series: WeeklySeries, weeks: readonly string[
 }
 
 /** The rows from the week of the first reading on — weeks before anything was
- *  measured aren't gaps, so a year view doesn't open with months of "–".
+ *  measured aren't gaps, so a year view doesn't open with months of "—".
  *  `first` is the earliest reading in any column, `dropped` the rows cut. */
 export function sinceFirstReading(rows: readonly WeekRow[], series: WeeklySeries): { rows: WeekRow[]; first: string | null; dropped: number } {
   let first: string | null = null

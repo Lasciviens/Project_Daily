@@ -2,23 +2,10 @@
 // grouped by competition, a table's qualification zones as tones, the follow
 // filter and the "+ Follow" suggestions. Pure; checked by
 // scripts/verify-football-model.cjs.
-import { formatWeekdayDate } from '../../shared/utils/dateFormat'
 import type { Tone } from '../../shared/ui'
 import { osloParts, type FbMatch, type FbStandingRow, type FbTable } from './footballModel'
 import type { FootballFollow, NewFollowInput } from './types'
 
-/** "Today", "Tomorrow", "Yesterday", else "Wed 21.10.2026". `today` is YYYY-MM-DD. */
-export function dayLabel(date: string, today: string): string {
-  const shift = (d: string, n: number) => {
-    const [y, m, day] = d.split('-').map(Number)
-    const x = new Date(Date.UTC(y, m - 1, day + n))
-    return x.toISOString().slice(0, 10)
-  }
-  if (date === today) return 'Today'
-  if (date === shift(today, 1)) return 'Tomorrow'
-  if (date === shift(today, -1)) return 'Yesterday'
-  return formatWeekdayDate(date)
-}
 
 export interface LeagueGroup {
   league: string

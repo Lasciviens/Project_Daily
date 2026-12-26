@@ -65,7 +65,7 @@ export function CategoryPicker({ categories, value, onChange, newValue, sub, cla
             {moreTops.map(n => <option key={n} value={`${SUGGESTED}${n}`}>{n}</option>)}
           </optgroup>
         )}
-        {newValue && <option value={newValue}>+ New category…</option>}
+        {newValue && <option value={newValue}>+ New category</option>}
       </Select>
       {sub ?? <Select value={value.subId} aria-label="Subcategory" disabled={!top && !suggestedTop} className={select}
         onChange={e => onChange({ topId: value.topId, subId: e.target.value })}>
@@ -76,7 +76,7 @@ export function CategoryPicker({ categories, value, onChange, newValue, sub, cla
             {moreSubs.map(n => <option key={n} value={`${SUGGESTED}${n}`}>{n}</option>)}
           </optgroup>
         )}
-        {newValue && top && <option value={newValue}>+ New subcategory…</option>}
+        {newValue && top && <option value={newValue}>+ New subcategory</option>}
       </Select>}
       {asking && allCount > 0 && (
         <div className="col-span-full flex items-center gap-2">

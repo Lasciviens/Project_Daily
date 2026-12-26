@@ -49,7 +49,7 @@ export function ImportProviderButton({ library, source, games }: {
         updated ? `${updated} refreshed` : null,
         promoted ? `${promoted} now playing` : null,
       ].filter(Boolean)
-      toast.success(bits.length ? `${bits.join(' · ')} ✓` : 'Already up to date ✓')
+      toast.success(bits.length ? bits.join(' · ') : 'Already up to date')
       qc.invalidateQueries({ queryKey: ['games'] })
     } catch (e) {
       toast.dismiss(tid)

@@ -13,6 +13,7 @@ import type { HealthRange } from './sectionTypes'
 import { SectionCard } from './sectionKit'
 import { fmtDayMonth } from './healthFormat'
 import { FoldRow } from '../../training/components/FoldRow'
+import { daysAgo } from '../../../shared/utils/dayWords'
 
 // Cardio fitness, led by VO₂ max — deliberately NOT a hero tile (owner
 // correction): Apple only estimates it on outdoor walks, runs and hikes, it
@@ -55,7 +56,7 @@ export function CardioFitnessSection({ range, extras = true }: { range: HealthRa
                 {latest.value.toFixed(1)}<span className="text-body font-normal text-fg-muted"> ml/kg/min</span>
               </p>
               <p className="text-meta text-fg-muted">
-                {fmtDayMonth(latest.date)} · {ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`}
+                {fmtDayMonth(latest.date)} · {daysAgo(ago ?? 0)}
                 {ex && <> · watch error about ± 7 ({ex.watchBand.low.toFixed(1)}–{ex.watchBand.high.toFixed(1)})</>}
               </p>
             </div>

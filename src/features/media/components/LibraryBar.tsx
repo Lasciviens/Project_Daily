@@ -44,7 +44,7 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
     // Above the covers, for the search's recent chips.
     <div className="relative z-10 flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">
-        <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholders={[...(total ? [`Search ${n(total)} ${noun}…`] : []), `Search ${noun}…`, 'Search…']} />
+        <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholders={[...(total ? [`Search ${n(total)} ${noun}`] : []), `Search ${noun}`, 'Search']} />
         <MediaTypeSwitch value={type} onChange={onType} counts={found} tight />
         <IconButton bordered label="Pick for me — open one of the titles shown (R)" disabled={!onRandom} onClick={onRandom} className={cx(LIST_ICON, 'disabled:opacity-50 @[40rem]:order-last')}><Dices aria-hidden /></IconButton>
       </div>

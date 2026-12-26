@@ -86,7 +86,7 @@ const isOneOf = <T extends string>(list: readonly T[], v: string): v is T => (li
  *  never also listed as an "other" muscle; duplicates are dropped. */
 export function customExercisePayload(form: CustomExerciseForm): { payload: CustomExercisePayload } | { error: string } {
   const title = form.title.trim()
-  if (!title) return { error: 'Give the exercise a name.' }
+  if (!title) return { error: 'Give it a name' }
   if (title.length > HEVY_TITLE_MAX) return { error: `Keep the name to ${HEVY_TITLE_MAX} characters.` }
   if (!isOneOf(HEVY_EXERCISE_TYPES, form.exerciseType)) return { error: 'Pick how the exercise is logged.' }
   if (!isOneOf(HEVY_EQUIPMENT, form.equipment)) return { error: 'Pick the equipment.' }
@@ -101,7 +101,7 @@ export function customExercisePayload(form: CustomExerciseForm): { payload: Cust
 /** A routine folder's title, or the thing to fix. */
 export function routineFolderTitle(raw: string): { title: string } | { error: string } {
   const title = raw.trim()
-  if (!title) return { error: 'Give the folder a name.' }
+  if (!title) return { error: 'Give it a name' }
   if (title.length > HEVY_TITLE_MAX) return { error: `Keep the name to ${HEVY_TITLE_MAX} characters.` }
   return { title }
 }

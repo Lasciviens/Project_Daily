@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useId, useRef, useState } from 'react'
 import { ScanBarcode, Sparkles } from 'lucide-react'
-import { Card, IconButton, SwitchLine } from '../../../../shared/ui'
+import { Card, IconButton, SwitchLine, Spinner } from '../../../../shared/ui'
 import { AddLine } from '../../../../shared/components/AddLine'
 import { toast } from '../../../../app/store'
 import { BarcodeScanner } from '../../../recipes/components/BarcodeScanner'
@@ -77,7 +77,7 @@ export function QuickAdd({ stores }: { stores: readonly string[] }) {
         extras={<>
           <IconButton bordered label="Scan a barcode" onClick={() => setScanOpen(true)} disabled={looking} aria-busy={looking || undefined}>
             {looking
-              ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+              ? <Spinner />
               : <ScanBarcode aria-hidden />}
           </IconButton>
           <IconButton bordered label="Sort out a list with AI" onClick={() => setSortOpen(true)}>

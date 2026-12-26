@@ -7,6 +7,7 @@ import { Truncate } from '../../../shared/ui'
 import { useTraktCalendar } from '../trakt/useTraktExtras'
 import { showsEpisodes } from '../libraryModel'
 import { BookmarkToggle } from './BookmarkToggle'
+import { inDays, upperFirst } from '../../../shared/utils/dayWords'
 
 interface Props {
   movieEntries: UserMovieEntry[]
@@ -132,7 +133,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
                   data-tone={item.daysAway <= 7 ? 'warn' : undefined}
                   className={`shrink-0 text-meta font-semibold tabular-nums ${item.daysAway <= 7 ? 'tone-text' : 'text-fg-muted'}`}
                 >
-                  {item.daysAway <= 0 ? 'Today' : item.daysAway === 1 ? 'Tomorrow' : `${item.daysAway}d`}
+                  {upperFirst(inDays(item.daysAway))}
                 </span>
               </button>
               {item.release && <BookmarkToggle look="icon" film={{ tmdbId: item.tmdbId, title: item.title, posterPath: item.poster, releaseDate: item.release }} />}

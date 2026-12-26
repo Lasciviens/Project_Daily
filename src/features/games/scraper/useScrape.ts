@@ -33,7 +33,7 @@ export function useScrapePrefs() {
   const query = useQuery({ queryKey: SS_KEYS.prefs, queryFn: fetchScrapePrefs, placeholderData: defaultPrefs(), staleTime: 5 * 60_000 })
   const save = useMutationWithFeedback<SsPrefs, SsPrefs, { prev?: SsPrefs }>({
     action: 'save_screenscraper_prefs',
-    successMessage: 'Scrape settings saved ✓',
+    successMessage: 'Scrape settings saved',
     mutationFn: saveScrapePrefs,
     onMutate: async (next) => {
       await qc.cancelQueries({ queryKey: SS_KEYS.prefs })
@@ -155,7 +155,7 @@ function undoFeedback(r: UndoResponse) {
   if (r.status === 'no_journal') { toast.warning(r.message ?? 'There is no record of what to undo.'); return }
   const reasons = [...new Set((r.skipped ?? []).map(s => s.reason))]
   if (!r.reverted) { toast.warning(`Nothing was undone${reasons.length ? ` — ${reasons.join('; ')}` : ''}`); return }
-  toast.success(`Undone ✓ (${r.reverted} game${r.reverted === 1 ? '' : 's'})${reasons.length ? ` — ${reasons.join('; ')}` : ''}`)
+  toast.success(`Undone · ${r.reverted} game${r.reverted === 1 ? '' : 's'}${reasons.length ? ` — ${reasons.join('; ')}` : ''}`)
 }
 
 /** Applies one chosen entry. The caller shows the outcome; failures toast here. */

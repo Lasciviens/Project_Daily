@@ -1,4 +1,4 @@
-import { Ban, Check, Clock3, EyeOff, ListVideo, Play, type LucideIcon } from 'lucide-react'
+import { Ban, Check, Clock, EyeOff, ListVideo, Play, type LucideIcon } from 'lucide-react'
 import { STATUS_TEXT, effectiveStatus, formatRating, platformInfo, ratingOf, type TgGame, type TgStatusFilter } from '../testGameModel'
 import type { PlayStatus } from '../../types'
 
@@ -7,7 +7,7 @@ import type { PlayStatus } from '../../types'
 
 /** A status's icon, on a cover and in Stats: the one Media and Books draw for the same state (never a plus, a cross or a heart). */
 export const STATUS_ICON: Record<PlayStatus, LucideIcon> = {
-  playing: Play, completed: Check, backlog: Clock3, wishlist: ListVideo, dropped: Ban, hidden: EyeOff,
+  playing: Play, completed: Check, backlog: Clock, wishlist: ListVideo, dropped: Ban, hidden: EyeOff,
 }
 
 export function statusLabel(status: string | null | undefined): string {

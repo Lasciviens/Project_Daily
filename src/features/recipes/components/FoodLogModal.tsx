@@ -328,7 +328,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
         <span className="min-w-0 flex-1">
           <Truncate className="text-body font-medium text-accent-700">{`Plan “${quickParsed.title}” as typed`}</Truncate>
           <span className="block text-meta text-fg-muted tabular-nums">
-            {quickParsed.kcal != null ? `A one-off line · ${num(quickParsed.kcal)} kcal` : 'A one-off line — no ingredient saved'}
+            {quickParsed.kcal != null ? `A one-off line · ${num(quickParsed.kcal)} kcal` : 'A one-off line — no food saved'}
           </span>
         </span>
       </button>
@@ -380,7 +380,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
               })}
               {saveMealOpen && (
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
-                  <input value={mealName} onChange={e => setMealName(e.target.value)} placeholder="Meal name…" aria-label="Meal name"
+                  <input value={mealName} onChange={e => setMealName(e.target.value)} placeholder="Meal name" aria-label="Meal name"
                     className="input min-w-0 flex-1" />
                   <span className="shrink-0 text-meta text-fg-muted">makes</span>
                   <input value={mealServings} onChange={e => setMealServings(sanitizeDecimal(e.target.value))} inputMode="numeric"
@@ -480,7 +480,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
           {!quickFirst && !exactLibraryHit && customEntry}
           <button type="button" onClick={() => openNewFood({ name: quickParsed.title })} className="row row-interactive min-h-[52px] px-1 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-dashed border-accent-500/50 text-accent-600"><Plus className="h-4 w-4" aria-hidden /></span>
-            <span className="text-body text-accent-700">Save “{quickParsed.title}” as an ingredient (per 100g)…</span>
+            <span className="text-body text-accent-700">Save “{quickParsed.title}” as a food (per 100 g)</span>
           </button>
         </div>
       ) : (
@@ -566,7 +566,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
               <div>
                 <p className="mb-2 text-3xl">🍽️</p>
                 <p className="text-body text-fg-muted">Search a food above, scan a barcode,</p>
-                <p className="text-body text-fg-muted">or create your first ingredient.</p>
+                <p className="text-body text-fg-muted">or create your first food.</p>
               </div>
             </div>
           )}

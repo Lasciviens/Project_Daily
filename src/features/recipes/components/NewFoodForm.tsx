@@ -59,7 +59,7 @@ export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to m
     <div className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3.5">
       <div className="flex items-center gap-2">
         {p?.image_url && <FoodThumb name={name} imageUrl={p.image_url} size={36} />}
-        <p className="text-meta font-semibold text-accent-700">New ingredient · per 100g (one-time — reusable forever)</p>
+        <p className="text-meta font-semibold text-accent-700">New food · per 100 g (one-time — reusable forever)</p>
       </div>
       {/* Open Food Facts' scores for the product under review: shown here only, never saved with the food. */}
       <FoodScoreBadges scores={p?.scores} />

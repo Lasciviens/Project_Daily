@@ -178,7 +178,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
     const tid = toast.loading('Parsing recipe with AI…')
     try {
       applyParsedRecipe(await parseRecipeText(pasteText))
-      toast.dismiss(tid); toast.success('Parsed ✓ — review before saving')
+      toast.dismiss(tid); toast.success('Parsed — review before saving')
       setPasteOpen(false); setPasteText('')
     } catch (err) {
       toast.dismiss(tid); toast.error((err as Error).message ?? 'Failed to parse')
@@ -196,7 +196,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
       applyParsedRecipe(parsed)
       setSourceUrl(urlInput.trim())
       // A page that carries its recipe as structured data is read without AI: say so.
-      toast.dismiss(tid); toast.success(parsed.usedAi ? 'Parsed ✓ — review before saving' : 'Read from the page, no AI used ✓ — review before saving')
+      toast.dismiss(tid); toast.success(parsed.usedAi ? 'Parsed — review before saving' : 'Read from the page, no AI used — review before saving')
       setPasteOpen(false); setUrlInput('')
     } catch (err) {
       toast.dismiss(tid); toast.error((err as Error).message ?? 'Failed to fetch/parse URL')
@@ -221,7 +221,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
       setCarbs(values.carbs_g?.toString() ?? '')
       setFat(values.fat_g?.toString() ?? '')
       setSugar(values.sugar_g?.toString() ?? '')
-      toast.dismiss(tid); toast.success(`${summary} ✓ — adjust if needed`)
+      toast.dismiss(tid); toast.success(`${summary} — adjust if needed`)
     } catch (err) {
       toast.dismiss(tid); toast.error((err as Error).message ?? 'Failed to estimate')
     } finally {
@@ -230,7 +230,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   }
 
   async function handleSave() {
-    if (!title.trim()) { toast.error('Title is required'); return }
+    if (!title.trim()) { toast.error('Give it a name'); return }
     const input = {
       title, description: description.trim() || null, servings: wholePortions(servings),
       serving_label: cleanServingLabel(servingLabel),
@@ -313,7 +313,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
             {pasteMode === 'text' ? (
               <>
                 <p className="text-meta text-accent-700">Paste a recipe (from anywhere) — AI fills in the title, servings, ingredients, instructions and a rough macro estimate (translated to Turkish).</p>
-                <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={5} placeholder="Paste recipe text here…"
+                <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={5} placeholder="Paste recipe text here"
                   aria-label="Recipe text" className="input resize-none" />
                 <div className="flex gap-2">
                   <Button variant="ghost" block onClick={() => setPasteOpen(false)}>Cancel</Button>
@@ -391,7 +391,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
 
         <div>
           <label htmlFor="rm-instructions" className="field-label">Instructions</label>
-          <textarea id="rm-instructions" value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="One step per line…" rows={4}
+          <textarea id="rm-instructions" value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="One step per line" rows={4}
             className="input resize-none" />
         </div>
 
@@ -457,7 +457,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
               <p className="mt-1.5 text-meta text-fg-muted">
                 {preview?.contributed
                   ? preview.skipped > 0 ? `Computed from linked ingredients — ${preview.skipped} skipped (link them and use g/ml to include).` : 'Computed live from linked ingredients.'
-                  : 'Link ingredients above to a library entry (with a g/ml quantity) to compute macros automatically.'}
+                  : 'Link ingredients above to a food (with a g/ml quantity) to compute macros automatically.'}
               </p>
               {(() => {
                 if (!preview?.contributed) return null
@@ -502,7 +502,7 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
   const [saving,   setSaving]   = useState(false)
 
   async function handleCreate() {
-    if (!name.trim()) { toast.error('Name is required'); return }
+    if (!name.trim()) { toast.error('Give it a name'); return }
     setSaving(true)
     try {
       await onCreate({
@@ -519,7 +519,7 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
 
   return (
     <div className="ml-[3.75rem] flex flex-col gap-1.5 rounded-row border border-accent-500/25 bg-accent-50 p-2.5">
-      <p className="text-meta font-semibold text-accent-700">New library ingredient — macros per 100{unit || 'g'}</p>
+      <p className="text-meta font-semibold text-accent-700">New food — macros per 100 {unit || 'g'}</p>
       <div className="flex gap-1.5">
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" className="input flex-1 px-2" />
         <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="Unit" aria-label="Unit" className="input w-14 px-2 text-center" />

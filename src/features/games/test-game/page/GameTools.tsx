@@ -18,7 +18,7 @@ export function GameTools({ tool, lib }: { tool: GameTool; lib: TestGameLibrary 
     const content: ReactNode = tool === 'steam'
       ? <ErrorBoundary label="Steam" action="test_game_steam_tab"><SteamTab /></ErrorBoundary>
       : <ErrorBoundary label="PlayStation" action="test_game_psn_tab"><PlayStationTab /></ErrorBoundary>
-    return <section className="card p-3 sm:p-5">{content}</section>
+    return <section className="card p-4 sm:p-5">{content}</section>
   }
   if (lib.isError) return <section className="card"><LibraryFailed lib={lib} /></section>
   if (lib.isLoading) return <SkeletonTab />

@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react'
+import { differenceInCalendarDays } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { Gamepad2 } from 'lucide-react'
@@ -17,6 +18,7 @@ import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
 import { EmptyState, RefreshButton, SwitchLine } from '../../../shared/ui'
+import { daysAgo } from '../../../shared/utils/dayWords'
 
 // Steam integration — read-only proxy through the `steam-api` edge function
 // (personal Web API key + SteamID64 in Vault). Everything about the user is a
@@ -38,13 +40,7 @@ const SORTS: readonly SortChoice<SortKey>[] = [
 ]
 
 function relativeDay(unix?: number): string | null {
-  if (!unix) return null
-  const days = Math.floor((Date.now() - unix * 1000) / 86_400_000)
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 30) return `${days}d ago`
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`
-  return `${Math.floor(days / 365)}y ago`
+  return unix ? daysAgo(differenceInCalendarDays(new Date(), new Date(unix * 1000))) : null
 }
 
 function NotConfigured() {
@@ -225,7 +221,7 @@ export function SteamTab() {
       {(owned.data?.games.length ?? 0) > 0 && (
         <>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <ListSearch name="steam-games" label="Search games" placeholder="Search games…" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
+            <ListSearch name="steam-games" label="Search games" placeholder="Search games" value={search} onChange={setSearch} className="min-w-[9rem] max-w-xs flex-1" />
             <SortPick value={sort} options={SORTS} onChange={setSort} />
             {/* Only offered once something is actually hidden: a toggle that
                 would change nothing is noise. */}

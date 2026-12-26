@@ -48,7 +48,7 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
   const share = (n: number) => `${Math.min(100, (n / Math.max(1, c.total)) * 100)}%`
 
   return (
-    <section aria-label="Fix all" className="card @container flex flex-col gap-3 p-3 sm:p-4">
+    <section aria-label="Fix all" className="card @container flex flex-col gap-3 p-4 sm:p-5">
       <header className="flex items-center gap-2">
         <h2 className="shrink-0 text-lead font-semibold text-fg">Fix all</h2>
         <TonePill tone={state.tone}><ToneDot tone={state.tone} />{state.label}</TonePill>

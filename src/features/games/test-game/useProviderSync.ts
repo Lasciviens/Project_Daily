@@ -31,8 +31,8 @@ function summary(library: SyncProvider, r: SyncResult, auto: boolean): string | 
   // `updated` counts every row already in the library, so the daily run speaks
   // only when games were added or moved to Playing.
   const bits = [r.imported ? `${r.imported} added` : null, !auto && r.updated ? `${r.updated} refreshed` : null, r.promoted ? `${r.promoted} now playing` : null].filter(Boolean)
-  if (auto) return bits.length ? `${PROVIDER_NAME[library]} daily sync: ${bits.join(' · ')} ✓` : undefined
-  return bits.length ? `${PROVIDER_NAME[library]}: ${bits.join(' · ')} ✓` : `${PROVIDER_NAME[library]} is up to date ✓`
+  if (auto) return bits.length ? `${PROVIDER_NAME[library]} daily sync: ${bits.join(' · ')}` : undefined
+  return bits.length ? `${PROVIDER_NAME[library]}: ${bits.join(' · ')}` : `${PROVIDER_NAME[library]} is up to date`
 }
 
 /** One write path for both the Sync button and the daily auto-sync. */

@@ -82,7 +82,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
 
         {!newStop && (
           <>
-            <StopSearchInput placeholder="Search any stop…" onSelect={setNewStop} stopsOnly={!includeAddresses} />
+            <StopSearchInput placeholder="Search any stop" onSelect={setNewStop} stopsOnly={!includeAddresses} />
             <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
               Include addresses (for trip planning — no live departures)
             </SwitchLine>

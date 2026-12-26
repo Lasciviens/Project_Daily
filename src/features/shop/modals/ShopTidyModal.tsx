@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { FormFooter, Button, Truncate } from '../../../shared/ui'
+import { FormFooter, Button, Truncate, Spinner } from '../../../shared/ui'
 import { costNote } from '../../ai/claude/featureRules'
 import { useClaudeDescribe } from '../../ai/claude/hooks/useClaude'
 import { useShopCategories, useShopItems } from '../hooks/useShop'
@@ -133,7 +133,7 @@ export function ShopTidyModal({ request, onClose }: EntityModalProps<'shop-tidy'
         )}
         {running && (
           <p role="status" className="flex items-center gap-2 text-body text-fg-muted">
-            <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin" />
+            <Spinner />
             <span className="min-w-0"><Truncate>{step ? `${step.total > 1 ? `${step.done + 1} of ${step.total} · ` : ''}${step.name}` : 'Starting…'}</Truncate></span>
           </p>
         )}

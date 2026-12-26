@@ -45,12 +45,12 @@ eq(A.portionWordOptions([], '2 slices (60 g)').includes('2 slices (60 g)'), true
 eq(A.portionWordOptions([], 'Slice').length, A.PORTION_WORDS.length, 'a saved word in another case is the same choice')
 eq(A.portionWordOptions(['şiş', 'Øse']), ['bar', 'bottle', 'bowl', 'can', 'cup', 'glass', 'handful', 'Øse', 'pack', 'piece', 'plate', 'portion', 'scoop', 'serving', 'şiş', 'slice', 'tablespoon', 'teaspoon'],
   'accents don\'t move a word out of its A–Z place ("Øse" with the o\'s, "şiş" with the s\'s)')
-eq(/\{noneLabel != null && <option value="">\{noneLabel\}<\/option>\}\s*\{words\.map\([^\n]*\n\s*<option value=\{OTHER\}>Other…<\/option>/.test(src('src/features/recipes/components/PortionWordSelect.tsx')), true,
-  'the field: "None" first, the words A–Z, "Other…" last')
+eq(/\{noneLabel != null && <option value="">\{noneLabel\}<\/option>\}\s*\{words\.map\([^\n]*\n\s*<option value=\{OTHER\}>Other<\/option>/.test(src('src/features/recipes/components/PortionWordSelect.tsx')), true,
+  'the field: "None" first, the words A–Z, "Other" last')
 for (const f of ['NewFoodForm.tsx', 'IngredientManager.tsx', 'FoodLogModal.tsx', 'RecipeModal.tsx']) {
   eq(/<PortionWordSelect\b/.test(src(`src/features/recipes/components/${f}`)), true, `${f} picks the portion from the list`)
 }
 eq(/placeholder="Portion label \(1 scoop\)"|placeholder="1 scoop"|placeholder="portion"/.test(['NewFoodForm.tsx', 'IngredientManager.tsx', 'FoodLogModal.tsx', 'RecipeModal.tsx'].map(f => src(`src/features/recipes/components/${f}`)).join('\n')), false,
-  'no portion is typed by hand anywhere any more (Other… still takes a new word)')
+  'no portion is typed by hand anywhere any more (Other still takes a new word)')
 
 console.log(`verify-food-log-times: ${n} checks passed`)

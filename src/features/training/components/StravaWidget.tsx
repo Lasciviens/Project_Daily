@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { RefreshCw, Unplug } from 'lucide-react'
 import { useStravaStatus, useSyncStrava, useDisconnectStrava, useConnectStrava } from '../hooks/useTrainingSessions'
 import { buildStravaOAuthUrl } from '../api/stravaApi'
-import { Button, IconButton, Truncate } from '../../../shared/ui'
+import { Button, IconButton, Truncate, Spinner } from '../../../shared/ui'
 import { toast } from '../../../app/store'
 import { STRAVA_CALLBACK_KEYS, STRAVA_ORANGE, parseStravaCallback, takeStravaState } from '../stravaMeta'
 import { StravaLogo } from './StravaIcons'
@@ -51,7 +51,7 @@ export function StravaWidget() {
   if (isLoading || connect.isPending) {
     return (
       <div className="card flex min-h-[44px] items-center gap-2 px-3 py-2 text-meta text-fg-muted">
-        <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        <Spinner />
         {connect.isPending ? 'Connecting to Strava…' : 'Loading…'}
       </div>
     )

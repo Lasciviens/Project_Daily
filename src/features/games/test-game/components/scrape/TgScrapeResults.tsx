@@ -95,7 +95,7 @@ export function TgScrapeResults({ response, searching, error, refused = null, pi
         <p key={i} data-tone="danger" className="tone-soft rounded-row px-3 py-2 text-meta text-danger">{outcomeText(o)}</p>
       ))}
       {list.length === 0 && refused ? null : list.length === 0 ? (
-        <p className="card p-4 text-body text-fg-muted">
+        <p className="card p-4 text-body sm:p-5 text-fg-muted">
           Nothing found. Try a shorter name, set the system to "Any system", or add a CRC/MD5 from the ROM — a hash finds the exact dump even under another name.
         </p>
       ) : (

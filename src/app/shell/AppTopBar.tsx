@@ -31,7 +31,7 @@ export function AppTopBar() {
         className="flex h-10 min-w-[96px] max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-transparent bg-surface px-4 text-left shadow-float dark:border-line text-body text-fg-faint transition-colors duration-100 [@media(hover:hover)]:hover:border-line-strong [@media(pointer:coarse)]:h-11"
       >
         <Search className="h-4 w-4 shrink-0 text-fg-muted" strokeWidth={2} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
+        <span className="min-w-0 flex-1 truncate">Search</span>
         <kbd className="kbd hidden xl:inline-flex">⌘K</kbd>
       </button>
 

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { MenuItem, MenuItems } from '@headlessui/react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Clock, ListChecks, PencilLine, X } from 'lucide-react'
+import { ChevronRight, Clock, ListChecks, NotebookPen, Pencil, X } from 'lucide-react'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { Rolling, Button, Card, CardHeader, IconButton, KeepRoom, RowList, ShowAll, Skeleton, Truncate } from '../../../shared/ui'
 import { RowMenu } from '../../../shared/ui/RowMenu'
@@ -143,7 +143,7 @@ function CheckRow({ check, day, today, onLater }: { check: DayCheck<Dose>; day: 
       <div className="flex items-center gap-0.5 [grid-area:i]">
         <CheckMenu entries={[
           ...(more ? [{ label: 'Open', tip: more.tip, icon: <ChevronRight />, run: more.run }] : []),
-          { label: 'Note', tip: 'Note — answer in your own words', icon: <PencilLine />, run: () => setNoteOpen(o => !o) },
+          { label: 'Note', tip: 'Note — answer in your own words', icon: <NotebookPen />, run: () => setNoteOpen(o => !o) },
         ]} />
         <LaterButton onLater={onLater} />
       </div>
@@ -174,7 +174,7 @@ function NoteRow({ row }: { row: DiaryCheckRow }) {
           <span className="text-meta text-fg-muted">{CHECK_TOPIC[row.check_code]} · your note</span>
           <Truncate as="span" lines={3} className="block whitespace-pre-line">{row.note}</Truncate>
         </p>
-        {!editing && <IconButton size="sm" label="Edit — change your note" onClick={() => setEditing(true)}><PencilLine /></IconButton>}
+        {!editing && <IconButton size="sm" label="Edit — change your note" onClick={() => setEditing(true)}><Pencil /></IconButton>}
       </div>
       {editing && (
         <NoteBox initial={row.note ?? ''} label={`${CHECK_TOPIC[row.check_code]} note`} busy={answer.isPending}

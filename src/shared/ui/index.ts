@@ -1,6 +1,7 @@
 export { cx } from './cx'
 export { Card, CardHeader, SectionLabel } from './Card'
 export { Button, IconButton } from './Button'
+export { Spinner } from './Spinner'
 export { StatTile } from './StatTile'
 export { FormFooter } from './FormFooter'
 export { FoldArrow } from './FoldArrow'

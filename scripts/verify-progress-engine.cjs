@@ -1663,7 +1663,7 @@ console.log('\n== 21. RPE (Hevy) is carried for display only ==')
   const same = buildCanonicalSessions(uniformRows('s', '2026-09-20', 'same', 60, [10, 10, 10]).map(r => ({ ...r, rpe: 9 })), 'same')[0].allSets
   check('21: one RPE for a group rated the same on every set', formatSessionSets(same, 'est1rm', { rpe: true }) === '60 kg × 10/10/10 @ RPE 9')
   const partly = buildCanonicalSessions(repsOnlyRows('p', '2026-09-20', 'po', [8, 8, 6]).map((r, i) => ({ ...r, rpe: [8, null, 10][i] })), 'po')[0].allSets
-  check('21: reps-only, one set unrated — "–" keeps the positions', formatSessionSets(partly, 'reps', { rpe: true }) === '8/8/6 reps @ RPE 8/–/10', formatSessionSets(partly, 'reps', { rpe: true }))
+  check('21: reps-only, one set unrated — "—" keeps the positions', formatSessionSets(partly, 'reps', { rpe: true }) === '8/8/6 reps @ RPE 8/—/10', formatSessionSets(partly, 'reps', { rpe: true }))
   check('21: a target never carries an RPE', formatSetGroups([{ weightKg: 60, quantity: 10 }, { weightKg: 60, quantity: 10 }], 'est1rm') === '60 kg × 10/10')
   check('21: the chart tooltip shows the session\'s RPE', buildExerciseChartRows(ratedSessions, 'est1rm')[2].setsLabel === '62.5 kg × 9/8/8 @ RPE 9.5/10/10')
 }

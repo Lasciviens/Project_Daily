@@ -26,8 +26,8 @@ const TABS: SegmentedOption<Tab>[] = [
   { value: 'today', label: 'Today' },
   { value: 'library', label: 'Library' },
   // Five tabs fit a 393 px phone only with the short names.
-  { value: 'ingredients', label: <><span className="sm:hidden">Foods</span><span className="hidden sm:inline">Ingredients</span></> },
-  { value: 'plan', label: <><span className="sm:hidden">Plan</span><span className="hidden sm:inline">Meal plan</span></> },
+  { value: 'ingredients', label: 'Foods' },
+  { value: 'plan', label: 'Plan' },
   { value: 'insights', label: 'Insights' },
 ]
 

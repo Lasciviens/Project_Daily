@@ -32,7 +32,7 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
   const set = (p: Partial<DealDayInput>) => setV(x => ({ ...x, ...p }))
   const slug = row ? row.slug : dealSlugOf(v.name) ?? ''
   const input: DealDayInput = { ...v, slug }
-  const problem = !row && slug && taken.has(slug) ? 'There is a deal day with that name already' : !v.name.trim() ? 'A deal day needs a name' : dealDayProblem(input)
+  const problem = !row && slug && taken.has(slug) ? 'There is a deal day with that name already' : !v.name.trim() ? 'Give it a name' : dealDayProblem(input)
   const num = (s: string, lo: number, hi: number) => { const n = Number(s.replace(/[^\d-]/g, '')); return Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : lo }
 
   return (

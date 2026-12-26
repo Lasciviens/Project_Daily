@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../shared/hooks/useAuth'
+import { Spinner } from '../shared/ui/Spinner'
 
 interface Props {
   children: React.ReactNode
@@ -16,7 +17,7 @@ export function SessionGuard({ children }: Props) {
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-cream-100">
-        <div className="w-8 h-8 border-2 border-accent-500 border-t-transparent rounded-full animate-spin" />
+        <Spinner className="!h-8 !w-8 text-accent-500" />
       </div>
     )
   }

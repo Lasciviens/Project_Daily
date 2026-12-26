@@ -9,7 +9,7 @@ import { useKoboFeedState } from '../../../books/hooks/useBooks'
 import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../../books/hooks/useLibrary'
 import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../../books/readingAggregate'
 import { BookCover } from '../../../books/components/BookCover'
-import { formatDateTime } from '../../../../shared/utils/dateFormat'
+import { formatDateTime, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 // Reading on the glance board, in the board's boxes: minutes on the viewed day
@@ -52,7 +52,7 @@ export function ReadingCard({ date }: { date: string }) {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : 'That day'}>
+            <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : formatWeekdayDate(date)}>
               <StatValue tone={!unknown && goal > 0 && minutes >= goal ? 'success' : undefined}>{unknown ? '?' : formatDurationMinutes(minutes)}</StatValue>
               <StatNote>{unknown ? 'Not synced yet' : `of ${formatDurationMinutes(goal)}`}</StatNote>
             </StatBox>

@@ -13,11 +13,10 @@ import { PlannedExerciseRows } from './PlannedExerciseRows'
 import { SendToHevy } from './SendToHevy'
 import { ShortVersion } from './ShortVersion'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 function lastDoneText(last: string | null, today: string): string {
-  if (!last) return 'Not trained in the last 6 months'
-  const d = daysBetween(last, today)
-  return d === 0 ? 'Last done today' : d === 1 ? 'Last done yesterday' : `Last done ${d} days ago`
+  return last ? `Last done ${daysAgo(daysBetween(last, today))}` : 'Not done in the last 6 months'
 }
 
 function RoutineExercises({ routine, todayStr }: { routine: HevyRoutine; todayStr: string }) {

@@ -169,7 +169,7 @@ export function DetailsSection({ form, patch, mark, placeMark, daySkipped = fals
       ))}
       {fields.includes('where') && onLeave && (
         <TextRow label="Why" tip="Why: the reason for the leave (optional)" value={form.details.why} max={JOB_REASON_MAX} mark={mark}
-          placeholder="Vacation, sick …" onChange={why => set({ why })} />
+          placeholder="Vacation, sick…" onChange={why => set({ why })} />
       )}
       {fields.includes('in') && !onLeave && (
         <TimeRow label="In" tip="In: when you came to work (HH:MM) — a trip to work fills it" value={form.details.in} mark={mark}
@@ -434,9 +434,9 @@ function EpisodeRow({ initial, shown, mark, onChange }: {
   return (
     <Row label="Episode" mark={mark}>
       <span className="flex items-center gap-1 text-meta text-fg-muted" title={shown.season != null && shown.episode != null ? episodeCode(shown.season, shown.episode) : 'Episode: the whole show, or one episode'}>
-        S<input aria-label="Season" {...typingHints('season', 'none')} inputMode="numeric" maxLength={3} value={s} placeholder="–" className={box}
+        S<input aria-label="Season" {...typingHints('season', 'none')} inputMode="numeric" maxLength={3} value={s} placeholder="—" className={box}
           onChange={ev => { setS(ev.target.value); send(ev.target.value, e) }} />
-        E<input aria-label="Episode" {...typingHints('episode', 'none')} inputMode="numeric" maxLength={4} value={e} placeholder="–" className={box}
+        E<input aria-label="Episode" {...typingHints('episode', 'none')} inputMode="numeric" maxLength={4} value={e} placeholder="—" className={box}
           onChange={ev => { setE(ev.target.value); send(s, ev.target.value) }} />
       </span>
     </Row>

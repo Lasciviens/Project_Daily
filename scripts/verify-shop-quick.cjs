@@ -125,9 +125,9 @@ console.log('\n1 · Buy again: a rhythm from your own ticks')
   const before = B.boughtBefore(items, due)
   check('Bought before keeps the rest, without what Buy again shows', !before.some(b => b.title === 'Coffee' || b.title === 'Milk') && ['Tape', 'Bread', 'Stamps', 'Winter tyres'].every(t => before.some(b => b.title === t)))
   check('nothing bought yet: nothing suggested', B.dueAgain([row({ title: 'Milk' })], TODAY).length === 0 && B.dueAgain([], TODAY).length === 0)
-  check('words: every day, every week, every 3 weeks; yesterday, 17 days ago, 4 weeks ago',
+  check('words: every day, every week, every 3 weeks; yesterday, 17 days ago, 28 days ago',
     B.rhythmWords({ every: 1, since: 1 }) === 'Every day · last bought yesterday' && B.rhythmWords({ every: 7, since: 8 }) === 'Every week · last bought 8 days ago'
-    && B.rhythmWords({ every: 21, since: 17 }) === 'Every 3 weeks · last bought 17 days ago' && B.rhythmWords({ every: 30, since: 28 }) === 'Every 4 weeks · last bought 4 weeks ago')
+    && B.rhythmWords({ every: 21, since: 17 }) === 'Every 3 weeks · last bought 17 days ago' && B.rhythmWords({ every: 30, since: 28 }) === 'Every 4 weeks · last bought 28 days ago')
 }
 
 console.log('\n2 · Where the whole list is cheapest (current prices only)')

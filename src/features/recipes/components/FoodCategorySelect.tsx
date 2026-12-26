@@ -55,7 +55,7 @@ export function FoodCategorySelect({ value, onChange, className }: {
     >
       <option value="">None</option>
       {options.map(c => <option key={c} value={c}>{c}</option>)}
-      <option value={NEW}>New category…</option>
+      <option value={NEW}>New category</option>
     </Select>
   )
 }

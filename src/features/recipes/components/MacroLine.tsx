@@ -2,7 +2,7 @@ import { cx } from '../../../shared/ui/cx'
 import { Rolling } from '../../../shared/ui/Rolling'
 import { MACRO_COLOR } from '../macroColors'
 
-const fmt = (v: number | null | undefined) => (v == null ? '–' : v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10))
+const fmt = (v: number | null | undefined) => (v == null ? '—' : v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10))
 
 /** "● P 42 g  ● C 50 g  ● F 14 g" — one coloured dot per macro, same colours as the rings and bars. */
 export function MacroLine({ protein, carbs, fat, of, className }: {

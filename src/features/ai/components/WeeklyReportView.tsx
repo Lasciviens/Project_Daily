@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { Clapperboard, Compass, Dumbbell, FileText, HeartPulse, ListChecks, Utensils } from 'lucide-react'
+import { Clapperboard, Compass, Dumbbell, FileText, HeartPulse, ListChecks, UtensilsCrossed } from 'lucide-react'
 import { StatTile, TonePill, Truncate, cx } from '../../../shared/ui'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { dealByIndex } from '../../projects/projectBoard'
@@ -16,7 +16,7 @@ import { ReportChartView } from './ReportCharts'
  */
 
 const ICON: Record<ReportSectionKey, ReactNode> = {
-  intro: <FileText />, training: <Dumbbell />, health: <HeartPulse />, food: <Utensils />, tasks: <ListChecks />, coming: <Clapperboard />, next: <Compass />, other: <FileText />,
+  intro: <FileText />, training: <Dumbbell />, health: <HeartPulse />, food: <UtensilsCrossed />, tasks: <ListChecks />, coming: <Clapperboard />, next: <Compass />, other: <FileText />,
 }
 
 /** Two stacks from this view width (rem): a section card needs about 22rem for two tiles a row. */
@@ -44,7 +44,7 @@ function SectionCard({ section }: { section: ReportSectionView }) {
     </div>
   )
   return (
-    <section className="card flex min-w-0 flex-col gap-2.5 p-3.5 @container sm:p-4" aria-label={section.title || 'Summary'}>
+    <section className="card flex min-w-0 flex-col gap-2.5 p-4 @container sm:p-5" aria-label={section.title || 'Summary'}>
       {section.title && (
         <header className="flex items-center gap-2.5">
           <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4">{ICON[section.key]}</span>

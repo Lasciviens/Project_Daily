@@ -8,6 +8,7 @@ import { VOLUME_BANDS, VOLUME_MIN_SETS, volumeBandIdx } from '../../plan/volumeB
 import { balanceTotals, ratioText, readMuscleBalance, type MuscleBalance } from '../../plan/muscleBalance'
 import type { AthleteLimitation } from '../../types.athlete'
 import type { Tone } from '../../../../shared/ui'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 // The body map's aggregation and plain-language copy — no React. The counting and restrictions come from
 // muscleMap.ts (the helpers Training Analysis and the AI coach read); the bands are S18's words from
@@ -181,8 +182,7 @@ const daysBetween = (from: string, to: string) =>
  *  relative-time formatter measured from local midnight read a session
  *  trained yesterday as "2 days ago" late in the evening. */
 export function daysAgoText(day: string, today: string): string {
-  const d = daysBetween(day, today)
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+  return daysAgo(daysBetween(day, today))
 }
 
 export function weeklyOf(ctx: Pick<MuscleReadContext, 'perSlug' | 'weeks'>, slug: string): number {

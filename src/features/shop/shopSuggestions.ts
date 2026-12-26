@@ -13,6 +13,7 @@ import { atTarget, backInStock, BELT, cleanPrice, fakeBefore, lowestIn60, readPr
 import { mixedWords } from './watchWords'
 import type { DealAhead } from './dealDays'
 import type { ShopItem, ShopPriceWatch, ShopSignal, ShopSignalState } from './types'
+import { inDays } from '../../shared/utils/dayWords'
 
 /** A row's kind is its signal (migration 190's allow-list): what Snooze and Got it are kept under. */
 export type LookKind = ShopSignal
@@ -101,11 +102,6 @@ const money = (n: number, currency: string) => formatMoney(Math.round(n), curren
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** A space a line never breaks at. */
 const NBSP = String.fromCharCode(160)
-
-/** "today", "tomorrow", "in 5 days". */
-export function whenWords(daysLeft: number): string {
-  return daysLeft <= 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`
-}
 
 /**
  * The day a snooze from `today` ends (the row comes back that day): a week on, or the day before its deadline
@@ -307,12 +303,12 @@ export function needsALook(items: readonly ShopItem[], inputs: LookInputs, today
           sign: [claim.currency, claim.amount, i.return_by, prot?.until],
           where: prot?.where ? `at${NBSP}${prot.where}` : null,
           facts: prot
-            ? facts(`Claim ${money(claim.amount, claim.currency)}`, `price protection to ${formatDate(prot.until)}`, returnWords, whenWords(due), prot.price ? `now ${money(prot.price.amount, prot.price.currency)}` : readWords(watch, today))
-            : facts(`${money(claim.amount, claim.currency)} cheaper than you paid`, readWords(watch, today), returnWords, whenWords(due)) }, i)
+            ? facts(`Claim ${money(claim.amount, claim.currency)}`, `price protection to ${formatDate(prot.until)}`, returnWords, inDays(due), prot.price ? `now ${money(prot.price.amount, prot.price.currency)}` : readWords(watch, today))
+            : facts(`${money(claim.amount, claim.currency)} cheaper than you paid`, readWords(watch, today), returnWords, inDays(due)) }, i)
       }
       if (!claimed && returnable && left <= RETURN_AHEAD_DAYS) {
         push({ kind: 'return_closing', tone: deadlineTone(left, 'info'), itemId: i.id, action: 'open', daysLeft: left, sign: [i.return_by],
-          facts: facts(`Return by ${formatDate(i.return_by)}`, whenWords(left), paidWords(i)) }, i)
+          facts: facts(`Return by ${formatDate(i.return_by)}`, inDays(left), paidWords(i)) }, i)
       }
     }
     // A price protection nobody checked: one info note to check, when the price now is under what was paid — no
@@ -328,7 +324,7 @@ export function needsALook(items: readonly ShopItem[], inputs: LookInputs, today
       const left = daysBetween(today, i.warranty_until)
       if (left <= COMPLAINT_SOON_DAYS) {
         push({ kind: 'complaint_ending', tone: deadlineTone(left, 'info'), itemId: i.id, action: 'open', daysLeft: left, sign: [i.warranty_until],
-          facts: facts(`Complain by ${formatDate(i.warranty_until)}`, whenWords(left), paidWords(i)) }, i)
+          facts: facts(`Complain by ${formatDate(i.warranty_until)}`, inDays(left), paidWords(i)) }, i)
       }
     }
     const valueAge = valueAgeDays(i, today)
@@ -350,7 +346,7 @@ export function needsALook(items: readonly ShopItem[], inputs: LookInputs, today
       snoozeTo: snoozeUntil(today, deal.running ? null : deal.daysUntil),
       facts: facts(
         deal.running ? 'On now' : formatDate(deal.start),
-        deal.running ? (deal.end > deal.start ? `until ${formatDate(deal.end)}` : null) : whenWords(deal.daysUntil),
+        deal.running ? (deal.end > deal.start ? `until ${formatDate(deal.end)}` : null) : inDays(deal.daysUntil),
         `${plural(watching.length, 'wish', 'wishes')} to watch`,
       ),
     })

@@ -139,7 +139,7 @@ function FoodRow({ ing, eaten, usedIn, editing, onEdit, onDelete }: {
           <MacroWarningBadge result={check} />
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-meta tabular-nums text-fg-2"><strong className="font-semibold text-fg">{ing.calories ?? '–'}</strong> kcal / {per}</span>
+          <span className="text-meta tabular-nums text-fg-2"><strong className="font-semibold text-fg">{ing.calories ?? '—'}</strong> kcal / {per}</span>
           <MacroLine protein={ing.protein_g} carbs={ing.carbs_g} fat={ing.fat_g} />
           {isHighProteinFood(ing)
             ? <TonePill tone="success">{density != null ? `${density} g P / 100 kcal` : 'High protein'}</TonePill>
@@ -147,8 +147,8 @@ function FoodRow({ ing, eaten, usedIn, editing, onEdit, onDelete }: {
         </div>
         {portion && (
           <MetaLine className="text-micro tabular-nums text-fg-muted" items={[
-            `${ing.serving_label || 'Portion'} (${Math.round(portion.grams)} g): ${portion.calories ?? '–'} kcal`,
-            `${portion.protein_g ?? '–'} g protein`,
+            `${ing.serving_label || 'Portion'} (${Math.round(portion.grams)} g): ${portion.calories ?? '—'} kcal`,
+            `${portion.protein_g ?? '—'} g protein`,
           ]} />
         )}
         <MetaLine className="text-micro tabular-nums text-fg-muted" items={[

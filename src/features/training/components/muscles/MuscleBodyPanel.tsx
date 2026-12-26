@@ -1,5 +1,5 @@
 import Body, { type ExtendedBodyPart, type Slug } from 'react-muscle-highlighter'
-import { SegmentedControl } from '../../../../shared/ui'
+import { SegmentedControl, Spinner } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { VOLUME_BANDS } from '../../plan/volumeBands'
 import { useBandColors } from '../muscleBandColors'
@@ -37,7 +37,7 @@ export function MuscleBodyPanel({ side, onSideChange, bodyData, selectedCount, o
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-card bg-scrim/60">
             <span className="flex items-center gap-2 text-meta text-white/80">
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/50 border-t-transparent" />
+              <Spinner className="!h-3 !w-3" />
               Loading your volume…
             </span>
           </div>
@@ -49,7 +49,7 @@ export function MuscleBodyPanel({ side, onSideChange, bodyData, selectedCount, o
         </div>
       </div>
 
-      <div className="card w-full max-w-[340px] p-3">
+      <div className="card w-full max-w-[340px] p-4 sm:p-5">
         <div className="mb-1.5 flex items-center gap-1.5">
           <span className="text-meta font-semibold text-fg-2">Are you training each muscle the right amount?</span>
           <InfoBubble>

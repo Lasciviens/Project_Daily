@@ -62,7 +62,7 @@ export function PortionWordSelect({ value, onChange, ariaLabel, noneLabel, empty
     >
       {noneLabel != null && <option value="">{noneLabel}</option>}
       {words.map(w => <option key={w} value={w}>{w}</option>)}
-      <option value={OTHER}>Other…</option>
+      <option value={OTHER}>Other</option>
     </Select>
   )
 }

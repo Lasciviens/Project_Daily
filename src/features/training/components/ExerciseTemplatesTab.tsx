@@ -21,7 +21,7 @@ function TemplateCard({ t }: { t: HevyExerciseTemplate }) {
   const modal = useEntityModal()
   const muscles = t.secondary_muscle_groups ?? []
   return (
-    <div className="card flex flex-col gap-2 p-3.5">
+    <div className="card flex flex-col gap-2 p-4 sm:p-5">
       <div className="flex items-start gap-2.5">
         <ExerciseThumb title={t.title} templateId={t.id} size={64} />
         <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
@@ -102,7 +102,7 @@ export function ExerciseTemplatesTab() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <ListSearch value={search} onChange={setSearch} label="Search exercises" placeholder="Search exercises…" name="exercise-search" className="min-w-0 flex-1 sm:max-w-md" />
+        <ListSearch value={search} onChange={setSearch} label="Search exercises" placeholder="Search exercises" name="exercise-search" className="min-w-0 flex-1 sm:max-w-md" />
         <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)} className="shrink-0">New exercise</Button>
       </div>
 

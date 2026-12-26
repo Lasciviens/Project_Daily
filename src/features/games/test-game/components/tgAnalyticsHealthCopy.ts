@@ -6,7 +6,8 @@
 
 import type { ScrapeBatchState } from '../testGameStore'
 import { calendarDaysSince, type TgaCoverageField, type TgaCoverageFix, type TgaFreshness } from './tgAnalyticsHealth'
-import { TGA_LIB_COLOR, fmtInt, fmtPct, plural } from './tgAnalyticsFormat'
+import { TGA_LIB_COLOR, fmtPct, plural } from './tgAnalyticsFormat'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 type Lib = TgaFreshness['library']
 
@@ -111,12 +112,7 @@ export function syncDaysAgo(lastSync: string | null, today: number): number | nu
 
 export function syncAgo(lastSync: string | null, today: number): string {
   const d = syncDaysAgo(lastSync, today)
-  if (d == null) return 'No sync recorded'
-  if (d === 0) return 'Last sync today'
-  if (d === 1) return 'Last sync yesterday'
-  if (d < 60) return `Last sync ${fmtInt(d)} days ago`
-  if (d < 730) return `Last sync ${fmtInt(Math.floor(d / 30))} months ago`
-  return `Last sync over ${fmtInt(Math.floor(d / 365))} years ago`
+  return d == null ? 'No sync recorded' : `Last sync ${daysAgo(d)}`
 }
 
 export type TgaSourceTone = 'ok' | 'warn' | 'bad'

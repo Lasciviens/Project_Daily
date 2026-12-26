@@ -65,7 +65,7 @@ export function GamesQueue({ lib, frame, phone }: { lib: TestGameLibrary; frame:
   useReadOnScreen({ root, games: list.visible, active: !lib.isLoading, listKey: list.listKey })
   const waiting = lib.isLoading || (list.visible.length === 0 && lib.providersLoading)
   return (
-    <section ref={root} aria-label="Play queue" className="card @container flex max-w-[72rem] flex-col gap-3 p-3 sm:p-5">
+    <section ref={root} aria-label="Play queue" className="card @container flex max-w-[72rem] flex-col gap-3 p-4 sm:p-5">
       <LibraryBar queue phone={phone} lib={lib} groups={frame.groups} platform={list.platform} counts={list.statusCounts} total={lib.isLoading ? 0 : list.total} shown={list.shown} />
       {!lib.isError && lib.providerError != null && <ProviderFailed lib={lib} />}
       {!waiting && !lib.isError && frame.queued > 0 && <QueueLine counted={lib.countedGames} shown={list.shown} />}

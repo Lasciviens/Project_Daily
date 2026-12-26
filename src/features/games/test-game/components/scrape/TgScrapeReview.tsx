@@ -179,7 +179,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
 
   const body = (
     <div ref={rootRef} className="flex flex-col gap-3">
-      <section className="card @container relative p-3 sm:p-4">
+      <section className="card @container relative p-4 sm:p-5">
         <div className="@[40rem]:flex @[40rem]:items-start @[40rem]:gap-5">
           {game && (
             <TgPair
@@ -222,7 +222,7 @@ export function TgScrapeReview({ game, candidate, prefs, searchForm, wide, onBac
           />
         </TgScrapeCard>
       ) : (
-        <p className="card p-4 text-body text-fg-muted">Pick a game to compare its fields and save this result to it.</p>
+        <p className="card p-4 text-body sm:p-5 text-fg-muted">Pick a game to compare its fields and save this result to it.</p>
       )}
 
       <TgScrapeCard title={`Artwork & files · ${candidate.media.length}`}>

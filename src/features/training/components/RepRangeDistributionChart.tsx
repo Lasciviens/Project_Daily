@@ -6,6 +6,7 @@ import { slugForHevyGroup, labelForSlug, MAJOR_MUSCLES } from '../muscleMap'
 import { SegmentedControl, Skeleton, useChartColors, EmptyLine } from '../../../shared/ui'
 import { ChartCard, ChartNote } from './ChartCard'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { periodWord } from '../../../shared/utils/periodWord'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Rep-Range Distribution — a follow-up sports-scientist review (2026-08-31)
@@ -74,7 +75,7 @@ export function RepRangeDistributionChart() {
           size="sm"
           value={String(period)}
           onChange={v => setPeriod(Number(v) as Period)}
-          options={([30, 90, 182] as Period[]).map(p => ({ value: String(p), label: `${p}d` }))}
+          options={([30, 90, 182] as Period[]).map(p => ({ value: String(p), label: p === 182 ? '6 months' : periodWord(p) }))}
         />
       }
     >

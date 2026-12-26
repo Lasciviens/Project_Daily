@@ -64,7 +64,7 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
           {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
           <Item icon={<Pencil />} onClick={h.onEdit}>Edit</Item>
           {h.onMoveToToday && <Item icon={<CalendarArrowUp />} onClick={h.onMoveToToday} disabled={h.busy}>To today</Item>}
-          {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move…</Item>}
+          {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move</Item>}
           {h.onMoveUp && <Item icon={<ArrowUp />} onClick={h.onMoveUp} disabled={!h.canMoveUp}>Move up</Item>}
           {h.onMoveDown && <Item icon={<ArrowDown />} onClick={h.onMoveDown} disabled={!h.canMoveDown}>Move down</Item>}
           {h.extra && h.extra.lines.length > 0 && (
@@ -74,8 +74,8 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
               {h.extra.label && <div className="menu-sep" />}
             </>
           )}
-          <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent…</Item>
-          <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list…</Item>
+          <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent</Item>
+          <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list</Item>
           <GoogleTaskLinkMenuItems task={task} />
           <div className="menu-sep" />
           {/* Cancel keeps a record, unlike Delete. Reopen re-fires migration
@@ -83,10 +83,10 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
               'create' since Google Tasks has no undelete of its own. */}
           {h.training
             ? (!isCancelled
-                ? task.status !== 'done' && <Item icon={<SkipForward />} onClick={h.training.onSkip} disabled={h.busy}>Skip…</Item>
+                ? task.status !== 'done' && <Item icon={<SkipForward />} onClick={h.training.onSkip} disabled={h.busy}>Skip</Item>
                 : h.training.onUndoSkip
                   ? <Item icon={<Undo2 />} onClick={h.training.onUndoSkip} disabled={h.busy}>Undo skip</Item>
-                  : <Item icon={<CalendarClock />} onClick={h.training.onMove} disabled={h.busy}>Move…</Item>)
+                  : <Item icon={<CalendarClock />} onClick={h.training.onMove} disabled={h.busy}>Move</Item>)
             : (!isCancelled
                 ? <Item icon={<Ban />} onClick={h.onCancel} disabled={h.busy}>{repeatDay ? 'Skip this day' : 'Cancel task'}</Item>
                 : <Item icon={<RotateCcw />} onClick={h.onReopen} disabled={h.busy}>Reopen</Item>)}

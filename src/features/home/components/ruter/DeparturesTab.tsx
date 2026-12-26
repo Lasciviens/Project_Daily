@@ -264,7 +264,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
 
       {/* ── Search any stop ── */}
       <div className="mb-3 sm:max-w-md">
-        <StopSearchInput placeholder="Search any stop…" onSelect={handleSearchSelect} stopsOnly={!includeAddresses} />
+        <StopSearchInput placeholder="Search any stop" onSelect={handleSearchSelect} stopsOnly={!includeAddresses} />
         <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
           Include addresses (to save for trips)
         </SwitchLine>

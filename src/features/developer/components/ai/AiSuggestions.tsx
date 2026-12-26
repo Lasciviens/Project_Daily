@@ -93,7 +93,7 @@ export function AiSuggestions() {
   const change = (id: string, state: SuggestionState) => setState.mutate({ id, state })
   return (
     <div className="flex max-w-2xl flex-col gap-3">
-      <section className="card flex flex-col gap-3 p-4">
+      <section className="card flex flex-col gap-3 p-4 sm:p-5">
         <div className="flex items-start gap-2.5">
           <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4"><Lightbulb /></span>
           <p className="min-w-0 text-body text-fg-2"><span className="font-medium text-fg">Suggestions</span> for needing AI less. They only recommend: nothing is built or changed by itself, and the app does not track what you open or do by hand — only the AI calls.</p>

@@ -7,7 +7,6 @@ import { formatDurationSeconds, formatDurationMinutes } from '../../../shared/ut
 import { useTrainingWeekStreak, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
 import { useTodayStr } from '../../training/hooks/useTrainingSessions'
 import { useNextTrainingSession } from '../../training/hooks/useNextTrainingSession'
-import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useWidgetState } from '../hooks/useWidgetState'
 import { WidgetShell } from './WidgetShell'
 import { GlanceCarousel, type GlanceScreen } from './GlanceCarousel'
@@ -16,6 +15,7 @@ import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { TileDetail } from './TileDetail'
 import { useTilePopup } from '../hooks/useTilePopup'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { dayName } from '../../../shared/utils/dayWords'
 
 function Stat({ value, label }: { value: string | number; label: string }) {
   return (
@@ -92,7 +92,7 @@ function streakLine(weeks: number, thisWeek: number): string {
 
 /** "Today 16:00" / "Tomorrow" / "Wed 08.10.2026 18:00". */
 function nextWhen(date: string, time: string | null, today: string): string {
-  const day = date === today ? 'Today' : date === shiftDateStr(today, 1) ? 'Tomorrow' : formatWeekdayDate(date)
+  const day = dayName(date, today)
   return time ? `${day} ${time}` : day
 }
 

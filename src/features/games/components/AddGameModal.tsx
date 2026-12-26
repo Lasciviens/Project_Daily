@@ -95,7 +95,7 @@ export function AddGameModal({ open, onClose }: Props) {
           </div>
           <div>
             <label className={labelCls}>Series</label>
-            <input value={seriesName} onChange={e => setSeriesName(e.target.value)} placeholder="optional" className={inputCls} />
+            <input value={seriesName} onChange={e => setSeriesName(e.target.value)} placeholder="Optional" className={inputCls} />
           </div>
           <div>
             <label className={labelCls}>Publisher</label>
@@ -143,7 +143,7 @@ export function AddGameModal({ open, onClose }: Props) {
           </div>
           <div>
             <label className={labelCls}>Emulator</label>
-            <input value={emulator} onChange={e => setEmulator(e.target.value)} placeholder="optional" className={inputCls} />
+            <input value={emulator} onChange={e => setEmulator(e.target.value)} placeholder="Optional" className={inputCls} />
           </div>
         </div>
         <p className="text-micro text-fg-muted">

@@ -29,7 +29,7 @@ export function TgAnalyticsSkeleton() {
           tiles: (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 @[40rem]:grid-cols-3 @[62rem]:grid-cols-6">
               {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="card p-3 sm:p-4">
+                <div key={i} className="card p-4 sm:p-5">
                   <div className="skeleton h-3 w-16" /><div className="skeleton mt-3 h-6 w-20" /><div className="skeleton mt-2 h-3 w-24" />
                 </div>
               ))}

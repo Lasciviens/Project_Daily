@@ -5,11 +5,10 @@ import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { CurrentProgramPicker } from '../CurrentProgramPicker'
 import { daysBetween } from '../../plan/nextSession'
 import type { HevyRoutine } from '../../types.hevy'
+import { daysAgo } from '../../../../shared/utils/dayWords'
 
 function lastDone(last: string | undefined, today: string): string {
-  if (!last) return 'not trained in 6 months'
-  const d = daysBetween(last, today)
-  return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+  return last ? daysAgo(daysBetween(last, today)) : 'not in the last 6 months'
 }
 
 /** Which routines are the current program, and when each was last done.

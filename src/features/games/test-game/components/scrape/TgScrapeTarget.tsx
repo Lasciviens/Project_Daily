@@ -62,7 +62,7 @@ export function TgScrapeTarget({ games, target, loading, onPick, footer }: {
           {footer && <div className="border-t border-line">{footer}</div>}
         </div>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} disabled={loading} className="card-interactive flex w-full items-center gap-3 p-3 text-left sm:p-4">
+        <button type="button" onClick={() => setOpen(true)} disabled={loading} className="card-interactive flex w-full items-center gap-3 p-4 text-left sm:p-5">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-row bg-accent-50 text-accent-600"><Search className="h-5 w-5" aria-hidden /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-lead font-semibold text-fg">{loading ? 'Loading your library…' : 'Pick a game'}</span>

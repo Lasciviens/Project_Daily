@@ -58,7 +58,7 @@ function Group({ boxed, change = false, label, count, info = false, foot, childr
       {foot && <p className="border-t border-line pt-2 text-meta text-fg-muted">{foot}</p>}
     </>
   )
-  if (boxed) return <Card padded={false} className={`p-3 sm:p-4 ${change ? 'border-accent-200 bg-accent-50' : ''}`}>{inside}</Card>
+  if (boxed) return <Card className={`${change ? 'border-accent-200 bg-accent-50' : ''}`}>{inside}</Card>
   return <section className={change ? 'rounded-card border border-accent-200 bg-accent-50 p-3' : undefined}>{inside}</section>
 }
 

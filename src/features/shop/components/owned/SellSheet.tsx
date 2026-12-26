@@ -34,7 +34,7 @@ export function LeftToField({ how, value, onChange }: { how: ShopDisposal; value
     <div>
       <span className="field-label">{label} <span className="font-normal text-fg-muted">(optional)</span></span>
       {how === 'given'
-        ? <input value={value} onChange={e => onChange(e.target.value)} placeholder="A friend…" aria-label={label} className="input" />
+        ? <input value={value} onChange={e => onChange(e.target.value)} placeholder="A friend" aria-label={label} className="input" />
         : <StoreNameField label={label} value={value} onChange={onChange} kinds={LEFT_TO} placeholder="Pick where" />}
     </div>
   )

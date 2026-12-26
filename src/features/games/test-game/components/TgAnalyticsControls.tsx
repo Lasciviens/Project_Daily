@@ -1,9 +1,8 @@
-import { LoaderCircle } from 'lucide-react'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { FieldSelect } from '../../../../shared/components/FieldSelect'
 import { LIST_PICK, PickChevron } from '../../../../shared/components/ListBar'
 import { SegmentedControl } from '../../../../shared/components/SegmentedControl'
-import { Truncate, cx } from '../../../../shared/ui'
+import { Truncate, cx, Spinner } from '../../../../shared/ui'
 import { TGA_LIBRARIES, TGA_TABS, TGA_WINDOWS, type TgaLibrary, type TgaTab, type TgaWindow } from './tgAnalyticsModel'
 
 interface Props {
@@ -52,7 +51,7 @@ export function TgAnalyticsControls(p: Props) {
       </div>
       {p.providersLoading && !p.providerError && (
         <p role="status" className="flex items-center gap-2 text-meta text-fg-muted">
-          <LoaderCircle aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-600" />
+          <Spinner className="!h-3.5 !w-3.5" />
           Steam and PlayStation are still loading — their games join these numbers when they arrive.
         </p>
       )}

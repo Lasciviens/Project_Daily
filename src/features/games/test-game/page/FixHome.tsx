@@ -59,7 +59,7 @@ function FixCard({ title, count, open, tip, action, className, children }: {
 }) {
   const done = count === 0
   return (
-    <section aria-label={title} className={cx('card relative flex flex-col gap-2.5 px-3 sm:px-4', done && !children ? 'justify-center py-1.5' : 'py-3', className)}>
+    <section aria-label={title} className={cx('card relative flex flex-col gap-2.5 px-4 sm:px-5', done && !children ? 'justify-center py-1.5' : 'py-3', className)}>
       <div className="flex min-h-[36px] items-center gap-2">
         {/* The whole card opens the list (after:inset-0); its button stands above that. */}
         <button type="button" onClick={open} title={tip} aria-label={`${title} — ${done ? 'all done' : `${count} left`}, open the list`}

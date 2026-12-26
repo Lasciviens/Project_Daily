@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CalendarDays, CalendarRange, CheckCheck, HelpCircle, Pencil } from 'lucide-react'
+import { CalendarDays, CalendarRange, CheckCheck, CircleHelp, Pencil } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button } from '../../../shared/ui'
 import { DatePanel } from '../../../shared/components/DatePanel'
@@ -25,8 +25,8 @@ const OPTIONS: Record<WatchedWhenOption, { icon: ReactNode; label: string }> = {
   now: { icon: <CheckCheck />, label: 'Just now' },
   release: { icon: <CalendarDays />, label: 'Release date' },
   other: { icon: <Pencil />, label: 'Other date' },
-  unknown: { icon: <HelpCircle />, label: 'Unknown date' },
-  spread: { icon: <CalendarRange />, label: 'Spread over dates…' },
+  unknown: { icon: <CircleHelp />, label: 'Unknown date' },
+  spread: { icon: <CalendarRange />, label: 'Spread over dates' },
 }
 
 export interface WatchedWhenAsk {

@@ -45,7 +45,7 @@ export function ExerciseSearch({ templates, onSelect }: ExerciseSearchProps) {
       <div className="relative">
         <ComboboxInput
           className="input w-full"
-          placeholder="Search and add exercise…"
+          placeholder="Search and add exercise"
           displayValue={() => query}
           onChange={e => setQuery(e.target.value)}
         />
@@ -121,7 +121,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             <input
               type="text" inputMode="decimal" value={set.weight_kg}
               onChange={e => onChange({ weight_kg: sanitizeDecimal(e.target.value) })}
-              placeholder="–" className={inputCls}
+              placeholder="—" className={inputCls}
             />
           </SetField>
         )}
@@ -131,7 +131,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             <input
               type="text" inputMode="numeric" value={set.reps}
               onChange={e => onChange({ reps: sanitizeInteger(e.target.value) })}
-              placeholder="–" className={inputCls}
+              placeholder="—" className={inputCls}
             />
           </SetField>
         )}
@@ -159,7 +159,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             <input
               type="text" inputMode="numeric" value={set.duration_seconds}
               onChange={e => onChange({ duration_seconds: sanitizeInteger(e.target.value) })}
-              placeholder="–" className={inputCls}
+              placeholder="—" className={inputCls}
             />
           </SetField>
         )}
@@ -169,7 +169,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
             <input
               type="text" inputMode="numeric" value={set.distance_meters}
               onChange={e => onChange({ distance_meters: sanitizeInteger(e.target.value) })}
-              placeholder="–" className={inputCls}
+              placeholder="—" className={inputCls}
             />
           </SetField>
         )}
@@ -182,7 +182,7 @@ export function SetRow({ set, index, fields, useRange, canRemove, showLabel, sho
               aria-label={`Set ${index + 1} RPE`}
               className="select w-full px-1 text-center"
             >
-              <option value="">–</option>
+              <option value="">—</option>
               {RPE_OPTIONS.map(v => <option key={v} value={String(v)}>{v}</option>)}
             </Select>
           </SetField>

@@ -56,7 +56,7 @@ export function usePushNotifications() {
 
   const turnOn = useMutationWithFeedback<void, void>({
     action: 'push_turn_on',
-    successMessage: 'Notifications enabled ✓',
+    successMessage: 'Notifications enabled',
     errorFallback: 'Could not enable notifications',
     // The subscription's keys are the browser's own: never into the error log.
     logPayload: false,

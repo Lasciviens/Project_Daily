@@ -87,7 +87,7 @@ function PlaceCard({ kind }: { kind: PlaceKind }) {
       )}
       {editing && !picked && (
         <div>
-          <StopSearchInput placeholder={`Search your ${label.toLowerCase()} stop or address…`} onSelect={setPicked} stopsOnly={!includeAddresses} autoFocus />
+          <StopSearchInput placeholder={`Search your ${label.toLowerCase()} stop or address`} onSelect={setPicked} stopsOnly={!includeAddresses} autoFocus />
           <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
             Include addresses (trip planning only — no live departures)
           </SwitchLine>

@@ -170,7 +170,7 @@ export function ownFacts(c: FactCtx, gone: boolean): FactDef[] {
   const parent = v.accessory_of ? c.parents?.find(p => p.id === v.accessory_of) : undefined
   const facts: FactDef[] = [
     ...(c.parents ? [{
-      id: 'parent', label: 'Accessory of', filled: !!v.accessory_of, chip: 'Accessory of…', value: parent?.title ?? 'Another thing',
+      id: 'parent', label: 'Accessory of', filled: !!v.accessory_of, chip: 'Accessory of', value: parent?.title ?? 'Another thing',
       hint: v.accessory_of ? 'It sits under that thing on Owned and in Stats, and goes with it in a chain.' : undefined,
       editor: <Select value={v.accessory_of ?? ''} onChange={e => set({ accessory_of: e.target.value || null })} aria-label="Accessory of" className="select max-w-sm" autoFocus={c.focus}>
         <option value="">Not an accessory</option>
@@ -265,7 +265,7 @@ export function goneFacts(c: FactCtx): FactDef[] {
     { id: 'soldTo', label: to, filled: !!v.sold_to, chip: how === 'given' ? 'Given to' : 'Sold to', value: v.sold_to,
       // A gift goes to a person, not a store.
       editor: how === 'given'
-        ? <input value={v.sold_to ?? ''} onChange={e => set({ sold_to: e.target.value || null })} placeholder="A friend…" aria-label={to} className="input max-w-sm" autoFocus={c.focus} />
+        ? <input value={v.sold_to ?? ''} onChange={e => set({ sold_to: e.target.value || null })} placeholder="A friend" aria-label={to} className="input max-w-sm" autoFocus={c.focus} />
         : <StoreNameField value={v.sold_to ?? ''} onChange={n => set({ sold_to: n || null })} kinds={WENT_TO} label={to} className="max-w-sm" /> },
     { id: 'got', label: 'Got back', filled: v.sale_price != null, chip: 'Money back', value: v.sale_price != null ? money(v.sale_price, sc) : null,
       hint: v.sale_group ? 'Its share of a sale together with other things.' : undefined,

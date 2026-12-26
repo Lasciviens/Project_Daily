@@ -1,4 +1,4 @@
-import { Wand2 } from 'lucide-react'
+import { WandSparkles } from 'lucide-react'
 import type { TgaCoverageField } from './tgAnalyticsHealth'
 import { TGA_BAR, TGA_TINT, plural } from './tgAnalyticsFormat'
 import { coverageFix, coverageFootnote, coverageMeta, coverageScopeNote } from './tgAnalyticsHealthCopy'
@@ -40,7 +40,7 @@ export function TgAnalyticsHealthCoverage({ coverage, className = '' }: {
             </li>
             {fixable && (
               <li className="flex items-center gap-1.5">
-                <Wand2 size={12} strokeWidth={2.1} aria-hidden className="text-accent-600" />Opens ScreenScraper on the gaps
+                <WandSparkles size={12} strokeWidth={2.1} aria-hidden className="text-accent-600" />Opens ScreenScraper on the gaps
               </li>
             )}
           </ul>

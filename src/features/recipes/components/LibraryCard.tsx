@@ -46,8 +46,8 @@ export function LibraryCard({ title, imageUrl, group, macros, meta, usage, onOpe
           <Truncate lines={2} className="pr-8 text-body font-semibold leading-snug text-fg">{title}</Truncate>
           {macros ? (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
-              <span className="whitespace-nowrap"><strong className="text-ui font-semibold text-fg">{macros.kcal == null ? '–' : Math.round(macros.kcal)}</strong> <span className="text-meta text-fg-muted">kcal</span></span>
-              <span className="whitespace-nowrap"><strong className="text-ui font-semibold text-fg">{macros.protein == null ? '–' : Math.round(macros.protein)} g</strong> <span className="text-meta text-fg-muted">protein</span></span>
+              <span className="whitespace-nowrap"><strong className="text-ui font-semibold text-fg">{macros.kcal == null ? '—' : Math.round(macros.kcal)}</strong> <span className="text-meta text-fg-muted">kcal</span></span>
+              <span className="whitespace-nowrap"><strong className="text-ui font-semibold text-fg">{macros.protein == null ? '—' : Math.round(macros.protein)} g</strong> <span className="text-meta text-fg-muted">protein</span></span>
               {macros.density != null && (
                 <span title={`${macros.density} g protein per 100 kcal${macros.high ? ' — high protein' : ''}`}>
                   <TonePill tone={macros.high ? 'success' : 'neutral'}>{macros.density} g / 100 kcal</TonePill>

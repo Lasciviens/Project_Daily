@@ -5,6 +5,7 @@ import { formatDate } from '../../../../shared/utils/dateFormat'
 import { daysBetween } from '../../ownModel'
 import { hostWords } from '../../storeWords'
 import type { Deadline } from '../../storeRules'
+import { inDays } from '../../../../shared/utils/dayWords'
 
 /** A rule's or a law's words as the app wrote them: "Return by 15.01.2027 — Elkjøp's Christmas returns, typed 10.11.2026". */
 export function DeadlineWords({ deadline, notes = [], className }: { deadline: Deadline | null; notes?: readonly string[]; className?: string }) {
@@ -28,7 +29,7 @@ export function DateFact({ label, day, today, children, action }: { label: strin
         <span className="text-body font-semibold tabular-nums text-fg">{day ? formatDate(day) : '—'}</span>
         {left !== null && (
           <span data-tone={tone ?? undefined} className={cx('text-meta tabular-nums', tone ? 'tone-text' : 'text-fg-muted')}>
-            {left < 0 ? 'passed' : left === 0 ? 'today' : left === 1 ? 'tomorrow' : `${left} days left`}
+            {left < 0 ? 'passed' : inDays(left)}
           </span>
         )}
         {action && <span className="ml-auto">{action}</span>}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, Clock, Loader2, RefreshCw, X } from 'lucide-react'
-import { Button, IconButton, Truncate } from '../../../../shared/ui'
+import { AlertTriangle, Check, ChevronDown, Clock, RefreshCw, X } from 'lucide-react'
+import { Button, IconButton, Truncate, Spinner } from '../../../../shared/ui'
 import { costNote } from '../../../ai/claude/featureRules'
 import type { FileKind } from '../../receiptBatch'
 import type { FileRow } from './useReceiptFiles'
@@ -42,7 +42,7 @@ export function ReceiptFiles({ rows, dupes, running, onRetry, onDrop, worstOf }:
           <li key={r.id} className="rounded-row border border-line bg-surface-2 px-3 py-2">
             <div className="flex items-center gap-2 text-body">
               <span aria-hidden className="shrink-0 text-fg-muted">
-                {r.status === 'reading' ? <Loader2 className="h-4 w-4 animate-spin" /> : r.status === 'done' ? <Check className="h-4 w-4 text-success" />
+                {r.status === 'reading' ? <Spinner /> : r.status === 'done' ? <Check className="h-4 w-4 text-success" />
                   : r.status === 'waiting' || r.status === 'stopped' ? <Clock className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4 text-warn" />}
               </span>
               <span className="min-w-0 flex-1 font-medium"><Truncate>{`${i + 1} · ${r.name}`}</Truncate></span>

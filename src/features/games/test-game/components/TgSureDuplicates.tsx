@@ -98,7 +98,7 @@ export function TgSureDuplicates({ groups, onOpenDetail }: { groups: SureGroup<T
   if (groups.length === 0 && !done) return null
   return (
     <section aria-label="Sure duplicates" className="flex flex-col gap-3">
-      <div className="card flex flex-col gap-3 p-3 sm:p-4">
+      <div className="card flex flex-col gap-3 p-4 sm:p-5">
         {groups.length > 0 && (
           <div className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-body text-fg-2">

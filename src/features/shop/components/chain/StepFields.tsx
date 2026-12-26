@@ -121,7 +121,7 @@ export function StepLeave({ s, set, got, problems, today, loading }: {
               <span className="field-label">{toLabel} <span className="font-normal text-fg-muted">(optional)</span></span>
               {s.disposal === 'sold' || s.disposal === 'traded_in'
                 ? <StoreNameField label={toLabel} kinds={WENT_TO} value={s.soldTo} onChange={soldTo => set({ soldTo })} className="max-w-md" />
-                : <input value={s.soldTo} onChange={e => set({ soldTo: e.target.value })} aria-label={toLabel} placeholder={s.disposal === 'given' ? 'A friend…' : 'FINN, a friend…'} className="input max-w-md" />}
+                : <input value={s.soldTo} onChange={e => set({ soldTo: e.target.value })} aria-label={toLabel} placeholder={s.disposal === 'given' ? 'A friend' : 'FINN, a friend…'} className="input max-w-md" />}
             </div>
           </div>
           {takesMoney(s.disposal) && (

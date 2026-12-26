@@ -90,7 +90,7 @@ function AreaRow({ areaKey, area, locked, ready, icloudOff, failure, open, onOpe
               onChange({ ...area, alertMinutes: v === 'none' ? null : Number(v) })
             }}>
             {ALERT_CHOICES.map(m => <option key={m ?? 'none'} value={m === null ? 'none' : String(m)}>{m === null ? 'None' : alertLabel(m, false)}</option>)}
-            <option value="custom">Custom…</option>
+            <option value="custom">Custom</option>
           </Select>
         </label>
         {custom && (
@@ -213,7 +213,7 @@ function AreasCard() {
   // and that iPhone events come in through the iPhone calendars card, never through this button. The label is 1–2 words,
   // the full sentence its tip (owner, 24.11.2026: short buttons).
   const notIn = 'It doesn’t bring iPhone events in — that’s the iPhone calendars card.'
-  const [label, tip] = switches.length ? ['Move…', 'Move: first shows what moves, then saves your changes and moves the items of the areas you turned on into Apple Calendar.']
+  const [label, tip] = switches.length ? ['Move', 'Move: first shows what moves, then saves your changes and moves the items of the areas you turned on into Apple Calendar.']
     : !connected ? ['Save', 'Save: keeps these settings in the app. They reach Apple Calendar once iCloud is connected.']
     : dirty ? ['Save', `Save and update Apple Calendar: saves your changes, then puts them on the app’s own calendars on the iPhone. ${notIn}`]
     : missing ? ['Create', `Create in Apple Calendar: makes the app’s missing calendars on the iPhone, and the events waiting for them go next. ${notIn}`]

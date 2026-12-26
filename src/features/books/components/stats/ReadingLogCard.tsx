@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
 import { Card, CardHeader, ShowMore, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
-import { formatTime, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
-import { formatDuration, relativeDay, sessionLog, type Session } from '../../readingAggregate'
+import { formatTime } from '../../../../shared/utils/dateFormat'
+import { formatDuration, sessionLog, type Session } from '../../readingAggregate'
 import type { Book } from '../../types'
 import { BookCover } from '../BookCover'
 import { bookTitle } from './statsFormat'
 import { NoReadingData } from './statsKit'
+import { dayName } from '../../../../shared/utils/dayWords'
 
 const STEP = 30
 
@@ -17,18 +18,14 @@ export function ReadingLogCard({ sessions, byId, today, empty }: {
 }) {
   const [limit, setLimit] = useState(STEP)
   const groups = useMemo(() => sessionLog(sessions, limit), [sessions, limit])
-  const dayLabel = (day: string) => {
-    const rel = relativeDay(day, today)
-    return rel === 'today' ? 'Today' : rel === 'yesterday' ? 'Yesterday' : formatWeekdayDate(day)
-  }
   return (
     <Card>
       <CardHeader title="Reading log" icon={<History />} subtitle={sessions.length ? `${sessions.length} sessions synced` : undefined} />
       {empty ? <NoReadingData /> : (
         <div className="flex flex-col gap-3">
           {groups.map(g => (
-            <section key={g.day} aria-label={dayLabel(g.day)}>
-              <h4 className="section-label mb-1 tabular-nums">{dayLabel(g.day)}</h4>
+            <section key={g.day} aria-label={dayName(g.day, today)}>
+              <h4 className="section-label mb-1 tabular-nums">{dayName(g.day, today)}</h4>
               <ul className="flex flex-col">
                 {g.sessions.map(s => <LogRow key={`${s.bookId}-${s.start}`} session={s} book={byId.get(s.bookId)} />)}
               </ul>

@@ -1,5 +1,5 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { AlarmClock, Check, CheckCircle2, Circle, CircleSlash, Clock, PauseCircle, Pencil, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react'
+import { AlarmClock, Check, CheckCircle2, Circle, CircleSlash, Clock, PauseCircle, Pencil, Undo2, SkipForward, TriangleAlert } from 'lucide-react'
 import { Button, MetaLine, Truncate, cx } from '../../../shared/ui'
 import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { doseWhen, type Dose, type LocalNow } from '../supplementDoses'
@@ -54,11 +54,11 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
   if (state === 'due') items.push({ label: 'Snooze 1h', icon: AlarmClock, run: () => actions.snooze(dose) })
   // A narrow card has no room for the Skip button: it is always here too.
   if (state === 'due') items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
-  if (state === 'due' || state === 'missed' || early) items.push({ label: 'Taken at…', icon: Clock, run: () => actions.takeAt(dose) })
+  if (state === 'due' || state === 'missed' || early) items.push({ label: 'Taken at another time', icon: Clock, run: () => actions.takeAt(dose) })
   if (early) items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
   if (state === 'missed') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
-  if (state === 'skipped') items.push({ label: 'Not skipped', icon: RotateCcw, run: () => actions.unskip(dose) })
-  if (state === 'taken') items.push({ label: 'Not taken', icon: RotateCcw, run: () => actions.untake(dose), danger: true })
+  if (state === 'skipped') items.push({ label: 'Not skipped', icon: Undo2, run: () => actions.unskip(dose) })
+  if (state === 'taken') items.push({ label: 'Not taken', icon: Undo2, run: () => actions.untake(dose), danger: true })
   items.push({ label: 'Edit schedule', icon: Pencil, run: () => actions.edit(dose) })
   if (dose.date >= now.date) items.push({ label: 'Pause', icon: PauseCircle, run: () => actions.pause(dose) })
 

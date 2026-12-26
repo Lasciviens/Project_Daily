@@ -8,6 +8,7 @@ import { findQueueList } from '../queue/queueModel'
 import { useToggleQueue, type QueueTitle } from '../queue/useQueue'
 import { useQueueAddCheck } from '../queue/useQueueAddCheck'
 import { NewListDialog } from './NewListDialog'
+import { Spinner } from '../../../shared/ui/Spinner'
 
 /**
  * "Add to list" for one title, or for several at once — your Trakt personal lists, plus a new one. Hidden without Trakt.
@@ -40,7 +41,7 @@ export function AddToListMenu({ items, queue = false, disabled, onAdded }: { ite
     {naming && <NewListDialog items={refs} onCreated={onAdded} onClose={() => setNaming(false)} />}
     <Menu>
       <MenuButton className="btn-ghost btn-sm" aria-label="Add to list" disabled={busy || disabled} aria-busy={busy || undefined} onClick={() => setOpen(true)}>
-        {busy ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <ListPlus aria-hidden className="h-4 w-4" />} <span className="sm:hidden">List</span><span className="hidden sm:inline">Add to list</span>
+        {busy ? <Spinner /> : <ListPlus aria-hidden className="h-4 w-4" />} <span className="sm:hidden">List</span><span className="hidden sm:inline">Add to list</span>
       </MenuButton>
       <MenuItems
         anchor={{ to: queue ? 'top end' : 'bottom start', gap: 6, padding: 12 }}

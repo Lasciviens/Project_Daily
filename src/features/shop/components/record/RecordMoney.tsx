@@ -78,7 +78,7 @@ export function RecordMoney({ item, items, links, ctx, chain }: { item: ShopItem
         <RowList as="ul" className="-mx-2 flex flex-col">{incoming.map(l => row(l, byId.get(l.from_id), 'from'))}</RowList>
       </Section>
       <LinkPicker
-        label={isWish ? 'Pay with money from…' : 'Paid with money from…'}
+        label={isWish ? 'Pay with money from' : 'Paid with money from'}
         candidates={items.filter(c => isPossession(c) && !c.accessory_of && c.id !== item.id && !incoming.some(l => l.from_id === c.id) && !wouldCycle(c.id, item.id, links))}
         onPick={(id, amount) => ({ from_id: id, to_id: item.id, amount })}
       />
@@ -87,7 +87,7 @@ export function RecordMoney({ item, items, links, ctx, chain }: { item: ShopItem
           <RowList as="ul" className="-mx-2 flex flex-col">{outgoing.map(l => row(l, byId.get(l.to_id), 'to'))}</RowList>
         </Section>
         <LinkPicker
-          label="Money goes to…"
+          label="Money goes to"
           candidates={items.filter(c => listOf(c) === 'wishlist' && !c.accessory_of && c.id !== item.id && (c.status === 'wishlist' || isPossession(c)) && !outgoing.some(l => l.to_id === c.id) && !wouldCycle(item.id, c.id, links))}
           onPick={(id, amount) => ({ from_id: item.id, to_id: id, amount })}
         />
@@ -126,7 +126,7 @@ function LinkPicker({ label, candidates, onPick }: { label: string; candidates: 
   return (
     <div className={cx('mt-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2')}>
       <Select value={id} onChange={e => setId(e.target.value)} aria-label={label} className="select">
-        <option value="">Pick one…</option>
+        <option value="">Pick one</option>
         {gone.length > 0 && <optgroup label="Sold or gone">{gone.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>}
         {rest.length > 0 && <optgroup label={gone.length ? 'Others' : 'Things and wishes'}>{rest.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>}
       </Select>

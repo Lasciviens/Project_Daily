@@ -91,7 +91,7 @@ export function LibraryBar({ lib, groups, platform, counts, total, shown, phone,
         {/* A phone's field has room for the words only. */}
         <ListSearch
           value={search} onChange={setSearch} label="Search games" name="games-query"
-          placeholder={!phone && total ? `Search ${n(total)} games…` : 'Search games…'}
+          placeholder={!phone && total ? `Search ${n(total)} games` : 'Search games'}
         />
         {queue ? filters : <SortPick value={sort} options={SORTS} onChange={setSort} className="@[40rem]:order-last @[40rem]:ml-auto" />}
       </div>

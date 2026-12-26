@@ -30,7 +30,7 @@ export default function FocusStrip({ tasks, onMarkDone, onClearFocus, onEdit }: 
       {tasks.map(task => (
         <article
           key={task.id}
-          className="card flex w-[17.5rem] shrink-0 snap-start flex-col gap-2 border-accent-500/30 p-3.5 sm:w-[20rem]"
+          className="card flex w-[17.5rem] shrink-0 snap-start flex-col gap-2 border-accent-500/30 p-4 sm:w-[20rem]"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 text-micro font-semibold uppercase tracking-[0.09em] text-accent-600">

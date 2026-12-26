@@ -96,7 +96,7 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
           <form className="flex flex-col gap-1" onSubmit={e => { e.preventDefault(); if (!problem && !busy) void send('leave') }}>
             <label htmlFor="job-day-why" className="field-label">Why? <span className="font-normal text-fg-muted">(optional)</span></label>
             <input id="job-day-why" className="input w-full" autoFocus={!request.leave || undefined} maxLength={JOB_REASON_MAX + 20}
-              value={why} onChange={e => setWhy(e.target.value)} placeholder="Vacation, sick …" enterKeyHint="done" autoComplete="off" />
+              value={why} onChange={e => setWhy(e.target.value)} placeholder="Vacation, sick…" enterKeyHint="done" autoComplete="off" />
             {problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
           </form>
         )}
