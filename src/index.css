@@ -85,7 +85,7 @@
        card: a blur per card makes a phone's scrolling heavy. `--pane-in` tints a box inside a pane, `--pane-solid` is the
        pane's colour where something slides or sticks over other content. The glows light the page behind the panes. */
     --pane-top: 255 255 255 / 0.94; --pane-low: 255 255 255 / 0.72; --pane-shine: 255 255 255 / 1; --pane-rim: 15 23 42 / 0.055;
-    --panel-top: 255 255 255; --panel-low: 244 247 252; --pane-in: 15 23 42 / 0.045; --pane-hover: 15 23 42 / 0.06; --pane-solid: 255 255 255; --pane-group: 240 243 249; --panel-stick: 253 254 255;
+    --panel-top: 255 255 255; --panel-low: 244 247 252; --pane-in: 15 23 42 / 0.045; --pane-hover: 15 23 42 / 0.06; --pane-solid: 255 255 255; --pane-group: 240 243 249; --pane-lift: 224 230 240; --panel-stick: 253 254 255;
     --box: rgb(var(--cream-50)); --box-2: rgb(var(--cream-100)); --box-hover: rgb(var(--cream-200));
     --glow-a: var(--accent-500) / 0.17; --glow-b: 139 92 246 / 0.12; --glow-c: 20 184 166 / 0.11;
     /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
@@ -157,7 +157,7 @@
   :root.dark {
     color-scheme: dark;
     --pane-top: 255 255 255 / 0.092; --pane-low: 255 255 255 / 0.05; --pane-shine: 255 255 255 / 0.2; --pane-rim: 255 255 255 / 0.055;
-    --panel-top: 38 46 65; --panel-low: 21 26 39; --pane-in: 255 255 255 / 0.06; --pane-hover: 255 255 255 / 0.085; --pane-solid: 25 31 45; --pane-group: 45 53 73; --panel-stick: 34 41 58;
+    --panel-top: 38 46 65; --panel-low: 21 26 39; --pane-in: 255 255 255 / 0.06; --pane-hover: 255 255 255 / 0.085; --pane-solid: 25 31 45; --pane-group: 45 53 73; --pane-lift: 66 75 98; --panel-stick: 34 41 58;
     --box: rgb(var(--cream-50)); --box-2: rgb(var(--cream-100)); --box-hover: rgb(var(--cream-200));
     --glow-a: var(--accent-500) / 0.24; --glow-b: 139 92 246 / 0.18; --glow-c: 20 184 166 / 0.15;
     --glass: 34 43 60 / 0.62; --glass-menu: 32 40 56 / 0.86; --glass-text: 28 36 51 / 0.95; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
@@ -389,6 +389,8 @@
   :where([class~='card'], [class~='card-interactive'], [class~='panel-pane']) :where([class~='bg-surface'], [class~='bg-surface-2']):where([class~='sticky'], [class~='absolute'], [class~='fixed'], [class~='shadow-menu'], [class~='shadow-float']) {
     --box: rgb(var(--pane-solid)); --box-2: rgb(var(--pane-group)); --box-hover: rgb(var(--pane-group));
   }
+  /* …and in a solid group one step further from it, or an event on the item screen's day bar can't be told apart. */
+  :where([class~='group-pane']) :where([class~='bg-surface-2'][class~='absolute']) { --box-2: rgb(var(--pane-lift)); }
   .bg-pane-solid { background-color: rgb(var(--pane-solid)); }
   /* Under a popup's title the pane is still at its lightest. */
   .panel-pane [class~='bg-surface'][class~='sticky'] { --box: rgb(var(--panel-stick)); }
