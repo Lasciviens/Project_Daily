@@ -41,9 +41,9 @@ export function sleepNote(lastNight: { date: string; hours: number } | null, tod
   if (lastNight.date !== today && lastNight.date !== yesterday) return null
   const h = fmtHours(lastNight.hours)
   if (lastNight.hours < VERY_SHORT_SLEEP_H && nightBefore != null && nightBefore > 0 && nightBefore < VERY_SHORT_SLEEP_H) {
-    return { tone: 'neutral', text: `Slept ${h}, the second very short night. A short session is enough today.` }
+    return { tone: 'neutral', text: `Slept ${h}, the second very short night. If you train today, a short session is enough.` }
   }
-  if (lastNight.hours < SHORT_SLEEP_H) return { tone: 'neutral', text: `Slept ${h}, a short night. Do the session: it may feel harder, and a rep less is normal.` }
+  if (lastNight.hours < SHORT_SLEEP_H) return { tone: 'neutral', text: `Slept ${h}, a short night. Training is fine: it may feel harder, and a rep less is normal.` }
   if (lastNight.hours < SLEEP_GUIDELINE_H) return { tone: 'neutral', text: `Slept ${h} — a little under the 7-hour guideline.`, short: `Slept ${h}, a little short` }
   return { tone: 'success', text: `Slept ${h} — the 7-hour guideline is met.`, short: `Slept ${h}` }
 }

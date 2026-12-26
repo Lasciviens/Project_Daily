@@ -22,18 +22,19 @@ function savedWords({ review, inHevy }: Saved): string {
  *  since as it is. */
 export function useCloseReview() {
   const qc = useQueryClient()
-  const undo = useMutationWithFeedback<{ left: boolean }, Saved>({
+  const undo = useMutationWithFeedback<{ stays: 'edited' | 'had' | null }, Saved>({
     action:         'undo_training_review',
     loadingMessage: v => (v.back ? 'Putting the old plan back…' : undefined),
     silent:         'onSuccess says what was taken back',
-    mutationFn: async ({ review, back }) => {
+    mutationFn: async ({ review, back, inHevy }) => {
       const answer = back && await changeHevyRoutine(back.routineId, back.change)
       await removeReview(review.id)
-      return { left: !!answer && !answer.changed && answer.why !== 'same' }
+      return { stays: !back && inHevy ? 'had' : answer && !answer.changed && answer.why !== 'same' ? 'edited' : null }
     },
     invalidates: (_d, v) => (v.back ? ['training'] : [qk.training.lastReview()]),
-    onSuccess: ({ left }) => {
-      if (left) toast.warning('The review is open again. The routine was edited in Hevy since, so it stays as it is there.')
+    onSuccess: ({ stays }) => {
+      if (stays === 'edited') toast.warning('The review is open again. The routine was edited in Hevy since, so it stays as it is there.')
+      else if (stays === 'had') toast.warning('The review is open again. Hevy had the change already, so the routine stays as it is there.')
       else toast.success('Taken back')
     },
   })
@@ -43,17 +44,20 @@ export function useCloseReview() {
     silent:         'onSuccess says it, with Undo',
     mutationFn: async v => {
       const change = v.decision === 'accepted' && v.change ? hevyChangeOf(v.change) : null
-      if (!v.change || !change) return { review: await saveReview(v), back: null, inHevy: false, canUndo: true }
+      const id = crypto.randomUUID()
+      if (!v.change || !change) return { review: await saveReview(v, id), back: null, inHevy: false, canUndo: true }
       const routineId = v.change.routine_id
       const answer = await changeHevyRoutine(routineId, change)
       // 'same': Hevy has it already, so there is nothing to put back.
       if (!answer.changed && answer.why !== 'same') throw new Error(NOT_CHANGED[answer.why ?? 'changed'])
       const back = hevyUndoOf(change, answer)
       try {
-        return { review: await saveReview(v), back: back && { routineId, change: back }, inHevy: true, canUndo: !answer.changed || back != null }
+        return { review: await saveReview(v, id), back: back && { routineId, change: back }, inHevy: true, canUndo: !answer.changed || back != null }
       } catch (e) {
-        // Not stored, so not done: Hevy goes back too.
-        const isBack = !answer.changed || (back != null && await changeHevyRoutine(routineId, back).then(b => b.changed, () => false))
+        // Not stored, so not done: Hevy goes back too. A lost answer may have stored it: that row goes first, and while it
+        // may still be there Hevy keeps the change it speaks of.
+        const gone = await removeReview(id).then(() => true, () => false)
+        const isBack = gone && (!answer.changed || (back != null && await changeHevyRoutine(routineId, back).then(b => b.changed, () => false)))
         throw isBack ? e : new Error(`The review could not be saved, but “${v.change.routine}” is changed in Hevy: ${changeWords(v.change)}.`)
       }
     },

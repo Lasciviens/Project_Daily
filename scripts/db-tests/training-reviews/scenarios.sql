@@ -50,6 +50,8 @@ select public.t_ok((select count(*) = 2 and count(*) filter (where policyname = 
 select public.t_ok(exists (select 1 from pg_trigger where tgname = 'trg_audit' and tgrelid = 'public.training_reviews'::regclass), 'audited');
 select public.t_ok((select bool_and(has_table_privilege(r, 'public.training_reviews', p))
                     from unnest(array['authenticated', 'service_role']) r, unnest(array['select', 'insert', 'update', 'delete']) p), 'the app and the service role may read and write it');
+select public.t_ok((select not bool_or(has_table_privilege('authenticated', 'public.training_reviews', p)) from unnest(array['truncate','references','trigger']) p),
+  'the app reads and writes rows and nothing else: it can''t empty the table past row security');
 select public.t_ok((select not bool_or(has_table_privilege('anon', 'public.training_reviews', p))
                     from unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) p), 'anon has no right on it');
 

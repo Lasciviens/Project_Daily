@@ -34,9 +34,10 @@ export async function fetchLastReview(): Promise<LastReview> {
   return { ready: true, last: row ? toReview(row) : null }
 }
 
-export async function saveReview(input: NewReview): Promise<StoredReview> {
+/** `id` is made by the caller, so a save whose answer was lost can be taken back (removeReview). */
+export async function saveReview(input: NewReview, id: string): Promise<StoredReview> {
   const user = await requireUser()
-  const { data, error } = await supabase.from('training_reviews').insert({ ...input, user_id: user.id }).select(COLUMNS).single()
+  const { data, error } = await supabase.from('training_reviews').insert({ ...input, id, user_id: user.id }).select(COLUMNS).single()
   if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED) : error
   return toReview(data as Row)
 }
@@ -47,7 +48,7 @@ export async function saveReviewOutcome(id: string, outcome: ReviewOutcome): Pro
   if (error) throw error
 }
 
-/** Undo of a review just saved. */
+/** Undo of a review just saved; one that never got there is fine too. */
 export async function removeReview(id: string): Promise<void> {
   const user = await requireUser()
   const { error } = await supabase.from('training_reviews').delete().eq('id', id).eq('user_id', user.id)

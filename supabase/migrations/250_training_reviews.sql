@@ -60,7 +60,8 @@ end $$;
 -- The app reads the newest one.
 create index if not exists training_reviews_user_created_idx on public.training_reviews (user_id, created_at desc);
 
-revoke all on public.training_reviews from anon;
+-- `authenticated` too: Supabase's default grants also hold TRUNCATE, which row security and the audit don't see.
+revoke all on public.training_reviews from anon, authenticated;
 grant select, insert, update, delete on public.training_reviews to authenticated;
 grant select, insert, update, delete on public.training_reviews to service_role;
 

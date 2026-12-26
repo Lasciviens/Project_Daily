@@ -281,6 +281,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     'src/shared/utils/logError.ts': [1, 'trims old error logs'],
     'src/shared/utils/deletedRows.ts': [1, 'the shared delete itself (fallback before migration 144)'],
     'src/features/training/api/trainingPlanApi.ts': [2, 'Undo skip (the undo itself)'],
+    'src/features/training/api/trainingReviewsApi.ts': [1, 'the Undo of a review just closed (250), also when its save\'s answer was lost (the undo itself)'],
     'src/features/training/api/athleteProfileApi.ts': [1, 'saving the current program replaces its rows'],
     'src/features/todo/api/googleTasksOutbox.ts': [1, 'a delivered outbox row'],
     'src/features/todo/api/googleTaskListsApi.ts': [1, 'the list deleted on Google (no Undo: confirmDelete says so)'],
