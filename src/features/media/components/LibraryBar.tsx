@@ -1,6 +1,6 @@
-import { ArrowDownUp, Dices, ListChecks } from 'lucide-react'
+import { Dices, ListChecks } from 'lucide-react'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
-import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron } from '../../../shared/components/ListBar'
+import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron, SortPick } from '../../../shared/components/ListBar'
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, SORTS_OF, type LibraryBucket, type LibrarySort } from '../libraryModel'
 import type { StatusPick } from '../libraryPlace'
@@ -67,18 +67,7 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
             </>
           )}
         </FieldSelect>
-        <FieldSelect
-          value={sort} options={SORTS_OF[type].map(value => ({ value, label: SORT[value][0] }))} onChange={onSort} label="Sort" align="end" long
-          buttonClassName={cx(LIST_PICK, '!w-auto shrink-0')}
-        >
-          {() => (
-            <>
-              <ArrowDownUp aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint @[40rem]:hidden" />
-              <span className="whitespace-nowrap @[40rem]:hidden">{SORT[sort][1]}</span><span className="hidden whitespace-nowrap @[40rem]:inline">{SORT[sort][0]}</span>
-              <PickChevron className={ROOMY} />
-            </>
-          )}
-        </FieldSelect>
+        <SortPick value={sort} options={SORTS_OF[type].map(value => ({ value, label: SORT[value][0], short: SORT[value][1] }))} onChange={onSort} />
         <FiltersButton picked={picked} label={picked ? `Filters (${picked} on)` : 'Filters'} onClick={onFilters} />
         <IconButton bordered label="Select several titles" aria-pressed={selecting} disabled={!onSelect} onClick={onSelect} className={cx(LIST_ICON, 'shrink-0 disabled:opacity-50 aria-pressed:bg-accent-50 aria-pressed:text-accent-700')}><ListChecks aria-hidden /></IconButton>
       </div>

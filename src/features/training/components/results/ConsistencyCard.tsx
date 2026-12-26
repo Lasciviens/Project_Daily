@@ -12,7 +12,7 @@ import { useProgressDataContext } from '../../progress/progressDataContext'
 import { sessionsFromSets } from '../../progressAggregate'
 import { weekCount } from '../../plan/sessionState'
 import { breakNote, longestBreak, previousMondays, showBreakNote, tallyWeeks } from '../../plan/results'
-import { FailedRead } from './FailedRead'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { easyWeekNote, easyWeekReasons, plannedWeeklySets, sessionLoads, stalledAndDown, weeksSinceEasyWeek } from '../../coach/coachFacts'
 
 function Fact({ label, info, value, children }: { label: string; info: ReactNode; value: ReactNode; children?: ReactNode }) {

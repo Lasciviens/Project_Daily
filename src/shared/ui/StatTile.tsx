@@ -47,14 +47,14 @@ export function StatTile({ label, value, unit, hint, change, inset = false, icon
         {label}
       </span>
       <span className={cx('flex flex-wrap items-baseline gap-x-1', inset ? 'mt-0.5' : 'mt-1.5')}>
-        <span data-tone={tone} className={cx(inset ? 'text-lead' : 'text-kpi', 'font-bold tabular-nums tracking-tight', tone ? 'tone-text' : 'text-fg')}>{figure}</span>
+        <span data-tone={tone} className={cx(inset ? 'text-title' : 'text-kpi', 'font-bold tabular-nums tracking-tight', tone ? 'tone-text' : 'text-fg')}>{figure}</span>
         {unit != null && <span className="text-meta font-medium text-fg-muted">{unit}</span>}
         {change != null && <span className="ml-0.5 min-w-0">{change}</span>}
       </span>
       {hint != null && <Truncate className="mt-0.5 text-meta text-fg-muted">{hint}</Truncate>}
     </>
   )
-  const base = cx('flex min-w-0 flex-col', inset ? 'px-2.5 py-2' : 'p-4', className)
+  const base = cx('flex min-w-0 flex-col', inset ? 'p-3' : 'p-4', className)
   return onClick
     ? <button type="button" onClick={onClick} className={cx(inset ? 'press-feedback rounded-row bg-surface-2 text-left' : 'card-interactive text-left', base)}>{body}</button>
     : <div className={cx(inset ? 'rounded-row bg-surface-2' : 'card', base)}>{body}</div>

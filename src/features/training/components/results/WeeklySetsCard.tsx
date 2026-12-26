@@ -9,7 +9,7 @@ import { restrictionsBySlug } from '../../muscleMap'
 import { limitationNote, weeklyMuscleSets, type MuscleSets } from '../../plan/results'
 import { VOLUME_BANDS, wholeSets } from '../../plan/volumeBands'
 import { WorkedMuscles } from '../WorkedMuscles'
-import { FailedRead } from './FailedRead'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 function Row({ m }: { m: MuscleSets }) {
   const note = limitationNote(m)

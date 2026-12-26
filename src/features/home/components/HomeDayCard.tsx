@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { startOfWeek, addDays, addWeeks, getISOWeek, parseISO } from 'date-fns'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CardHeader, IconButton, cx } from '../../../shared/ui'
+import { AddLine } from '../../../shared/components/AddLine'
 import { formatWeekdayDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { usePrefetchWeek } from '../hooks/usePrefetchWeek'
 import { DayAgenda } from '../../daily/components/DayAgenda'
@@ -97,8 +98,7 @@ function HomeQuickAdd({ day }: { day: string }) {
   const [keepText, setKeepText] = useState(false)
   const parse = keepText ? null : parseQuickAdd(title, day)
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  function add() {
     // With no Google connection here, a timed item in an area on Apple Calendar still goes there (03.11.2026).
     const input = itemFromQuickAdd(title, parse, day, googleConnected, calendarApp === 'apple')
     if (!input) return
@@ -109,22 +109,13 @@ function HomeQuickAdd({ day }: { day: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-1.5 border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
-      <div className="flex items-center gap-2">
-        <input
-          value={title}
-          onChange={e => { setTitle(e.target.value); if (!e.target.value.trim()) setKeepText(false) }}
-          placeholder={day === todayStr() ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
-          aria-label="New item"
-          autoComplete="off"
-          className="input min-w-0 flex-1"
-        />
-        <IconButton type="submit" label="Add" bordered disabled={!(parse ? parse.title : title).trim() || save.isPending}>
-          <Plus />
-        </IconButton>
-      </div>
+    <AddLine
+      value={title} onChange={t => { setTitle(t); if (!t.trim()) setKeepText(false) }} onAdd={add} busy={save.isPending} disabled={!(parse ? parse.title : title).trim()}
+      label="New item" placeholder={day === todayStr() ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
+      className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5"
+    >
       {parse && <ReadAsLine parse={parse} start={day} onKeepText={() => setKeepText(true)} />}
-    </form>
+    </AddLine>
   )
 }
 

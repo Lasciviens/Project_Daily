@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, SegmentedControl } from '../../../shared/ui'
+import { Button, SegmentedControl, Stepper } from '../../../shared/ui'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -9,7 +9,7 @@ import {
 import { dayMacroTargets } from '../../health/goal/cutDecision'
 import { useDayTargets, useDayTargetProfiles, type NutritionGoal, type DayTargets } from '../hooks/useDayTargets'
 import { useNutritionCoach } from '../hooks/useNutritionCoach'
-import { BodyTargetFields, EditorSection, GoalStepper, OptionalGoalStepper, StepperRow } from './goalEditorParts'
+import { BodyTargetFields, EditorSection, StepperRow } from './goalEditorParts'
 import { GoalCoachBlock } from './GoalCoachBlock'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
 
           <EditorSection title="Daily targets" hint="Each phase remembers its own targets. Leave carbs or fat empty and they’re worked out from calories and protein (the grey number). Fiber ≈ 14 g per 1,000 kcal.">
             <StepperRow label="Calories">
-              <GoalStepper label="Calorie target" value={draft.calories} step={50} suffix="kcal" onChange={v => patch({ calories: v })} />
+              <Stepper label="Calorie target" value={draft.calories} step={50} unit="kcal" onChange={v => patch({ calories: v ?? 0 })} />
             </StepperRow>
             {draft.calories < coach.calorieFloor && (
               <p data-tone="warn" className="tone-text -mt-1 text-meta">
@@ -117,16 +117,16 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
               </p>
             )}
             <StepperRow label="Protein">
-              <GoalStepper label="Protein target" value={draft.protein} step={10} suffix="g" onChange={v => patch({ protein: v })} />
+              <Stepper label="Protein target" value={draft.protein} step={10} unit="g" onChange={v => patch({ protein: v ?? 0 })} />
             </StepperRow>
             <StepperRow label="Carbs">
-              <OptionalGoalStepper label="Carb target" value={draft.carbs} workedOut={workedCarbs} step={10} suffix="g" onChange={v => patch({ carbs: v })} />
+              <Stepper label="Carb target" value={draft.carbs} from={workedCarbs} step={10} unit="g" onChange={v => patch({ carbs: v })} />
             </StepperRow>
             <StepperRow label="Fat">
-              <OptionalGoalStepper label="Fat target" value={draft.fat} workedOut={workedFat} step={5} suffix="g" onChange={v => patch({ fat: v })} />
+              <Stepper label="Fat target" value={draft.fat} from={workedFat} step={5} unit="g" onChange={v => patch({ fat: v })} />
             </StepperRow>
             <StepperRow label="Water">
-              <GoalStepper label="Water target" value={draft.water} step={250} suffix="ml" onChange={v => patch({ water: v })} />
+              <Stepper label="Water target" value={draft.water} step={250} unit="ml" onChange={v => patch({ water: v ?? 0 })} />
             </StepperRow>
           </EditorSection>
         </div>

@@ -8,7 +8,7 @@ import { bookmarkDate, sortBookmarks } from '../bookmarks/bookmarkRules'
 import { useBookmarkStates, useBookmarks, useRemoveBookmark } from '../bookmarks/useBookmarks'
 import { useTmdbBasics } from '../hooks/useTMDB'
 import type { OpenMediaDetail } from '../types'
-import { CollapsibleCard } from './CollapsibleCard'
+import { CollapsibleCard } from '../../../shared/components/CollapsibleCard'
 
 /**
  * The films bookmarked for the weekly report (owner, 03.12.2026), nearest date first: poster, title, the Norwegian

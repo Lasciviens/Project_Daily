@@ -7,7 +7,7 @@ import { useTrainingHistory } from '../../hooks/useTrainingProgress'
 import { useProgressDataContext } from '../../progress/progressDataContext'
 import { ExerciseTrendChart } from '../../progress/ExerciseTrendChart'
 import { judgedSets } from '../../progressAggregate'
-import { FailedRead } from './FailedRead'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { MAIN_LIFT_WEEKS, mainLiftIds, mainLifts, type Arrow, type E1rmTrend, type MainLift, type RepsTrend } from '../../plan/results'
 
 // "No clear change" is words in the row, no pill: a pill is for a change, and on a phone it cut the lift's name.

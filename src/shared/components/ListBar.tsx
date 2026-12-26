@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
 import { dialogIsOpen, isTypingTarget } from '../list/shortcutKeys'
 import { IconButton, cx } from '../ui'
+import { FieldSelect } from './FieldSelect'
 
-// The parts of the bar over a long list of covers (Games' library, Media's): the search, the look of a choice's button,
-// and the way to the filters (FilterSheet). Which choices stand in it is the page's own.
+// The parts of the bar over a list, one look on every page: the search, the look of a choice's button, the order (SortPick)
+// and the way to the filters (FiltersButton → FilterSheet). Which choices stand in it is the page's own.
 
 /** A choice's button: the search field's own look, as wide as its room on a phone and as its words on a wide card. */
 export const LIST_PICK = 'input flex cursor-pointer items-center justify-between gap-1.5 text-left font-medium'
@@ -69,5 +70,32 @@ export function FiltersButton({ picked, label, onClick }: { picked: number; labe
       <IconButton bordered label={label} onClick={onClick} className={LIST_ICON}><SlidersHorizontal aria-hidden /></IconButton>
       {picked > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-500 px-1 text-micro font-bold tabular-nums text-on-accent ring-2 ring-surface">{picked}</span>}
     </span>
+  )
+}
+
+export interface SortChoice<T extends string> {
+  value: T
+  /** "Recently added". */
+  label: string
+  /** On a narrow card, where the whole label has no room: "Added". */
+  short?: string
+}
+
+/** The order of a list: ⇅ and its name; the choices open in the shared list. One place for it, right of the search or the list's name. */
+export function SortPick<T extends string>({ value, options, onChange, label = 'Sort', className }: {
+  value: T; options: readonly SortChoice<T>[]; onChange: (value: T) => void; label?: string; className?: string
+}) {
+  const now = options.find(o => o.value === value)
+  return (
+    <FieldSelect value={value} options={options.map(o => ({ value: o.value, label: o.label }))} onChange={onChange} label={label} align="end" long buttonClassName={cx(LIST_PICK, '!w-auto shrink-0', className)}>
+      {() => (
+        <>
+          <ArrowDownUp aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
+          {now?.short
+            ? <><span className="whitespace-nowrap @[40rem]:hidden">{now.short}</span><span className="hidden whitespace-nowrap @[40rem]:inline">{now.label}</span></>
+            : <span className="whitespace-nowrap">{now?.label}</span>}
+        </>
+      )}
+    </FieldSelect>
   )
 }

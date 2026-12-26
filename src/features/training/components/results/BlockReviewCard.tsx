@@ -11,7 +11,7 @@ import { useCloseCheck, useCloseReview } from '../../hooks/useReviewActions'
 import { FIRST_REVIEW_WEEKS, OUTCOME_WORDS, closedReview, type ReviewOutcome, type ReviewRow, type ReviewStage, type ReviewWord, type StoredReview } from '../../plan/blockReview'
 import { changeWords, hevyChangeOf, type ReviewChange } from '../../plan/reviewChange'
 import { useProgressDataContext } from '../../progress/progressDataContext'
-import { FailedRead } from './FailedRead'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 const RoutineEditor = lazyPart('routine-editor', () => import('../RoutineModals').then(m => m.EditRoutineModal))
 
