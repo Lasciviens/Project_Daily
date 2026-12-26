@@ -4,6 +4,10 @@ import type { PsnTrophy } from '../api/psnApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ProgressBar, SegmentedControl, type SegmentedOption } from '../../../shared/ui'
+
+const SHOW: SegmentedOption<'all' | 'earned'>[] = [{ value: 'all', label: 'All' }, { value: 'earned', label: 'Earned', tip: 'Earned — only the ones you have' }]
 
 // Trophy list for ONE trophy set, shared by the played-game modal and the
 // trophy view. Two Sony endpoints are joined server-side on `trophyId` —
@@ -96,7 +100,7 @@ export function PsnTrophyPanel({ npCommunicationId, npServiceName, hasGroups }: 
 
   if (!inView) return <div ref={anchor} className="h-16" />
   if (trophies.isLoading) return <div ref={anchor}><p className="text-body text-fg-muted py-4">Loading trophies…</p></div>
-  if (trophies.error) return <div ref={anchor}><p className="text-body text-danger py-4">Couldn't load trophies: {(trophies.error as Error).message}</p></div>
+  if (trophies.error) return <div ref={anchor}><FailedRead what="the trophies" error={trophies.error} where="Games → PlayStation trophies" onRetry={() => { void trophies.refetch() }} retrying={trophies.isFetching} /></div>
 
   const all = trophies.data?.trophies ?? []
   if (!all.length) return <div ref={anchor}><p className="text-body text-fg-muted py-4">This game has no trophies.</p></div>
@@ -129,14 +133,9 @@ export function PsnTrophyPanel({ npCommunicationId, npServiceName, hasGroups }: 
             <span className="text-body font-bold text-fg">{earned.length}/{scoped.length}</span>
             <span className="text-meta text-fg-muted">{pct}% complete</span>
           </div>
-          <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden mt-1">
-            <div className="h-full bg-success rounded-full transition-all" style={{ width: `${pct}%` }} />
-          </div>
+          <ProgressBar value={pct / 100} tone="success" label="Trophies earned" className="mt-1" />
         </div>
-        <button onClick={() => setShowLocked(v => !v)}
-          className="btn-secondary btn-sm">
-          {showLocked ? 'Earned only' : 'Show all'}
-        </button>
+        <SegmentedControl size="sm" label="Show" value={showLocked ? 'all' : 'earned'} onChange={v => setShowLocked(v === 'all')} options={SHOW} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[360px] overflow-y-auto pr-1">

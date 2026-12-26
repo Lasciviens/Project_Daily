@@ -93,8 +93,8 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" title="Open the game" onClick={() => openGame(game.id)}>Open game</Button>
         {ok && (
-          <Button icon={<Undo2 />} disabled={undo.isPending} onClick={() => undo.mutate({ runId, gameIds: [game.id] }, { onSuccess: (r) => { if (r.status === 'ok' && r.reverted) onAgain() } })}>
-            {undo.isPending ? 'Undoing…' : 'Undo'}
+          <Button icon={<Undo2 />} loading={undo.isPending} onClick={() => undo.mutate({ runId, gameIds: [game.id] }, { onSuccess: (r) => { if (r.status === 'ok' && r.reverted) onAgain() } })}>
+            Undo
           </Button>
         )}
         {onBack ? <Button title="Back to the results" onClick={onBack}>Back</Button> : <Button onClick={onAgain}>Review again</Button>}

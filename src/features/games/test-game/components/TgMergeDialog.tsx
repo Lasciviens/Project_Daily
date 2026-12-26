@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Ban, Info } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { ConfirmDialog } from '../../../../shared/components/ConfirmDialog'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { Button, FormFooter, Truncate, cx } from '../../../../shared/ui'
 import type { Tone } from '../../../../shared/ui/Tone'
 import { useSetPlayStatus } from '../../hooks/useGames'
@@ -123,11 +124,7 @@ export function TgMergeDialog({ games: listed, onClose }: Props) {
       panelClassName="sm:!max-w-[min(64rem,calc(100vw-2rem))]"
     >
       {asked && !open && (copies.isError
-        ? (
-          <p role="alert" className="flex flex-wrap items-center justify-center gap-2 py-10 text-body text-fg">
-            The copies could not be read. <Button size="sm" onClick={() => void copies.refetch()}>Try again</Button>
-          </p>
-        )
+        ? <FailedRead what="the copies" onRetry={() => { void copies.refetch() }} retrying={copies.isFetching} />
         : <p role="status" className="py-10 text-center text-body text-fg-muted">Reading the copies…</p>)}
       {plan && keep && drop && (
         <div className="@container flex flex-col gap-4">

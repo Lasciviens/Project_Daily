@@ -1,4 +1,3 @@
-import { ImageOff } from 'lucide-react'
 import type { TgaAssetCategory, assetInventory } from './tgAnalyticsHealth'
 import { fmtInt, plural } from './tgAnalyticsFormat'
 import { assetCategoryLabel, assetHeadline, mirroredLine } from './tgAnalyticsHealthCopy'
@@ -64,7 +63,7 @@ export function TgAnalyticsAssets({ assets, className = '' }: { assets: ReturnTy
         </>
       ) : (
         <>
-          <TgAnalyticsEmpty icon={ImageOff} title="No original images yet" hint="The handheld sends no pictures; covers come from ScreenScraper." />
+          <TgAnalyticsEmpty title="No original images yet" hint="The handheld sends no pictures; covers come from ScreenScraper." />
           {mirror}
         </>
       )}

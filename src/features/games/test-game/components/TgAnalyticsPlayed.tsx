@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { History, Hourglass, Rocket } from 'lucide-react'
 import { formatPlaytime } from '../../api/playtimeFormat'
 import { formatDay, type TgGame } from '../testGameModel'
 import type { TgaPlayed } from './tgAnalyticsModel'
@@ -70,9 +69,9 @@ export function TgAnalyticsMostPlayed({ items, launched }: { items: TgaPlayed[];
           {lines.map((line, i) => <Row key={line.game.id} line={line} rank={i + 1} top={top} mode={mode} />)}
         </ol>
       ) : mode === 'launches' ? (
-        <TgAnalyticsEmpty icon={Rocket} title="No launches recorded" hint="ES-DE and PlayStation count them, Steam doesn’t." />
+        <TgAnalyticsEmpty title="No launches recorded" hint="ES-DE and PlayStation count them, Steam doesn’t." />
       ) : (
-        <TgAnalyticsEmpty icon={Hourglass} title="No play time recorded" hint="ES-DE, Steam and PlayStation report hours here after their next sync." />
+        <TgAnalyticsEmpty title="No play time recorded" hint="ES-DE, Steam and PlayStation report hours here after their next sync." />
       )}
     </TgAnalyticsCard>
   )
@@ -98,7 +97,7 @@ export function TgAnalyticsRecent({ items, className = '' }: { items: TgaPlayed[
           ))}
         </ul>
       ) : (
-        <TgAnalyticsEmpty icon={History} title="No recent sessions" hint="Games you play show up here, newest first." />
+        <TgAnalyticsEmpty title="No recent sessions" hint="Games you play show up here, newest first." />
       )}
     </TgAnalyticsCard>
   )

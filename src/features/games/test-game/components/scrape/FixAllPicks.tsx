@@ -34,7 +34,7 @@ export function FixAllPicks({ games, onOpenGame }: { games: TgGame[]; onOpenGame
   const waiting = picks.filter(p => !p.accepted).length
   return (
     <section ref={root} aria-label="Waiting for your pick" className="flex scroll-mt-3 flex-col gap-2">
-      <h2 className="section-label px-1">Waiting for your pick · {waiting}</h2>
+      <h2 className="section-label flex items-center gap-2 px-1">Waiting for your pick<span className="count-badge">{waiting}</span></h2>
       <ul className="grid grid-cols-1 gap-3 @[44rem]/page:grid-cols-2 @[76rem]/page:grid-cols-3">
         {picks.slice(0, PICKS_SHOWN).map(p => (
           <PickCard

@@ -1,5 +1,6 @@
 import { ConfirmDialog } from '../../../../shared/components/ConfirmDialog'
-import { Button } from '../../../../shared/ui'
+import { FailedRead } from '../../../../shared/components/FailedRead'
+import { ProgressBar } from '../../../../shared/ui'
 import { OWN_LOSS_KINDS } from '../tgSureDuplicates'
 import type { SureMerge, SurePress } from '../useSureMerge'
 
@@ -37,16 +38,12 @@ export function MergeAllState({ merge, failedOnly = false }: { merge: SureMerge;
   return (
     <>
       {copies.isError && (
-        <p role="alert" className="flex flex-wrap items-center gap-x-2 text-body text-fg">
-          The copies could not be read, so nothing can be merged yet. <Button size="sm" onClick={() => void copies.refetch()}>Try again</Button>
-        </p>
+        <FailedRead what="the copies" title="The copies could not be read, so nothing can be merged yet." onRetry={() => { void copies.refetch() }} retrying={copies.isFetching} />
       )}
       {busy && progress && (
         <div role="status" className="flex flex-col gap-1.5 text-body text-fg">
           <span>{`Merging ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`}</span>
-          <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <span className="block h-full rounded-full bg-accent-500 transition-[width] motion-reduce:transition-none" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} />
-          </span>
+          <ProgressBar value={progress.done / Math.max(progress.total, 1)} label="Merged" />
         </div>
       )}
       {done && !(failedOnly && done.ok) && <p role="status" data-tone={done.ok ? 'success' : 'warn'} className="tone-soft rounded-row px-3 py-2 text-body text-fg">{done.text}</p>}

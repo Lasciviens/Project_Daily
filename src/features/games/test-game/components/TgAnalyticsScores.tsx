@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { Star, Trophy } from 'lucide-react'
 import { formatRating } from '../testGameModel'
 import type { scoreSeries } from './tgAnalyticsMore'
 import type { ratingSeries } from './tgAnalyticsSeries'
@@ -41,7 +40,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
             />
           ) : (
             <TgAnalyticsEmpty
-              icon={Trophy} title="No community scores yet"
+              title="No community scores yet"
               hint="Scores arrive with ES-DE and ScreenScraper metadata — scrape a game to fill this."
             />
           )
@@ -51,7 +50,7 @@ export function TgAnalyticsScores({ ratings, scores, className = '' }: {
             caption="Games per personal rating, out of 10"
           />
         ) : (
-          <TgAnalyticsEmpty icon={Star} title="No ratings yet" hint="Rate a game with the stars in its detail panel." />
+          <TgAnalyticsEmpty title="No ratings yet" hint="Rate a game with the stars in its detail panel." />
         )}
       </div>
       {/* One line in both views, so switching never makes the card jump. */}

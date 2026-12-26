@@ -6,6 +6,8 @@ import { useLibraryEntry } from '../hooks/useGames'
 import { steamGameHeaderUrl, type SteamGame } from '../api/steamApi'
 import { formatPlaytime } from '../api/playtimeFormat'
 import { ModalShell } from '../../../shared/modals'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ProgressBar, StatTile } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 
@@ -17,15 +19,6 @@ import { PagedStrip } from '../../../shared/ui/ScrollPager'
 
 const fmtDate = (unix?: number) =>
   unix ? formatDate(unix * 1000) : '—'
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="group-box px-2.5 py-2">
-      <p className="section-label">{label}</p>
-      <p className="text-body font-semibold text-fg mt-0.5">{value}</p>
-    </div>
-  )
-}
 
 function PlatformSplit({ game }: { game: SteamGame }) {
   const rows = [
@@ -44,9 +37,7 @@ function PlatformSplit({ game }: { game: SteamGame }) {
         {rows.map(r => (
           <div key={r.label} className="flex items-center gap-2">
             <span className="text-micro text-fg-2 w-24 flex-shrink-0">{r.label}</span>
-            <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
-              <div className="h-full bg-accent-500 rounded-full" style={{ width: `${(r.min / total) * 100}%` }} />
-            </div>
+            <ProgressBar value={r.min / total} label={r.label} className="flex-1" />
             <span className="text-micro text-fg-muted w-16 text-right">{formatPlaytime(r.min)}</span>
           </div>
         ))}
@@ -108,29 +99,20 @@ export function SteamGameModal({ game, onClose }: {
 
         {/* Your own numbers — always available, no extra request */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Stat label="Total" value={formatPlaytime(game.playtime_forever)} />
-          <Stat label="Last 2 weeks" value={game.playtime_2weeks ? formatPlaytime(game.playtime_2weeks) : '—'} />
-          <Stat label="Last played" value={fmtDate(game.rtime_last_played)} />
-          <Stat label="Metacritic" value={details.data?.metacritic_score ? String(details.data.metacritic_score) : '—'} />
+          <StatTile inset label="Total" value={formatPlaytime(game.playtime_forever)} />
+          <StatTile inset label="Last 2 weeks" value={game.playtime_2weeks ? formatPlaytime(game.playtime_2weeks) : '—'} />
+          <StatTile inset label="Last played" value={fmtDate(game.rtime_last_played)} />
+          <StatTile inset label="Metacritic" value={details.data?.metacritic_score ? String(details.data.metacritic_score) : '—'} />
         </div>
 
         <PlatformSplit game={game} />
 
         {/* Store metadata */}
         {details.isLoading && <p className="text-body text-fg-muted">Loading store details…</p>}
-        {(details.error as Error | null)?.message === STORE_UNAVAILABLE ? (
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-body text-fg-muted">
-              Store details are unavailable right now (possibly a Steam rate limit) — your own data is below.
-            </p>
-            <button onClick={() => details.refetch()} disabled={details.isFetching}
-              className="btn-secondary btn-sm">
-              {details.isFetching ? 'Retrying…' : 'Try again'}
-            </button>
-          </div>
-        ) : details.error ? (
-          <p className="text-body text-danger">Couldn't load store details: {(details.error as Error).message}</p>
-        ) : null}
+        {details.error && (details.error.message === STORE_UNAVAILABLE
+          ? <FailedRead what="the store details" title="Store details are unavailable right now (possibly a Steam rate limit) — your own data is below." onRetry={() => { void details.refetch() }} retrying={details.isFetching} />
+          : <FailedRead what="the store details" error={details.error} where="Games → Steam store details" onRetry={() => { void details.refetch() }} retrying={details.isFetching} />
+        )}
         {details.data && !d && (
           <p className="text-body text-fg-muted">This game is no longer listed on the Steam store — only your own data is shown.</p>
         )}
@@ -167,7 +149,7 @@ export function SteamGameModal({ game, onClose }: {
               🟢 <strong>{players.data.toLocaleString('en-GB')}</strong> playing right now
             </span>
           ) : (
-            <span className="text-body text-fg-muted">Couldn't load the player count.</span>
+            <FailedRead what="the player count" onRetry={() => { void players.refetch() }} retrying={players.isFetching} />
           )}
           {d?.price_overview && (
             <span className="text-body text-fg-muted ml-auto">

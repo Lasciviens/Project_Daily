@@ -1,8 +1,9 @@
-import { LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { FieldSelect } from '../../../../shared/components/FieldSelect'
 import { LIST_PICK, PickChevron } from '../../../../shared/components/ListBar'
 import { SegmentedControl } from '../../../../shared/components/SegmentedControl'
-import { Button, Truncate, cx } from '../../../../shared/ui'
+import { Truncate, cx } from '../../../../shared/ui'
 import { TGA_LIBRARIES, TGA_TABS, TGA_WINDOWS, type TgaLibrary, type TgaTab, type TgaWindow } from './tgAnalyticsModel'
 
 interface Props {
@@ -56,11 +57,7 @@ export function TgAnalyticsControls(p: Props) {
         </p>
       )}
       {p.providerError && (
-        <div role="alert" data-tone="danger" className="tone-soft flex flex-wrap items-center gap-x-3 gap-y-1 rounded-row py-1 pl-3 pr-1 text-body text-fg">
-          <TriangleAlert aria-hidden className="tone-text h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1">Steam or PlayStation didn’t load, so their games are missing from these numbers.</span>
-          <Button size="sm" variant="ghost" icon={<RotateCw />} onClick={p.onRetryProviders}>Try again</Button>
-        </div>
+        <FailedRead what="Steam and PlayStation" title="Steam or PlayStation didn’t load, so their games are missing from these numbers." onRetry={p.onRetryProviders} />
       )}
     </div>
   )

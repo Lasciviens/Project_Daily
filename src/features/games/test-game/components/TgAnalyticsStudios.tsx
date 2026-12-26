@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Building2 } from 'lucide-react'
 import type { studioRows, TgaStudioField } from './tgAnalyticsMore'
 import { useAnalyticsHandoff } from './tgAnalyticsHandoff'
 import { gamesByStudio } from './tgAnalyticsLists'
@@ -48,7 +47,6 @@ export function TgAnalyticsStudios({ developers, publishers, className = '' }: {
         </div>
       ) : (
         <TgAnalyticsEmpty
-          icon={Building2}
           title={`No ${noun} recorded`}
           hint="Studios arrive with ES-DE and ScreenScraper metadata, or from a game's Edit form."
         />

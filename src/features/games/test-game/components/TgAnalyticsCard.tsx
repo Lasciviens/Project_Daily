@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
-import { Card, EmptyState, Truncate, cx } from '../../../../shared/ui'
+import { Card, EmptyLine, Truncate, cx } from '../../../../shared/ui'
 
 /**
  * One card of Stats: its title, an optional muted summary on the right, and the content. A container, so what sits
@@ -25,6 +24,4 @@ export function TgAnalyticsCard({ label, meta, className, children }: {
 }
 
 /** A card with nothing to plot yet: says why, and what would fill it. */
-export function TgAnalyticsEmpty({ icon: Icon, title, hint }: { icon: LucideIcon; title: string; hint: string }) {
-  return <EmptyState icon={<Icon />} title={title} description={hint} />
-}
+export const TgAnalyticsEmpty = ({ title, hint }: { title: string; hint: string }) => <EmptyLine>{title}. {hint}</EmptyLine>

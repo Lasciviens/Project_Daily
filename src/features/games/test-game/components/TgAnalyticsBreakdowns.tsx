@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { BarChart3, Tags } from 'lucide-react'
 import { platformInfo, type TgGame } from '../testGameModel'
 import type { TgaBarRow } from './tgAnalyticsModel'
 import { TGA_PLATFORM_METRICS, platformRowsBy, type TgaPlatformMetric } from './tgAnalyticsMore'
@@ -68,7 +67,7 @@ export function TgAnalyticsPlatforms({ scoped, platforms, className = '' }: { sc
           />
         </>
       ) : (
-        <TgAnalyticsEmpty icon={BarChart3} title={empty.title} hint={empty.hint} />
+        <TgAnalyticsEmpty title={empty.title} hint={empty.hint} />
       )}
     </TgAnalyticsCard>
   )
@@ -92,7 +91,7 @@ export function TgAnalyticsGenres({ rows, total, tagged, games, className = '' }
           onOpen={row => { if (row.target) handoff.open(row.label, gamesWithGenre(handoff.base?.scoped ?? [], row.target)) }}
         />
       ) : (
-        <TgAnalyticsEmpty icon={Tags} title="No genres recorded" hint="Genres arrive with ScreenScraper, Steam and PlayStation metadata, or from a game's Edit form." />
+        <TgAnalyticsEmpty title="No genres recorded" hint="Genres arrive with ScreenScraper, Steam and PlayStation metadata, or from a game's Edit form." />
       )}
     </TgAnalyticsCard>
   )

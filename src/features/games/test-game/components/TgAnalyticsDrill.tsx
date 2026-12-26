@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { formatDay, type TgGame } from '../testGameModel'
 import { SideDrawer } from '../../../../shared/modals/SideDrawer'
-import { Button } from '../../../../shared/ui'
+import { EmptyLine, ShowMore } from '../../../../shared/ui'
 import { TGA_LIBRARIES, tileGames, type TgaLibrary, type TgaTile } from './tgAnalyticsModel'
 import { drillFigure, drillNote, drillTitle, shownOf } from './tgAnalyticsDrillCopy'
 import { openGame } from '../../openGame'
@@ -25,12 +25,12 @@ function Body({ kind, games, windowed, scope, onPick }: {
       <div className="mt-3 -mx-2">
         {games.length
           ? <TgAnalyticsDrillList kind={kind} games={games.slice(0, limit)} onPick={onPick} />
-          : <p className="px-2 py-6 text-center text-body text-fg-muted">No games count towards this figure.</p>}
+          : <EmptyLine className="px-2">No games count towards this figure.</EmptyLine>}
       </div>
       {games.length > limit && (
         <div className="mt-3 flex items-center justify-between gap-3 pb-2">
           <span className="text-meta text-fg-muted">{shownOf(limit, games.length)}</span>
-          <Button size="sm" onClick={() => setLimit(l => l + PAGE)}>Show more</Button>
+          <ShowMore onMore={() => setLimit(l => l + PAGE)} left={games.length - limit} what="games" />
         </div>
       )}
     </>

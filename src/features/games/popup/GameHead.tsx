@@ -1,6 +1,7 @@
 import { useMemo, useReducer, useRef, useState, type SyntheticEvent, type TouchEvent } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import type { PopupNav } from '../../../shared/modals/usePopupSteps'
+import { TitleSteps } from '../../../shared/components/TitleSteps'
 import { Truncate, cx } from '../../../shared/ui'
 import { heroCandidates, platformInfo, type TgGame } from '../test-game/testGameModel'
 import { firstLiveCover, isCoverLoaded, markCoverFailed, markCoverLoaded, reportCoverError } from '../test-game/components/coverCache'
@@ -10,7 +11,6 @@ import { TgCover } from '../test-game/components/TgCover'
 // Anything smaller is a tracking pixel or a "no image" placeholder, not art.
 const MIN_EDGE = 16
 const RETRY_MS = 1200
-const TURN = 'icon-btn !rounded-full !text-white hover:!bg-white/15 disabled:opacity-40'
 /** How far a finger must go sideways over the picture to turn to the next game. */
 const SWIPE_PX = 60
 
@@ -91,21 +91,7 @@ export function GameHead({ game, settled, steamGenre, nav, onBack }: {
       <div className="relative h-28 overflow-hidden bg-scrim [@media(max-height:499px)]:h-14 [@media(min-height:900px)]:sm:h-40">
         <Art key={game.id} game={game} settled={settled} />
         <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-scrim/45 via-scrim/10 to-transparent" />
-        {nav && (
-          <>
-            <span className="absolute left-3 top-3 [@media(max-height:499px)]:left-auto [@media(max-height:499px)]:right-[9.75rem] rounded-full bg-scrim/55 px-2 py-0.5 text-micro font-semibold tabular-nums text-white">
-              {`${nav.position.toLocaleString('en-GB')} / ${nav.total.toLocaleString('en-GB')}`}
-            </span>
-            <span className="absolute right-16 top-2 flex rounded-full bg-scrim/55 text-white">
-              <button type="button" onClick={nav.onPrev} disabled={!nav.onPrev} aria-label="Previous game" title="Previous game (←)" className={TURN}>
-                <ChevronLeft aria-hidden className="h-[18px] w-[18px]" />
-              </button>
-              <button type="button" onClick={nav.onNext} disabled={!nav.onNext} aria-label="Next game" title="Next game (→)" className={TURN}>
-                <ChevronRight aria-hidden className="h-[18px] w-[18px]" />
-              </button>
-            </span>
-          </>
-        )}
+        {nav && <TitleSteps {...nav} what="game" />}
         {onBack && (
           <button type="button" onClick={onBack} title="Back to the game before" className="absolute left-3 top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface">
             <ChevronLeft aria-hidden className="h-4 w-4" /> Back

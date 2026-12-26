@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { cx } from '../../../shared/ui'
 
 /** A description or a storyline: the first lines, and the rest behind "More" — shown only when there is more. */
@@ -44,14 +45,7 @@ export function GameTextWaiting({ failed, onRetry, what = 'the description' }: {
   /** What is being read, for the line and the accessible name ("the description", "both copies' texts"). */
   what?: string
 }) {
-  if (failed) {
-    return (
-      <p role="alert" className="text-ui text-fg-muted">
-        Couldn't load {what}.{' '}
-        <button type="button" onClick={onRetry} className="font-semibold text-accent-600 hover:underline">Try again</button>
-      </p>
-    )
-  }
+  if (failed) return <FailedRead what={what} onRetry={onRetry} />
   return (
     <div role="status" aria-label={`Loading ${what}`} className="flex flex-col text-ui leading-[1.5]">
       {['w-full', 'w-full', 'w-3/4'].map((w, i) => (

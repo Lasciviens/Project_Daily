@@ -1,4 +1,4 @@
-import { ChevronRight, CircleAlert, CircleCheck, RadioTower, TriangleAlert } from 'lucide-react'
+import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { formatDay } from '../testGameModel'
 import type { TgaFreshness } from './tgAnalyticsHealth'
 import { plural } from './tgAnalyticsFormat'
@@ -68,7 +68,7 @@ export function TgAnalyticsFreshness({ rows, className = '' }: { rows: TgaFreshn
           {rows.map(r => <Row key={r.library} row={r} today={today} />)}
         </ul>
       ) : (
-        <TgAnalyticsEmpty icon={RadioTower} title="No sources yet" hint="ES-DE, Steam and PlayStation show up here after their first sync." />
+        <TgAnalyticsEmpty title="No sources yet" hint="ES-DE, Steam and PlayStation show up here after their first sync." />
       )}
     </TgAnalyticsCard>
   )

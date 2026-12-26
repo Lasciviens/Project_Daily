@@ -1,4 +1,4 @@
-import { FileSearch, Wand2 } from 'lucide-react'
+import { Wand2 } from 'lucide-react'
 import type { TgaCoverageField } from './tgAnalyticsHealth'
 import { TGA_BAR, TGA_TINT, plural } from './tgAnalyticsFormat'
 import { coverageFix, coverageFootnote, coverageMeta, coverageScopeNote } from './tgAnalyticsHealthCopy'
@@ -55,7 +55,7 @@ export function TgAnalyticsHealthCoverage({ coverage, className = '' }: {
           )}
         </>
       ) : (
-        <TgAnalyticsEmpty icon={FileSearch} title="Nothing to measure" hint="Metadata coverage fills in once the library has games." />
+        <TgAnalyticsEmpty title="Nothing to measure" hint="Metadata coverage fills in once the library has games." />
       )}
     </TgAnalyticsCard>
   )

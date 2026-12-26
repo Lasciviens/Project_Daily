@@ -62,7 +62,7 @@ export function TgDuplicatesTab({ games, onOpenDetail }: { games: TgGame[]; onOp
       <TgRecentMerges games={games} />
       {groups.length > 0 && (
         <section aria-label="Other possible duplicates" className="flex flex-col gap-2">
-          <h2 className="section-label px-1">Maybe the same · {groups.length}</h2>
+          <h2 className="section-label flex items-center gap-2 px-1">Maybe the same<span className="count-badge">{groups.length}</span></h2>
           <p className="max-w-[60rem] px-1 text-meta text-fg-muted">
             Same platform first. A game you own on two platforms shows up too — compare before merging. Tap a game to open it.
           </p>
@@ -72,7 +72,7 @@ export function TgDuplicatesTab({ games, onOpenDetail }: { games: TgGame[]; onOp
         </section>
       )}
       {none && (
-        <EmptyState className="card" icon={<CircleCheck />} title="Nothing to merge" description={said ?? (stay ? 'The copies your Odin sent stay.' : 'No two games share a title or a cover.')} />
+        <EmptyState bordered icon={<CircleCheck />} title="Nothing to merge" description={said ?? (stay ? 'The copies your Odin sent stay.' : 'No two games share a title or a cover.')} />
       )}
       {!none && said && <p className="px-1 text-meta text-fg-muted">{said}</p>}
       <TgMergeDialog games={open?.games ?? null} onClose={() => setMergeKey(null)} />

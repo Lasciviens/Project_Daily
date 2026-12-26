@@ -4,7 +4,8 @@ import { useRecentRuns, useUndoScrapeRun } from '../../../scraper/useScrape'
 import type { RecentRun } from '../../../scraper/ssApi'
 import { Fold } from '../../../popup/Fold'
 import { ConfirmDialog } from '../../../../../shared/components/ConfirmDialog'
-import { Button, Truncate } from '../../../../../shared/ui'
+import { FailedRead } from '../../../../../shared/components/FailedRead'
+import { Button, EmptyLine, Truncate } from '../../../../../shared/ui'
 import { formatDateTime } from '../../../../../shared/utils/dateFormat'
 import { UNDO_CHUNK } from './tgScrapeQueueModel'
 
@@ -21,9 +22,9 @@ function Runs() {
   const [confirm, setConfirm] = useState<RecentRun | null>(null)
   const runs = useRecentRuns(true)
   const undo = useUndoScrapeRun()
-  if (runs.isError) return <p role="alert" className="flex flex-wrap items-center gap-2 py-2 text-body text-fg">The last saves could not be read. <Button size="sm" onClick={() => void runs.refetch()}>Try again</Button></p>
+  if (runs.isError) return <FailedRead what="the last saves" onRetry={() => { void runs.refetch() }} retrying={runs.isFetching} />
   if (!runs.data) return <p role="status" className="py-2 text-body text-fg-muted">Reading the last saves…</p>
-  if (!runs.data.length) return <p className="py-2 text-body text-fg-muted">Nothing was saved from a scrape yet.</p>
+  if (!runs.data.length) return <EmptyLine>Nothing was saved from a scrape yet.</EmptyLine>
   return (
     <>
       <ul className="divide-y divide-line">

@@ -1,4 +1,3 @@
-import { Activity } from 'lucide-react'
 import type { TgaWindow } from './tgAnalyticsModel'
 import type { TgaActivity } from './tgAnalyticsSeries'
 import { TGA_RANGE, TGA_RANGE_SHORT } from './tgAnalyticsFormat'
@@ -25,7 +24,6 @@ export function TgAnalyticsActivity({ series, period, className = '' }: { series
     >
       {empty ? (
         <TgAnalyticsEmpty
-          icon={Activity}
           title={`No sessions ${TGA_RANGE[period]}`}
           hint="Games land here at their latest session once ES-DE, Steam or PlayStation reports one — a launch under five minutes doesn’t count."
         />

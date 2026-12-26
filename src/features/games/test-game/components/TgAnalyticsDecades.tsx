@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { CalendarRange } from 'lucide-react'
 import type { decadeRows } from './tgAnalyticsMore'
 import { plural } from './tgAnalyticsFormat'
 import { decadeBarRows, undatedNote } from './tgAnalyticsCollection'
@@ -26,7 +25,7 @@ export function TgAnalyticsDecades({ decades, className = '' }: { decades: Retur
         </div>
       ) : (
         <TgAnalyticsEmpty
-          icon={CalendarRange} title="No release years recorded"
+          title="No release years recorded"
           hint="Release years come with ES-DE, ScreenScraper, Steam and PlayStation metadata, or from a game's Edit form."
         />
       )}

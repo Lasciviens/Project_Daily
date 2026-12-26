@@ -1,5 +1,6 @@
 import { useGameStorage } from '../scraper/useScrape'
 import type { GameStorageCategory } from '../scraper/ssApi'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { SkeletonText } from '../../../shared/ui'
 import { formatBytes } from '../test-game/components/scrape/tgScrapeModel'
 
@@ -18,7 +19,7 @@ export function GameStorage({ gameId }: { gameId: string }) {
   const q = useGameStorage(gameId)
   if (q.isLoading) return <SkeletonText lines={3} />
   const kept = q.data
-  if (!kept) return <p className="text-body text-fg-muted">Couldn't read what this game keeps.</p>
+  if (!kept) return <FailedRead what="what this game keeps" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
   const groups = ORDER.flatMap(c => kept.groups.filter(g => g.category === c && g.bytes > 0))
   const files = groups.reduce((s, g) => s + (isFiles(g.category) ? g.files : 0), 0)
   return (
