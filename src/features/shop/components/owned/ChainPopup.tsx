@@ -62,7 +62,7 @@ export function ChainPopup({ id, items, links, ctx, onClose }: { id: string; ite
               Add
             </Button>
           )}
-          <Button onClick={onClose} className="ml-auto">Close</Button>
+          <Button variant="ghost" onClick={onClose} className="ml-auto">Close</Button>
         </div>
       }>
       <div className="flex flex-col gap-4">

@@ -5,7 +5,7 @@ import { ALL_FIELDS, FIELD_LABEL, defaultPrefs, mediaModeFor, modeCounts, normal
 import { MEDIA_GROUPS, MEDIA_TYPES, type MediaMode } from '../../../scraper/ssMediaCatalog'
 import { useScrapePrefs } from '../../../scraper/useScrape'
 import { FieldSelect } from '../../../../../shared/components/FieldSelect'
-import { ModalShell } from '../../../../../shared/modals/ModalShell'
+import { ModalShell, useGuardedClose } from '../../../../../shared/modals'
 import { Button, FormFooter, cx } from '../../../../../shared/ui'
 import { TgSegmented, TgSwitch } from './TgScrapeParts'
 import { TgScrapeStorage } from './TgScrapeStorage'
@@ -106,21 +106,24 @@ export function TgScrapeSettings({ open, onClose }: { open: boolean; onClose: ()
   if (loaded !== wasLoaded) { setWasLoaded(loaded); if (loaded && open && !touched) setDraft(prefs) }
   const set = (patch: Partial<SsPrefs>) => { setTouched(true); setDraft(d => normalizePrefs({ ...d, ...patch })) }
   const counts = modeCounts(draft)
+  const dirty = touched && JSON.stringify(draft) !== JSON.stringify(prefs)
+  const close = useGuardedClose(dirty && !save.isPending, onClose)
+  const commit = () => { if (!loaded) return; if (dirty) save.mutate(draft, { onSuccess: onClose }); else onClose() }
 
   const footer = (
     <div className="flex flex-col gap-2">
       {!loaded && <p className="text-meta text-fg-muted">{error ? 'Your saved settings could not be read — nothing can be saved until they load.' : 'Loading your saved settings…'}</p>}
       <FormFooter
-        onCancel={onClose} busy={save.isPending}
+        onCancel={close} busy={save.isPending}
         note={<Button variant="ghost" tip="Defaults — the built-in choices, until you press Save" onClick={() => { setTouched(true); setDraft(defaultPrefs()) }}>Defaults</Button>}
       >
-        <Button variant="primary" onClick={() => save.mutate(draft, { onSuccess: onClose })} disabled={!loaded} loading={save.isPending}>Save</Button>
+        <Button variant="primary" onClick={commit} disabled={!loaded} loading={save.isPending}>Save</Button>
       </FormFooter>
     </div>
   )
 
   return (
-    <ModalShell open={open} onClose={onClose} title="What to save" subtitle="From a scrape, on every device" size="lg" footer={footer}>
+    <ModalShell open={open} onClose={close} onSubmit={commit} dismissible={!save.isPending} title="What to save" subtitle="From a scrape, on every device" size="lg" footer={footer}>
       <Section title="Storage" note="Your Supabase plan has 1 GB for everything. Over it, the whole app is eventually locked — so nothing is copied past the budget below (never past 850 MB — the Kobo keeps 130 MB for its inbox, covers and sleep images); those images are shown online instead.">
         <TgScrapeStorage budgetMb={draft.budgetMb} enabled={open} />
         <div className="mt-3 flex items-center justify-between gap-3 text-body">

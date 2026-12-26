@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ChartColumn, Plus } from 'lucide-react'
+import { ChartColumn, Plus, SearchX } from 'lucide-react'
 import { Button, EmptyState, PageBoard } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -117,10 +117,8 @@ export function ShopStatsView({ items: allItems, categories, isLoading, scope, o
       </div>
       {years.length === 0
         ? (
-          <p className="text-body text-fg-muted">
-            Nothing matches these filters.{' '}
-            <button type="button" onClick={() => setScope(NO_SCOPE)} className="font-semibold text-accent-600 [@media(pointer:coarse)]:min-h-[44px]">Clear filters</button>
-          </p>
+          <EmptyState bordered className="max-w-md" icon={<SearchX />} title="No things match"
+          action={<Button tip="Clear the filters" onClick={() => setScope(NO_SCOPE)}>Clear</Button>} />
         )
         : <PageBoard sections={sections} layout={STATS_BOARD} />}
       <StatsDrillSheet open={drillOpen} content={content} onClose={() => setDrillOpen(false)} />

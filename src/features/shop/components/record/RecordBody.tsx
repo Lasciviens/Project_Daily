@@ -3,7 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { FormFooter, Button, IconButton, SegmentedControl, TonePill, cx } from '../../../../shared/ui'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
-import { useEntityModal } from '../../../../shared/modals'
+import { useEntityModal, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useNeedsALook } from '../../hooks/useNeedsALook'
 import { useActOnNotice, useShopNotices } from '../../../notifications/hooks/useNotifications'
@@ -11,6 +11,7 @@ import { boughtOn, DISPOSAL_LABEL, disposalTone, durationLabel } from '../../own
 import { chainTitle } from '../../chainModel'
 import { nudgeFor, storyOf } from '../../recordStory'
 import { ItemThumb } from '../shopKit'
+import { useRowKeys } from '../rowKeys'
 import { Toggle } from '../shopEditors'
 import { imageOf } from '../shopFormat'
 import { fitActions } from './recordActions'
@@ -49,7 +50,6 @@ import { ReceiptPhoto } from './ReceiptPhoto'
 import { LookElsewhere } from '../purchase/LookElsewhere'
 import { useMarketSearches } from '../../hooks/useShopStores'
 import { useOpenRecord } from './recordOpen'
-import { newCategoryMissing } from './useRecordDraft'
 import { sectionOfFact, type RecordFact } from '../../shopSuggestions'
 import type { ShopRecordModel } from './useShopRecord'
 import type { ReceiptFill } from '../../../ai/claude/featureRules'
@@ -411,25 +411,28 @@ function PurchaseInPlace({ r, onDone, onReceiptFacts }: { r: ShopRecordModel; on
   useEffect(() => { setPurchaseDirty(p.dirty) }, [p.dirty, setPurchaseDirty])
   const [busy, setBusy] = useState(false)
   const noDay = !seen.bought_at
+  const cancel = useGuardedClose(p.dirty && !p.saving && !busy, onDone)
+  const problem = useFormProblem(noDay ? 'Set the day it was bought first (Facts)' : p.problem)
   async function saveBoth() {
-    if (noDay || busy) return
+    if (busy || p.saving || !problem.check()) return
     setBusy(true)
     try {
       if (d.dirty && !(await r.save())) return
       p.submit(onDone)
     } finally { setBusy(false) }
   }
+  const onKeyDown = useRowKeys(() => { void saveBoth() }, () => { void cancel() })
   const day = boughtDayOf(seen)
   const line = [day ? `Bought ${formatDate(day)}` : 'No purchase day yet', seen.platform].filter(Boolean).join(' · ')
   return (
-    <fieldset disabled={p.saving || busy} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+    <fieldset disabled={p.saving || busy} data-own-enter="" className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+      onKeyDown={onKeyDown}>
       <PurchaseEditor item={seen} form={p.form} onForm={p.setForm} view={p.view} stores={p.stores} storesLoading={p.storesLoading} today={p.today}
         dayAndStore={false} onReceiptFacts={onReceiptFacts} noDay={noDay} factsLine={`${line} — edit it in Facts`} />
-      <div className="flex gap-2">
-        <Button size="sm" variant="primary" onClick={() => { void saveBoth() }} loading={p.saving || busy} disabled={!p.valid || noDay}
+      <FormFooter small onCancel={cancel} busy={p.saving || busy} problem={problem.shown}>
+        <Button size="sm" variant="primary" onClick={() => { void saveBoth() }} loading={p.saving || busy}
           tip={d.dirty ? 'Save — the Facts changes and the purchase' : 'Save the purchase'}>Save</Button>
-        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
-      </div>
+      </FormFooter>
     </fieldset>
   )
 }
@@ -515,12 +518,12 @@ function DraftLinks({ c }: { c: CreateRecordModel }) {
 
 /**
  * The record's footer, only while something changed (review, 10.11.2026: at 1469×680 a footer of Delete and Close
- * pushed the Story below the fold; × closes): Discard and Save.
+ * pushed the Story below the fold; × closes): Discard (asks) and Save (closes the record).
  */
 export function RecordFooter({ r }: { r: ShopRecordModel }) {
   return (
-    <FormFooter note="Unsaved changes" onCancel={r.d.discard} cancelLabel="Discard" busy={r.saving}>
-      <Button variant="primary" onClick={() => { void r.save() }} loading={r.saving} disabled={!!newCategoryMissing(r.d.draft)}>Save</Button>
+    <FormFooter note="Unsaved changes" onCancel={r.discard} cancelLabel="Discard" busy={r.saving} problem={r.problem}>
+      <Button variant="primary" onClick={() => { void r.saveAndClose() }} loading={r.saving}>Save</Button>
     </FormFooter>
   )
 }

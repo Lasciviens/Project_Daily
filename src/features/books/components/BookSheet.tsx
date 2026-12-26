@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BookOpen } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter } from '../../../shared/ui'
 import { STAGE_TONE } from '../../../shared/theme/stage'
 import { DateInput } from '../../../shared/components/DateInput'
@@ -11,14 +11,14 @@ import { useKoboFeedState } from '../hooks/useBooks'
 import { statusPatch, useBookEvents, useDeleteBook, useLibrary, useUpdateBook } from '../hooks/useLibrary'
 import { canonical, cleanTags, knownValues } from '../libraryFacets'
 import { SuggestInput, TagInput } from './SuggestInput'
-import { useAiNotes, useDeleteAiNote } from '../hooks/useKoboControl'
+import { useAiNotes, useDeleteAiNote, useUploadBookCover } from '../hooks/useKoboControl'
 import { formatDuration, localDay, sessions } from '../readingAggregate'
 import { finishBy, finishByShort } from '../finishBy'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import type { Book, BookPatch, ReadStatus } from '../types'
 import { BookCoverEditor } from './BookCoverEditor'
 import { BookDetailsFields } from './BookDetailsFields'
-import { detailsDraft, detailsPatch, detailsProblem, type DetailsDraft } from './bookDetails'
+import { coverLinkBad, detailsBad, detailsDraft, detailsPatch, DETAILS_PROBLEM, type DetailsDraft, type NewCover } from './bookDetails'
 import { AskedList } from './kobo/AskedCard'
 
 const STATUS_STAGE = { want: 'planned', reading: 'active', finished: 'done', paused: 'paused', dropped: 'dropped' } as const
@@ -27,13 +27,16 @@ interface Draft extends DetailsDraft {
   title: string; author: string; series: string; read_status: ReadStatus | null; rating: number | null
   review: string; notes: string; started: string; finished: string
   categories: string[]; subjects: string[]
+  /** Typed in "Add categories" / "Add subjects" and not added yet: Save adds them. */
+  category: string; subject: string
+  kind: 'book' | 'news'
 }
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 const draftOf = (b: Book): Draft => ({
   ...detailsDraft(b),
   title: b.title, author: b.author ?? '', series: b.series ?? '', read_status: b.read_status, rating: b.rating,
   review: b.review ?? '', notes: b.notes ?? '', started: day(b.started_at), finished: day(b.finished_at),
-  categories: b.categories ?? [], subjects: b.subjects ?? [],
+  categories: b.categories ?? [], subjects: b.subjects ?? [], category: '', subject: '', kind: b.kind === 'news' ? 'news' : 'book',
 })
 /** A date field stored at local noon, so no time zone moves it to another day. */
 const noon = (d: string) => (d ? new Date(`${d}T12:00:00`).toISOString() : null)
@@ -42,7 +45,9 @@ const noon = (d: string) => (d ? new Date(`${d}T12:00:00`).toISOString() : null)
 // refetch never overwrites what is being typed.
 export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }) {
   const [d, setD] = useState<Draft>(() => draftOf(book))
+  const [cover, setCover] = useState<NewCover | null>(null)
   const update = useUpdateBook()
+  const upload = useUploadBookCover()
   const remove = useDeleteBook()
   const notes = useAiNotes(book.id)
   const removeNote = useDeleteAiNote()
@@ -57,8 +62,12 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
     [book, events.data, seenAt],
   )
   const set = (p: Partial<Draft>) => setD(x => ({ ...x, ...p }))
-  const problem = detailsProblem(d)
-  const news = book.kind === 'news'
+  const news = d.kind === 'news'
+  const dirty = useDirty([d, cover ? ('file' in cover ? 'file' : cover.link.trim() || null) : null])
+  const busy = update.isPending || upload.isPending || remove.busy
+  const close = useGuardedClose(dirty && !busy, onClose)
+  const detail = news ? null : detailsBad(d)
+  const problem = useFormProblem(!d.title.trim() ? 'Give it a name' : coverLinkBad(cover) ? 'Use a link that starts with https://' : detail && DETAILS_PROBLEM[detail])
   const { data: library = [] } = useLibrary()
   const known = useMemo(() => ({
     author: knownValues(library, 'author'), collection: knownValues(library, 'collection'),
@@ -70,9 +79,10 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
     set({ read_status: s, started: stamps.started_at ? day(stamps.started_at) : d.started, finished: stamps.finished_at ? day(stamps.finished_at) : d.finished })
   }
 
-  function save() {
+  async function save() {
+    if (!problem.check()) return
+    if (!dirty) { onClose(); return }
     const title = d.title.trim()
-    if (!title || problem) return
     const patch: BookPatch = {
       ...detailsPatch(d, detailsDraft(book)),
       title, author: canonical(known.author, d.author) || null, series: canonical(known.collection, d.series) || null,
@@ -86,11 +96,20 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
         finished_at: d.finished ? (d.finished === day(book.finished_at) ? book.finished_at : noon(d.finished)) : null,
       })
     }
-    const cats = cleanTags(known.category, d.categories)
-    const subs = cleanTags(known.subject, d.subjects)
+    const cats = cleanTags(known.category, [...d.categories, d.category])
+    const subs = cleanTags(known.subject, [...d.subjects, d.subject])
     if (JSON.stringify(cats) !== JSON.stringify(book.categories ?? [])) patch.categories = cats
     if (JSON.stringify(subs) !== JSON.stringify(book.subjects ?? [])) patch.subjects = subs
-    update.mutate({ id: book.id, patch }, { onSuccess: onClose })
+    if (d.kind !== (book.kind ?? 'book')) patch.kind = d.kind
+    if (cover && 'link' in cover && cover.link.trim()) Object.assign(patch, { cover_url: cover.link.trim(), cover_source: 'url' })
+    try {
+      if (cover && 'file' in cover) {
+        await upload.mutateAsync({ bookId: book.id, file: cover.file, previous: book.cover_source === 'upload' || book.cover_source === 'device' ? book.cover_url : null })
+        setCover(null)
+      }
+      await update.mutateAsync({ id: book.id, patch })
+      onClose()
+    } catch { /* the hooks say why; everything typed stays */ }
   }
 
   async function del() {
@@ -103,15 +122,15 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
   }
 
   return (
-    <ModalShell onClose={onClose} title={news ? 'News issue' : 'Book'} size="lg" dismissible={!update.isPending}
+    <ModalShell onClose={close} onSubmit={() => { void save() }} title={news ? 'News issue' : 'Book'} size="lg" dismissible={!busy}
       footer={
-        <FormFooter onCancel={onClose} onDelete={() => { void del() }} deleteLabel="Delete book" busy={update.isPending}>
-          <Button variant="primary" onClick={save} loading={update.isPending} disabled={!d.title.trim() || !!problem}>Save</Button>
+        <FormFooter onCancel={close} onDelete={() => { void del() }} deleteLabel="Delete book" busy={busy} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void save() }} loading={update.isPending || upload.isPending}>Save</Button>
         </FormFooter>
       }>
       <div className="grid gap-5 md:grid-cols-[11rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <BookCoverEditor book={book} />
+          <BookCoverEditor book={book} cover={cover} onCover={setCover} linkBad={!!problem.shown && coverLinkBad(cover)} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
             <Fact label="Progress" value={book.progress_pct != null ? `${Math.round(book.progress_pct)}%` : null} />
             <Fact label="Time read" value={book.read_seconds ? formatDuration(book.read_seconds) : total ? formatDuration(total) : null} />
@@ -124,15 +143,14 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
             <Fact label="On the Kobo" value={book.on_device ? 'Yes' : 'No'} />
           </dl>
           {/* News issues live under Library → News; a book filed there by mistake comes back with one tap. */}
-          <Button size="sm" disabled={update.isPending}
-            onClick={() => update.mutate({ id: book.id, patch: { kind: book.kind === 'news' ? 'book' : 'news' } })}
-            tip={book.kind === 'news' ? 'A book — this is a book, not news' : 'News — this is a news issue'}>
-            {book.kind === 'news' ? 'A book' : 'News'}
+          <Button size="sm" disabled={busy} onClick={() => set({ kind: news ? 'book' : 'news' })}
+            tip={news ? 'A book — this is a book, not news' : 'News — this is a news issue'}>
+            {news ? 'A book' : 'News'}
           </Button>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <label className="flex flex-col gap-1"><span className="field-label">Title</span>
-            <input className="input min-h-[44px]" value={d.title} onChange={e => set({ title: e.target.value })} /></label>
+            <input className="input min-h-[44px]" value={d.title} onChange={e => set({ title: e.target.value })} aria-invalid={(!!problem.shown && !d.title.trim()) || undefined} /></label>
           {news && <p className="text-meta text-fg-muted">A news issue has no status, rating or place in Want to read. Its reading time still counts in Stats, as news.</p>}
           {!news && (<>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -142,9 +160,9 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
               <SuggestInput label="Collection" value={d.series} values={known.collection} placeholder="e.g. Harry Potter" onChange={v => set({ series: v })} /></div>
           </div>
           <div className="flex flex-col gap-1"><span className="field-label">Categories</span>
-            <TagInput label="Categories" value={d.categories} values={known.category} placeholder="e.g. Fantasy, Work, Turkish" onChange={v => set({ categories: v })} /></div>
+            <TagInput label="Categories" value={d.categories} values={known.category} placeholder="e.g. Fantasy, Work, Turkish" onChange={v => set({ categories: v })} text={d.category} onText={v => set({ category: v })} /></div>
           <div className="flex flex-col gap-1"><span className="field-label">Subjects</span>
-            <TagInput label="Subjects" value={d.subjects} values={known.subject} placeholder="e.g. Magic, History" onChange={v => set({ subjects: v })} /></div>
+            <TagInput label="Subjects" value={d.subjects} values={known.subject} placeholder="e.g. Magic, History" onChange={v => set({ subjects: v })} text={d.subject} onText={v => set({ subject: v })} /></div>
           <div>
             <span className="field-label">Status</span>
             <div role="group" aria-label="Status" className="grid grid-cols-2 gap-1 sm:grid-cols-3">
@@ -164,7 +182,7 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
               <DateInput optional value={d.finished} onChange={v => set({ finished: v })} aria-label="Finished" /></label>
           </div>
           <div><span className="field-label">Your rating</span><StarRating value={d.rating} onChange={v => set({ rating: v })} /></div>
-          <BookDetailsFields draft={d} onChange={set} problem={problem} />
+          <BookDetailsFields draft={d} onChange={set} bad={problem.shown ? detail : null} />
           <label className="flex flex-col gap-1"><span className="field-label">Review</span>
             <textarea className="input min-h-[88px]" value={d.review} onChange={e => set({ review: e.target.value })} placeholder="What you thought of it" /></label>
           </>)}

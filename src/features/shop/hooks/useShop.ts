@@ -57,7 +57,7 @@ export function useShopItem(id: string) {
 
 /**
  * A new row, with its toast naming it and an Undo that deletes that row through the shop delete, as the quick list's
- * one-tap add does ("Added to your things · Camera · Undo"; toasts with Undo never merge, so a receipt's lines each keep
+ * one-tap add does ("Camera added to your things · Undo"; toasts with Undo never merge, so a receipt's lines each keep
  * theirs). `quiet`: the caller reports it itself (an accessory's "Add another", a receipt's other lines).
  * `note`: what else the save made ("new category Photography › Cameras").
  */
@@ -65,7 +65,7 @@ export function useCreateShopItem() {
   const qc = useQueryClient()
   const undo = useMutationWithFeedback({
     action:         'undo_create_shop_item',
-    successMessage: (_d: unknown, row: ShopItem) => `Removed · ${row.title}`,
+    successMessage: (_d: unknown, row: ShopItem) => `${row.title} removed`,
     mutationFn:     async (row: ShopItem) => { await deleteShopItems([row.id]) },
     onSuccess:      (_d, row) => removeRowsFromCache(qc, qk.shop.items(), new Set([row.id])),
     invalidates:    SHOP_ROWS,
@@ -76,18 +76,18 @@ export function useCreateShopItem() {
     mutationFn:  ({ input }: { input: CreateShopItemInput; quiet?: boolean; note?: string }) => createShopItem(input),
     onSuccess:   (row: ShopItem, { input, quiet, note }) => {
       if (quiet) return
-      const what = input.status === 'bought' ? 'Added to your things'
-        : input.option_for ? 'Model added'
-        : input.list === 'quick' ? 'Added to the quick list' : 'Added to the wishlist'
-      toast.undo(`${what} · ${row.title}${note ? ` · ${note}` : ''}`, () => undo.mutate(row))
+      const where = input.status === 'bought' ? 'added to your things'
+        : input.option_for ? 'added as a model'
+        : input.list === 'quick' ? 'added to the quick list' : 'added to the wishlist'
+      toast.undo(`${row.title} ${where}${note ? ` · ${note}` : ''}`, () => undo.mutate(row))
     },
     invalidates: [qk.shop.items()],
   })
 }
 
 /**
- * A quick-list row added in one tap, named, with Undo: "On the quick list ·
- * Milk · Undo". The stored row goes into the cached list as soon as the
+ * A quick-list row added in one tap, named, with Undo: "Milk added to the
+ * quick list · Undo". The stored row goes into the cached list as soon as the
  * database answers, so a suggestion leaves at once; Undo takes that fresh row
  * off again (the shop delete — a row made a moment ago has nothing hanging on
  * it) and says so. A double tap adds it once: taps with the same `key` (the
@@ -99,7 +99,7 @@ function useQuickAddWithUndo(action: string) {
   const qc = useQueryClient()
   const undo = useMutationWithFeedback({
     action:         `undo_${action}`,
-    successMessage: (_d: unknown, row: ShopItem) => `Taken off the quick list · ${row.title}`,
+    successMessage: (_d: unknown, row: ShopItem) => `${row.title} removed from the quick list`,
     mutationFn:     async (row: ShopItem) => { await deleteShopItems([row.id]) },
     onSuccess:      (_d, row) => removeRowsFromCache(qc, qk.shop.items(), new Set([row.id])),
     invalidates:    SHOP_ROWS,
@@ -110,7 +110,7 @@ function useQuickAddWithUndo(action: string) {
     mutationFn:  (input: CreateShopItemInput) => createShopItem(input),
     onSuccess:   (row: ShopItem) => {
       qc.setQueryData<ShopItem[]>(qk.shop.items(), rows => (rows && !rows.some(r => r.id === row.id) ? [...rows, row] : rows))
-      toast.undo(`On the quick list · ${row.title}`, () => undo.mutate(row))
+      toast.undo(`${row.title} added to the quick list`, () => undo.mutate(row))
     },
     invalidates: [qk.shop.items()],
   })
@@ -174,13 +174,13 @@ export function useUpdateShopItem(reopened?: () => void) {
   return useMutationWithFeedback({
     action:      UPDATE,
     mutationKey: [UPDATE],
-    successMessage: (_d: unknown, { patch, quiet }: UpdateVars) =>
+    successMessage: (saved: { title: string }, { patch, quiet }: UpdateVars) =>
       quiet ? undefined
-        : patch.status === 'bought' ? 'Marked bought'
-        : patch.status === 'wishlist' ? 'Back on the list'
-        : patch.status === 'dropped' ? 'Moved to Not any more'
-        : patch.list === 'quick' ? 'Moved to the quick list'
-        : patch.list === 'wishlist' ? 'Moved to the wishlist'
+        : patch.status === 'bought' ? `${saved.title} bought`
+        : patch.status === 'wishlist' ? `${saved.title} put back`
+        : patch.status === 'dropped' ? `${saved.title} dropped`
+        : patch.list === 'quick' ? `${saved.title} moved to the quick list`
+        : patch.list === 'wishlist' ? `${saved.title} moved to the wishlist`
         : patch.chain_name !== undefined ? (patch.chain_name ? 'Chain named' : 'Name removed')
         : undefined,
     onMutate: async ({ id, patch, row }: UpdateVars) => {
@@ -239,7 +239,7 @@ export function buyNow(update: ReturnType<typeof useUpdateShopItem>, item: ShopQ
 
 /**
  * THE shop delete: asks ("Its 2 accessories go too."), deletes the row and
- * the accessories bought for it (deleteScope), "Deleted Kindle · Undo" — Undo
+ * the accessories bought for it (deleteScope), "Kindle deleted · Undo" — Undo
  * puts them back with their links, costs, accessories and price history
  * (shop_restore_items, migration 187: the rows first, then their parents and
  * links, which the shop rules need).
@@ -270,7 +270,7 @@ export function useDeleteShopItems() {
       remove: () => remove.mutateAsync(ids),
       isEmpty: snapshot => snapshot.items.length === 0,
       restore: snapshot => restore.mutateAsync(snapshot),
-      done: `Deleted ${item.title}`,
+      done: `${item.title} deleted`,
     })
   }
   return { run, busy: remove.isPending || restore.isPending }

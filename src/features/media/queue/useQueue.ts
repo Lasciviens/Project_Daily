@@ -3,7 +3,7 @@ import { toast } from '../../../app/store'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useOrderSave } from '../../../shared/hooks/useOrderSave'
 import { qk } from '../../../shared/query/keys'
-import { createTraktList, fetchTraktLists, removeFromTraktList, reorderTraktList, type ListItemRef, type TraktList, type TraktListItem } from '../trakt/traktApi'
+import { createTraktList, fetchTraktLists, reorderTraktList, type ListItemRef, type TraktList, type TraktListItem } from '../trakt/traktApi'
 import { addAllToTraktList } from '../trakt/listAdds'
 import { LIST_CHANGES, showListChange } from '../trakt/useListChanges'
 import { useTraktLists, useTraktListItems } from '../trakt/useTraktExtras'
@@ -25,28 +25,24 @@ export function useQueue() {
 /** A title for the Queue, with the name its messages say. */
 export interface QueueTitle extends ListItemRef { title: string }
 
-/** Adds titles to the end of the Queue — creating the Trakt list the first time — or takes them out. */
-export function useToggleQueue() {
+/** Adds titles to the end of the Queue — creating the Trakt list the first time. (Out of it: useRemoveFromTraktList, which asks.) */
+export function useAddToQueue() {
   return useMutationWithFeedback({
-    action: 'media_queue_toggle',
-    mutationFn: async ({ items, remove }: { items: readonly QueueTitle[]; remove?: boolean }) => {
+    action: 'media_queue_add',
+    mutationFn: async ({ items }: { items: readonly QueueTitle[] }) => {
       const lists = await fetchTraktLists()
       let list = findQueueList(lists)
-      if (remove) { if (list) await removeFromTraktList(list.id, items.map(({ type, tmdb }) => ({ type, tmdb }))); return list?.id ?? null }
       if (!list) list = await createTraktList(QUEUE_NAME, 'What to watch next, in order — kept by Lasci\'s Board.', { queue: true })
       await addAllToTraktList(list.id, items)
       return list.id
     },
-    successMessage: (_r, { items, remove }) => {
-      const what = items.length === 1 ? `“${items[0].title}”` : `${items.length} titles`
-      return remove ? `${what} left the Queue` : `${what} ${items.length === 1 ? 'is' : 'are'} in the Queue`
-    },
+    successMessage: (_r, { items }) => `${items.length === 1 ? items[0].title : `${items.length} titles`} added to the Queue`,
     // The first titles make the list: nothing to show it in before that.
     instant: {
       root: qk.trakt.lists(),
       patch: (qc, v) => {
         const list = findQueueList(qc.getQueryData<TraktList[]>(qk.trakt.lists()))
-        if (list) showListChange(qc, list.id, v.items, v)
+        if (list) showListChange(qc, list.id, v.items, {})
       },
     },
     scope: LIST_CHANGES,

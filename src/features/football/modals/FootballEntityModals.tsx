@@ -57,7 +57,7 @@ export function FootballFollowModal({ onClose }: EntityModalProps<'football-foll
         <SectionLabel>{searching ? 'Results' : 'Suggestions'}</SectionLabel>
         {searching && search.isLoading ? <SkeletonText lines={4} />
           : searching && search.isError ? <FailedRead what="the results" title="ESPN didn't answer." onRetry={() => { void search.refetch() }} retrying={search.isFetching} />
-          : hits.length === 0 ? <EmptyLine>No team or tournament called "{query}".</EmptyLine>
+          : hits.length === 0 ? <EmptyLine action={<Button size="sm" tip="Clear the search" onClick={() => setText('')}>Clear</Button>}>No teams or tournaments match</EmptyLine>
           : (
             <ul className="-mx-1 flex flex-col">
               {hits.map(h => {

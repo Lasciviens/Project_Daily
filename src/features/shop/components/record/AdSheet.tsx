@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CopyButton } from '../../../../shared/components/CopyButton'
 import { Sparkles } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, cx } from '../../../../shared/ui'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
+import { Button, FormFooter, cx } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useAddResaleDefaults, useAdTemplates, useChangeListing, useCreateListing, useUpdateAdTemplate } from '../../hooks/useShopResale'
@@ -11,7 +11,9 @@ import { isPrice, RESALE_CONDITIONS, twoDecimals } from '../../resaleRows'
 import { categoryNamesOf, fillAd, templateFor, unknownFields, AD_FIELDS } from '../../resaleTexts'
 import { adClipboardText, adFactsOf, adPriceOf, marketplaceLink, marketplacesOf } from '../../sellingModel'
 import { boughtOn, isMine } from '../../ownModel'
+import { InlineForm } from '../InlineForm'
 import { MoneyEditor, Toggle } from '../shopEditors'
+import { UnsavedRows, useUnsavedRows } from '../unsavedRows'
 import { useImproveAd } from '../../../ai/claude/hooks/useAiFeatures'
 import { costNote } from '../../../ai/claude/featureRules'
 import { AddressLink } from './AddressLink'
@@ -80,8 +82,18 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
     } catch { /* the hook reports it */ }
   }
 
+  // Copied, the ad is where it was written for; typed and neither copied nor saved, closing asks.
+  const now = adClipboardText(title, body)
+  const [copied, setCopied] = useState('')
+  const rows = useUnsavedRows()
+  const dirty = useDirty({ edited, market, condition, price, currency, bought, withIt: [...withIt].sort() })
+  const busy = create.isPending || change.isPending
+  const close = useGuardedClose(((dirty && copied !== now) || rows.unsaved) && !busy, onClose, 'The ad is not saved yet.')
+  const problem = useFormProblem(!listing && !listable ? 'Add an asking price to list it' : null)
+
   function keep() {
-    const text = adClipboardText(title, body)
+    if (busy || !problem.check()) return
+    const text = now
     if (listing) {
       change.mutate({ listing, patch: { ad_text: text, marketplace: where }, done: 'Ad saved to the listing', today }, { onSuccess: onClose })
     } else if (listable && price != null) {
@@ -90,17 +102,16 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
   }
 
   return (
-    <ModalShell onClose={onClose} title="Write the ad" subtitle={item.title} size="lg" dismissible={!create.isPending && !change.isPending}
+    <ModalShell onClose={close} onSubmit={listing ? keep : undefined} title="Write the ad" subtitle={item.title} size="lg" dismissible={!busy}
       footer={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={onClose} variant="ghost">Close</Button>
-          <Button className="ml-auto" onClick={keep} disabled={!listing && !listable} loading={create.isPending || change.isPending} aria-label={listing ? 'Save to the listing' : 'Mark it listed'}
-            title={!listing && !listable ? 'Add an asking price (below a billion, at most two decimals) to list it' : listing ? 'Save to the listing' : 'Mark it listed'}>
+        <FormFooter onCancel={close} cancelLabel="Close" busy={busy} problem={problem.shown}>
+          <Button onClick={keep} loading={busy} tip={listing ? 'Save to the listing' : 'Listed — mark it listed, with this ad'}>
             {listing ? 'Save' : 'Listed'}
           </Button>
-          <CopyButton variant="primary" text={() => adClipboardText(title, body)} next={`Ad copied — paste it on ${named}`} disabled={!body.trim()} tip="Copy the ad">Copy</CopyButton>
-        </div>
+          <CopyButton variant="primary" text={() => now} onCopied={() => setCopied(now)} next={`Ad copied — paste it on ${named}`} disabled={!body.trim()} tip="Copy the ad">Copy</CopyButton>
+        </FormFooter>
       }>
+      <UnsavedRows.Provider value={rows.hold}>
       <div className="flex flex-col gap-3">
         <div>
           <span className="field-label">Where</span>
@@ -162,8 +173,9 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
           {template && !editingTemplate && <button type="button" className="font-semibold text-accent-600 hover:underline" onClick={() => setEditingTemplate(true)} title="Template — edit it">Template</button>}
         </div>
         {filled && filled.unknown.length > 0 && <p className="text-meta text-warn">The template names {filled.unknown.map(f => `{${f}}`).join(', ')}, which the app doesn't fill.</p>}
-        {template && editingTemplate && <TemplateEditor id={template.id} title={template.title} body={template.body} onDone={() => { setEditingTemplate(false); resetText() }} />}
+        {template && editingTemplate && <TemplateEditor id={template.id} title={template.title} body={template.body} onDone={() => { setEditingTemplate(false); resetText() }} onCancel={() => setEditingTemplate(false)} />}
       </div>
+      </UnsavedRows.Provider>
     </ModalShell>
   )
 }
@@ -175,22 +187,20 @@ function splitAd(text: string): { title: string; body: string } {
 }
 
 /** The template itself, edited in place: its fields are {name}, {condition}, {bought}, {price} and {accessories}. */
-function TemplateEditor({ id, title: t0, body: b0, onDone }: { id: string; title: string; body: string; onDone: () => void }) {
+function TemplateEditor({ id, title: t0, body: b0, onDone, onCancel }: { id: string; title: string; body: string; /** Saved. */ onDone: () => void; onCancel: () => void }) {
   const save = useUpdateAdTemplate()
   const [title, setTitle] = useState(t0)
   const [body, setBody] = useState(b0)
   const unknown = unknownFields(`${title}\n${body}`)
+  const dirty = title !== t0 || body !== b0
   return (
-    <div className="flex flex-col gap-2 rounded-row bg-surface-2 p-2">
-      <input value={title} onChange={e => setTitle(e.target.value)} className="input" aria-label="Template title" />
-      <textarea value={body} onChange={e => setBody(e.target.value)} rows={6} className="input resize-y font-mono text-meta" aria-label="Template text" />
+    <InlineForm dirty={dirty} problem={!title.trim() ? 'The template needs a title' : !body.trim() ? 'The template needs a text' : null} busy={save.isPending}
+      saveLabel="Save" saveTip="Save the template" onCancel={onCancel} onSave={() => { if (dirty) save.mutate({ id, patch: { title, body } }, { onSuccess: onDone }); else onCancel() }}
+      className="rounded-row bg-surface-2 p-2">{asked => <>
+      <input value={title} onChange={e => setTitle(e.target.value)} className="input" aria-label="Template title" aria-invalid={(asked && !title.trim()) || undefined} />
+      <textarea value={body} onChange={e => setBody(e.target.value)} aria-invalid={(asked && !body.trim()) || undefined} rows={6} className="input resize-y font-mono text-meta" aria-label="Template text" />
       <p className="text-meta text-fg-muted">Fields: {AD_FIELDS.map(f => `{${f}}`).join(' ')} — a line whose field has nothing to say is left out.</p>
       {unknown.length > 0 && <p className="text-meta text-warn">Not a field the app fills: {unknown.map(f => `{${f}}`).join(', ')}</p>}
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
-        <Button size="sm" variant="primary" loading={save.isPending} disabled={!title.trim() || !body.trim()}
-          onClick={() => save.mutate({ id, patch: { title, body } }, { onSuccess: onDone })} tip="Save the template">Save</Button>
-      </div>
-    </div>
+    </>}</InlineForm>
   )
 }

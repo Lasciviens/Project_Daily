@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
-import { useEntityModal } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button, Skeleton } from '../../../shared/ui'
 import { useCreateShopCategory, useCreateShopItem, useDeleteShopItems, useShopCategories, useUpdateShopItem } from '../hooks/useShop'
 import { useQuietCheck } from '../hooks/useShopPrices'
 import { useResolveCategory } from '../hooks/useCategorySuggestions'
 import { categoryIdOf, currencyOf, isSuggested, listOf } from '../shopModel'
-import { NEW_CATEGORY, ShopItemForm, type ShopDraft } from './ShopItemForm'
+import { NEW_CATEGORY, ShopItemForm, type MissingField, type ShopDraft } from './ShopItemForm'
 import { QuickPriceLines } from './quick/QuickPriceLines'
+import type { WishDefaults } from './record/createDraft'
 import type { ShopCategory, ShopItem, ShopList } from '../types'
+
+const MISSING_WORDS: Record<MissingField, string> = { title: 'Give it a name', newTop: 'Name the new category', newSub: 'Name the new subcategory', url: 'Use a link that starts with https://' }
 
 export interface ShopItemDefaults { list?: ShopList; title?: string; categoryId?: string; platform?: string; general?: boolean }
 
@@ -39,7 +41,13 @@ function draftOf(item: ShopItem | undefined, defaults: ShopItemDefaults, categor
   }
 }
 
-interface Props { item?: ShopItem; defaults?: ShopItemDefaults; onClose: () => void }
+interface Props {
+  item?: ShopItem
+  defaults?: ShopItemDefaults
+  /** A new row that is to be a wish: it is added in the one body (RecordBody, mode add). `typed`: something was typed here. */
+  onWish?: (defaults: WishDefaults, typed: boolean) => void
+  onClose: () => void
+}
 
 /**
  * Add a Shop item (both lists) or edit a quick-list row (a wishlist row opens its record). Waits for the categories so the
@@ -65,7 +73,7 @@ export function ShopItemSheet(props: Props) {
  * New categories are made as steps of the one save; each step's hook
  * reports its own failure.
  */
-function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { categories: ShopCategory[] }) {
+function ShopItemEditor({ item, defaults = {}, onWish, onClose, categories }: Props & { categories: ShopCategory[] }) {
   const createCategory = useCreateShopCategory()
   const suggested = useResolveCategory()
   const createItem = useCreateShopItem()
@@ -76,20 +84,26 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
   const [draft, setDraft] = useState<ShopDraft>(seed)
   const [saving, setSaving] = useState(false)
   const editing = !!item
-  const modal = useEntityModal()
-  // A new row that is to be a wish is added in the one body (RecordBody, mode add), with what was typed here.
+  const dirty = useDirty(draft)
+  const close = useGuardedClose(dirty && !saving, onClose)
   function asWish() {
     const top = draft.topId && !isSuggested(draft.topId) && draft.topId !== NEW_CATEGORY ? draft.topId : ''
     const sub = draft.subId && !isSuggested(draft.subId) && draft.subId !== NEW_CATEGORY ? draft.subId : ''
     const categoryId = top ? categoryIdOf({ topId: top, subId: sub }) ?? undefined : undefined
-    onClose()
     // Everything typed here goes with it (critic, 24.11.2026): the wish starts where the errand left off.
-    modal.open({ kind: 'shop-item', defaults: {
-      list: 'wishlist', title: draft.title.trim() || undefined, categoryId, platform: draft.platform.trim() || undefined,
+    onWish?.({
+      title: draft.title.trim() || undefined, categoryId, platform: draft.platform.trim() || undefined,
       price: draft.price, currency: draft.currency, url: draft.url.trim() || undefined, notes: draft.notes.trim() || undefined,
       priority: draft.priority, plannedDate: draft.plannedDate || undefined, region: draft.region || undefined,
-    } })
+    }, dirty)
   }
+
+  const linkBad = !!draft.url.trim() && draft.url.trim() !== (item?.url ?? '') && !/^https?:\/\/\S+$/i.test(draft.url.trim())
+  const missing: MissingField | null = !draft.title.trim() ? 'title'
+    : draft.topId === NEW_CATEGORY && !draft.newTop.trim() ? 'newTop'
+    : draft.subId === NEW_CATEGORY && !draft.newSub.trim() ? 'newSub'
+    : linkBad ? 'url' : null
+  const problem = useFormProblem(missing && MISSING_WORDS[missing])
 
   async function resolveCategory(): Promise<string | null> {
     // A suggestion picked in the form is made now, with the save (never on the pick).
@@ -110,8 +124,9 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
   }
 
   async function save() {
+    if (saving || !problem.check()) return
+    if (item && !dirty) { onClose(); return }
     const title = draft.title.trim()
-    if (!title) return
     setSaving(true)
     try {
       const categoryId = await resolveCategory()
@@ -163,18 +178,17 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
     if (r === 'deleted' || r === 'gone') onClose()
   }
 
-  const newTopMissing = draft.topId === NEW_CATEGORY && !draft.newTop.trim()
-  const newSubMissing = draft.subId === NEW_CATEGORY && !draft.newSub.trim()
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title={editing ? 'Edit item' : 'New quick-list item'}
       size="md"
       dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose} onDelete={editing ? () => { void remove() } : undefined} busy={saving}>
-          <Button variant="primary" onClick={() => { void save() }} loading={saving} disabled={!draft.title.trim() || newTopMissing || newSubMissing}>
+        <FormFooter onCancel={close} onDelete={editing ? () => { void remove() } : undefined} busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void save() }} loading={saving}>
             {editing ? 'Save' : 'Add'}
           </Button>
         </FormFooter>
@@ -188,7 +202,8 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
           onChange={patch => setDraft(d => ({ ...d, ...patch }))}
           categories={categories}
           editing={editing}
-          onWish={asWish}
+          onWish={onWish && asWish}
+          missing={problem.shown ? missing : null}
         />
       </div>
     </ModalShell>

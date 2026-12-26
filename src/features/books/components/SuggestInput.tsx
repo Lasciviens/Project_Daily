@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { cx } from '../../../shared/ui'
 import { canonical, foldKey, nearMatch, suggest } from '../libraryFacets'
@@ -27,6 +27,8 @@ export function SuggestInput({ value, onChange, values, label, placeholder, clas
   const options = exact ? [exact, ...hits.filter(h => h !== exact)] : near ? [near] : hits
   const show = open && options.length > 0
   const pick = (v: string) => { onChange(v); setOpen(false) }
+  // Only what was typed takes the library's spelling: passing through the field changes nothing.
+  const typed = useRef(false)
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!show) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(a + 1, options.length - 1)) }
@@ -40,9 +42,9 @@ export function SuggestInput({ value, onChange, values, label, placeholder, clas
         role="combobox" aria-expanded={show} aria-controls={`${id}-list`} aria-autocomplete="list" aria-label={label}
         aria-activedescendant={show ? `${id}-${active}` : undefined}
         className="input min-h-[44px] w-full" value={value} placeholder={placeholder}
-        onChange={e => { onChange(e.target.value); setOpen(true); setActive(0) }}
+        onChange={e => { typed.current = true; onChange(e.target.value); setOpen(true); setActive(0) }}
         onFocus={() => setOpen(true)}
-        onBlur={() => { setOpen(false); const c = canonical(values, value); if (c !== value) onChange(c) }}
+        onBlur={() => { setOpen(false); const c = canonical(values, value); if (typed.current && c !== value) onChange(c) }}
         onKeyDown={onKey} />
       {show && (
         <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-popover mt-1 max-h-60 overflow-auto glass rounded-menu p-1">
@@ -70,14 +72,19 @@ export function SuggestInput({ value, onChange, values, label, placeholder, clas
 }
 
 /** Several values as chips (categories, subjects), with the same suggestions. Enter or comma adds one. */
-export function TagInput({ value, onChange, values, label, placeholder }: {
+export function TagInput({ value, onChange, values, label, placeholder, text, onText }: {
   value: string[]
   onChange: (v: string[]) => void
   values: readonly string[]
   label: string
   placeholder?: string
+  /** What is typed and not added yet, held by the form: its Save adds it too. */
+  text?: string
+  onText?: (v: string) => void
 }) {
-  const [draft, setDraft] = useState('')
+  const [own, setOwn] = useState('')
+  const draft = text ?? own
+  const setDraft = onText ?? setOwn
   const free = useMemo(() => values.filter(v => !value.some(t => foldKey(t) === foldKey(v))), [values, value])
   const add = (t: string) => {
     const c = canonical(values, t)

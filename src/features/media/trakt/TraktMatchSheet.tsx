@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useFormProblem } from '../../../shared/modals'
 import { ListSearch } from '../../../shared/components/ListBar'
-import { Button, FormFooter, Skeleton } from '../../../shared/ui'
+import { Button, EmptyLine, FormFooter, Skeleton } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { useSearchTitles } from '../hooks/useTMDB'
@@ -39,14 +39,10 @@ function Pick({ r, selected, onSelect }: { r: TMDBSearchMovie | TMDBSearchTV; se
 }
 
 export function TraktMatchSheet({ target, onClose }: { target: MatchTarget | null; onClose: () => void }) {
-  return (
-    <ModalShell open={!!target} onClose={onClose} title={target?.previous ? 'Change match' : 'Pick the match'} subtitle={target ? `${target.title}${target.year ? ` (${target.year})` : ''} on Trakt` : undefined} size="md">
-      {target && <Body key={`${target.kind}:${target.trakt_id}`} target={target} onClose={onClose} />}
-    </ModalShell>
-  )
+  return target && <Sheet key={`${target.kind}:${target.trakt_id}`} target={target} onClose={onClose} />
 }
 
-function Body({ target, onClose }: { target: MatchTarget; onClose: () => void }) {
+function Sheet({ target, onClose }: { target: MatchTarget; onClose: () => void }) {
   const [text, setText] = useState(target.title)
   const [selected, setSelected] = useState<number | null>(null)
   const q = useDebouncedValue(text, 400)
@@ -62,8 +58,10 @@ function Body({ target, onClose }: { target: MatchTarget; onClose: () => void })
   const shown = results.slice(0, 8)
   const picked = results.find(r => r.id === selected) ?? null
 
+  const problem = useFormProblem(picked ? null : 'Pick a title')
+
   const submit = async () => {
-    if (!picked) return
+    if (!problem.check() || !picked) return
     try {
       await save.mutateAsync({ kind: target.kind, trakt_id: target.trakt_id, tmdb_id: picked.id, pickTitle: nameOf(picked), previous: target.previous })
       onClose()
@@ -71,23 +69,27 @@ function Body({ target, onClose }: { target: MatchTarget; onClose: () => void })
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {target.previous && target.previousName && (
-        <p className="rounded-control bg-surface-2 px-3 py-2 text-meta text-fg" data-tone="warn">
-          {target.previousName} may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.
-        </p>
-      )}
-      <ListSearch autoFocus slash={false} name="trakt-match" label="Search TMDB by title" placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB`}
-        value={text} onChange={words => { setText(words); setSelected(null) }} className="w-full" />
-      {search.isError && <ErrorNotice where="Settings → Trakt → pick a match" title="TMDB search failed." error={search.error} onRetry={() => search.refetch()} />}
-      {search.isLoading && <div className="flex flex-col gap-2"><Skeleton className="h-[72px]" /><Skeleton className="h-[72px]" /></div>}
-      {!search.isLoading && !search.isError && q.trim() && shown.length === 0 && <p className="text-meta text-fg-muted">Nothing found — try fewer words.</p>}
-      <div className="flex flex-col gap-2">
-        {shown.map(r => <Pick key={r.id} r={r} selected={r.id === selected} onSelect={() => setSelected(r.id)} />)}
+    <ModalShell onClose={onClose} dismissible={!save.isPending} title={target.previous ? 'Change match' : 'Pick the match'} subtitle={`${target.title}${target.year ? ` (${target.year})` : ''} on Trakt`} size="md"
+      footer={(
+        <FormFooter onCancel={onClose} busy={save.isPending} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void submit() }} loading={save.isPending}>Save</Button>
+        </FormFooter>
+      )}>
+      <div className="flex flex-col gap-3">
+        {target.previous && target.previousName && (
+          <p className="rounded-control bg-surface-2 px-3 py-2 text-meta text-fg" data-tone="warn">
+            {target.previousName} may leave your library at the next sync, because Trakt doesn't know it by that name. Your watches stay on Trakt.
+          </p>
+        )}
+        <ListSearch autoFocus slash={false} name="trakt-match" label="Search TMDB by title" placeholder={`Search a ${target.kind === 'movie' ? 'movie' : 'show'} on TMDB`}
+          value={text} onChange={words => { setText(words); setSelected(null) }} className="w-full" />
+        {search.isError && <ErrorNotice where="Settings → Trakt → pick a match" title="TMDB search failed." error={search.error} onRetry={() => search.refetch()} />}
+        {search.isLoading && <div className="flex flex-col gap-2"><Skeleton className="h-[72px]" /><Skeleton className="h-[72px]" /></div>}
+        {!search.isLoading && !search.isError && q.trim() && shown.length === 0 && <EmptyLine action={<Button size="sm" tip="Clear the search" onClick={() => { setText(''); setSelected(null) }}>Clear</Button>}>No {target.kind === 'movie' ? 'movies' : 'shows'} match</EmptyLine>}
+        <div className="flex flex-col gap-2">
+          {shown.map(r => <Pick key={r.id} r={r} selected={r.id === selected} onSelect={() => setSelected(r.id)} />)}
+        </div>
       </div>
-      <FormFooter onCancel={onClose} busy={save.isPending}>
-        <Button variant="primary" onClick={submit} loading={save.isPending} disabled={!picked}>Save</Button>
-      </FormFooter>
-    </div>
+    </ModalShell>
   )
 }

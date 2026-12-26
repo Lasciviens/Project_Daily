@@ -34,13 +34,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 interface Props {
   draft:    WishDraft
   onChange: (patch: Partial<WishDraft>) => void
+  /** The field Save asked about. */
+  missing:  'title' | 'url' | null
 }
 
-export function WishForm({ draft, onChange }: Props) {
+export function WishForm({ draft, onChange, missing }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <Field label="Wish">
-        <input value={draft.title} onChange={e => onChange({ title: e.target.value })} className={FIELD} />
+        <input value={draft.title} onChange={e => onChange({ title: e.target.value })} aria-invalid={missing === 'title' || undefined} className={FIELD} />
       </Field>
 
       <Field label="Kind">
@@ -83,6 +85,7 @@ export function WishForm({ draft, onChange }: Props) {
           value={draft.url}
           onChange={e => onChange({ url: e.target.value })}
           inputMode="url"
+          aria-invalid={missing === 'url' || undefined}
           placeholder="https://…"
           className={FIELD}
         />

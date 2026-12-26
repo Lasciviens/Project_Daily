@@ -56,7 +56,7 @@ export function FactField({ label, children, hint }: { label: string; children: 
     <div className="rounded-row">
       {/* Narrow (a phone): the label sits above its editor, which then has the whole width (the two category selects were squeezed). */}
       <div className="flex flex-col items-stretch gap-0.5 @[30rem]:flex-row @[30rem]:items-start @[30rem]:gap-2">
-        <span className="shrink-0 pt-1 text-meta text-fg-muted @[30rem]:w-[8.5rem] @[30rem]:pt-[11px]">{label}</span>
+        <span className="field-label !mb-0 shrink-0 pt-1 @[30rem]:w-[8.5rem] @[30rem]:pt-[13px]">{label}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-2 py-1">{children}</div>
       </div>
       {hint && <p className="text-meta text-fg-muted @[30rem]:ml-[8.5rem] @[30rem]:pl-0.5">{hint}</p>}

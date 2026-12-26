@@ -11,6 +11,9 @@ import { Select } from '../../../shared/components/Select'
 
 export const NEW_CATEGORY = '__new__'
 
+/** A field Save can ask about. */
+export type MissingField = 'title' | 'newTop' | 'newSub' | 'url'
+
 /** What the form edits; category ids are '' for none and NEW_CATEGORY for "make one". */
 export interface ShopDraft {
   title: string
@@ -53,16 +56,19 @@ const PRIORITIES: { value: ShopPriority; label: string }[] = [
  * thing: a wish or something you own is added in the one body (RecordBody, mode add), never here. The List switch moves
  * an errand to the wishlist; on a new row the sheet hands "Wishlist" over to that body (`onWish`).
  */
-export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
+export function ShopItemForm({ draft, onChange, categories, editing, onWish, missing = null }: {
   draft: ShopDraft
   onChange: (patch: Partial<ShopDraft>) => void
   categories: readonly ShopCategory[]
   editing: boolean
   /** A new row asked to be a wish: the sheet opens the one body with what was typed. */
   onWish?: () => void
+  /** The field Save asked about: marked, and More details opens for one of its own. */
+  missing?: MissingField | null
 }) {
   const id = useId()
   const [more, setMore] = useState(false)
+  if (missing && missing !== 'title' && !more) setMore(true)
 
   // The owner's own categories, then suggested ones (picking one adds it at once); a typed new one is made on save.
   const category = (
@@ -72,13 +78,13 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
         <CategoryPicker categories={categories} value={{ topId: draft.topId, subId: draft.subId }} newValue={NEW_CATEGORY}
           onChange={p => onChange({ topId: p.topId, subId: p.subId })}
           sub={draft.topId === NEW_CATEGORY
-            ? <input value={draft.newTop} onChange={e => onChange({ newTop: e.target.value })} placeholder="New category" aria-label="New category name" className="input" />
+            ? <input value={draft.newTop} onChange={e => onChange({ newTop: e.target.value })} placeholder="New category" aria-label="New category name" aria-invalid={missing === 'newTop' || undefined} className="input" />
             : undefined} />
       </div>
       {(draft.subId === NEW_CATEGORY || draft.topId === NEW_CATEGORY) && (
         <input value={draft.newSub} onChange={e => onChange({ newSub: e.target.value })}
           placeholder={draft.topId === NEW_CATEGORY ? 'Subcategory (optional)' : 'New subcategory'}
-          aria-label="New subcategory name" className="input mt-2" />
+          aria-label="New subcategory name" aria-invalid={missing === 'newSub' || undefined} className="input mt-2" />
       )}
     </div>
   )
@@ -140,7 +146,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
   const link = (
     <div>
       <label htmlFor={`${id}-url`} className="field-label">Link</label>
-      <input id={`${id}-url`} value={draft.url} onChange={e => onChange({ url: e.target.value })} type="url" inputMode="url" placeholder="Optional" className="input" />
+      <input id={`${id}-url`} value={draft.url} onChange={e => onChange({ url: e.target.value })} type="url" inputMode="url" placeholder="Optional" aria-invalid={missing === 'url' || undefined} className="input" />
     </div>
   )
 
@@ -149,7 +155,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
       <div>
         <label htmlFor={`${id}-title`} className="field-label">Item</label>
         <input id={`${id}-title`} value={draft.title} onChange={e => onChange({ title: e.target.value })}
-          placeholder="Milk, batteries, a gift card…" autoFocus={!editing} className="input" />
+          placeholder="Milk, batteries, a gift card…" autoFocus={!editing} aria-invalid={missing === 'title' || undefined} className="input" />
       </div>
 
       {draft.status === 'wishlist' && <div>

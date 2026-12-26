@@ -39,13 +39,15 @@ const SHOPS: readonly ShopStoreKind[] = ['shop', 'marketplace', 'refurbisher']
  * `kinds` narrows the list (marketplaces and refurbishers for where a thing went); `typing` starts with the typed
  * name open (the quick list: a grocery store is seldom in Stores).
  */
-export function StoreNameField({ value, onChange, kinds = SHOPS, label, placeholder, typing = false, className }: {
+export function StoreNameField({ value, onChange, kinds = SHOPS, label, placeholder, typing = false, autoFocus, className }: {
   value: string
   onChange: (name: string) => void
   kinds?: readonly ShopStoreKind[]
   label: string
   placeholder?: string
   typing?: boolean
+  /** The first field of something new. */
+  autoFocus?: boolean
   className?: string
 }) {
   const id = useId()
@@ -67,7 +69,7 @@ export function StoreNameField({ value, onChange, kinds = SHOPS, label, placehol
   const selectValue = match ? match.id : other ? OTHER : ''
   return (
     <div className={cx('flex min-w-0 flex-col gap-2', className)}>
-      <Select id={id} value={selectValue} aria-label={label} disabled={isLoading} className="select min-w-0"
+      <Select id={id} value={selectValue} aria-label={label} disabled={isLoading} autoFocus={autoFocus} className="select min-w-0"
         onChange={e => {
           const v = e.target.value
           if (v === OTHER) { setOtherMode(true); if (match) onChange(''); return }

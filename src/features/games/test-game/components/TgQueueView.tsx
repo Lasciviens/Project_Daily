@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useRemoveFromQueue, useReorderQueue, useSetPlayStatus } from '../../hooks/useGames'
+import { useReorderQueue, useSetPlayStatus, useTakeOffQueue } from '../../hooks/useGames'
 import type { TgGame } from '../testGameModel'
 import { displayRanks, effectiveOrder, moveUpdates, withOrderOverrides } from './TgQueueViewOrder'
 import { DragReorderList } from '../../../../shared/ui/dragReorder/DragReorderList'
@@ -19,7 +19,7 @@ interface Props {
 export function TgQueueView({ games, ranks, onOpen, onPlan }: Props) {
   const qc = useQueryClient()
   const { mutateAsync: reorder } = useReorderQueue()
-  const { mutate: removeFromQueue } = useRemoveFromQueue()
+  const { run: takeOff } = useTakeOffQueue()
   const { mutate: setPlayStatus } = useSetPlayStatus()
   const [overrides, setOverrides] = useState<Record<string, number>>({})
   // Moves are written one after another: two parallel writes to the same row
@@ -61,7 +61,10 @@ export function TgQueueView({ games, ranks, onOpen, onPlan }: Props) {
   // The place numbers the rows show (a search shows a subset: its places in the whole queue), in list order.
   const slots = useMemo(() => ordered.map((g, i) => shownRanks.get(g.id) ?? i + 1), [ordered, shownRanks])
 
-  const remove = useCallback((id: string) => removeFromQueue(id), [removeFromQueue])
+  const remove = useCallback((id: string) => {
+    const game = games.find(g => g.id === id)
+    if (game) void takeOff([game], { title: `Remove “${game.title}” from the queue?`, done: `${game.title} removed from the queue` })
+  }, [games, takeOff])
   // Through the status write that stamps started_at (not a bare update).
   const play = useCallback((id: string) => setPlayStatus({ id, status: 'playing' }), [setPlayStatus])
 

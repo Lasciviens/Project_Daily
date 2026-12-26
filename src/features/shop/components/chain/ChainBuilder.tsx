@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, Plus, RotateCcw } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { useEntityModal } from '../../../../shared/modals'
+import { ModalShell, useDirty, useEntityModal, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { isPendingCategory } from '../../shopModel'
@@ -59,11 +58,9 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
   const keys = new Set(d.draft.steps.map(s => s.key))
   const earlier = chain ? chain.nodes.filter(n => !keys.has(n.id) && n.state !== 'wish') : []
 
-  async function close() {
-    if (hasContent(d.draft) && !(await modal.confirm({ title: 'Discard this chain?', message: 'Nothing of it is saved yet.', confirmLabel: 'Discard', destructive: true }))) return
-    d.forget()
-    onClose()
-  }
+  // A chain kept from before and not touched now stays kept: closing asks, and throws away, only what was typed here.
+  const touched = useDirty(d.draft)
+  const close = useGuardedClose(touched && hasContent(d.draft) && !save.isPending, () => { if (touched) d.forget(); onClose() }, 'Nothing of the chain is saved yet.')
 
   async function submit() {
     if (problems.length) {
@@ -95,7 +92,8 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
 
   return (
     <ModalShell
-      onClose={() => { void close() }}
+      onClose={close}
+      onSubmit={() => { void submit() }}
       title={from ? `Go on from ${from.title}` : 'New money chain'}
       subtitle={chain && chain.nodes.length > 1 ? `${from && chain.name ? `${chain.name}: ` : ''}${chainPath(chain)}` : 'Bought → sold → bought: the whole chain at once'}
       size="xl"
@@ -106,9 +104,8 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
           <p className={cx('min-w-0 text-ui font-semibold tabular-nums sm:flex-1', head.sign == null ? 'text-fg-muted' : 'text-fg')} aria-live="polite">
             <Truncate as="span" className="block">{head.short}</Truncate>
           </p>
-          <FormFooter onCancel={() => { void close() }} busy={save.isPending}
-            note={tried && problems.length > 0 && <span className="text-danger">Fill the marked fields first</span>}>
-            <Button variant="primary" onClick={() => { void submit() }} loading={save.isPending}>Save</Button>
+          <FormFooter onCancel={close} busy={save.isPending} problem={tried && problems.length > 0 ? 'Fill the marked fields first' : null}>
+            <Button variant="primary" onClick={() => { void submit() }} loading={save.isPending}>Add</Button>
           </FormFooter>
         </div>
       }
@@ -126,7 +123,7 @@ export function ChainBuilder({ from, items, links, categories, ctx, onClose }: {
             {!from && (
               <div>
                 <label htmlFor="chain-name" className="field-label">Name <span className="font-normal normal-case tracking-normal text-fg-muted">(optional)</span></label>
-                <input id="chain-name" value={d.draft.name} onChange={e => d.setName(e.target.value)} maxLength={80} placeholder="Handheld ladder" className="input max-w-md" />
+                <input id="chain-name" autoFocus={!d.restored} value={d.draft.name} onChange={e => d.setName(e.target.value)} maxLength={80} placeholder="Handheld ladder" className="input max-w-md" />
               </div>
             )}
             {earlier.length > 0 && (

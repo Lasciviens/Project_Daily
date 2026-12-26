@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { useSetPlayStatus, useUpdateGame } from '../hooks/useGames'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import { formatPlaytimeFromSeconds, playStatsOf } from '../gameStats'
 import { ratingOf, ratingToSave } from '../test-game/testGameModel'
 import type { Game, PlayStatus } from '../types'
+import { GameNotes } from '../popup/GameNotes'
 import { StarRating } from '../../../shared/components/StarRating'
 import { formatDate } from '../../../shared/utils/dateFormat'
 
@@ -27,7 +27,6 @@ export function LibraryControls({ entry, notImportedHint }: {
 }) {
   const setStatus = useSetPlayStatus()
   const update = useUpdateGame()
-  const [notes, setNotes] = useState<string | null>(null)
 
   if (!entry) {
     return (
@@ -88,17 +87,7 @@ export function LibraryControls({ entry, notImportedHint }: {
         )}
       </div>
 
-      <div>
-        <p className="section-label mb-1">My notes</p>
-        {/* Saves on blur, matching Media's personal_note convention — no Save
-            button for a field nobody wants to confirm. */}
-        <textarea
-          value={notes ?? entry.play_notes ?? ''}
-          onChange={e => setNotes(e.target.value)}
-          onBlur={() => { if (notes !== null && notes !== (entry.play_notes ?? '')) patch({ play_notes: notes || null }) }}
-          rows={2} placeholder="Anything you want to remember about this one"
-          className="input" />
-      </div>
+      <GameNotes key={entry.id} game={entry} />
 
       {formatPlaytimeFromSeconds(play.seconds) && (
         <p className="text-micro text-fg-muted">

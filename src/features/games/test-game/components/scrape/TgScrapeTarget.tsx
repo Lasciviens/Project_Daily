@@ -102,7 +102,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
   return (
     <ModalShell onClose={onClose} title="Pick a game" size="md">
       <div className="sticky top-0 z-[1] -mx-1 bg-surface px-1 pb-2">
-        <ListSearch slash={false} name="scrape-game" label="Search your games" placeholder="Title or platform" value={q} onChange={setQ} className="w-full" />
+        <ListSearch autoFocus slash={false} name="scrape-game" label="Search your games" placeholder="Title or platform" value={q} onChange={setQ} className="w-full" />
         <PagedStrip noun="filters" role="group" aria-label="Show" wrapClassName="mt-2" className="flex gap-1.5">
           {FILTERS.map(f => (
             <button key={f.key} type="button" data-tone="accent" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className="stage-option shrink-0 whitespace-nowrap">
@@ -115,7 +115,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
         <p className="pb-2 text-meta text-fg-muted">Nothing under “{FILTERS.find(f => f.key === filter)?.label}” — found in your whole library:</p>
       )}
       {list.length === 0 && elsewhere.length === 0 ? (
-        <EmptyLine>No games match.</EmptyLine>
+        <EmptyLine action={<Button size="sm" tip="Clear the search and the filter" onClick={() => { setQ(''); setFilter('all') }}>Clear</Button>}>No games match</EmptyLine>
       ) : (
         <ul className="flex flex-col">
           {(list.length ? list : elsewhere).slice(0, SHOWN).map(g => (

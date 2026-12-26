@@ -36,8 +36,8 @@ export function useChangeTraktList() {
     // Answers how many of them Trakt doesn't know.
     mutationFn: async ({ listId, items, remove }: { listId: number; items: readonly ListTitle[]; remove?: boolean; quiet?: boolean }) =>
       (remove ? (await removeFromTraktList(listId, items.map(({ type, tmdb }) => ({ type, tmdb })))).notFound ?? 0 : addAllToTraktList(listId, items)),
-    successMessage: (unknown, v) => (v.quiet ? undefined : v.remove ? 'Removed from list'
-      : v.items.length > 1 ? `${v.items.length - unknown} titles added${unknown > 0 ? ` · ${unknown} not on Trakt` : ''}` : 'Added to list'),
+    successMessage: (unknown, v) => (v.quiet ? undefined : v.items.length > 1 ? `${v.items.length - unknown} titles ${v.remove ? 'removed from' : 'added to'} the list${unknown > 0 && !v.remove ? ` · ${unknown} not on Trakt` : ''}`
+      : `${v.items[0]?.title ?? 'Title'} ${v.remove ? 'removed from' : 'added to'} the list`),
     instant: { root: qk.trakt.lists(), patch: (qc, v) => showListChange(qc, v.listId, v.items, v) },
     scope: LIST_CHANGES,
     // The lists' key holds each list's items too.
@@ -46,7 +46,7 @@ export function useChangeTraktList() {
 }
 
 /**
- * Takes titles off a Trakt list: asks, removes, "Removed Dune · Undo". Undo
+ * Takes titles off a Trakt list: asks, removes, "Dune removed from the list · Undo". Undo
  * adds them again — at the end of the list (Trakt keeps no place for them).
  */
 export function useRemoveFromTraktList() {
@@ -66,7 +66,7 @@ export function useCreateTraktList() {
   return useMutationWithFeedback({
     action: 'trakt_list_create',
     loadingMessage: 'Creating list…',
-    successMessage: 'List created',
+    successMessage: 'List added',
     mutationFn: ({ name, description, items }: { name: string; description?: string; items?: ListItemRef[] }) =>
       // The name "Queue" is the Queue's own (207): New list never makes or reuses it.
       isQueueName(name) ? Promise.reject(new Error(QUEUE_NAME_TAKEN)) : createTraktList(name, description).then(async list => {

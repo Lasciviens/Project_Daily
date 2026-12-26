@@ -50,6 +50,8 @@ export interface FactCtx {
   focus: boolean
   /** A thing not yet saved: nothing to fetch a rate for (the database freezes it on Save), so no Fetch again. */
   create?: boolean
+  /** The fact Save asked about: its field is marked. */
+  wrong?: string | null
 }
 
 const quiet = (t: string) => <span className="text-fg-muted">{t}</span>
@@ -72,9 +74,9 @@ export function commonFacts(c: FactCtx, state: 'buy' | 'general' | 'owned'): Fac
   const thumb = <RowPicture src={picture} initials={initialsOf(v.title)} tint={tintOf(categoryPath(v.category_id, c.categories).topId)} />
   return [
     { id: 'title', label: 'Item', filled: true, value: v.title,
-      editor: <input value={v.title} onChange={e => set({ title: e.target.value })} aria-label="Item" className="input" autoFocus /> },
+      editor: <input value={v.title} onChange={e => set({ title: e.target.value })} aria-label="Item" aria-invalid={c.wrong === 'title' || undefined} className="input" autoFocus /> },
     { id: 'category', label: 'Category', filled: !!v.category_id, chip: 'Category', value: pathText(v, c.categories),
-      editor: <CategoryEditor v={v} set={set} categories={c.categories} /> },
+      editor: <CategoryEditor v={v} set={set} categories={c.categories} wrong={c.wrong === 'category'} /> },
     ...(state !== 'owned' ? [{
       id: 'reason', label: 'Why', filled: !!v.reason, chip: 'Need or just for fun', value: v.reason === 'need' ? 'Need it' : 'Just for fun',
       editor: <SegmentedControl<ShopReason | ''> size="sm" value={v.reason ?? ''} onChange={r => set({ reason: r || null })}
@@ -90,7 +92,7 @@ export function commonFacts(c: FactCtx, state: 'buy' | 'general' | 'owned'): Fac
         ? <a href={webUrl(v.url) as string} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 font-medium text-accent-600 hover:underline">{hostOf(v.url)} <ExternalLink aria-hidden className="h-3 w-3" /></a>
         : v.url,
       hint: !v.url ? undefined : 'A Prisjakt or shop link: its price is checked every morning, if the site lets apps read it.',
-      editor: <input type="url" inputMode="url" value={v.url ?? ''} onChange={e => set({ url: e.target.value.trim() || null })} placeholder="https://www.prisjakt.no/…" aria-label="Link" className="input" autoFocus={c.focus} /> },
+      editor: <input type="url" inputMode="url" value={v.url ?? ''} onChange={e => set({ url: e.target.value.trim() || null })} placeholder="https://www.prisjakt.no/…" aria-label="Link" aria-invalid={c.wrong === 'link' || undefined} className="input" autoFocus={c.focus} /> },
     { id: 'notes', label: 'Notes', filled: !!v.notes, chip: 'Notes', value: <span className="whitespace-pre-line">{v.notes}</span>,
       editor: <textarea value={v.notes ?? ''} onChange={e => set({ notes: e.target.value || null })} rows={3} aria-label="Notes" className="input resize-y" autoFocus={c.focus} /> },
     { id: 'picture', label: 'Picture', filled: !!v.image_url, chip: 'Picture link',
@@ -98,7 +100,7 @@ export function commonFacts(c: FactCtx, state: 'buy' | 'general' | 'owned'): Fac
       editor: (
         <div className="flex items-center gap-2">
           {thumb}
-          <input type="url" inputMode="url" value={v.image_url ?? ''} onChange={e => set({ image_url: e.target.value.trim() || null })} placeholder="https://…/image.jpg" aria-label="Picture link" className="input min-w-0 flex-1" autoFocus={c.focus} />
+          <input type="url" inputMode="url" value={v.image_url ?? ''} onChange={e => set({ image_url: e.target.value.trim() || null })} placeholder="https://…/image.jpg" aria-label="Picture link" aria-invalid={c.wrong === 'picture' || undefined} className="input min-w-0 flex-1" autoFocus={c.focus} />
         </div>
       ) },
   ]

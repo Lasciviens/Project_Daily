@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { DateInput } from '../../../shared/components/DateInput'
 import { Button, FormFooter } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -31,8 +31,13 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
   const costNum = cost.trim() === '' ? null : Number(cost.replace(',', '.'))
   const costBad = costNum != null && (!Number.isFinite(costNum) || costNum < 0)
   const busy = save.isPending || del.busy
+  const dirty = useDirty({ date, cinema, location, companions, cost, currency, note })
+  const close = useGuardedClose(dirty && !busy, onClose)
+  const problem = useFormProblem(costBad ? 'Cost is an amount like 149 or 149.50' : null)
 
   async function onSave() {
+    if (!problem.check()) return
+    if (visit && !dirty) { onClose(); return }
     const clean = (s: string) => s.trim() || null
     try {
       await save.mutateAsync({
@@ -51,15 +56,16 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void onSave() }}
       size="sm"
       layer="confirm"
       dismissible={!busy}
       title="Cinema visit"
       subtitle={title}
       footer={
-        <FormFooter onCancel={onClose} onDelete={visit ? () => { void onDelete() } : undefined} deleteLabel="Delete visit" busy={busy}>
-          <Button variant="primary" onClick={() => { void onSave() }} loading={save.isPending} disabled={costBad}>Save</Button>
+        <FormFooter onCancel={close} onDelete={visit ? () => { void onDelete() } : undefined} deleteLabel="Delete visit" busy={busy} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void onSave() }} loading={save.isPending}>{visit ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
@@ -71,7 +77,7 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Cinema</span>
-          <input className="input" value={cinema} onChange={e => setCinema(e.target.value)} placeholder="e.g. Colosseum Kino" />
+          <input className="input" autoFocus={!visit} value={cinema} onChange={e => setCinema(e.target.value)} placeholder="e.g. Colosseum Kino" />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Where</span>
@@ -91,7 +97,7 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
               value={cost}
               onChange={e => setCost(e.target.value.replace(/[^0-9.,]/g, ''))}
               placeholder="0"
-              aria-invalid={costBad || undefined}
+              aria-invalid={!!problem.shown || undefined}
             />
             <Select aria-label="Currency" className="input w-auto" value={currency} onChange={e => setCurrency(e.target.value as CinemaCurrency)}>
               {CINEMA_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}

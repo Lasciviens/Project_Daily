@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
+import { ModalShell, useFormProblem, useDirty, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, cx, SwitchLine } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -76,27 +76,34 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
     against: kind === 'price_match' ? (against === 'any' ? 'any' : 'listed') : kind === 'price_protection' ? (against === 'any' ? 'any' : 'own') : null,
     against_stores: kind === 'price_match' && against !== 'any' ? (targets.length ? targets : []) : null,
   }
+  const daysMissing = n === null && kind !== 'price_match' && !(seasonal && byUntil)
+  const unfit = rulePatchProblem(facts, {})
   const windowMissing = seasonal && (!facts.window_from || !facts.window_to || (byUntil && !facts.return_until))
   const problem = windowMissing ? 'A seasonal return needs its window and its day, as DD.MM'
     : kind === 'price_match' && facts.against === 'listed' && !targets.length ? 'Pick the stores it matches, or any shop'
-    : rulePatchProblem(facts, {})
+    : facts.source_url && facts.source_url !== start.source_url && !/^https?:\/\/\S+$/i.test(facts.source_url) ? 'Use a link that starts with https://'
+    : unfit && daysMissing ? 'Type how many days' : unfit
+  const asked = useFormProblem(problem)
+  const dirty = useDirty({ kind, label, days, tier, from, to, until, byUntil, exclusions, payout, against, targets, words, sourceUrl, readOn })
   const patch: StoreRulePatch = {}
   if (rule) for (const k of FACT_KEYS) if (!same(facts[k], rule[k])) (patch as Record<string, unknown>)[k] = facts[k]
   const changed = !rule || Object.keys(patch).length > 0
   const busy = edit.isPending || add.isPending
+  const close = useGuardedClose(dirty && !busy, onClose)
 
   function save() {
-    if (problem || !changed) return
+    if (!asked.check()) return
+    if (!changed) { onClose(); return }
     if (rule) edit.mutate({ id: rule.id, patch }, { onSuccess: onClose })
     else add.mutate({ storeId: store.id, facts }, { onSuccess: onClose })
   }
   const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x])
 
   return (
-    <ModalShell onClose={onClose} title={rule ? 'Edit rule' : `New rule for ${store.name}`} subtitle={rule ? store.name : undefined} size="sm" compact dismissible={!busy}
+    <ModalShell onClose={close} onSubmit={save} title={rule ? 'Edit rule' : `New rule for ${store.name}`} subtitle={rule ? store.name : undefined} size="sm" compact dismissible={!busy}
       footer={
-        <FormFooter small onCancel={onClose} busy={busy} note={problem && <span data-tone="warn" className="tone-text">{problem}</span>}>
-          <Button variant="primary" size="sm" onClick={save} disabled={!!problem || !changed} loading={busy}>{rule ? 'Save' : 'Add'}</Button>
+        <FormFooter small onCancel={close} busy={busy} problem={asked.shown}>
+          <Button variant="primary" size="sm" onClick={save} loading={busy}>{rule ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }>
       <div className="flex flex-col gap-2.5">
@@ -106,7 +113,7 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {!rule && (
           <Row label="Kind" htmlFor="rule-kind">
-            <Select id="rule-kind" value={kind} onChange={e => setKind(e.target.value as ShopStoreRuleKind)} className="select input-sm w-auto">
+            <Select id="rule-kind" autoFocus value={kind} onChange={e => setKind(e.target.value as ShopStoreRuleKind)} className="select input-sm w-auto">
               {RULE_KINDS.map(k => <option key={k} value={k}>{RULE_KIND_LABEL[k]}</option>)}
             </Select>
           </Row>
@@ -129,7 +136,7 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {kind !== 'price_match' && !(seasonal && byUntil) && (
           <Row label="Days" htmlFor="rule-days">
-            <input id="rule-days" value={days} onChange={e => setDays(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" className="input input-sm w-[5.5rem] tabular-nums" />
+            <input id="rule-days" value={days} onChange={e => setDays(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" aria-invalid={(!!asked.shown && !!unfit && daysMissing) || undefined} className="input input-sm w-[5.5rem] tabular-nums" />
             <span className="text-meta text-fg-muted">{kind === 'price_protection' ? 'from the purchase day' : 'from the day it arrived'}</span>
           </Row>
         )}

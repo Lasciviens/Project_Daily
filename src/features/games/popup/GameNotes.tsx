@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUpdateGame } from '../hooks/useGames'
-import type { TgGame } from '../test-game/testGameModel'
+import type { Game } from '../types'
 
-/** Your own notes on a game, edited in place and saved when you leave the box (Media's personal-note convention). */
-export function GameNotes({ game }: { game: TgGame }) {
+/** Your own notes on a game, edited in place and saved when you leave the box (Media's personal-note convention). Keyed by the game. */
+export function GameNotes({ game }: { game: Pick<Game, 'id' | 'play_notes'> }) {
   const update = useUpdateGame(`game-${game.id}`)
   const saved = game.play_notes ?? ''
   const [draft, setDraft] = useState(saved)

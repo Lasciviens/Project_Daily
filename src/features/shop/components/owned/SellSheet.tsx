@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -96,7 +96,12 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
   const weights = sold.map(r => { const c = costOf(r, ctx); return { id: r.id, weight: complete(c) ? c.nok : null } })
   const shares = money && got != null ? splitSale(got, weights) : null
 
+  const dirty = useDirty({ how, on, to, got, currency, ticked: [...ticked].sort(), moveTo, target, targetAmount })
+  const close = useGuardedClose(dirty && !sale.isPending && !handover, onClose)
+  const problem = useFormProblem(on ? null : 'Set the day it left')
+
   function submit() {
+    if (!problem.check()) return
     sale.mutate({
       label: `${DISPOSAL_LABEL[how]} · ${item.title}`,
       input: {
@@ -124,13 +129,13 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
   }
 
   return (
-    <ModalShell onClose={onClose} title={`Sell or give away · ${item.title}`} size="md" dismissible={!sale.isPending}
+    <ModalShell onClose={close} onSubmit={submit} title={`Sell or give away · ${item.title}`} size="md" dismissible={!sale.isPending}
       footer={
-        <FormFooter onCancel={onClose} busy={sale.isPending}
+        <FormFooter onCancel={close} busy={sale.isPending} problem={problem.shown}
           // The day you meet the buyer (owner, 26.11.2026): a plan of this thing; "Planned 28.11.2026" once it has one.
           note={<PlanThingButton thing={{ kind: 'shop_item', id: item.id, title: item.title, purpose: 'handover' }} label="Handover"
             icon={<Handshake aria-hidden />} variant="ghost" tip="Handover — plan the day you hand it over" />}>
-          <Button variant="primary" onClick={submit} loading={sale.isPending} disabled={!on}>{how === 'sold' ? 'Sell' : DISPOSAL_LABEL[how]}</Button>
+          <Button variant="primary" onClick={submit} loading={sale.isPending}>{how === 'sold' ? 'Sell' : DISPOSAL_LABEL[how]}</Button>
         </FormFooter>
       }>
       <div className="flex flex-col gap-4">

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
+import { ModalShell, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -27,18 +27,23 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
   // An estimate is below a billion (192): one that isn't holds the Save back and says so.
   const wrong = changed.filter(i => !isPrice(next[i.id]))
 
+  const close = useGuardedClose(changed.length > 0 && !save.isPending, onClose)
+  const problem = useFormProblem(wrong.length > 0 ? 'An estimate is from 0 below a billion' : null)
+
   function submit() {
+    if (!problem.check()) return
+    if (!changed.length) { onClose(); return }
     save.mutate({
       rows: changed.map(item => ({ item, next: { id: item.id, value_now: next[item.id] as number, value_currency: item.value_currency ?? 'NOK', value_on: on } })),
     }, { onSuccess: onClose })
   }
 
   return (
-    <ModalShell onClose={onClose} title="Update values" subtitle={`${rows.length} estimate${rows.length === 1 ? '' : 's'} over six months old`} size="md"
+    <ModalShell onClose={close} onSubmit={submit} title="Update values" subtitle={`${rows.length} estimate${rows.length === 1 ? '' : 's'} over six months old`} size="md"
       dismissible={!save.isPending}
       footer={
-        <FormFooter onCancel={onClose} busy={save.isPending}>
-          <Button variant="primary" onClick={submit} disabled={!changed.length || wrong.length > 0 || !on} loading={save.isPending}>
+        <FormFooter onCancel={close} busy={save.isPending} problem={problem.shown}>
+          <Button variant="primary" onClick={submit} loading={save.isPending}>
             {changed.length ? `Save ${changed.length}` : 'Save'}
           </Button>
         </FormFooter>
@@ -48,7 +53,6 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
           <span className="text-meta text-fg-muted">Valued on</span>
           <DateInput value={on} onChange={v => v && setOn(v)} max={today} aria-label="Valued on" className="input w-[10rem] tabular-nums" />
         </div>
-        {wrong.length > 0 && <p className="text-meta text-danger">An estimate is from 0 below a billion: {wrong.map(i => i.title).join(', ')}.</p>}
         {rows.length === 0 ? <p className="text-body text-fg-muted">No estimate is over six months old.</p> : (
           <ul className="flex flex-col divide-y divide-line group-box">
             {rows.map(i => {
@@ -63,7 +67,7 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <DecimalInput value={v} onValue={n => setNext(s => ({ ...s, [i.id]: n }))} placeholder={String(i.value_now)} aria-label={`New estimate for ${i.title}`}
+                    <DecimalInput value={v} onValue={n => setNext(s => ({ ...s, [i.id]: n }))} placeholder={String(i.value_now)} aria-label={`New estimate for ${i.title}`} aria-invalid={(!!problem.shown && wrong.includes(i)) || undefined}
                       className="input w-[7rem] tabular-nums" />
                     <span className="text-meta text-fg-muted">{cur}</span>
                     <button type="button" onClick={() => setNext(s => ({ ...s, [i.id]: v === i.value_now ? null : i.value_now ?? null }))}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { PackagePlus } from 'lucide-react'
+import { PackagePlus, SearchX } from 'lucide-react'
 import { Button, EmptyState, PageBoard } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -95,10 +95,8 @@ export function OwnedView({ items, categories, isLoading }: {
     <div key="list" className="flex flex-col gap-4">
       {shown.length === 0 && (filtered
         ? (
-          <p className="text-body text-fg-muted">
-            Nothing matches these filters.{' '}
-            <button type="button" onClick={() => setFilters({ ...NO_OWNED_FILTERS, show: filters.show })} className="inline-flex min-h-[44px] items-center font-semibold text-accent-600 hover:underline">Clear filters</button>
-          </p>
+          <EmptyState bordered className="max-w-md" icon={<SearchX />} title="No things match"
+          action={<Button tip="Clear the filters" onClick={() => setFilters({ ...NO_OWNED_FILTERS, show: filters.show })}>Clear</Button>} />
         )
         : <p className="text-body text-fg-muted">{filters.show === 'gone' ? 'Nothing sold or gone yet.' : 'Nothing is yours right now.'}</p>)}
       <OwnedList groups={groups} gone={gone} rows={rows} collapsed={fold.collapsed} onToggle={fold.toggle} onOpen={openThing} layout={layout} />

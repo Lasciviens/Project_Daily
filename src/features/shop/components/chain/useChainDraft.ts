@@ -59,7 +59,7 @@ export function useChainDraft(fromId: string | null, base: Copied | null, curren
     const { draft: next, removed } = removeStep(draft, index)
     if (!removed) return
     setDraft(next)
-    toast.undo(`Removed ${removed.step.title.trim() || 'a step'}`, () => setDraft(cur => restoreStep(cur, removed)))
+    toast.undo(`${removed.step.title.trim() || 'Step'} removed`, () => setDraft(cur => restoreStep(cur, removed)))
   }
 
   const toggle = useCallback((key: string) => setOpen(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n }), [])

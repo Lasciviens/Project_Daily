@@ -139,7 +139,7 @@ export function WishTile({ item, topId, icon, task, today, rates, watch, facts, 
           <MenuButton as={MoreButton} label={`More for ${item.title}`} />
           <MenuItems anchor="bottom end"
             className="menu w-56 [--anchor-gap:4px]">
-            <MenuItem><button type="button" onClick={onOpen} title="Open and edit" className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Open</button></MenuItem>
+            <MenuItem><button type="button" onClick={onOpen} title="Edit — open its record" className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button></MenuItem>
             <MenuItem>
               {item.task_id
                 ? <button type="button" onClick={onOpenTask} title="Planned — open the plan" className="menu-item"><CalendarCheck aria-hidden className="h-4 w-4" /> Planned</button>
