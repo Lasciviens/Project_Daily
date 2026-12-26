@@ -1188,6 +1188,32 @@ its button so the window's scroll area doesn't clip it (`PropertyPills` + `prope
 
 ---
 
+### Every form behaves the same (26.12.2026, owner: "More and deeper")
+
+The behaviour below is the lead's pick; it follows what most forms already did.
+
+- **Save** waits for the answer, closes, and a toast says the result. Refused: the popup stays with everything typed. While it
+  saves, × and Cancel wait too (`dismissible={!saving}`, `FormFooter busy`).
+- **Closing with something typed asks** "Discard your changes?" (Keep editing / Discard): ×, Cancel, outside, Escape, Back and
+  the swipe down, through `useDirty` + `useGuardedClose`. Nothing typed: it just closes.
+- **Enter** in a one-line field saves, **Ctrl/Cmd+Enter** saves from anywhere: `ModalShell onSubmit`. A field whose Enter does
+  something of its own (it adds a line) stands in a `data-own-enter` box; there Escape closes the field, not the popup.
+- **Save is never grey without a word.** It stays on; tapped too early, the footer says what is missing (`useFormProblem`,
+  `FormFooter problem`), the field is marked `aria-invalid` and takes the focus.
+- **A new thing** opens with the cursor in its first field; an existing one opens without.
+- **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
+
+### Rows, lists and messages, one way
+
+- **⋯** starts with Edit, then the thing's own steps, a line, then Delete, red and last. The words alone: "Edit", "Delete".
+- **Tapping a row** opens the thing.
+- **The question** names it: `Delete “X”?` with Delete; off a list `Remove “X” from Y?` with Remove; an account
+  `Disconnect X?` with Disconnect. Without an Undo it adds "This can't be undone."
+- **Undo** follows every delete, every taking off a list, every log and copy, every move and skip that code can take back.
+- **Loading** is grey shapes of the rows, never "Loading…" in place of a list.
+- **A search or filter with no match** says so and offers **Clear**; the filter sheet's own button is Reset.
+- **Messages** say the thing first: "X added", "X saved", "X moved", "X deleted", "X removed from Y".
+
 ## 9. The shared popup system (entity modals)
 
 One stack, one host, one hook. Any component, on any page, opens the same popup and it follows

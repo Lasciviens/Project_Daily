@@ -5,6 +5,7 @@ import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
 import { useSheetDrag } from '../hooks/useSheetDrag'
 import { useModalDepth } from './ModalLayer'
 import { usePopupTrail } from './popupTrail'
+import { isSubmitKey, pressedIn } from './submitKey'
 import { usePopupGrow } from './popupGrow'
 import { cx } from '../ui/cx'
 import { Truncate } from '../ui/Truncate'
@@ -24,6 +25,9 @@ export interface ModalShellProps {
   open?: boolean
   /** May ask first: a promise resolving `false` means it stayed open (Back's entry then goes back on top). */
   onClose: () => void | Promise<boolean>
+  /** A form's save: Enter in a one-line field and Ctrl/Cmd+Enter anywhere call it (submitKey.ts). A field where Enter does
+   *  something of its own (it adds a line) stands in a `data-own-enter` box. */
+  onSubmit?: () => void
   /** Renders the standard sticky header with a 44px close button. */
   title?: ReactNode
   subtitle?: ReactNode
@@ -63,7 +67,7 @@ export interface ModalShellProps {
  * a nested modal always stacks above the one that opened it.
  */
 export function ModalShell({
-  open: openProp, onClose, title, subtitle, wrapTitle, headerActions, hero, heroToEdge, footer,
+  open: openProp, onClose, onSubmit, title, subtitle, wrapTitle, headerActions, hero, heroToEdge, footer,
   size = 'md', mobile = 'sheet', dismissible = true, layer = 'modal',
   bodyClassName, panelClassName, ariaLabel, compact = false, grouped = false, children,
 }: ModalShellProps) {
@@ -99,6 +103,12 @@ export function ModalShell({
         <DialogPanel
           ref={setPanel}
           transition={!grow.grows}
+          onKeyDown={onSubmit && dismissible ? e => {
+            const el = e.target as Element
+            // React bubbles a key from a popup opened over this one: only what is drawn in this panel counts.
+            if (!e.currentTarget.contains(el) || !isSubmitKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing }, pressedIn(el))) return
+            e.preventDefault(); onSubmit()
+          } : undefined}
           className={cx(
             'relative flex w-full flex-col overflow-hidden border border-transparent shadow-menu dark:border-line', grouped ? 'bg-canvas' : 'bg-surface',
             'transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] data-[closed]:translate-y-full',
