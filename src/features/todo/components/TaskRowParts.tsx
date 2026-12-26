@@ -29,7 +29,7 @@ export function PriorityDot({ task, className }: { task: Task; className?: strin
 }
 
 /** The priority's dot, the title, an iPhone event's small mark. */
-export function TaskTitle({ task, justDone, before, lines }: {
+export function TaskTitle({ task, justDone, before, lines, tight = false }: {
   task: Task
   /** Ticked here a moment ago (useTickHold): the line crosses it. */
   justDone?: boolean
@@ -37,6 +37,8 @@ export function TaskTitle({ task, justDone, before, lines }: {
   before?: ReactNode
   /** Cut after so many lines (a card); a row shows it whole. */
   lines?: 2 | 3
+  /** The tight row (look a / b): its priority is the ring's tone, not a dot of its own. */
+  tight?: boolean
 }) {
   const isDone = task.status === 'done'
   const closed = isDone || task.status === 'cancelled'
@@ -45,7 +47,7 @@ export function TaskTitle({ task, justDone, before, lines }: {
   return (
     // items-start keeps the priority dot beside a wrapped title's FIRST line.
     <span className="flex items-start gap-2">
-      <PriorityDot task={task} className="mt-[6px]" />
+      {tight ? <span className="sr-only">{PRIORITY_LABEL[task.priority]} priority</span> : <PriorityDot task={task} className="mt-[6px]" />}
       {lines ? <Truncate lines={lines} fullText={task.title} className={look}>{words}</Truncate> : <span className={look}>{words}</span>}
       {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
       <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />
@@ -78,16 +80,18 @@ export function TaskDuePill({ task, span = null }: { task: Task; span?: TaskSpan
 }
 
 /** Under the title: its status when it isn't plainly open, its area, when it is due, its labels, a work day's log. */
-export function TaskPills({ task, carried = false, span, area = true, children }: {
+export function TaskPills({ task, carried = false, span, area = true, tight = false, children }: {
   task: Task; carried?: boolean; span?: TaskSpan
   /** Its area; off on a page that has only one (Work). */
   area?: boolean
+  /** The tight row (look a / b): the same facts as one line of words. */
+  tight?: boolean
   /** A list's own, after the due. */
   children?: ReactNode
 }) {
   const training = isTrainingTask(task)
   return (
-    <div className="ml-4 mt-1 flex flex-wrap items-center gap-1.5 empty:hidden">
+    <div className={tight ? 'pill-line empty:hidden' : 'ml-4 mt-1 flex flex-wrap items-center gap-1.5 empty:hidden'}>
       {task.status === 'cancelled' && (!training && task.closed_reason === 'missed'
         // 220 (D5): an iPhone event whose last day passed unticked closes as missed — as a repeat's day reads.
         ? <TonePill tone="danger">Missed</TonePill>

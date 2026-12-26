@@ -11,6 +11,9 @@ import { ToDoItemHoverActions, ToDoItemMenu } from './ToDoItemActions'
 import { TaskPills, TaskTitle, type TaskSpan } from './TaskRowParts'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
+import { TIGHT } from '../../../shared/look'
+import { PRIORITY_TONE } from '../taskTones'
+import { TIGHT_ROW } from '../tightRow'
 
 interface Props {
   task:         Task
@@ -97,7 +100,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           onClick={() => { if (!swipe.isOpen) act.open(task) }}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act.open(task) } }}
           className={cx(
-            'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-row px-3 py-2 transition-colors duration-150 press-feedback',
+            TIGHT ? TIGHT_ROW.row : 'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-row px-3 py-2 transition-colors duration-150 press-feedback',
             swipe.isOpen ? 'bg-pane-solid' : 'bg-surface',
             hovered && 'bg-surface-hover',
             carried && 'opacity-60',
@@ -109,7 +112,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
           {/* Circle checkbox — matches Google Tasks iPhone style; a carried row's tick is today's row's. */}
           {carried ? (
             <span role="img" aria-label="Carried to today: still open, overdue"
-              className="-ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-fg-faint lg:ml-0 lg:mt-0.5 lg:h-auto lg:min-h-0 lg:w-5 lg:min-w-0 [&_svg]:h-4 [&_svg]:w-4">
+              className={cx('text-fg-faint [&_svg]:h-4 [&_svg]:w-4', TIGHT ? TIGHT_ROW.mark : '-ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:ml-0 lg:mt-0.5 lg:h-auto lg:min-h-0 lg:w-5 lg:min-w-0')}>
               <CalendarArrowUp aria-hidden />
             </span>
           ) : <Tick checked={isDone} onToggle={handleToggle} justDone={justDone}
@@ -118,19 +121,20 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
             disabled={(act.busy && !act.ticking) || trainedByWorkout}
             title={trainedByWorkout ? 'Done by a Hevy workout' : undefined}
             label={trainedByWorkout ? 'Done by a Hevy workout' : isDone ? 'Mark as open' : 'Mark as done'}
-            className="-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0"
+            tone={TIGHT ? PRIORITY_TONE[task.priority] : undefined}
+            className={TIGHT ? TIGHT_ROW.tick : '-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0'}
           />}
 
-          <div className="min-w-0 flex-1 py-0.5">
-            <TaskTitle task={task} justDone={justDone} />
-            <TaskPills task={task} carried={carried} span={span} />
+          <div className={cx('min-w-0 flex-1', !TIGHT && 'py-0.5')}>
+            <TaskTitle task={task} justDone={justDone} tight={TIGHT} />
+            <TaskPills task={task} carried={carried} span={span} tight={TIGHT} />
             {/* Description gets its OWN line — sharing the chip row squeezed it
                 to a 1px-wide slot that rendered nothing on a phone. */}
             {task.description && (
-              <Truncate as="p" className="ml-4 mt-0.5 text-meta text-fg-muted">{task.description}</Truncate>
+              <Truncate as="p" className={cx('text-meta text-fg-muted', !TIGHT && 'ml-4 mt-0.5')}>{task.description}</Truncate>
             )}
             {parentTask && (
-              <p className="ml-4 mt-0.5 flex min-w-0 items-center gap-1 text-meta text-fg-faint">
+              <p className={cx('flex min-w-0 items-center gap-1 text-meta text-fg-faint', !TIGHT && 'ml-4 mt-0.5')}>
                 <CornerDownRight className="h-3 w-3 shrink-0" aria-hidden />
                 <span className="shrink-0">Subtask of</span> <Truncate className="text-fg-muted">{parentTask.title}</Truncate>
               </p>
@@ -140,7 +144,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
                 type="button"
                 onClick={e => { e.stopPropagation(); setSubtasksOpen(o => !o) }}
                 aria-expanded={subtasksOpen}
-                className="ml-4 mt-1 inline-flex items-center gap-0.5 text-meta font-semibold text-accent-600"
+                className={cx('inline-flex items-center gap-0.5 text-meta font-semibold text-accent-600', TIGHT ? '-my-1 py-1' : 'ml-4 mt-1')}
               >
                 {subtasks.length} subtask{subtasks.length === 1 ? '' : 's'}
                 <FoldArrow open={subtasksOpen} />
@@ -148,7 +152,7 @@ function TaskRow({ task, canMoveUp, canMoveDown, onMoveUp, onMoveDown, carried =
             )}
           </div>
 
-          <ToDoItemMenu task={task} {...actions} />
+          <ToDoItemMenu task={task} {...actions} className={TIGHT ? TIGHT_ROW.menu : undefined} />
           {hovered && <ToDoItemHoverActions task={task} {...actions} />}
         </div>
       </div>

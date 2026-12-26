@@ -9,6 +9,7 @@ import { GamesCard } from './summary/GamesCard'
 import { ShopCard } from './summary/ShopCard'
 import { SectionLabel } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
+import { LOOK } from '../../../shared/look'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The day at a glance (owner, 26.10.2026: "a daily summary for anything I
@@ -40,7 +41,19 @@ export function TodaySummary({ date, hideLabel = false }: {
   return (
     <section data-step-view={dateStr} className="@container min-w-0">
       <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{isToday(date) ? 'Today at a glance' : 'At a glance'}</SectionLabel>
-      <div className="flex flex-col gap-3 stagger-in sm:gap-4">
+      {LOOK === 'b' ? (
+        // One pane, a line for each card in the same order; a line opens in place to its whole card.
+        <div className="card divide-y divide-line">
+          <TrainingBand date={dateStr} />
+          <FoodBand date={dateStr} />
+          <WatchingCard date={dateStr} />
+          <FootballCard date={dateStr} />
+          <HealthCard date={dateStr} />
+          <ReadingCard date={dateStr} />
+          <GamesCard date={dateStr} />
+          <ShopCard date={dateStr} />
+        </div>
+      ) : <div className="flex flex-col gap-3 stagger-in sm:gap-4">
         <TrainingBand date={dateStr} />
         <FoodBand date={dateStr} />
         <div className="grid grid-cols-1 gap-3 sm:gap-4 @[36rem]:grid-cols-2 @[55rem]:grid-cols-3">
@@ -51,7 +64,7 @@ export function TodaySummary({ date, hideLabel = false }: {
           <div className="min-w-0"><GamesCard date={dateStr} /></div>
           <div className="min-w-0"><ShopCard date={dateStr} /></div>
         </div>
-      </div>
+      </div>}
     </section>
   )
 }

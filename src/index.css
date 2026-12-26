@@ -984,6 +984,13 @@ select:focus-visible,
    limits keep a long label inside its box (see .chip). */
 :where(.tone-pill) { display: inline-flex; max-width: 100%; min-width: 0; overflow: hidden; }
 .tone-soft { background: rgb(var(--tone-soft, var(--neutral-soft))); }
+/* A tick's empty ring in its task's priority (Tick's `tone`). */
+.tone-ring { border-color: rgb(var(--tone, var(--neutral)) / 0.85); }
+/* A row's pills as one line of words ("Personal · 2d overdue · # home"): the same pills, each in its tone, without their boxes. */
+.pill-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.pill-line > .tone-pill { padding: 0; background: none; font-size: 12px; font-weight: 500; line-height: 16px; }
+.pill-line > .tone-pill[data-tone='neutral'] { color: rgb(var(--ink-500)); font-weight: 400; }
+.pill-line > * + *::before { content: '·' / ''; color: rgb(var(--ink-400)); font-weight: 400; }
 /* A solid tone band (progress fills). */
 .tone-solid { background: rgb(var(--tone, var(--neutral))); color: #fff; }
 /* A category's tint (THEME.md §2.5): the chart series by data attribute, for a

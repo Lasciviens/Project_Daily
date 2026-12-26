@@ -11,6 +11,7 @@ import { gapNote, shiftOfferWords, todaysCall, weekChipWord, weekSessionWord, ty
 import { daysBetween } from '../../plan/nextSession'
 import { useTodayStr } from '../../../../shared/hooks/useToday'
 import type { CalendarPlanItem } from '../calendar/calendarModel'
+import { LOOK } from '../../../../shared/look'
 
 // The This week strip (owner, 27.11.2026: "Missed sessions, sessions I did but in different days.. What I actually
 // should do"): one chip per planned session of the week as it is stored — ✓ done (2d late, 1d early), ● next, ○ still
@@ -22,7 +23,8 @@ import type { CalendarPlanItem } from '../calendar/calendarModel'
 const ICON: Record<WeekMark, typeof Check> = { done: Check, next: CircleDot, open: Circle, skipped: Minus }
 const ICON_TONE: Record<WeekMark, string> = { done: 'text-success', next: 'text-info', open: 'text-fg-muted', skipped: 'text-fg-faint' }
 
-function Chip({ s, plan }: { s: WeekSession; plan: CalendarPlanItem | undefined }) {
+/** `plain` (look a, Personal's card): the week's sessions as one line of words, without the boxes. */
+function Chip({ s, plan, plain }: { s: WeekSession; plan: CalendarPlanItem | undefined; plain: boolean }) {
   const modal = useEntityModal()
   const Icon = ICON[s.mark]
   const suffix = weekChipWord(s)
@@ -35,8 +37,8 @@ function Chip({ s, plan }: { s: WeekSession; plan: CalendarPlanItem | undefined 
   return (
     <li className="min-w-0 max-w-full">
       <button type="button" onClick={open} title={words} aria-label={words} data-tip={words}
-        className={cx('inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-2.5 py-1 text-meta transition-colors hover:bg-surface-hover',
-          s.mark === 'next' ? 'border-line-strong bg-surface font-semibold text-fg' : 'border-line bg-surface-2 text-fg-2',
+        className={cx('inline-flex max-w-full min-w-0 items-center gap-1 rounded-full text-meta transition-colors hover:bg-surface-hover', !plain && 'border px-2.5 py-1',
+          plain ? (s.mark === 'next' ? 'font-semibold text-fg' : 'text-fg-2') : s.mark === 'next' ? 'border-line-strong bg-surface font-semibold text-fg' : 'border-line bg-surface-2 text-fg-2',
           s.mark === 'skipped' && 'text-fg-muted')}>
         <Icon aria-hidden className={cx('h-3.5 w-3.5 shrink-0', ICON_TONE[s.mark])} />
         <Truncate className="min-w-0">{s.title}</Truncate>
@@ -66,6 +68,7 @@ function ShiftOfferLine({ offer }: { offer: ShiftOffer }) {
 export function ThisWeekStrip({ date, where, className, heading = true }: { date?: string; where: string; className?: string; heading?: boolean }) {
   const { week, planOf, isLoading, isError } = useTrainingWeek(date)
   const today = useTodayStr()
+  const plain = LOOK === 'a' && where === 'daily'
   const thisWeek = week.monday === mondayOfStr(today)
   const label = thisWeek ? 'This week' : `Week of ${formatDate(week.monday)}`
   return (
@@ -83,8 +86,8 @@ export function ThisWeekStrip({ date, where, className, heading = true }: { date
               days kept — only when you tap it, with Undo. A missed session never lowers your progress.
             </InfoBubble>
           </p>}
-          <ul className="flex flex-wrap gap-1.5" aria-label={`${label}: the planned sessions`}>
-            {week.sessions.map(s => <Chip key={s.key} s={s} plan={planOf.get(s.key)} />)}
+          <ul className={cx('flex flex-wrap', plain ? 'gap-x-3 gap-y-1' : 'gap-1.5')} aria-label={`${label}: the planned sessions`}>
+            {week.sessions.map(s => <Chip key={s.key} s={s} plan={planOf.get(s.key)} plain={plain} />)}
           </ul>
           {thisWeek && week.offer && <ShiftOfferLine offer={week.offer} />}
         </div>

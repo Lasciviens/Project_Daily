@@ -13,15 +13,17 @@ import { useEntityModal } from '../../../shared/modals'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { surelyNarrower, useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
+import { countTasks, dayTasks, inOldPlace, isOpenTask, isOverdueOn } from '../../todo/taskRules'
 import { FailedRead } from '../../../shared/components/FailedRead'
-import { Rolling, Button, EmptyLine, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Rolling, Button, EmptyLine, FoldArrow, KeepRoom, RowList, ShowAll, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
 import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, repeatDayRequest, repeatsToDoOn, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
+import { TIGHT } from '../../../shared/look'
+import { TIGHT_LIST } from '../../todo/tightRow'
 import {
   ContinuationRow, LinkedTaskRow, NowMarker, RepeatRow, SlotRow, TimeGutter, TrainingRow,
 } from './DayAgendaRows'
@@ -50,8 +52,10 @@ import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekS
 
 // `bare` — a pane inside a parent surface (Daily's hero card, the picked-day
 // card); without it the list draws its own card.
-/** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add. */
-export function DayAgenda({ date, bare = false, addButton = true }: { date: Date; bare?: boolean; addButton?: boolean }) {
+/** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add.
+ *  `folded` (look b, Home) — what matters now: the overdue ones as one line with their number, then the next few rows;
+ *  "All · n" shows the whole list, the wishes' and the undated line in its place. It folds rows of the list, it never leaves one out of a read (NEVER_HIDES). */
+export function DayAgenda({ date, bare = false, addButton = true, folded = false }: { date: Date; bare?: boolean; addButton?: boolean; folded?: boolean }) {
   const day = formatLocalDate(date)
   const prevDay = formatLocalDate(subDays(date, 1))
   const today = todayStr()
@@ -77,6 +81,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   // where it showed last time (THEME.md §5).
   const { data: wishes = [], isLoading: wishesLoading, isError: wishesError } = useOpenWishes()
   const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 })
+  const [allShown, setAllShown] = useState(false)
+  const [lateShown, setLateShown] = useState(false)
   const { data: weekTasks = [], isLoading: weekLoading, isError: weekError } = useTasksByWeek(weekStart, endOfWeek(weekStart, { weekStartsOn: 1 }))
   const floating = useMemo(() => weekTasks.filter(t => !t.due_date && isOpenTask(t)), [weekTasks])
   const wishesRoom = useRememberedFlag('dayList:wishes', wishes.length > 0, !wishesLoading && !wishesError)
@@ -194,31 +200,43 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   // else under each row that differs.
   const rowZones = rows.timed.map(r => zoneTag(rowTimeZone(r)))
   const sharedZone = rowZones.length > 0 && rowZones.every(z => z !== null && z === rowZones[0]) ? rowZones[0] : null
+  const timedRow = (r: DayRow) => (
+    <div className={cx('flex min-w-0 items-stretch', TIGHT ? '[--tick-w:36px]' : 'gap-1.5')}>
+      <TimeGutter row={r} hideZone={!!sharedZone} />
+      <div className="min-w-0 flex-1">{renderRow(r)}</div>
+    </div>
+  )
   const timedList = (
-    <RowList scope={day} className="flex flex-col gap-1">
+    <RowList scope={day} className={TIGHT ? '-mr-3 flex flex-col' : 'flex flex-col gap-1'}>
       {rows.timed.map((r, n) => (
-        <div key={r.key} className="flex flex-col gap-1">
+        <div key={r.key} className={TIGHT ? 'flex flex-col' : 'flex flex-col gap-1'}>
           {nowAt === n && <NowMarker hour={nowHour} />}
-          <div className="flex min-w-0 items-stretch gap-1.5">
-            <TimeGutter row={r} hideZone={!!sharedZone} />
-            <div className="min-w-0 flex-1">{renderRow(r)}</div>
-          </div>
+          {timedRow(r)}
         </div>
       ))}
       {nowAt === -1 && rows.timed.length > 0 && <NowMarker hour={nowHour} />}
     </RowList>
   )
-  const list1 = (rs: DayRow[]) => <RowList scope={day} className="flex flex-col gap-1">{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
+  const list1 = (rs: DayRow[]) => <RowList scope={day} className={TIGHT ? cx('flex flex-col', TIGHT_LIST) : 'flex flex-col gap-1'}>{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
+
+  // Look b's fold: the overdue ones, then what is on now and next (with no times left: the day's own Anytime order).
+  const total = rows.timed.length + rows.anytime.length + rows.done.length + rows.cancelled.length
+  const isLate = (r: DayRow) => r.kind === 'task' && r.state === 'open' && !!r.task && isOverdueOn(realTask?.get(r.task.id) ?? r.task, today, spanLast.get(r.task.id))
+  const late = folded ? [...rows.anytime, ...rows.timed].filter(isLate) : []
+  const ahead = folded
+    ? [...rows.timed.filter(r => (r.state === 'open' || r.state === null) && !isLate(r) && !isPast(r)), ...rows.anytime.filter(r => !isLate(r))].slice(0, NEXT_ROWS)
+    : []
+  const short = folded && !allShown && total > late.length + ahead.length
 
   const allDone = counts.done > 0 && counts.open === 0 && missed === 0
-  const nothing = rows.timed.length + rows.anytime.length + rows.done.length + rows.cancelled.length === 0
+  const nothing = total === 0
 
   return (
     // The container is the whole pane (its padding included), so the columns
     // split where the card is 54rem wide, as the two panes did.
     <div ref={rootRef} data-step-view={day} className={cx('@container', !bare && 'card')}>
-    <div className="p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <div className={cx('p-4 sm:p-5', TIGHT && '!pt-2.5')}>
+      <div className={cx('flex items-center justify-between gap-2', TIGHT ? 'mb-2' : 'mb-3')}>
         <div className="min-w-0">
           {/* min-h-5: the count pill's height, so the row doesn't grow when the counts land. */}
           <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
@@ -236,7 +254,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           </div>
           {/* Today's "Next:" line keeps its room while the day loads — when it showed last time. */}
           {nextRoom && <span aria-hidden className="mt-0.5 flex h-4 items-center"><Skeleton className="h-3 w-40" /></span>}
-          {next && (next.inProgress ? (
+          {/* Folded, the first row under it is that very thing. */}
+          {next && !short && (next.inProgress ? (
             <Truncate as="p" className="mt-0.5 text-meta text-fg-muted" fullText={`Now: ${next.title} until ${untilLabel(next.endHour)}`}>
               Now: <span className="font-semibold text-fg-2">{next.title}</span> until {untilLabel(next.endHour)}
             </Truncate>
@@ -272,6 +291,23 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           </div>
           {undatedBand}
         </>
+      ) : short ? (
+        <div className="flex flex-col gap-1.5">
+          {late.length > 0 && (
+            <div>
+              <button type="button" onClick={() => setLateShown(v => !v)} aria-expanded={lateShown} data-tone="danger"
+                className="tone-soft flex min-h-9 w-full items-center gap-2 rounded-row px-3 text-left text-body font-semibold press-feedback">
+                <ToneDot tone="danger" />
+                <span className="tone-text flex-1 tabular-nums">{late.length} overdue</span>
+                <FoldArrow open={lateShown} />
+              </button>
+              {lateShown && <div className="pt-1">{list1(late)}</div>}
+            </div>
+          )}
+          <RowList scope={day} className="flex flex-col">
+            {ahead.map(r => <div key={r.key} className={r.startHour === null ? TIGHT_LIST : '-mr-3'}>{r.startHour === null ? renderRow(r) : timedRow(r)}</div>)}
+          </RowList>
+        </div>
       ) : (
         // One list of parts, every part a direct child. Phone: a column in
         // `order` — Anytime (the wishes row above it) · Schedule · Done ·
@@ -280,7 +316,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         // 2; the last row is 1fr, so a tall Schedule grows that row and never
         // stretches the gaps between Anytime and Done (spacing is margins, so
         // a part that isn't there leaves no gap).
-        <RowList scope={day} className="flex flex-col gap-3 @[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]">
+        <RowList scope={day} className={cx('flex flex-col', TIGHT ? 'gap-2' : 'gap-3', '@[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]')}>
           <div className={cx('order-1 empty:hidden', RIGHT, '@[54rem]:row-start-1 @[54rem]:mb-3')}>{wishesBand}</div>
           {/* In one column an empty Anytime is not there at all, so its last row takes the heading with it. */}
           {(rows.anytime.length > 0 || cols === 2) && (
@@ -311,10 +347,16 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         </RowList>
       )}
       </KeepRoom>
+      {folded && listReady && !failed && total > late.length + ahead.length && (
+        <ShowAll open={allShown} onToggle={() => setAllShown(v => !v)} total={total} what="rows of the day" className="-mb-3 -ml-3 mt-0.5" />
+      )}
     </div>
     </div>
   )
 }
+
+/** How many rows a folded day shows after the overdue ones (look b). */
+const NEXT_ROWS = 4
 
 /** A part that sits in the Anytime column from a 54rem card. */
 const RIGHT = 'min-w-0 @[54rem]:col-start-2'
@@ -383,7 +425,7 @@ function Group({ label, note, empty, count, className, children }: {
 }) {
   return (
     <section className={cx('min-w-0', count === 0 && 'hidden @[54rem]:block', className)} aria-label={label}>
-      <p className="mb-1 flex items-baseline gap-1.5 px-1">
+      <p className={cx('flex items-baseline gap-1.5', TIGHT ? 'mb-0.5' : 'mb-1 px-1')}>
         <span className="section-label">{label}</span>
         {note && <span className="text-micro tabular-nums text-fg-muted">· {note}</span>}
       </p>

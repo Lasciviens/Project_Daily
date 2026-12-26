@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, History, ListOrdered, Radio, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, FIGURES_2, Fig, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { TonePill, Truncate, cx, type Tone } from '../../../../shared/ui'
+import { LOOK } from '../../../../shared/look'
 import { PagedStrip } from '../../../../shared/ui/ScrollPager'
 import { useEntityModal } from '../../../../shared/modals'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
@@ -40,7 +41,7 @@ function TeamGlance({ team, date, today }: { team: FavouriteTeamGlance; date: st
   const tone = team.live ? 'danger' as const : day?.state === 'post' && day.outcome ? OUTCOME_TONE[day.outcome] : undefined
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={LOOK === 'a' ? FIGURES_2 : 'grid grid-cols-2 gap-2'}>
         <StatBox icon={<ListOrdered aria-hidden />} label={team.leagueName ?? 'Table'} ariaLabel={`${team.name} — open the club`}
           onClick={() => modal.open({ kind: 'football-team', teamId: team.ref, league: team.league ?? undefined })}>
           {team.position == null ? <StatEmpty loading={false} text="No table" /> : (
@@ -53,7 +54,7 @@ function TeamGlance({ team, date, today }: { team: FavouriteTeamGlance; date: st
         <StatBox icon={<TrendingUp aria-hidden />} label="Form">
           {team.form.length === 0 ? <StatEmpty loading={false} text="No results yet" /> : (
             <>
-              <ol className="mt-0.5 flex gap-1" aria-label={`Last ${team.form.length} results, oldest first: ${team.form.join(', ')}`}>
+              <ol className={cx('flex gap-1', LOOK !== 'a' && 'mt-0.5')} aria-label={`Last ${team.form.length} results, oldest first: ${team.form.join(', ')}`}>
                 {team.form.map((o, i) => <li key={i}><TonePill tone={OUTCOME_TONE[o]} className="w-6 justify-center">{o}</TonePill></li>)}
               </ol>
               <StatNote>last {team.form.length}, newest last</StatNote>
@@ -88,7 +89,7 @@ function LastResults({ results }: { results: readonly GlanceResult[] }) {
             <button type="button" disabled={!r.league}
               onClick={() => r.league && modal.open({ kind: 'football-match', eventId: r.eventId, league: r.league })}
               aria-label={`${r.outcome === 'W' ? 'Won' : r.outcome === 'L' ? 'Lost' : 'Drew'} ${r.score} ${r.home ? 'v' : 'at'} ${r.opponent}, ${formatDate(r.day)} — open the match`}
-              className="flex min-h-[32px] w-full min-w-0 items-center gap-2 rounded-control px-1 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40">
+              className={cx(LOOK === 'a' ? 'min-h-7' : 'min-h-[32px]', 'flex w-full min-w-0 items-center gap-2 rounded-control px-1 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40')}>
               <TonePill tone={OUTCOME_TONE[r.outcome]} className="w-6 shrink-0 justify-center">{r.outcome}</TonePill>
               <span className="shrink-0 text-body font-semibold tabular-nums text-fg">{r.score}</span>
               <Truncate className="min-w-0 flex-1 text-body text-fg-2">{`${r.home ? 'v' : 'at'} ${r.opponent}`}</Truncate>
@@ -101,6 +102,14 @@ function LastResults({ results }: { results: readonly GlanceResult[] }) {
   )
 }
 
+/** Look b: the favourite on the card's one line — the score while it plays, else its next match, else its place. */
+function FootballLine({ team }: { team: FavouriteTeamGlance }) {
+  if (team.live) return <><Fig>{team.live.score}</Fig> {team.live.home ? 'v' : 'at'} {team.live.opponent}</>
+  if (team.next) return <><Fig>{team.next.home ? 'v' : 'at'} {team.next.opponent}</Fig> · {formatWeekdayDate(team.next.day)}</>
+  if (team.position != null) return <><Fig>{ordinal(team.position)}</Fig> · {team.name}</>
+  return <>No match coming up</>
+}
+
 export function FootballCard({ date }: { date: string }) {
   const g = useFavouriteTeamsGlance({ day: date })
   const today = todayStr()
@@ -108,8 +117,8 @@ export function FootballCard({ date }: { date: string }) {
   const team = g.teams.find(t => t.id === pick) ?? g.teams[0] ?? null
 
   return (
-    <Cell>
-      <CellHeader icon={<Trophy />} title="Football" action={<HeadingLink to="/football">Football</HeadingLink>} />
+    <Cell icon={<Trophy />} title="Football" action={<HeadingLink to="/football">Football</HeadingLink>}
+      figures={g.isLoading && !team ? undefined : !team ? 'No team starred' : <FootballLine team={team} />}>
       {g.isLoading && !team ? <StatEmpty loading /> : !team ? (
         <Link to="/football" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           Star a team on the Football page to see it here

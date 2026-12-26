@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, Flame, Timer } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatNote, StatValue } from './cellKit'
+import { Cell, FIGURES_2, Fig, StatBox, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
-import { Truncate } from '../../../../shared/ui'
+import { Truncate, cx } from '../../../../shared/ui'
+import { LOOK } from '../../../../shared/look'
 import { useEntityModal } from '../../../../shared/modals'
 import { useKoboFeedState } from '../../../books/hooks/useBooks'
 import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../../books/hooks/useLibrary'
@@ -43,15 +44,17 @@ export function ReadingCard({ date }: { date: string }) {
   }, [books, events.data, current, date])
 
   return (
-    <Cell>
-      <CellHeader icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>} />
+    <Cell icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>}
+      figures={events.isLoading ? undefined : books.length === 0 && !events.data?.length ? 'No books yet' : <>
+        {unknown ? 'Not synced yet' : <><Fig>{formatDurationMinutes(minutes)}</Fig> of {formatDurationMinutes(goal)}</>} · <Fig>{streak.current}</Fig> {streak.current === 1 ? 'day' : 'days'} in a row
+      </>}>
       {books.length === 0 && !events.data?.length ? (
         <Link to="/books" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           No books synced yet — set up the Kobo
         </Link>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={LOOK === 'a' ? FIGURES_2 : 'grid grid-cols-2 gap-2'}>
             <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : formatWeekdayDate(date)}>
               <StatValue tone={!unknown && goal > 0 && minutes >= goal ? 'success' : undefined}>{unknown ? '?' : formatDurationMinutes(minutes)}</StatValue>
               <StatNote>{unknown ? 'Not synced yet' : `of ${formatDurationMinutes(goal)}`}</StatNote>
@@ -63,8 +66,8 @@ export function ReadingCard({ date }: { date: string }) {
           </div>
           {current && (
             <button type="button" onClick={() => modal.open({ kind: 'book', id: current.id })}
-              className="row row-interactive -mx-2 w-[calc(100%+1rem)] gap-2.5 px-2 py-1 text-left">
-              <BookCover book={current} size="sm" className="w-8 shrink-0" />
+              className={cx('row row-interactive -mx-2 w-[calc(100%+1rem)] gap-2.5 px-2 text-left', LOOK === 'a' ? '!min-h-0 py-0.5' : 'py-1')}>
+              <BookCover book={current} size="sm" className={cx('shrink-0', LOOK === 'a' ? 'w-6' : 'w-8')} />
               <span className="min-w-0 flex-1">
                 <Truncate as="span" className="block text-body font-semibold text-fg">{current.title}</Truncate>
                 <span className="block text-meta tabular-nums text-fg-muted">

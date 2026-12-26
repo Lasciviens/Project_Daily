@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { cx } from './cx'
 import { HapticInput } from './HapticInput'
+import type { Tone } from './Tone'
 
 /**
  * The one tick (THEME §7 "A tick you can see"): something the owner does and marks done — a task, a repeat's day, a
@@ -11,7 +12,7 @@ import { HapticInput } from './HapticInput'
  * `justDone`: ticked here just now (useTickHold's `justTicked`) — only then it pops; a list opened with done rows is still.
  * `saving`: shown at once, not stored yet — a shade lighter until it is.
  */
-export function Tick({ checked, onToggle, label, title, disabled, shape = 'round', justDone, saving, className, children }: {
+export function Tick({ checked, onToggle, label, title, disabled, shape = 'round', tone, justDone, saving, className, children }: {
   checked: boolean
   onToggle: () => void
   /** What a tap does ("Mark as done", "Mark as open"). */
@@ -20,6 +21,8 @@ export function Tick({ checked, onToggle, label, title, disabled, shape = 'round
   disabled?: boolean
   /** `box`: a thing on a list to buy or pack. */
   shape?: 'round' | 'box'
+  /** The empty ring in a tone (a task's priority), instead of a dot beside the title. */
+  tone?: Tone
   justDone?: boolean
   saving?: boolean
   /** The tap area's size and place (44px on touch unless the row says otherwise). */
@@ -30,10 +33,10 @@ export function Tick({ checked, onToggle, label, title, disabled, shape = 'round
   return (
     <span className={cx('group/tick relative flex shrink-0 items-center justify-center', className ?? 'h-11 w-11')} title={title}
       onClick={e => e.stopPropagation()}>
-      <span aria-hidden className={cx(
+      <span aria-hidden data-tone={checked ? undefined : tone} className={cx(
         'flex h-5 w-5 items-center justify-center border-2 transition-colors duration-150',
         shape === 'round' ? 'rounded-full' : 'rounded-[6px]',
-        checked ? 'border-accent-500 bg-accent-500 text-on-accent' : 'border-line-strong group-hover/tick:border-accent-500',
+        checked ? 'border-accent-500 bg-accent-500 text-on-accent' : tone ? 'tone-ring' : 'border-line-strong group-hover/tick:border-accent-500',
         checked && justDone && 'motion-check-pop',
         saving && 'is-saving',
       )}>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, Clapperboard, Clock, Shuffle, Tv } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, FIGURES_2, Fig, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { FailedRead } from '../../../../shared/components/FailedRead'
-import { IconButton, Truncate } from '../../../../shared/ui'
+import { IconButton, Truncate, cx } from '../../../../shared/ui'
+import { LOOK } from '../../../../shared/look'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -28,8 +29,8 @@ function TitleRow({ poster, title, line, onOpen, label }: { poster: string | nul
   return (
     <li>
       <button type="button" onClick={onOpen} aria-label={label}
-        className="row row-interactive -mx-2 w-[calc(100%+1rem)] gap-2.5 px-2 py-1 text-left">
-        <Poster data-popup-origin="" path={poster} size="w92" className="h-12 w-8 shrink-0 rounded-[6px] border border-line" />
+        className={cx('row row-interactive -mx-2 w-[calc(100%+1rem)] gap-2.5 px-2 text-left', LOOK === 'a' ? '!min-h-0 py-0.5' : 'py-1')}>
+        <Poster data-popup-origin="" path={poster} size="w92" className={cx('shrink-0 border border-line', LOOK === 'a' ? 'h-9 w-6 rounded-[4px]' : 'h-12 w-8 rounded-[6px]')} />
         <span className="min-w-0 flex-1">
           <Truncate as="span" className="block text-body font-semibold text-fg">{title}</Truncate>
           <span className="block text-meta tabular-nums text-fg-muted">{line}</span>
@@ -81,12 +82,12 @@ export function WatchingCard({ date }: { date: string }) {
   )
 
   return (
-    <Cell>
-      <CellHeader icon={<Clapperboard />} title="Watching" action={<HeadingLink to="/media">Media</HeadingLink>} />
+    <Cell icon={<Clapperboard />} title="Watching" action={<HeadingLink to="/media">Media</HeadingLink>}
+      figures={g.loading ? undefined : week.minutes === 0 ? 'Nothing in 7 days' : <><Fig>{aboutMinutes(week.minutes)}</Fig> in 7 days</>}>
       {g.failed && !g.loading && g.last30.length === 0 && (
         <FailedRead what="what you watched" />
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className={LOOK === 'a' ? FIGURES_2 : 'grid grid-cols-2 gap-2'}>
         <StatBox icon={<CalendarDays aria-hidden />} label="Last 7 days">
           {g.loading ? <StatEmpty loading /> : week.minutes === 0 ? <StatEmpty loading={false} text="Nothing watched" /> : (
             <>
@@ -108,7 +109,7 @@ export function WatchingCard({ date }: { date: string }) {
       {lately.length > 0 && (
         <div>
           <p className="section-label">Lately</p>
-          <ul className="mt-1 flex flex-col">
+          <ul className={cx('flex flex-col', LOOK !== 'a' && 'mt-1')}>
             {lately.map(w => (
               <TitleRow key={`${w.kind}:${w.tmdbId}`} poster={w.poster} title={w.title} line={`${code(w)} · ${formatDate(w.day)}`}
                 label={`Open ${w.title}`} onOpen={() => open(w.tmdbId, w.kind === 'movie' ? 'movie' : 'tv')} />
@@ -121,7 +122,7 @@ export function WatchingCard({ date }: { date: string }) {
         <div>
           <div className="flex items-center justify-between gap-2">
             <p className="section-label">From your watchlist</p>
-            <IconButton label="Pick others" onClick={() => setShuffles(n => n + 1)} className="-my-2 -mr-2 text-fg-muted">
+            <IconButton label="Pick others" onClick={() => setShuffles(n => n + 1)} className={cx('-mr-2 text-fg-muted', LOOK === 'a' ? '-my-3.5' : '-my-2')}>
               <Shuffle />
             </IconButton>
           </div>

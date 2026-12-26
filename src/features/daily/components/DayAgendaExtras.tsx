@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { wishPeriodLabel } from '../../wishes/wishRules'
-import { FoldArrow, Skeleton, ToneDot, Truncate } from '../../../shared/ui'
+import { FoldArrow, Skeleton, ToneDot, Truncate, cx } from '../../../shared/ui'
+import { TIGHT } from '../../../shared/look'
 import type { Task } from '../../todo/types'
 import type { WishItem } from '../../wishes/types'
 
@@ -37,7 +38,7 @@ export function OpenWishesRow({ wishes }: { wishes: readonly WishItem[] }) {
   return (
     <Link
       to="/wishes"
-      className="flex min-h-[44px] items-center gap-2 rounded-row border border-line bg-surface-2 px-3 text-body text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+      className={cx('flex items-center gap-2 rounded-row border border-line bg-surface-2 px-3 text-body text-fg-2 transition-colors duration-150 hover:bg-surface-hover', TIGHT ? 'min-h-9' : 'min-h-[44px]')}
     >
       <ToneDot tone="highlight" />
       <Truncate>{lead}</Truncate>
@@ -74,15 +75,15 @@ export function UndatedThisWeek({ floating }: { floating: readonly Task[] }) {
         type="button"
         onClick={() => setOpen(s => !s)}
         aria-expanded={open}
-        className="flex min-h-[44px] w-full items-center justify-between rounded-row px-1 text-left"
+        className={cx('flex w-full items-center justify-between rounded-row text-left', TIGHT ? 'min-h-9' : 'min-h-[44px] px-1')}
       >
         <span className="flex items-center gap-2"><span className="section-label">This week — no date</span><span className="count-badge">{floating.length}</span></span>
         <FoldArrow open={open} />
       </button>
       {open && (
-        <div className="mt-1">
+        <div className={TIGHT ? '-mx-3' : 'mt-1'}>
           {floating.slice(0, 6).map(t => <ToDoItem key={t.id} task={t} />)}
-          {floating.length > 6 && <p className="mt-1 px-1 text-meta text-fg-muted">+{floating.length - 6} more</p>}
+          {floating.length > 6 && <p className={cx('mt-1 text-meta text-fg-muted', TIGHT ? 'px-3' : 'px-1')}>+{floating.length - 6} more</p>}
         </div>
       )}
     </div>

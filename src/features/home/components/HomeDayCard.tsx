@@ -13,6 +13,7 @@ import { useItemCalendarApp } from '../../calendar/areas/useItemCalendarApp'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
 import { useCalendarStore } from '../../../app/store'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
+import { LOOK, TIGHT } from '../../../shared/look'
 
 /** The week of the picked day, with ‹ › to step weeks (back on this week: today). A day is picked in place: the card
  *  below shows it; only "Personal ›" leaves Home. */
@@ -31,7 +32,7 @@ function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void 
       <CardHeader
         title={`Week ${getISOWeek(monday)}`}
         action={<HeadingLink to={day === today ? '/daily' : `/daily?date=${day}`} tip="Open this day on Personal">Personal</HeadingLink>}
-        className="-mt-2 mb-1"
+        className={TIGHT ? '!-mb-1.5 -mt-2' : '-mt-2 mb-1'}
       />
       <DayStrip days={Array.from({ length: 7 }, (_, i) => addDays(monday, i))} chosen={day} onPick={onDay} onWeek={changeWeek} faded={d => d < today} />
     </div>
@@ -81,7 +82,7 @@ export function HomeDayCard({ day, onDay }: { day: string; onDay: (day: string) 
   return (
     <div className="card flex h-full flex-col">
       <WeekHeader day={day} onDay={onDay} />
-      <DayAgenda date={parseISO(day)} bare addButton={false} />
+      <DayAgenda date={parseISO(day)} bare addButton={false} folded={LOOK === 'b'} />
       <div className="mt-auto"><HomeQuickAdd day={day} /></div>
     </div>
   )

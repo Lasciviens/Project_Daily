@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatDate, formatWeekday } from '../../../shared/utils/dateFormat'
+import { TIGHT } from '../../../shared/look'
 import { buildDailyBrief, type BriefInput, type BriefSectionId, type DailyBrief } from '../briefRules'
 import { hoursFromNow, weatherLabel, type WeatherData } from '../api/weatherApi'
 import { useTodayOverview } from './useTodayOverview'
@@ -172,6 +173,7 @@ export function useDailyBrief(): BriefState {
         weekTarget: profile?.training_days_per_week ?? null,
       },
       say: num,
+      labelled: TIGHT,
       nutrition: nutrition ? {
         kcal: nutrition.calories,
         kcalTarget: targets.calories,
