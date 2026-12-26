@@ -627,7 +627,8 @@ function partPatch(p: QuickPart, r: QuickAddResult, f: PlanForm, today: string):
   if (p === 'date') return { date: r.date }
   // A time needs a day: an undated item read with a time is today's.
   if (p === 'time') return { time: r.time, ...(f.date || r.date ? {} : { date: today }) }
-  if (p === 'length') return { duration: r.durationMinutes }
+  // A length said takes the place of an after-done rule picked before it (it has none), as set days do.
+  if (p === 'length') return { duration: r.durationMinutes, ...(f.after && !f.duration ? { after: null } : {}) }
   if (p === 'after') return withAfterDone(afterForm(r.afterDone)!)
   const start = r.date ?? f.date ?? today
   return { ...NO_REPEAT, after: null, ...repeatFormFromRow(repeatFromQuick(r.repeat!, start)), ...(f.date ? {} : { date: start }) }

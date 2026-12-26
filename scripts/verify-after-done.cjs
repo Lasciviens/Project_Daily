@@ -27,6 +27,7 @@ const R = require('../src/features/items/itemRules.ts')
 const E = require('../src/features/items/earlierItems.ts')
 const F = require('../src/shared/components/plan-modal/planForm.ts')
 const C = require('../src/shared/components/plan-modal/itemScreenRules.ts')
+const X = require('../src/shared/components/plan-modal/itemFillForm.ts')
 const K = require('../src/features/items/keptQuickAdd.ts')
 const W = require('../src/shared/components/plan-modal/waitingItem.ts')
 const day = '2026-12-26'
@@ -88,6 +89,10 @@ check('a move leaves the rule to the database', !('repeatAfter' in R.movedToDay(
 const typed = read('Tidy 4 weeks after done'), first = F.applyQuickAdd({ ...fresh, time: '10:00', duration: 45 }, {}, null, typed, day)
 check('typed in the title it fills the row, and back when the words go', same(first.form.after, { every: '4', unit: 'week' }) && first.form.duration === null
   && same(F.applyQuickAdd(first.form, first.base, typed, null, day).form, { ...fresh, time: '10:00', duration: 45 }))
+const byHand = { ...fresh, title: 'Tidy', time: '10:00', ...F.withAfterDone({ every: '4', unit: 'week' }) }
+check('a length typed after After done was picked takes its place, and gives it back', F.applyQuickAdd(byHand, {}, null, read('Tidy 1h'), day).form.after === null
+  && same(F.applyQuickAdd(F.applyQuickAdd(byHand, {}, null, read('Tidy 1h'), day).form, F.applyQuickAdd(byHand, {}, null, read('Tidy 1h'), day).base, read('Tidy 1h'), null, day).form, byHand))
+check('✨’s end or length takes its place too, never both', [{ durationMinutes: 30 }, { endTime: '11:00' }].every(fill => { const f = X.fillForm(byHand, fill, { today: day, nextTime: '18:00', choiceShown: false }).form; return f.after === null && f.duration > 0 }))
 check('set days typed after it take its place', F.applyQuickAdd(first.form, first.base, typed, read('Tidy every Mon'), day).form.after === null)
 const offer = (f, x = {}) => C.afterDoneOffer({ time: null, duration: null, scope: 'all', ...f }, { plain: true, savedRepeat: false, day: false, ...x })
 check('offered with a day, or a day and a time; not with a length, a repeat, its day, or an item that isn’t its own', offer({}) === 'yes' && offer({ time: '10:00' }) === 'yes' && offer({ time: '10:00', duration: 30 }) === 'length'

@@ -91,7 +91,7 @@ export function fillForm(form: PlanForm, fill: ItemFill, s: FillScreen): FillRes
   if (fill.endTime && f.date && f.time) {
     const end = { date: fill.endTime > f.time ? f.date : shiftDateStr(f.date, 1), time: fill.endTime }
     const read = withEnd(f, end)
-    if ('duration' in read && read.duration) f = { ...f, ...read }
+    if ('duration' in read && read.duration) f = { ...f, ...read, ...(form.duration ? {} : { after: null }) }
   }
   // All day: the switch's own rule (on a calendar it stays there all day); only on a day.
   if (fill.allDay && !fill.startTime && f.date) f = { ...f, ...withAllDaySwitch(f, true, target(f), s.nextTime) }
@@ -140,7 +140,7 @@ function changesOf(a: PlanForm, b: PlanForm): Omit<FillResult, 'form'> {
   else if (diff('time')) mark('time', 'Starts', ...(!a.time ? ['All-day'] : []))
   // A new start keeps the length, so its end moves too.
   if (b.time && (diff('duration') || diff('time'))) mark('end', 'Ends')
-  if (diff(...REPEAT_KEYS)) mark('repeat', 'Repeat')
+  if (diff(...REPEAT_KEYS, 'after')) mark('repeat', 'Repeat')
   if (diff('repeatEnd')) mark('end repeat', 'End Repeat')
   if (diff('place')) mark('location', 'Location')
   if (diff('travelMinutes')) mark('travel time', 'Travel Time')
