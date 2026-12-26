@@ -66,7 +66,10 @@ const stand = {
   },
 }
 const load = Module._load
-Module._load = function (req, parent, ...rest) { return /outbox[\\/](outbox|door)\.ts$/.test(parent?.filename ?? '') && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
+let engineGone = false
+Module._load = function (req, parent, ...rest) {
+  if (engineGone && req === './outbox' && /outbox[\\/]door\.ts$/.test(parent?.filename ?? '')) throw new TypeError('Failed to fetch dynamically imported module')
+  return /outbox[\\/](outbox|door)\.ts$/.test(parent?.filename ?? '') && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
 const engineFile = require.resolve('../src/shared/outbox/outbox.ts')
 /** The app closed and opened again: everything in memory is gone, the device and the server stay. */
 const doorFile = require.resolve('../src/shared/outbox/door.ts')
@@ -161,6 +164,12 @@ const tap = n => ({ id: id(n), at: at(n) })
   check('a sign-out deletes it all', device.size === 0 && E.outboxState().kept === 0 && E.outboxState().loose === 0)
   online = true; user = null
   check('signed out, nothing is written down', await E.sendOrKeep(write, { thing: 'k', on: true }, tap(17)) === 'k' && device.size === 0)
+
+  user = ME; server.up = false; engineGone = true; E = fresh()
+  const door = require('../src/shared/outbox/door.ts'); await door.startOutbox(qc, writes)
+  check('the engine could not be downloaded: the tap is written down all the same', await door.sendOrKeep(write, { thing: 'z', on: true }, tap(30)) === door.WAITING && device.has(id(30)) && door.outboxState().kept === 1)
+  engineGone = false; server.up = true; await fire('online'); await rest(20)
+  check('…and sent once the engine is there', things().endsWith('z+') && device.size === 0 && door.outboxState().kept === 0)
 
   console.log('5. How the app uses it')
   const list = src('src/app/keptWrites.ts'), entries = [...list.matchAll(/^ {2}(\w+): \(\) => (?:import\('([^']+)'\)\.then\(m => m\.(\w+)\)|Promise\.resolve\((\w+)\))/gm)]

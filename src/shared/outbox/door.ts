@@ -1,7 +1,8 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import { storedSessionUserId } from '../../security/storedSession'
 import type { InvalidationGroup } from '../query/invalidate'
-import type { Tap } from './rules'
-import { mayHoldTaps } from './store'
+import { notReached, type Tap } from './rules'
+import { mayHoldTaps, putTap } from './store'
 
 // The way into the outbox (outbox.ts says what it is). Only this small part is in the app's first download; the engine comes
 // when something waits on the device, with the first tap, or once the page is quiet — the installed app has it on the device.
@@ -60,7 +61,7 @@ const TAKE_IN_MS = 500
 export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<void> {
   begin = () => import('./outbox').then(async e => { await e.startOutbox(qc, writes); return e })
   if (mayHoldTaps()) await Promise.race([ready().catch(() => undefined), new Promise(resolve => { setTimeout(resolve, TAKE_IN_MS) })])
-  else setTimeout(() => { void ready().catch(() => undefined) }, 4000)
+  else setTimeout(() => { void ready().catch(() => undefined) }, 1500)
 }
 
 /** A tap, the moment it is made (outbox.ts → expect): what it waits behind may take a while, and the app may be closed first. */
@@ -68,10 +69,21 @@ export const expect = <V extends object, A>(write: KeptWrite<V, A>, input: V, ta
 /** Everything that waits, sent now: what is written next may be about one of them (useMutationWithFeedback). */
 export const sendWaiting = (): Promise<void> => (state.kept + state.loose > 0 ? ready().then(e => e.sendWaiting(), () => undefined) : Promise.resolve())
 
-/** One tap of a kept write (outbox.ts → sendOrKeep). Without the engine — its download failed — it goes out as any save. */
+/**
+ * One tap of a kept write (outbox.ts → sendOrKeep). The engine may be missing: a first visit whose connection went before it
+ * came. Then the tap goes out by itself, and is written down here when nobody answers — the engine takes it in once it is there.
+ */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
   const e = await ready().catch(() => null)
-  return e ? e.sendOrKeep(write, input, tap) : write.send(input, tap)
+  if (e) return e.sendOrKeep(write, input, tap)
+  const userId = storedSessionUserId()
+  try { return await write.send(input, tap) } catch (err) {
+    if (!userId || !notReached(err)) throw err
+    await putTap({ ...tap, name: write.name, userId, input })
+    say({ kept: state.kept + 1 })
+    window.addEventListener('online', () => { void ready().catch(() => undefined) }, { once: true })
+    return WAITING
+  }
 }
 
 /** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */
