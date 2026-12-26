@@ -465,6 +465,30 @@ decision, not the owner's words): the Month's emoji for its kinds, and one per D
 
 ---
 
+### One look per job
+
+Owner, 26.12.2026: "Also seek for same thing with different visuals they should look identical in order to have consistency
+all around the app", then "Look for more and fix them all". A job in the left column is drawn by the component in the middle,
+on every page. A new screen uses it; a look of its own needs the owner's word (written here, with the reason).
+
+| Job | Drawn by | So |
+|---|---|---|
+| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`) | one tap on the ring is done; the other status steps stand in ⋯ |
+| Save, Cancel, Delete in a popup | `FormFooter` | a bin on the left; Cancel (ghost) and the one main button on the right; content-sized on a phone too |
+| Filters | `FiltersButton` → `FilterSheet` | an icon with the number that is on; a tap opens the sheet |
+| The order of a list | `SortPick` (`components/ListBar.tsx`) | ⇅ and the order's name |
+| Search over a list | `ListSearch` | magnifier in front, × to clear, "/" |
+| Opens and closes in place | `FoldArrow` (`CollapsibleCard` for a card) | ⌄ closed, ⌃ open, at the right end; › only opens another page or popup |
+| Your rating | `StarRating` | five stars in halves, "8/10"; under a cover ★ and the number out of 10 |
+| Where a film, game or book stands | `CoverMark` | a round icon in the status's tone on the cover |
+| How far back | the glass switch with `periodWord` | "7 days", "30 days", "90 days", "1 year"; a list with the same words from six choices on |
+| Taking a row away | ⋯ (`RowMenu`) from two actions on; else `DeleteButton` or `TakeOffButton` | a bin deletes the thing, × only takes it off this list |
+| Type a line and add it | `AddLine` | a field and a round +; other ways in stand before the + |
+| A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak's number stays plain, its flame is lit |
+| Something didn't load | `FailedRead` | one line and Try again, with the reason and Copy where there is one |
+| A number with − and + | `Stepper` | typed too, its unit in the box |
+| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3) |
+
 ### Drag to reorder (every list the owner orders)
 
 One shared component (`src/shared/ui/dragReorder/`, built for the Media Queue, PR #651), never a list's own drag:
@@ -940,7 +964,7 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
   (`heroToEdge`: the art reaches the sheet's top edge, the handle and the × lie on it in white, and the whole
   hero drags — a game);
   no title → pass `ariaLabel`. Body padding defaults to `p-4 sm:p-5` (`bodyClassName` overrides).
-  Sticky footer for actions: primary on the right, full-width buttons on phones.
+  Sticky footer for actions: `FormFooter` (§5, One look per job). A lone button that closes a sheet ("Show 12") is `block`.
 - `grouped` — the sheet is the canvas (`bg-canvas`) and its body holds surface groups: the item screen's
   grouped rows (below).
 - `compact` — a lighter chrome for a form sheet (the item screen): a `text-lead` title with no hairline
