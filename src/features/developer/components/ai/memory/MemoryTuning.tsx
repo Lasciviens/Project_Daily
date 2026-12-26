@@ -1,5 +1,5 @@
 import { Check, FlaskConical, History, X } from 'lucide-react'
-import { Button, Truncate } from '../../../../../shared/ui'
+import { Button, Truncate, ProgressBar } from '../../../../../shared/ui'
 import { useDecideTuning, useLearnEvalRuns, useLearnJobs, useRunSelfTestNow } from '../../../../ai/claude/hooks/useLearn'
 import { jobWords, percent, SETUP_LABEL, STRATEGY_LABEL, type EvalJob, type EvalRun, type EvalSetup, type JobLearning } from '../../../../ai/claude/learnRules'
 import { formatUsd } from '../../../../ai/claude/ledgerRules'
@@ -12,21 +12,13 @@ import { count, day } from './memoryDay'
 // worse on no field and costs at most 20 % more tokens — and even then it waits for Approve. After an approved change the next
 // 20 saves are watched, and a clearly worse result rolls it back by itself. The batch is deleted at Anthropic right after.
 
-function Bar({ value }: { value: number }) {
-  return (
-    <span aria-hidden className="inline-block h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-2 align-middle">
-      <span className="block h-full rounded-full bg-accent-500" style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }} />
-    </span>
-  )
-}
-
 function SetupLine({ s, best }: { s: EvalSetup; best: boolean }) {
   return (
     <li className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-meta text-fg-2">
+      <div className="flex items-center gap-2 text-meta text-fg-2">
         <span className={`min-w-0 flex-1 ${best ? 'font-semibold text-fg' : ''}`}><Truncate lines={1}>{SETUP_LABEL(s.setup)}</Truncate></span>
-        <Bar value={s.mean} /> <span className="w-10 shrink-0 text-right tabular-nums">{percent(s.mean)}</span>
-      </p>
+        <ProgressBar value={s.mean} label={`Score of ${SETUP_LABEL(s.setup)}`} className="w-16 shrink-0" /> <span className="w-10 shrink-0 text-right tabular-nums">{percent(s.mean)}</span>
+      </div>
       <p className="text-meta tabular-nums text-fg-muted">{count(s.tokens)} tokens a request{s.failed ? ` · ${s.failed} unusable` : ''}{s.reasons.length ? ` · not chosen: ${s.reasons.join('; ')}` : ''}</p>
     </li>
   )

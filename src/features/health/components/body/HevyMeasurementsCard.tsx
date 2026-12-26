@@ -79,7 +79,7 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
               {lines.map(l => (
                 <li key={l.key} className="grid">
                   {/* A change is a fact, not a verdict — no good/bad colour. */}
-                  <StatTile inset wrapHint label={l.label} value={<>{fmt(l.value)}</>} unit={l.unit}
+                  <StatTile inset hintLines={3} label={l.label} value={<>{fmt(l.value)}</>} unit={l.unit}
                     hint={l.prev && l.delta != null ? `${signed(l.delta, 1)} since ${fmtMeasDate(l.prev.date)}` : undefined} />
                 </li>
               ))}

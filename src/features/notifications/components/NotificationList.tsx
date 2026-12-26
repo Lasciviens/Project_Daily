@@ -1,11 +1,12 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, ChevronUp, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, CalendarX2, ListFilter, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, Repeat, Settings2, ShieldAlert, ShoppingBag, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
+  Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
+  CalendarRange, CalendarX2, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, Repeat, Settings2, ShieldAlert, ShoppingBag, SlidersHorizontal, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
-import { Rolling, Button, Card, IconButton, KeepRoom, RowList, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Rolling, Button, Card, FoldArrow, IconButton, KeepRoom, RowList, ShowMore, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
 import { useListMotion } from '../../../shared/hooks/useListMotion'
@@ -167,7 +168,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
               buttonClassName={cx('btn-ghost btn-sm max-w-full gap-1 !px-2 data-[open]:bg-surface-hover', group !== 'all' && 'text-fg')}>
               {() => (
                 <>
-                  <ListFilter aria-hidden className="h-4 w-4 shrink-0" />
+                  <SlidersHorizontal aria-hidden className="h-4 w-4 shrink-0" />
                   <span className={cx('min-w-0 truncate', group === 'all' && 'hidden @[26rem]:inline')}>{group === 'all' ? 'Type' : groupLabel(group)}</span>
                   <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
                 </>
@@ -190,7 +191,7 @@ export function NotificationList({ mode, onDone }: { mode: NotificationListMode;
       {page ? (
         <NoticeTypes tab={tab} only={group} mode={mode} onDone={onDone} focus={focus} />
       ) : q.isError ? (
-        <ReadFailed onRetry={() => void q.refetch()} />
+        <FailedRead className="px-2" what="notifications" onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
         <NoticeSkeleton rows={3} />
       ) : (
@@ -282,7 +283,7 @@ function NoticeTypes({ tab, only, mode, onDone, focus }: {
   return (
     <>
       <KeepRoom ids={`notices:types:${tab}`} loading={!counts.isError && !together} remember={!counts.isError} skeleton={<NoticeSkeleton rows={4} />}>
-        {counts.isError ? <ReadFailed onRetry={() => void counts.refetch()} />
+        {counts.isError ? <FailedRead className="px-2" what="notifications" onRetry={() => void counts.refetch()} />
           : (
             <>
               {/* A type whose last notice goes leaves with its heading. */}
@@ -332,8 +333,8 @@ function NoticeType({ group, label, count, tab, single, open, onToggle, onSettin
             <button type="button" aria-expanded={open} aria-controls={listId} onClick={onToggle}
               title={`${open ? 'Collapse' : 'Expand'} ${label}`}
               className="row row-interactive min-w-0 flex-1 gap-2 px-2 text-left">
-              <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
               {name}
+              <FoldArrow open={open} className="ml-auto motion-reduce:transition-none" />
             </button>
           )}
         </h2>
@@ -344,7 +345,7 @@ function NoticeType({ group, label, count, tab, single, open, onToggle, onSettin
       {open && (
         <div id={listId} className="pb-1">
           <KeepRoom ids={`notices:type:${tab}:${group}`} loading={feed.isLoading} remember={!feed.isError} skeleton={<NoticeSkeleton rows={expected} day />}>
-            {feed.isError ? <ReadFailed onRetry={() => void feed.refetch()} /> : <NoticeDays rows={rows} tab={tab} mode={mode} onDone={onDone} focusId={focusId} />}
+            {feed.isError ? <FailedRead className="px-2" what="notifications" onRetry={() => void feed.refetch()} /> : <NoticeDays rows={rows} tab={tab} mode={mode} onDone={onDone} focusId={focusId} />}
           </KeepRoom>
           {feed.hasNextPage && <MoreNotices page={single} loading={feed.isFetchingNextPage} onMore={() => void feed.fetchNextPage()} />}
         </div>
@@ -363,15 +364,6 @@ function NoticeSkeleton({ rows, day = false }: { rows: number; day?: boolean }) 
   )
 }
 
-function ReadFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <p role="alert" className="flex items-center gap-2 px-2 py-2 text-meta text-fg-muted">
-      Notifications could not be read.
-      <Button size="sm" variant="ghost" onClick={onRetry}>Try again</Button>
-    </p>
-  )
-}
-
 /** More: older notices. On the page they also come as the list's end scrolls into view; the button stays (no scroll,
  *  the keyboard). */
 function MoreNotices({ page, loading, onMore }: { page: boolean; loading: boolean; onMore: () => void }) {
@@ -387,7 +379,7 @@ function MoreNotices({ page, loading, onMore }: { page: boolean; loading: boolea
   }, [page])
   return (
     <div ref={end} className={cx('flex', !page && 'px-1 pb-0.5')}>
-      <Button size="sm" variant={page ? 'secondary' : 'ghost'} loading={loading} onClick={onMore} tip="More: show older notifications">More</Button>
+      <ShowMore what="notifications" loading={loading} onMore={onMore} />
     </div>
   )
 }
@@ -531,7 +523,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
             <span className="flex min-w-0 items-start gap-2">
               <Truncate lines={2} className={cx('min-w-0 flex-1 text-body', shop || unread ? 'font-semibold text-fg' : 'font-medium text-fg-2')}>{doses ? dosesTitle(doses.total) : noticeTitle(n, today)}</Truncate>
               {/* The chevron before the time, so every row's time stands in one column (review, 14.12.2026). */}
-              {(doses || media) && (open ? <ChevronUp aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /> : <ChevronDown aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />)}
+              {(doses || media) && <FoldArrow open={open} className="mt-0.5" />}
               {!shop && <span className="shrink-0 pt-px text-meta tabular-nums text-fg-muted">{formatTime(n.created_at)}</span>}
             </span>
             {detail && <Truncate className="text-meta text-fg-muted">{detail}</Truncate>}
@@ -579,7 +571,7 @@ function DeliveryText({ noticeId, home, today, mode, onDone }: {
   return (
     <div className="ml-[2.875rem] mr-2 flex flex-col gap-1 border-l-2 border-line pb-2 pl-3">
       {q.isLoading ? <Skeleton className="h-10 w-full rounded-row" />
-        : q.isError ? <p role="alert" className="text-meta text-fg-muted">What it said could not be read. <Button size="sm" variant="ghost" onClick={() => void q.refetch()}>Try again</Button></p>
+        : q.isError ? <FailedRead what="what it said" onRetry={() => void q.refetch()} retrying={q.isFetching} />
         : !q.data ? <p className="text-meta text-fg-muted">What it said was not kept (sent before the center kept it).</p>
         : (
           <>

@@ -46,7 +46,7 @@ export function MemoryDetail({ memory, onDelete, onDirtyChange }: {
         <Button variant="ghost" icon={<Trash2 />} onClick={onDelete} className="text-danger">Delete</Button>
         {changed && <Button variant="ghost" onClick={() => setDraft(draftOf(memory))} className="ml-auto">Revert</Button>}
         <Button variant="primary" className={changed ? undefined : 'ml-auto'} onClick={() => { void handleSave() }} loading={update.isPending} disabled={!changed || !draftValid(draft)}>
-          Save memory
+          Save
         </Button>
       </div>
     </Card>

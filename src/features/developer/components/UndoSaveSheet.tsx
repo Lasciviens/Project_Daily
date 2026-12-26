@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, SectionLabel, SkeletonText, ToneDot } from '../../../shared/ui'
+import { Button, FormFooter, SectionLabel, ShowAll, SkeletonText, ToneDot } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { openUndoSave, useUndoPlan, useUndoSave } from '../hooks/useUndoSave'
 import { describeUndoPlan, type UndoLine } from './undoPlanText'
 
@@ -32,9 +33,7 @@ function Lines({ lines, cap }: { lines: UndoLine[]; cap?: number }) {
         ))}
       </ul>
       {cap !== undefined && lines.length > cap && (
-        <button type="button" className="mt-1 self-start text-meta font-semibold text-accent-600" onClick={() => setAll(a => !a)}>
-          {all ? 'Show fewer' : `Show all ${lines.length}`}
-        </button>
+        <ShowAll open={all} onToggle={() => setAll(a => !a)} total={lines.length} what="lines" className="self-start" />
       )}
     </>
   )
@@ -72,10 +71,7 @@ export function UndoSaveSheet({ txId, onClose }: { txId: number; onClose: () => 
   let body
   if (!view && plan.error) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-body text-fg-2">{(plan.error as Error).message}</p>
-        <Button size="sm" onClick={() => { void plan.refetch() }}>Try again</Button>
-      </div>
+      <FailedRead what="what Undo would change" error={plan.error} where="Undo this save" onRetry={() => { void plan.refetch() }} retrying={plan.isFetching} />
     )
   } else if (!view) {
     body = <SkeletonText lines={4} />
@@ -120,11 +116,8 @@ export function UndoSaveSheet({ txId, onClose }: { txId: number; onClose: () => 
       title="Undo this save"
       subtitle={view?.subtitle}
       footer={
-        <div className="flex gap-2 sm:justify-end">
-          <Button block className="sm:w-auto" onClick={onClose} disabled={busy}>Cancel</Button>
+        <FormFooter onCancel={onClose} busy={busy}>
           <Button
-            block
-            className="sm:w-auto"
             variant={data?.needs_confirm ? 'danger' : 'primary'}
             icon={<Undo2 />}
             loading={busy}
@@ -133,7 +126,7 @@ export function UndoSaveSheet({ txId, onClose }: { txId: number; onClose: () => 
           >
             {view?.confirmLabel ?? 'Undo'}
           </Button>
-        </div>
+        </FormFooter>
       }
     >
       {body}

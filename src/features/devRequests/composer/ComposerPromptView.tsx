@@ -1,13 +1,13 @@
 import { useState, type Ref } from 'react'
 import { CopyButton } from '../../../shared/components/CopyButton'
-import { ChevronRight, ListChecks, RotateCcw, Sparkles } from 'lucide-react'
+import { ListChecks, RotateCcw, Sparkles } from 'lucide-react'
 import { useDevRequestDrafts } from '../devRequestDraftStore'
 import { descriptionPreview } from '../devRequestMarks'
 import { buildClaudePrompt } from '../devRequestPrompt'
 import { useDevRequests, useMarkDevRequestsPrompted } from '../hooks/useDevRequests'
 import { useUIStore } from '../../../app/store'
 import { useComposerPrompt } from './useComposerPrompt'
-import { Button, EmptyState, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyState, FoldArrow, Skeleton, Truncate } from '../../../shared/ui'
 
 /**
  * The prompt for Claude — its own step, never part of writing a request:
@@ -48,6 +48,7 @@ export function ComposerPromptView({ textareaRef }: { textareaRef?: Ref<HTMLText
     return (
       <div className="flex min-h-0 flex-1 flex-col justify-center p-4">
         <EmptyState
+          bordered
           icon={<Sparkles />}
           title="No prompt yet"
           description="Tick requests in the Requests list, then Build prompt."
@@ -72,9 +73,9 @@ export function ComposerPromptView({ textareaRef }: { textareaRef?: Ref<HTMLText
             aria-expanded={showList}
             className="flex min-h-[36px] min-w-0 flex-1 items-center gap-1.5 rounded-control px-1.5 text-left text-body font-semibold text-fg-2 [@media(hover:hover)]:hover:text-fg [@media(pointer:coarse)]:min-h-[44px]"
           >
-            <ChevronRight className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform', showList && 'rotate-90')} aria-hidden />
             <Truncate>{`${count} request${count === 1 ? '' : 's'} included${missing > 0 ? ` · ${missing} deleted` : ''}${fromDraft ? ' · unsaved draft' : ''}`}</Truncate>
             {prompt.edited && <span data-tone="warn" className="tone-pill shrink-0">Edited</span>}
+            <FoldArrow open={showList} className="ml-auto" />
           </button>
           <Button size="sm" variant="ghost" onClick={changeSelection}>Change</Button>
         </div>

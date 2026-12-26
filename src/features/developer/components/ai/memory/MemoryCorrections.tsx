@@ -4,6 +4,7 @@ import { useLearnCorrections, useSetLearnState } from '../../../../ai/claude/hoo
 import { CORRECTION_KIND_LABEL, fieldWords, jobWords, LEARN_WIRED, type AiCorrection } from '../../../../ai/claude/learnRules'
 import { Group, ReadState, StatePill } from './memoryBits'
 import { day, useValueWords } from './memoryDay'
+import { Fold } from '../aiBits'
 
 // Fixes: each AI-filled field the owner saved, as the function worked it out from ITS OWN copy of the answer (the browser
 // sends only what it saved). Ignore takes a fix out of the count toward a rule; Count again puts it back (both with Undo).
@@ -46,10 +47,9 @@ export function MemoryCorrections() {
       <ReadState query={q} what="the fixes" count={list.length} empty={`No fixes yet. They come when you save what an AI filled: ${LEARN_WIRED}`} />
       <Group title="Changed or left out" count={changed.length}>{changed.map(row)}</Group>
       {kept.length > 0 && (
-        <details>
-          <summary className="cursor-pointer px-1 text-meta font-medium text-fg-2">Kept as written · {kept.length}</summary>
+        <Fold className="px-1" title={<>Kept as written <span className="count-badge">{kept.length}</span></>}>
           <ul className="card mt-1.5 divide-y divide-line overflow-hidden">{kept.slice(0, 100).map(row)}</ul>
-        </details>
+        </Fold>
       )}
     </>
   )

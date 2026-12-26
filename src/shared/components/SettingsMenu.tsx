@@ -159,7 +159,11 @@ export function NotificationsControl({ className = 'menu-item', mode = 'menu', t
         className={cx(className, 'disabled:opacity-50')}
       >
         {tile ? tile(Icon) : <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />}
-        <span className="flex-1 text-left">{push.busy ? 'Working…' : push.enabled ? 'Turn off notifications' : 'Turn on notifications'}</span>
+        {/* While it works the words stay and a spinner covers them (Button's own loading look). */}
+        <span className="relative flex-1 text-left" aria-busy={push.busy || undefined}>
+          <span className={cx(push.busy && 'invisible')}>{push.enabled ? 'Turn off notifications' : 'Turn on notifications'}</span>
+          {push.busy && <span aria-hidden className="absolute inset-y-0 left-0 grid place-items-center"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /></span>}
+        </span>
       </button>
       {push.enabled && <p className={cx(tile ? 'px-3 pb-2' : 'px-2.5 pb-1', 'text-meta text-fg-muted')}>Pushes arrive on this device's lock screen.</p>}
     </>

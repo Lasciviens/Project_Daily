@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Flag, History, MessageSquarePlus, Sparkles, SendHorizontal, Square } from 'lucide-react'
+import { ArrowDown, Flag, History, MessageSquarePlus, RefreshCw, Sparkles, SendHorizontal, Square } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '../../../app/store'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
@@ -175,7 +175,7 @@ export function AskAIPanel() {
               <div className="flex justify-start gap-2">
                 {chat.turns[chat.turns.length - 1].errorReason === 'declined'
                   ? <Button size="sm" onClick={editQuestion} tip="Edit your question">Edit</Button>
-                  : <Button size="sm" onClick={retry}>Try again</Button>}
+                  : <Button size="sm" icon={<RefreshCw />} onClick={retry}>Try again</Button>}
               </div>
             )}
           </div>

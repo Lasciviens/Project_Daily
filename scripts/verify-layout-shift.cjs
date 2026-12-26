@@ -242,8 +242,8 @@ check('Food: a failed day read is one line with Try again — never rings at zer
 {
   const filters = code('src/features/developer/components/ActivityLogFilters.tsx')
   const tab = code('src/features/developer/components/ActivityLogTab.tsx')
-  check('Developer: the Type select has one width that keeps the bar on one line with Clear all (9.5rem, ~12px to spare), and Clear all keeps its room only when the log had entries last time',
-    /typeSelect\('w-\[9\.5rem\]'\)/.test(filters) && /\(hasLogs \|\| clearRoom\) &&/.test(filters)
+  check('Developer: nothing in the bar grows with the log\'s types (they are chips in the filter sheet), and Clear all keeps its room only when the log had entries last time',
+    !/<Select\b/.test(filters) && /<FilterSheet\b/.test(filters) && /<FiltersButton\b/.test(filters) && /\(hasLogs \|\| clearRoom\) &&/.test(filters)
       && /useRememberedFlag\('developer:log', logs\.length > 0, !isLoading && !error\) && isLoading/.test(tab) && /clearRoom=\{clearRoom\}/.test(tab))
 }
 const wishlist = code('src/features/shop/components/WishlistView.tsx')

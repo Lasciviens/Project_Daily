@@ -7,6 +7,7 @@ import { useReport, useReportCosts } from '../claude/hooks/useReports'
 import { formatUsd } from '../claude/ledgerRules'
 import { reportKindLabel, reportWeekLabel } from '../claude/reportRules'
 import { WeeklyReportView } from './WeeklyReportView'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 /**
  * The weekly report, opened from Home's card or from the push notification (`#/home?report=<id>`). The report is
@@ -43,7 +44,7 @@ export function WeeklyReportSheet({ id, onClose }: { id: string | null; onClose:
           <Skeleton rounded="rounded-card" className="h-72 w-full" />
         </div>
       )}
-      {q.isError && <p role="alert" className="text-body text-fg-muted">Couldn’t load this report. Try again in a moment.</p>}
+      {q.isError && <FailedRead what="this report" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />}
       {!q.isLoading && !q.isError && !report && <p className="text-body text-fg-muted">This report is no longer there.</p>}
       {ready && <WeeklyReportView facts={report.facts} content={report.content} weekStart={report.week_start} />}
       {report && report.status !== 'ready' && (

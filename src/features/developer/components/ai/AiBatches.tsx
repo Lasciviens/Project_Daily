@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, FileText, RefreshCw, Sparkles } from 'lucide-react'
-import { Button, MetaLine, Skeleton, TonePill, cx } from '../../../../shared/ui'
+import { FileText, RefreshCw, Sparkles } from 'lucide-react'
+import { Button, FoldArrow, MetaLine, Skeleton, TonePill } from '../../../../shared/ui'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayStories, useDayStoryCosts } from '../../../diary/hooks/useDayStory'
@@ -15,7 +15,8 @@ import {
   REPORT_HELD_SENTENCE, REPORT_STATUS_LABEL, REPORT_STATUS_TONE, reportCostNote, reportFiguresSent, reportKindLabel, reportWeekLabel, type AiReport,
 } from '../../../ai/claude/reportRules'
 import { WeeklyReportView } from '../../../ai/components/WeeklyReportView'
-import { PlainText, ReadFailed } from './aiBits'
+import { PlainText, Fold } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Developer → AI → Learn → Batches: the weekly report's queue. A batch is a job that can wait: Anthropic answers it
 // within hours (usually one) at half the price. Each row is a report: its week, who made it, how far it is, what it
@@ -46,7 +47,7 @@ function Row({ report, cost, onRetry, retrying }: { report: AiReport; cost: { co
             ]} />
           </span>
         </span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', open && 'rotate-180')} />
+        <FoldArrow open={open} />
       </button>
       {open && (
         <div className="border-t border-line bg-surface-2 px-3 py-3">
@@ -56,11 +57,10 @@ function Row({ report, cost, onRetry, retrying }: { report: AiReport; cost: { co
           {report.status === 'failed' && <Button className="mt-2" size="sm" icon={<RefreshCw />} loading={retrying} onClick={onRetry}>Try again</Button>}
           {report.pushed_at && <p className="mt-2 text-meta text-fg-muted">Announced on the phone {formatDateTime(report.pushed_at)}.</p>}
           {figures && (
-            <details className="mt-3">
-              <summary className="cursor-pointer text-meta font-medium text-fg-2">Figures sent</summary>
+            <Fold title="Figures sent" className="mt-3">
               <p className="mb-1 mt-1 text-meta text-fg-muted">Worked out by code: this is exactly what the model read.</p>
               <PlainText>{figures}</PlainText>
-            </details>
+            </Fold>
           )}
         </div>
       )}
@@ -88,7 +88,7 @@ function StoryRow({ story, cost, today }: { story: DayStory; cost: { cost_usd: n
             ]} />
           </span>
         </span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', open && 'rotate-180')} />
+        <FoldArrow open={open} />
       </button>
       {open && (
         <div className="border-t border-line bg-surface-2 px-3 py-3">
@@ -96,11 +96,10 @@ function StoryRow({ story, cost, today }: { story: DayStory; cost: { cost_usd: n
           <DayStoryBody mode="row" day={story.day} today={today} story={story} extra={<>
             {story.status === 'failed' && cost && cost.cost_usd > 0 && cost.outcome === 'error' && <p data-tone="warn" className="tone-text mt-2 text-meta">{REPORT_HELD_SENTENCE}</p>}
             {sent && (
-              <details className="mt-3">
-                <summary className="cursor-pointer text-meta font-medium text-fg-2">Text sent</summary>
+              <Fold title="Text sent" className="mt-3">
                 <p className="mb-1 mt-1 text-meta text-fg-muted">Worked out by code: this is exactly what the model read.</p>
                 <PlainText>{sent}</PlainText>
-              </details>
+              </Fold>
             )}
           </>} />
         </div>
@@ -121,7 +120,7 @@ function DayStories() {
         <p className="min-w-0 text-body text-fg-2">Day notes and meal names: written each night from 04:20 once the phone has synced, at <span className="font-medium text-fg">half price</span>; shown on the Diary and Food.</p>
       </section>
       {stories.isLoading && <Skeleton rounded="rounded-card" className="h-16 w-full" />}
-      {stories.isError && <ReadFailed what="the day notes" error={stories.error} onRetry={() => { void stories.refetch() }} retrying={stories.isFetching} />}
+      {stories.isError && <FailedRead what="the day notes" error={stories.error} onRetry={() => { void stories.refetch() }} retrying={stories.isFetching} />}
       {!stories.isLoading && !stories.isError && list.length === 0 && <p className="text-body text-fg-muted">No day notes yet.</p>}
       {list.length > 0 && (
         <ul className="card divide-y divide-line overflow-hidden" aria-label="Day notes">
@@ -152,7 +151,7 @@ export function AiBatches() {
         </div>
       </section>
       {reports.isLoading && <Skeleton rounded="rounded-card" className="h-24 w-full" />}
-      {reports.isError && <ReadFailed what="the reports" error={reports.error} onRetry={() => { void reports.refetch() }} retrying={reports.isFetching} />}
+      {reports.isError && <FailedRead what="the reports" error={reports.error} onRetry={() => { void reports.refetch() }} retrying={reports.isFetching} />}
       {!reports.isLoading && !reports.isError && list.length === 0 && (
         <p className="text-body text-fg-muted">No report yet. The first one is made on the coming Monday at 05:00, or press the button to try it now.</p>
       )}

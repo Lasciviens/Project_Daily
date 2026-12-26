@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Skeleton, TonePill } from '../../../../../shared/ui'
-import { ReadFailed } from '../aiBits'
+import { FailedRead } from '../../../../../shared/components/FailedRead'
 
 // Small pieces the Learned views share: a group of cards, a state pill, the read states, a waiting count.
 
@@ -19,7 +19,7 @@ export function Group({ title, count, children }: { title: string; count: number
   if (count === 0) return null
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="field-label px-1">{title} · {count}</h3>
+      <h3 className="field-label flex items-center gap-1.5 px-1">{title} <span className="count-badge">{count}</span></h3>
       <ul className="card divide-y divide-line overflow-hidden">{children}</ul>
     </section>
   )
@@ -28,7 +28,7 @@ export function Group({ title, count, children }: { title: string; count: number
 /** The read states of a view: loading, failed (with a retry), or empty (with what will fill it). */
 export function ReadState({ query, what, empty, count }: { query: { isLoading: boolean; isError: boolean; error: unknown; isFetching: boolean; refetch: () => unknown }; what: string; empty: string; count: number }) {
   if (query.isLoading) return <Skeleton rounded="rounded-card" className="h-20 w-full" />
-  if (query.isError) return <ReadFailed what={what} error={query.error} onRetry={() => { void query.refetch() }} retrying={query.isFetching} />
+  if (query.isError) return <FailedRead what={what} error={query.error} onRetry={() => { void query.refetch() }} retrying={query.isFetching} />
   if (count === 0) return <p className="text-body text-fg-muted">{empty}</p>
   return null
 }

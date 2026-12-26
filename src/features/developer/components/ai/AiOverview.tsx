@@ -1,8 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
-import { Card, CardHeader, MetaLine, PageBoard, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
+
+import { Card, CardHeader, MetaLine, PageBoard, SectionLabel, Skeleton, Truncate, cx, StatTile, ProgressBar, EmptyLine, type Tone } from '../../../../shared/ui'
 import { useRememberedCount } from '../../../../shared/hooks/useLayoutMemory'
 import { formatDateRange } from '../../../../shared/utils/dateFormat'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useAiJobSettings, useAiSettings, useAiUsageMonth, useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import {
   avgCostUsd, avgDurationMs, budgetProgress, cacheEffect, cacheHitPercent, daysBetween, formatCount, formatDuration, formatTokens, formatUsd,
@@ -10,7 +11,8 @@ import {
 } from '../../../ai/claude/ledgerRules'
 import { AI_OVERVIEW_BOARD, type AiOverviewSection, type AiView } from '../../developerBoards'
 import { AiCostChart } from './AiCostChart'
-import { ReadFailed, Term } from './aiBits'
+import { Term } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Developer → AI → Overview: this Oslo month's cost against the budget, the calls and tokens behind it, what
 // the cache saved, the cost per job and a bar per day. Each card shows as its own reads land, in the room it
@@ -19,18 +21,14 @@ import { ReadFailed, Term } from './aiBits'
 /** A number's place while its read is on its way: the line it will take. */
 const Wait = ({ className }: { className: string }) => <Skeleton rounded="rounded-md" className={className} />
 
-/** One number with its eyebrow label and a line of context (the StatTile look, with room kept while loading). */
-function Figure({ label, value, hint, loading, tone, wrap }: { label: ReactNode; value: string; hint: string; loading: boolean; tone?: 'danger'; wrap?: boolean }) {
+/** One number: the app's tile, its number and line a skeleton while they load (the room is kept). */
+function Figure({ label, value, hint, loading, tone, wrap }: { label: ReactNode; value: string; hint: string; loading: boolean; tone?: Tone; wrap?: boolean }) {
   return (
-    <div className="card flex min-w-0 flex-col p-4">
-      <span className="section-label">{label}</span>
-      <span className="mt-1.5 flex h-[30px] items-center">
-        {loading ? <Wait className="h-6 w-14" /> : <span data-tone={tone} className={cx('text-kpi font-bold tabular-nums tracking-tight', tone ? 'tone-text' : 'text-fg')}>{value}</span>}
-      </span>
-      <span className={cx('mt-0.5 flex items-center', wrap && !loading ? 'min-h-4' : 'h-4')}>
-        {loading ? <Wait className="h-2.5 w-20" /> : wrap ? <span className="min-w-0 text-meta text-fg-muted">{hint}</span> : <Truncate className="min-w-0 text-meta text-fg-muted">{hint}</Truncate>}
-      </span>
-    </div>
+    <StatTile
+      label={label} tone={loading ? undefined : tone} hintLines={wrap ? 3 : 1}
+      value={loading ? <Wait className="h-6 w-14" /> : value}
+      hint={loading ? <Wait className="h-2.5 w-20" /> : hint}
+    />
   )
 }
 
@@ -78,10 +76,12 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
       <Card>
         <div className="flex items-baseline justify-between gap-2">
           <SectionLabel>This month</SectionLabel>
-          <span className="text-meta tabular-nums text-fg-muted">{formatDateRange(month.firstDay, month.lastDay)}</span>
+          <span className="ml-auto text-meta tabular-nums text-fg-muted">{formatDateRange(month.firstDay, month.lastDay)}</span>
+          {/* Pulled into the line so the heading's row keeps its height. */}
+          <span className="-my-3 -mr-1.5 self-center"><HeadingLink onClick={() => onOpen('settings')} tip="Change budget">Budget</HeadingLink></span>
         </div>
         {usage.isError
-          ? <ReadFailed className="mt-2" what="this month’s usage" error={usage.error} onRetry={() => { void usage.refetch() }} retrying={usage.isFetching} />
+          ? <FailedRead className="mt-2" what="this month’s usage" error={usage.error} onRetry={() => { void usage.refetch() }} retrying={usage.isFetching} />
           : (
             <>
               <p className="mt-1.5 flex h-[30px] items-baseline gap-1.5">
@@ -90,15 +90,9 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
                   : <span className="text-kpi font-bold tabular-nums tracking-tight text-fg">{formatUsd(totals.cost_usd)}</span>}
                 {budgetKnown && <span className="text-meta tabular-nums text-fg-muted">of {formatUsd(budget)} budget</span>}
               </p>
-              <div
-                role="progressbar" aria-label="Share of the monthly budget used" aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={usage.isLoading || !budgetKnown ? undefined : Math.min(100, progress.percent)}
-                className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"
-              >
-                {!usage.isLoading && budgetKnown && totals.cost_usd > 0 && (
-                  <div data-tone={progress.tone} className="tone-solid h-full min-w-1 rounded-full" style={{ width: `${progress.share * 100}%` }} />
-                )}
-              </div>
+              {/* Any cost at all shows as a sliver. */}
+              <ProgressBar className="mt-2" label="Share of the monthly budget used" tone={progress.tone}
+                value={usage.isLoading || !budgetKnown || totals.cost_usd <= 0 ? 0 : Math.max(progress.share, 0.01)} />
               {masterOff && (
                 <p data-tone="warn" className="tone-text mt-2 text-meta font-medium">All AI is switched off — every job is stopped until you switch it on in Settings.</p>
               )}
@@ -112,7 +106,7 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
               )}
               <div className="mt-2 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 {budgetFailed
-                  ? <ReadFailed what="the budget" error={settings.error ?? about.error} onRetry={() => { void settings.refetch(); void about.refetch() }} retrying={settings.isFetching || about.isFetching} />
+                  ? <FailedRead what="the budget" error={settings.error ?? about.error} onRetry={() => { void settings.refetch(); void about.refetch() }} retrying={settings.isFetching || about.isFetching} />
                   : usage.isLoading || !budgetKnown
                     ? <Wait className="h-2.5 w-32" />
                     : (
@@ -122,9 +116,6 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
                           : `${progress.percent}% used · ${formatUsd(progress.left)} left${progress.state === 'near' ? ' — close to the budget' : ''}`}
                       </p>
                     )}
-                <button type="button" onClick={() => onOpen('settings')} className="inline-flex shrink-0 items-center gap-0.5 text-meta font-semibold text-accent-600">
-                  Change budget <ChevronRight aria-hidden className="h-3.5 w-3.5" />
-                </button>
               </div>
             </>
           )}
@@ -172,11 +163,11 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
     ),
     jobs: usage.isError ? null : (
       <Card>
-        <CardHeader variant="label" title="Cost per job" />
+        <CardHeader title="Cost per job" />
         {jobsLoading
           ? <div className="flex flex-col gap-2">{Array.from({ length: jobsRoom }).map((_, i) => <Wait key={i} className="h-9 w-full" />)}</div>
           : jobRows.length === 0
-            ? <p className="text-body text-fg-muted">No calls yet this month</p>
+            ? <EmptyLine>No calls yet this month.</EmptyLine>
             : (
               <>
               <ul className="-my-1.5 divide-y divide-line">
@@ -228,13 +219,13 @@ export function AiOverview({ onOpen }: { onOpen: (view: AiView) => void }) {
               </>
             )}
         {about.isError && !jobsLoading && (
-          <ReadFailed className="mt-2" what="the jobs’ names" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
+          <FailedRead className="mt-2" what="the jobs’ names" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
         )}
       </Card>
     ),
     chart: usage.isError ? null : (
       <Card>
-        <CardHeader variant="label" title="Cost per day" />
+        <CardHeader title="Cost per day" />
         <div className="h-40">
           {usage.isLoading
             ? <Skeleton rounded="rounded-row" className="h-full w-full" />

@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronRight, Laptop, Smartphone, Trash2 } from 'lucide-react'
+import { Bell, ChevronRight, Laptop, Smartphone } from 'lucide-react'
 import {
-  Card, CardHeader, IconButton, ListRow, PageBoard, SectionLabel, Skeleton, TonePill, type BoardLayouts,
+  Card, CardHeader, DeleteButton, ListRow, PageBoard, SectionLabel, Skeleton, TonePill, type BoardLayouts,
 } from '../../../shared/ui'
 import { NotificationsControl } from '../../../shared/components/SettingsMenu'
 import { usePushDevices, useRemovePushDevice } from '../../../shared/hooks/usePushDevices'
 import type { PushDevice } from '../../../shared/push/pushApi'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { NOTICE_GROUPS } from '../notificationKinds'
 import { useUnreadNotices } from '../hooks/useNotifications'
 import { MorningPushLines, NoticeChannelsHint, NoticeGroupChannels, NoticePrefsError } from './NoticeGroupChannels'
@@ -76,7 +77,7 @@ function PushDevices() {
       {devices.isLoading
         ? <Skeleton className="mt-1 h-11 w-full rounded-row" />
         : devices.isError
-        ? <p role="alert" className="py-2 text-meta text-fg-muted">The devices could not be read.</p>
+        ? <FailedRead what="the devices" onRetry={() => void devices.refetch()} retrying={devices.isFetching} />
         : !devices.data?.length
         ? <p className="py-2 text-meta text-fg-muted">No device has notifications turned on.</p>
         : (
@@ -102,9 +103,7 @@ function PushDeviceRow({ device: d, busy, onRemove }: { device: PushDevice; busy
         : d.name}
       subtitle={[`Opened ${formatDate(d.lastSeenAt)}`, why].filter(Boolean).join(' · ')}
       trailing={removable ? (
-        <IconButton size="sm" label={`Remove ${d.name}`} disabled={busy} onClick={onRemove}>
-          <Trash2 aria-hidden />
-        </IconButton>
+        <DeleteButton label={`Remove ${d.name}`} disabled={busy} onClick={onRemove} />
       ) : undefined}
     />
   )

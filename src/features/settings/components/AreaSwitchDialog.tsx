@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { AREA_LABEL, type AreaSwitch, type CalendarPrefs } from '../../calendar/areas/calendarAreas'
 import type { MoveFrom, SwitchProgress } from '../../calendar/areas/areaMoveApi'
 import { useAreaSwitchPreview, useSwitchAreas } from '../../calendar/areas/useAreaSwitch'
 import { Select } from '../../../shared/components/Select'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // Settings → Calendar, an area turned on (2b-2): what moves into its Apple calendar, then the move itself.
 
@@ -42,10 +43,9 @@ export function AreaSwitchDialog({ previous, next, switches, icloudConnected, on
       size="sm"
       title={title}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button block className="sm:w-auto" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button block className="sm:w-auto" variant="primary" onClick={start} loading={busy} disabled={preview.isLoading}>Move</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={busy}>
+          <Button variant="primary" onClick={start} loading={busy} disabled={preview.isLoading}>Move</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-2.5">
@@ -71,7 +71,7 @@ export function AreaSwitchDialog({ previous, next, switches, icloudConnected, on
           The items of the area that go to a calendar are written to its Apple calendar. Google Tasks isn't touched.
           {from === 'today' && ' Single events before today stay only in the app until you change them; a repeating plan moves whole, with its days.'}
         </p>
-        {preview.isError && <p role="alert" className="text-meta text-danger">The count could not be read: {(preview.error as Error).message}</p>}
+        {preview.isError && <FailedRead what="the count" error={preview.error} onRetry={() => { void preview.refetch() }} retrying={preview.isFetching} />}
         {preview.data?.some(p => p.partial) && <p className="text-meta text-fg-muted">This area has more items than one move takes; the rest stay where they are.</p>}
         {busy && progress && progress.total > 0 && <p role="status" className="text-meta text-fg-2">Moving… {Math.min(progress.done, progress.total)} of {progress.total}</p>}
       </div>

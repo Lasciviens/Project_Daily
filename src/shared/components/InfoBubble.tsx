@@ -7,12 +7,15 @@ import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 // explanation" affordance, so this is a genuine reuse promotion, not new
 // logic. Popover handles focus/ARIA/click-outside/Escape per this repo's
 // Headless UI convention — never hand-roll this.
+/** The one ⓘ that explains a word (HelpTip draws it too). */
+export const INFO_MARK = "relative inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-surface-2 text-micro font-bold leading-none text-fg-muted ring-1 ring-line hover:bg-surface-hover hover:text-fg after:absolute after:-inset-3.5 after:content-['']"
+
 export function InfoBubble({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <Popover as="span" className="relative inline-block align-middle">
       <PopoverButton
         aria-label={label ?? 'More information'}
-        className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface-2 text-micro font-bold leading-none text-fg-muted ring-1 ring-line hover:bg-surface-hover hover:text-fg after:absolute after:-inset-3.5 after:content-['']"
+        className={INFO_MARK}
       >
         i
       </PopoverButton>

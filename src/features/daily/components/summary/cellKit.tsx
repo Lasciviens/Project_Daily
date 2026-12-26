@@ -53,7 +53,7 @@ export function StatBox({ icon, label, children, className, onClick, ariaLabel }
       {children}
     </>
   )
-  const cls = cx('flex min-w-0 flex-col gap-1 rounded-row bg-surface-2 p-3 text-left', className)
+  const cls = cx('flex min-w-0 flex-col gap-1 rounded-row bg-surface-2 px-3 py-2.5 text-left', className)
   return onClick
     ? <button type="button" onClick={onClick} aria-label={ariaLabel} className={cx(cls, 'transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40')}>{body}</button>
     : <div className={cls}>{body}</div>

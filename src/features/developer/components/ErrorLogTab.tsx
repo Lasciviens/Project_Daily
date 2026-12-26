@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react'
-import { Button, EmptyState, PageBoard, Skeleton } from '../../../shared/ui'
+import { CheckCircle2, Trash2 } from 'lucide-react'
+import { Button, EmptyState, PageBoard, RefreshButton, Skeleton } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useErrorLogs, useClearErrorLogs } from '../hooks/useLogs'
 import { ErrorDetail, ErrorList } from './ErrorLogRows'
 import { LIST_DETAIL_BOARD, paneSelection, type ListDetailSection } from '../developerBoards'
@@ -30,15 +31,7 @@ export function ErrorLogTab() {
       </div>
     )
   } else if (error) {
-    list = (
-      <EmptyState
-        bordered
-        icon={<AlertTriangle />}
-        title="Couldn't load the error log"
-        description={(error as Error).message}
-        action={<Button size="sm" onClick={() => { void refetch() }}>Try again</Button>}
-      />
-    )
+    list = <FailedRead what="the error log" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
   } else if (logs.length === 0) {
     list = <EmptyState bordered icon={<CheckCircle2 />} title="No errors in the last 2 days" />
   } else {
@@ -50,9 +43,7 @@ export function ErrorLogTab() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-meta text-fg-muted tabular-nums">Last 2 days · {logs.length} entr{logs.length === 1 ? 'y' : 'ies'}</p>
         <div className="flex items-center gap-2">
-          <Button size="sm" icon={<RefreshCw className={isFetching ? 'animate-spin' : undefined} />} onClick={() => { void refetch() }} disabled={isFetching}>
-            Refresh
-          </Button>
+          <RefreshButton what="the error log" onClick={() => { void refetch() }} busy={isFetching} />
           {logs.length > 0 && (
             <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => { void handleClear() }} loading={clearLogs.isPending} className="text-danger">
               Clear all
