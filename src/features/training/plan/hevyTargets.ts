@@ -24,8 +24,17 @@ export interface HevyTargets {
 
 export const isWorking = (s: { type: string }) => s.type === 'normal' || s.type === 'failure'
 
-/** `rows` are the routine's own (buildSessionPlan: its exercises in their order). An exercise whose target has another
- *  number of sets than the routine plans is left out, and so is one that is in the routine twice (a heavy entry and a
+/** The weight of each planned set. One target a set; where the plan has grown by a set or more since (the review's "one more
+ *  set") and every target is the same weight, the new ones get it too. Null: which set gets which would be a guess. */
+export function weightsFor(targets: readonly { weightKg: number | null }[], planned: number): (number | null)[] | null {
+  const kg = targets.map(t => t.weightKg)
+  if (kg.length === planned) return kg
+  if (kg.length === 0 || kg.length > planned || kg[0] == null || kg.some(w => w !== kg[0])) return null
+  return Array.from({ length: planned }, () => kg[0])
+}
+
+/** `rows` are the routine's own (buildSessionPlan: its exercises in their order). An exercise whose targets don't fit the
+ *  number of sets the routine plans (`weightsFor`) is left out, and so is one that is in the routine twice (a heavy entry and a
  *  back-off): the engine has one target for it in a routine, and which sets it is for would be a guess. */
 export function hevyTargets(routine: RoutineForTargets, rows: readonly PlanRow[]): HevyTargets {
   const out: HevyTargets = { exercises: [], differs: 0, notSent: [] }
@@ -36,9 +45,8 @@ export function hevyTargets(routine: RoutineForTargets, rows: readonly PlanRow[]
     const targets = row?.templateId === id ? row.decision?.nextTargets?.nextSession.setTargets : null
     if (!targets || !targets.some(t => t.weightKg != null)) return
     const planned = [...ex.sets ?? []].sort((a, b) => a.index - b.index).filter(isWorking)
-    const why = ids.indexOf(id) !== ids.lastIndexOf(id) ? 'twice' as const : targets.length !== planned.length ? 'sets' as const : null
-    if (why) { if (!out.notSent.some(n => n.exercise_template_id === id)) out.notSent.push({ exercise_template_id: id, why }); return }
-    const weights = targets.map(t => t.weightKg)
+    const twice = ids.indexOf(id) !== ids.lastIndexOf(id), weights = twice ? null : weightsFor(targets, planned.length)
+    if (!weights) { if (!out.notSent.some(n => n.exercise_template_id === id)) out.notSent.push({ exercise_template_id: id, why: twice ? 'twice' : 'sets' }); return }
     out.exercises.push({ exercise_template_id: id, weights })
     if (weights.some((kg, n) => kg != null && kg !== planned[n].weight_kg)) out.differs++
   })

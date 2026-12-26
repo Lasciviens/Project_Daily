@@ -57,7 +57,7 @@ has(api, /if \(queueIds\.has\(listId\)\) return \{ added: 0, pending: \[\] as nu
 has(api, /const queueIds = due\.length \? await markedQueueIds\(db, userId\)/, '…reading the marks once per check (a failed read stops the check, never fills)')
 
 // Review 2 · a failed sweep is never silent
-has(api, /const result = \{ kind: 'sync',[^\n]*, queue: r\.queue \}/, 'the sync result carries the sweep')
+has(api, /const result = \{ kind: 'sync',[^\n]*, queue: r\.queue, /, 'the sync result carries the sweep')
 has(api, /'error' in r\.queue && `Queue: \$\{r\.queue\.error\}`/, 'a failed sweep goes into the last error (the Trakt card shows it)')
 ok((api.match(/const queue = await sweepQueue\(db, userId, token\)\.catch\(queueFailure\)/g) || []).length, 2, 'both ends of runSync sweep (nothing new on Trakt, and after a pull)')
 has(read('src/features/media/trakt/TraktCard.tsx'), /lastResult\?\.queue\?\.removed && `\$\{s\.lastResult\.queue\.removed\} watched left the Queue`/, 'the card says how many watched films left')

@@ -10,7 +10,7 @@ export const IMAGE_HOST = 'https://image.tmdb.org'
 const IMAGE_BASE = `${IMAGE_HOST}/t/p`
 
 export async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  if (!READ_TOKEN || !TOKEN_SHAPE.test(READ_TOKEN)) throw new Error('VITE_TMDB_READ_TOKEN is not set (or is not TMDB\'s "API Read Access Token") — see docs/deploy-checklist.md, "TMDB read token"')
+  if (!READ_TOKEN || !TOKEN_SHAPE.test(READ_TOKEN)) throw new Error('VITE_TMDB_READ_TOKEN is not set (or is not TMDB\'s "API Read Access Token"): set it in GitHub → Settings → Secrets and variables → Actions')
   const url = new URL(`${BASE_URL}${path}`)
   url.searchParams.set('language', 'en-US')
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)

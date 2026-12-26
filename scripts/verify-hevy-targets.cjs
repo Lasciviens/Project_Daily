@@ -15,7 +15,7 @@ const api = code('supabase/functions/hevy-api/index.ts')
 const from = api.indexOf('// --- targets into a routine: start'), to = api.indexOf('// --- targets into a routine: end ---')
 const { readTargets, routineWithTargets } = new Function(require('sucrase').transform(`const HEVY_TEMPLATE_ID = ${/const HEVY_TEMPLATE_ID = (\/.*\/)/.exec(api)[1]}\n${api.slice(from, to)}\nreturn { readTargets, routineWithTargets }`, { transforms: ['typescript'] }).code)()
 
-const { hevyTargets, sentWords, undoOf } = require('../src/features/training/plan/hevyTargets')
+const { hevyTargets, sentWords, undoOf, weightsFor } = require('../src/features/training/plan/hevyTargets')
 const set = (index, type, weight_kg, over = {}) => ({ index, type, weight_kg, reps: null, rep_range: { start: 8, end: 12 }, distance_meters: null, duration_seconds: null, custom_metric: null, ...over })
 const routine = () => ({
   id: 'r1', title: 'Lower B', folder_id: 7, updated_at: 'x', created_at: 'y',
@@ -79,7 +79,9 @@ console.log('The app: what it sends')
   const t = hevyTargets(r, rows(target(187.5, 187.5, 177.5), target(100, 100)))
   check('weights only, a set each, warm-ups and drop sets not counted', same(t.exercises, [{ exercise_template_id: 'LEG', weights: [187.5, 187.5, 177.5] }, { exercise_template_id: 'HIP', weights: [100, 100] }]), t)
   check('it knows how many are new to Hevy', t.differs === 1 && hevyTargets(r, rows(target(180, 180, 170), target(100, 100))).differs === 0)
-  check('another number of sets than planned: not sent, and named', same(hevyTargets(r, rows(target(187.5, 187.5), null)), { exercises: [], differs: 0, notSent: [{ exercise_template_id: 'LEG', why: 'sets' }] }))
+  check('another number of sets than planned, at two weights: which is for which would be a guess, so not sent, and named', same(hevyTargets(r, rows(target(187.5, 185), null)), { exercises: [], differs: 0, notSent: [{ exercise_template_id: 'LEG', why: 'sets' }] }))
+  { const more = hevyTargets(r, rows(target(187.5, 187.5), null)); check('a set more in the routine than the engine has targets for, all at one weight (the review’s “one more set”): the new one gets it too', more.notSent.length === 0 && more.exercises[0].exercise_template_id === 'LEG' && more.exercises[0].weights.length === 3 && more.exercises[0].weights.every(w => w === 187.5), more) }
+  check('a set fewer in the routine than targets: still not sent', same(weightsFor([{ weightKg: 50 }, { weightKg: 50 }], 1), null) && same(weightsFor([], 2), null) && same(weightsFor([{ weightKg: null }], 2), null))
   { const two = { id: 'r', exercises: [0, 1].map(index => ({ index, exercise_template_id: 'LEG', sets: [set(0, 'normal', index ? 60 : 100)] })) }, t2 = hevyTargets(two, [0, 1].map(() => ({ templateId: 'LEG', decision: target(110) }))); check('in the routine twice: never sent, named once', same(t2, { exercises: [], differs: 0, notSent: [{ exercise_template_id: 'LEG', why: 'twice' }] })) }
   check('no weight to send (body weight, a timed hold, no target yet): nothing, so no button', hevyTargets(r, rows(null, target(null, null))).exercises.length === 0)
   const name = id => ({ LEG: 'Leg Press', HIP: 'Hip Thrust' }[id])

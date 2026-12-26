@@ -436,7 +436,7 @@ ok(/EVERY_UNSCRAPED: FixAllChoice = \{ filter: 'todo', system: '' \}/.test(CARDS
   ok(undoers.every(t => /useUndoScrapeRun\(\)/.test(t) && /chunk: UNDO_CHUNK/.test(t) && !/useUndoScrape\(\)/.test(t)) && /game_ids: gameIds \}\)/.test(read('src/features/games/scraper/ssApi.ts')), 'a whole run is undone in parts wherever it is undone, and no call undoes a run it does not name the games of')
 }
 ok(/<FixAllRun\b/.test(read('src/features/games/test-game/page/FixHome.tsx')) && /<FixAllRun\b/.test(read('src/features/games/test-game/components/scrape/TgScrapeView.tsx')), 'the run has one card, on the Fix tab\'s first screen and on Not scraped')
-ok(/ready: !loading && !noMatches\.isPending && !handBusy\(inFlight, queue\)/.test(CARDS) && (CARDS.match(/disabled=\{!ready/g) ?? []).length === 2, 'Fix all waits until it has read which games it must not ask about again')
+ok(/ready: !loading && !!known && !handBusy\(inFlight, queue\)/.test(CARDS) && /unread: noMatches\.isError && !known/.test(CARDS) && /could not be read, so Fix all waits\./.test(CARDS) && (CARDS.match(/disabled=\{!ready/g) ?? []).length === 2, 'Fix all waits until it has read which games it must not ask about again')
 
 if (failures.length) {
   console.log(`\n${failures.length} FAILED:\n`)

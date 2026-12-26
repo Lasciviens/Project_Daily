@@ -29,7 +29,10 @@ export function useFixAll(games: TgGame[], loading: boolean, choice: FixAllChoic
   return {
     queue, scope,
     /** Which games it must not ask about again has been read: starting before that would look them up all the same. */
-    ready: !loading && !noMatches.isPending && !handBusy(inFlight, queue),
+    ready: !loading && !!known && !handBusy(inFlight, queue),
+    /** That read failed: Fix all waits for `readAgain`. */
+    unread: noMatches.isError && !known,
+    readAgain: () => { void noMatches.refetch() }, reading: noMatches.isFetching,
     line: scopeLine(scope.ids.length, filter, system ? platformInfo(system).name : null),
     start: () => queueActions.start(scope.ids, filter, system),
     /** The games left out (not found last time, "None of these"), asked about again on purpose. */

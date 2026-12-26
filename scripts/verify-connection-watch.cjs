@@ -56,7 +56,7 @@ check('the line is rendered by the card and the "Runs by itself" list alone, fro
   [true, true, 2, true, true])
 check('Trakt, Apple Calendar and Google Tasks no longer say it in words of their own', [/Last sync/.test(trakt), /last read \$\{/.test(icloud), /Google Tasks synced \$\{/.test(google)], [false, false, false])
 check('…and keep their problems: Trakt\'s last error, each Apple calendar\'s, Google\'s failed or partial run',
-  [/s\.lastError && \(/.test(trakt), /<ReadBackProblems readBack=\{s\?\.readBack\} \/>/.test(icloud), /Sync failed \$\{formatDateTime\(health\.at\)\}: \$\{health\.error\}/.test(google), /Not everything synced: \$\{health\.error\}/.test(google)], [true, true, true, true])
+  [/s\.lastError && !s\.importStopped && \(/.test(trakt), /<ReadBackProblems readBack=\{s\?\.readBack\} \/>/.test(icloud), /Sync failed \$\{formatDateTime\(health\.at\)\}: \$\{health\.error\}/.test(google), /Not everything synced: \$\{health\.error\}/.test(google)], [true, true, true, true])
 check('when a card\'s own time moves (Sync now, a disconnect) the database is asked again; Trakt\'s stamp counts only when its run had no problem',
   [/useWatchFollows\(known\)/.test(line), /invalidateQueries\(\{ queryKey: qk\.connections\.watch\(\) \}\)/.test(read('src/features/developer/hooks/useConnectionWatch.ts')), /known=\{s\?\.lastError \? undefined : s\?\.lastSyncAt \?\? undefined\}/.test(trakt)], [true, true, true])
 check('Strava\'s card has no such line (owner, 24.12.2026: "Skip Strava")', /watch=/.test(tab.slice(tab.indexOf('function StravaCard()'), tab.indexOf('function PlayStationCard()'))), false)

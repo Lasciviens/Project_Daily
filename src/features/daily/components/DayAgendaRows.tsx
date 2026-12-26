@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import {
-  AlertTriangle, Briefcase, CalendarArrowUp, Clock3, CornerDownRight, MoreHorizontal, Pencil, Repeat,
+  AlertTriangle, Briefcase, CalendarArrowUp, Clock3, CornerDownRight, Pencil, Repeat,
   SkipForward, Timer, Trash2, Undo2,
 } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Struck, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useAsked } from '../../../shared/hooks/useAsked'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { addDaysIso, type RepeatRule } from '../recurrence'
@@ -151,31 +152,24 @@ function RowShell({ lead, title, icons, pills, menu, onOpen, dim, struck, ticked
 
 interface MenuEntry { key: string; label: string; icon: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean }
 
-function RowMenu({ entries, label = 'More actions' }: { entries: readonly MenuEntry[]; label?: string }) {
+function EntriesMenu({ entries }: { entries: readonly MenuEntry[] }) {
   if (entries.length === 0) return null
   return (
-    // A plain element stops the tap: Headless UI skips a handler on its own parts when the tap is a finger's, and the row
-    // behind the menu would open too.
-    <div className="-my-2 shrink-0" onClick={e => e.stopPropagation()}>
-      <Menu>
-        <MenuButton className="icon-btn text-fg-faint" title={label} aria-label={label}>
-          <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-        </MenuButton>
-        <MenuItems anchor="bottom end" className="menu w-56 [--anchor-gap:4px]">
-          {entries.map((e, n) => (
-            <div key={e.key} className="contents">
-              {e.danger && n > 0 && <div className="menu-sep" role="separator" />}
-              <MenuItem disabled={e.disabled}>
-                <button type="button" onClick={e.onSelect} className={cx('menu-item data-[disabled]:opacity-40 [&_svg]:h-4 [&_svg]:w-4', e.danger && 'is-danger')}>
-                  <span aria-hidden className="contents">{e.icon}</span>
-                  <Truncate>{e.label}</Truncate>
-                </button>
-              </MenuItem>
-            </div>
-          ))}
-        </MenuItems>
-      </Menu>
-    </div>
+    <RowMenu className="-my-2 shrink-0">{() => (
+      <MenuItems anchor="bottom end" className="menu w-56 [--anchor-gap:4px]">
+        {entries.map((e, n) => (
+          <div key={e.key} className="contents">
+            {e.danger && n > 0 && <div className="menu-sep" role="separator" />}
+            <MenuItem disabled={e.disabled}>
+              <button type="button" onClick={e.onSelect} className={cx('menu-item data-[disabled]:opacity-40 [&_svg]:h-4 [&_svg]:w-4', e.danger && 'is-danger')}>
+                <span aria-hidden className="contents">{e.icon}</span>
+                <Truncate>{e.label}</Truncate>
+              </button>
+            </MenuItem>
+          </div>
+        ))}
+      </MenuItems>
+    )}</RowMenu>
   )
 }
 
@@ -253,7 +247,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
           : missed ? <TonePill tone="danger">Missed</TonePill> : null}
         <WorkLogPill details={row.task?.details} />
       </> : undefined}
-      menu={<RowMenu entries={entries} />}
+      menu={<EntriesMenu entries={entries} />}
       onOpen={open}
       dim={done || skipped}
       struck={done}
@@ -374,7 +368,7 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
       lead={<Mark label="A slot with no task"><Clock3 /></Mark>}
       title={row.title}
       icons={active ? <NowWord /> : undefined}
-      menu={<RowMenu entries={entries} />}
+      menu={<EntriesMenu entries={entries} />}
       onOpen={open}
       dim={past}
     />

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import {
-  ArrowDown, ArrowUp, Ban, CalendarArrowUp, CalendarClock, Check, CornerDownRight, ListTree, MoreHorizontal, Pencil, RotateCcw,
+  ArrowDown, ArrowUp, Ban, CalendarArrowUp, CalendarClock, Check, CornerDownRight, ListTree, Pencil, RotateCcw,
   SkipForward, Trash2, Undo2,
 } from 'lucide-react'
 import { cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { GoogleTaskLinkButtons, GoogleTaskLinkMenuItems } from './GoogleTaskLinks'
 import type { Task } from '../types'
 
@@ -45,13 +46,7 @@ export function ToDoItemMenu({ task, ...h }: Props) {
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)
   return (
-    // A plain element stops the tap: Headless UI skips a handler on its own parts when the tap is a finger's, and the row
-    // behind the menu would open too.
-    <div className="shrink-0 lg:hidden" onClick={e => e.stopPropagation()}>
-      <Menu>
-        <MenuButton className="icon-btn text-fg-faint" title="More actions" aria-label="More actions">
-          <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-        </MenuButton>
+    <RowMenu className="shrink-0 lg:hidden">{() => (
         <MenuItems
           anchor="bottom end"
           className="menu w-52 [--anchor-gap:4px]"
@@ -80,8 +75,7 @@ export function ToDoItemMenu({ task, ...h }: Props) {
                 : <Item icon={<RotateCcw />} onClick={h.onReopen} disabled={h.busy}>Reopen</Item>)}
           <Item icon={<Trash2 />} onClick={h.onDelete} disabled={h.busy} danger>Delete</Item>
         </MenuItems>
-      </Menu>
-    </div>
+    )}</RowMenu>
   )
 }
 

@@ -239,7 +239,7 @@ const TMDB_ORIGIN = 'https://api.themoviedb.org'
 // TMDB's v4 read token (a JWT: three dot-separated parts). Anything else reads as "not set": nothing is sent.
 const TMDB_TOKEN_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const TMDB_TOKEN = () => { const t = (Deno.env.get('TMDB_READ_TOKEN') ?? '').trim(); return TMDB_TOKEN_SHAPE.test(t) ? t : '' }
-const TMDB_TOKEN_MISSING = 'TMDB_READ_TOKEN is not set on the media-watch function, or is not a TMDB "API Read Access Token" — docs/deploy-checklist.md, "TMDB read token"'
+const TMDB_TOKEN_MISSING = 'TMDB_READ_TOKEN is not set on the media-watch function, or is not a TMDB "API Read Access Token": set it in Supabase → Edge Functions → Secrets'
 // Edge functions stop at 150 s of wall time; the run stops starting calls well before.
 const RUN_MS = 100_000
 const CALL_BUDGET = 1200

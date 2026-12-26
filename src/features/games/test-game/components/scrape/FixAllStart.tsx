@@ -14,7 +14,7 @@ import { useFixAll } from './useFixAll'
  */
 export function FixAllStart({ games, loading }: { games: TgGame[]; loading: boolean }) {
   const choice = useTestGameStore(s => s.scrapeBatch)
-  const { queue, scope, line, ready, start, retry } = useFixAll(games, loading, choice)
+  const { queue, scope, line, ready, start, retry, unread, readAgain, reading } = useFixAll(games, loading, choice)
   if (queue) return null
   const n = scope.ids.length, out = scope.skipped.length
   return (
@@ -31,7 +31,13 @@ export function FixAllStart({ games, loading }: { games: TgGame[]; loading: bool
       <p className="mt-2.5 text-meta text-fg-muted">
         {loading ? 'Loading…' : n ? <>{line}. A match by the game’s own file is saved; the rest waits for your pick. <ReplaceNote /></> : 'Nothing to look up in this list.'}
       </p>
-      {out > 0 && (
+      {unread && (
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <p role="status" className="min-w-0 text-meta text-fg-2">Which games were not found last time could not be read, so Fix all waits.</p>
+          <Button size="sm" variant="ghost" icon={<RotateCcw />} className="shrink-0" loading={reading} onClick={readAgain}>Try again</Button>
+        </div>
+      )}
+      {out > 0 && !unread && (
         <div className="mt-1 flex items-center justify-between gap-3">
           <p className="min-w-0 text-meta text-fg-muted">{out} game{out === 1 ? '' : 's'} left out: not found last time, or you answered “None of these”.</p>
           <Button size="sm" variant="ghost" icon={<RotateCcw />} className="shrink-0" disabled={!ready} onClick={retry} tip={`Retry — run Fix all on the ${out} game${out === 1 ? '' : 's'} left out`}>Retry · {out}</Button>
