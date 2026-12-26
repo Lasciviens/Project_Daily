@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { plural } from './tgAnalyticsFormat'
+import { fmtInt, plural } from './tgAnalyticsFormat'
 import { HIDDEN_AUTO_NOTE, HIDDEN_EMPTY_HINT } from './tgAnalyticsHealthCopy'
 import { useAnalyticsHandoff } from './tgAnalyticsHandoff'
 import { hiddenGames } from './tgAnalyticsLists'
@@ -28,8 +28,8 @@ export function TgAnalyticsHiddenTitles({ hidden, className = '' }: {
       {/* Side by side once the card is wide (it spans two columns on a monitor), so the tiles don't stretch. */}
       <div className="flex flex-1 flex-col @[40rem]:grid @[40rem]:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] @[40rem]:gap-x-6">
         <div className="grid grid-cols-2 gap-2 @[40rem]:self-start">
-          <StatTile inset label="By you" value={hidden.explicit} hint="with Hide game" />
-          <StatTile inset label="Automatically" value={hidden.auto} hint="apps and non-games" />
+          <StatTile inset label="By you" value={fmtInt(hidden.explicit)} hint="with Hide game" />
+          <StatTile inset label="Automatically" value={fmtInt(hidden.auto)} hint="apps and non-games" />
         </div>
         <div className="flex flex-1 flex-col">
           <p className="mt-3 text-meta leading-relaxed text-fg-muted @[40rem]:mt-0">
