@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronDown, TrendingUp } from 'lucide-react'
-import { Card, CardHeader, Skeleton, TonePill, Truncate, type Tone } from '../../../../shared/ui'
+import { ArrowDownRight, ArrowUpRight, TrendingUp } from 'lucide-react'
+import { Card, CardHeader, Skeleton, TonePill, Truncate, type Tone, FoldArrow } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useTrainingHistory } from '../../hooks/useTrainingProgress'
@@ -63,7 +63,6 @@ function LiftRow({ lift }: { lift: MainLift }) {
     <li className="border-b border-line py-2 last:border-0">
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} title={`${lift.title}: show its chart`}
         className="flex w-full items-start gap-2 text-left">
-        <ChevronDown aria-hidden className={`mt-0.5 h-4 w-4 shrink-0 text-fg-muted transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="min-w-0 flex-1">
           <Truncate className="block text-body font-medium text-fg">{lift.title}</Truncate>
           {t?.kind === 'e1rm' && <E1rmLine t={t} />}
@@ -71,6 +70,7 @@ function LiftRow({ lift }: { lift: MainLift }) {
           {!t && <span className="block text-meta text-fg-muted">Not trained in the last {MAIN_LIFT_WEEKS} weeks</span>}
         </span>
         {t?.arrow && t.arrow !== 'flat' && <ArrowPill arrow={t.arrow} pct={t.kind === 'e1rm' ? t.changePct : null} />}
+        <FoldArrow open={open} className="mt-0.5" />
       </button>
       {open && (
         <div className="mt-2">

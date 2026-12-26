@@ -46,7 +46,7 @@ export function TargetOverrideEditor({ templateId, title, current, fallback, onD
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" disabled={!valid} loading={upsert.isPending}
           onClick={() => upsert.mutate({ exercise_template_id: templateId, rep_range_start: clampReps(lo), rep_range_end: clampReps(hi) }, { onSuccess: onDone })}>
-          Save target
+          Save
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
         {current && <Button size="sm" variant="ghost" loading={del.busy} onClick={() => void remove()} tip="Routine — use the routine's range">Routine</Button>}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil, Plus, Ruler } from 'lucide-react'
+import { Pencil, Plus, Ruler } from 'lucide-react'
 import { Button, EmptyState, IconButton, Skeleton } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useEntityModal } from '../../../../shared/modals'
@@ -9,6 +9,7 @@ import { entryLines, sortedEntries } from '../../hevyMeasurements'
 import { signed } from '../overview/heroFormat'
 import { SectionCard } from '../sectionKit'
 import { HevyMeasurementRow } from './HevyMeasurementRow'
+import { FoldRow } from '../../../training/components/FoldRow'
 
 // Health → Body, under the scale: everything typed into Hevy's body
 // measurements — weight, body fat and lean mass as Hevy has them plus the tape
@@ -88,16 +89,12 @@ export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
           {rest.length > 0 && (
             <div>
               {/* Collapsed by default: the latest entry above is what matters most. */}
-              <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
-                className="flex min-h-[44px] w-full items-center gap-2 rounded-row text-left text-body font-semibold text-fg-2 hover:text-fg">
-                <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
-                {open ? 'Hide earlier' : `Earlier · ${rest.length}`}
-              </button>
+              <FoldRow open={open} onClick={() => setOpen(o => !o)} className="!text-body">
+                {open ? 'Hide earlier' : <>Earlier <span className="count-badge">{rest.length}</span></>}
+              </FoldRow>
               {open && <ul>{shown.map(r => <HevyMeasurementRow key={r.date} row={r} onEdit={() => edit(r.date)} />)}</ul>}
               {open && rest.length > SHOW && (
-                <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(a => !a)}>
-                  {all ? 'Show fewer' : `Show all ${rest.length}`}
-                </Button>
+                <ShowAll open={all} onToggle={() => setAll(a => !a)} total={rest.length} what="earlier entries" className="mt-1" />
               )}
             </div>
           )}

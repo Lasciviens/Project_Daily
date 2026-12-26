@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil } from 'lucide-react'
-import { IconButton, cx } from '../../../../shared/ui'
+import { Pencil } from 'lucide-react'
+import { IconButton, cx, FoldArrow } from '../../../../shared/ui'
 import { DETAIL_FIELDS, HERO_FIELDS, fmtMeasDate } from '../../../training/bodyMeasurementFields'
 import type { MeasurementRow } from '../../hevyMeasurements'
 
@@ -24,7 +24,7 @@ export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdi
             ))}
             {tape.length > 0 && <span className="text-meta text-fg-muted">+{tape.length} tape</span>}
           </span>
-          {tape.length > 0 && <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', open && 'rotate-180')} />}
+          {tape.length > 0 && <FoldArrow open={open} />}
         </button>
         <IconButton label={`Edit the entry of ${fmtMeasDate(row.date)}`} onClick={onEdit} className="shrink-0"><Pencil /></IconButton>
       </div>

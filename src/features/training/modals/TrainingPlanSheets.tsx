@@ -4,7 +4,7 @@ import { ModalShell, entityModal } from '../../../shared/modals'
 import { findTwinOn } from '../api/trainingPlanApi'
 import { planTwinMessage } from '../plan/planTwins'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { FieldLabel } from '../../../shared/components/plan-modal/fields'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
@@ -65,10 +65,9 @@ export function TrainingPlanMoveModal({ request, onClose }: EntityModalProps<'tr
       title="Move session"
       subtitle={`${plan.info.title} · ${whenOf(plan)}`}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button block className="sm:w-auto" onClick={onClose} disabled={actions.busy}>Cancel</Button>
-          <Button block className="sm:w-auto" variant="primary" icon={<CalendarClock />} loading={actions.busy} disabled={unchanged} onClick={() => void submit()}>Move</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={actions.busy}>
+          <Button variant="primary" icon={<CalendarClock />} loading={actions.busy} disabled={unchanged} onClick={() => void submit()}>Move</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-4">
@@ -109,7 +108,7 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
     onClose()
   }
 
-  const instead = <Button block className="sm:w-auto" icon={<CalendarClock />} disabled={busy} onClick={() => { onClose(); actions.openMove(plan) }} tip="Move it instead">Move</Button>
+  const instead = <Button icon={<CalendarClock />} disabled={busy} onClick={() => { onClose(); actions.openMove(plan) }} tip="Move it instead">Move</Button>
 
   return (
     <ModalShell
@@ -119,11 +118,10 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
       title="Skip session"
       subtitle={`${plan.info.title} · ${whenOf(plan)}`}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button block className="sm:w-auto" onClick={onClose} disabled={busy}>Cancel</Button>
+        <FormFooter onCancel={onClose} busy={busy}>
           {instead}
-          <Button block className="sm:w-auto" variant="primary" icon={<SkipForward />} loading={busy} disabled={!valid} onClick={() => void submit()}>Skip session</Button>
-        </div>
+          <Button variant="primary" icon={<SkipForward />} loading={busy} disabled={!valid} onClick={() => void submit()}>Skip session</Button>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void submit() }}>

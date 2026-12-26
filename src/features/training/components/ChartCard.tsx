@@ -10,7 +10,7 @@ export function ChartCard({ title, action, children, className }: {
 }) {
   return (
     <Card className={cx('flex flex-col gap-2', className)}>
-      <CardHeader variant="label" title={title} action={action} className="!mb-1" />
+      <CardHeader title={title} action={action} className="!mb-1" />
       {children}
     </Card>
   )

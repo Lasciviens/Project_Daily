@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ChevronDown, MessageCircle, Play, RefreshCw } from 'lucide-react'
+import { MessageCircle, Play, RefreshCw } from 'lucide-react'
 import type { PTAssessmentRow } from '../api/ptCoachApi'
 import { usePtAssessments, useGeneratePtAssessment } from '../hooks/usePtCoach'
-import { Button, Card, PageBoard, SectionLabel, Truncate } from '../../../shared/ui'
+import { Button, Card, PageBoard, SectionLabel, Truncate, FoldArrow } from '../../../shared/ui'
 import { useUIStore } from '../../../app/store'
 import { COACH_BOARD } from '../trainingBoards'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -159,7 +159,7 @@ export function PTCoachTab() {
                     >
                       <span className="shrink-0 text-meta font-semibold tabular-nums text-fg">{fmtDate(a.date)}</span>
                       <Truncate className="flex-1 text-meta text-fg-muted">{`${feelingLabel(a.feeling)}${a.note ? ` · ${a.note}` : ''}`}</Truncate>
-                      <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-fg-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+                      <FoldArrow open={open} />
                     </button>
                     {open && (
                       <div className="whitespace-pre-wrap border-t border-line px-3 pb-3 pt-2 text-meta leading-relaxed text-fg-2">

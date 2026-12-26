@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, Dumbbell } from 'lucide-react'
-import { Card, Skeleton, Truncate } from '../../../shared/ui'
+import { ChevronRight, Dumbbell } from 'lucide-react'
+import { Card, Skeleton, Truncate, FoldArrow } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { useHealthWorkoutSummaries } from '../hooks/useHealthExport'
@@ -72,7 +72,7 @@ export function HealthWorkoutsList({ win }: { win: HealthWindow }) {
           Other workouts{!isLoading && ` (${workouts.length})`}
           {linked > 0 && <span className="normal-case tracking-normal text-fg-faint"> · {linked} with a Hevy session</span>}
         </p>
-        <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-fg-faint transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        <FoldArrow open={expanded} />
       </button>
       {expanded && (
         <div className="px-4 pb-4">

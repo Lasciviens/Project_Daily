@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { getAggregationType } from '../healthMetrics'
@@ -7,6 +6,7 @@ import { useHealthMetricsBatch, useLatestHealthValues } from '../hooks/useHealth
 import { MetricMiniCard } from './MetricMiniCard'
 import { miniCardSummary } from './miniCardSummary'
 import type { MiniMetricConfig, MiniMetricWindow } from './miniMetrics'
+import { FoldRow } from '../../training/components/FoldRow'
 
 // The "extra" HealthKit metrics that don't warrant their own chart. ONE batch
 // read for the grid's window metrics and one for its point-in-time metrics —
@@ -64,11 +64,9 @@ export function MetricMiniGrid({ title, metrics, window, onViewDay, hideWhenEmpt
             : <p className="text-meta text-fg-muted">Nothing recorded in this window.</p>}
           {empty.length > 0 && (
             <>
-              <button title="Not recorded in this window" type="button" aria-expanded={showEmpty} onClick={() => setShowEmpty(s => !s)}
-                className="btn-ghost btn-sm gap-1 self-start px-2 text-meta">
-                <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${showEmpty ? 'rotate-180' : ''}`} />
-                Not recorded · {empty.length}
-              </button>
+              <FoldRow open={showEmpty} onClick={() => setShowEmpty(s => !s)} tip="Not recorded in this window">
+                Not recorded <span className="count-badge">{empty.length}</span>
+              </FoldRow>
               {showEmpty && <div className="grid grid-cols-2 items-start gap-2 @[36rem]:grid-cols-4">{empty.map(render)}</div>}
             </>
           )}

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Button, SegmentedControl, SkeletonText, TonePill, Truncate } from '../../../shared/ui'
+import { Button, SegmentedControl, SkeletonText, TonePill, Truncate, FoldArrow } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useHevyExerciseHistory } from '../hooks/useHevyExerciseTemplates'
 import { groupExerciseHistory, HISTORY_RANGES, type HevyHistorySet, type HistoryRange } from '../exerciseHistory'
@@ -42,7 +41,7 @@ export function ExerciseHevyHistory({ templateId, exerciseType }: { templateId: 
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
         className="flex min-h-9 w-full items-center justify-between gap-2 text-left">
         <span className="text-body font-semibold text-fg">History from Hevy</span>
-        <ChevronDown aria-hidden className={`h-4 w-4 text-fg-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+        <FoldArrow open={open} />
       </button>
       {open && (
         <div className="flex flex-col gap-2.5">

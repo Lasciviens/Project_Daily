@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Target } from 'lucide-react'
-import { Card, CardHeader, PageBoard, SkeletonText, cx, useBoardStep } from '../../../shared/ui'
+import { Target } from 'lucide-react'
+import { Card, CardHeader, PageBoard, SkeletonText, cx, useBoardStep, FoldArrow } from '../../../shared/ui'
 import { keysAt } from '../../../shared/ui/pageBoardRules'
 import { GOAL_BOARD } from '../healthBoards'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
@@ -133,7 +133,7 @@ function EnergyDisclosure({ d, card = false }: { d: GoalData; card?: boolean }) 
           <span className="block text-body font-medium text-fg">Calories vs the scale</span>
           <span className="block text-meta text-fg-muted">{verdict}</span>
         </span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform', showEnergy && 'rotate-180')} />
+        <FoldArrow open={showEnergy} />
       </button>
       {showEnergy && (
         <div className={cx('@container flex flex-col gap-3 border-t border-line', card ? 'p-4 sm:p-5' : 'p-3')}>

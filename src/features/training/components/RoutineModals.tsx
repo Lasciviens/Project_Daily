@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, EmptyState, Truncate, SwitchLine } from '../../../shared/ui'
+import { Button, EmptyState, FormFooter, Truncate, SwitchLine } from '../../../shared/ui'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import { useHevyRoutineFolders, useCreateHevyRoutine, useUpdateHevyRoutine } from '../hooks/useHevyRoutines'
 import {
@@ -115,12 +115,9 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
       mobile="fullscreen"
       dismissible={!isLoading}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
-          <Button variant="primary" onClick={handleSave} loading={isLoading} disabled={!form.title.trim()} className="w-full sm:w-auto">
-            Save routine
-          </Button>
-        </div>
+        <FormFooter onCancel={onClose}>
+          <Button variant="primary" onClick={handleSave} loading={isLoading} disabled={!form.title.trim()}>{initial ? 'Save' : 'Add'}</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-6">
@@ -170,7 +167,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
 
         {/* Exercises */}
         <div>
-          <p className="field-label">Exercises ({form.exercises.length})</p>
+          <p className="field-label flex items-center gap-1.5">Exercises <span className="count-badge">{form.exercises.length}</span></p>
 
           {/* Add exercise search — kept at the top so it's never buried */}
           <div className="mb-3">
@@ -217,7 +214,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                       <div className="flex flex-col gap-3 border-b border-line px-3 py-3">
                         <div className="grid grid-cols-2 gap-3">
                           <label className="flex flex-col gap-1 min-w-0">
-                            <span className="text-meta font-semibold text-fg-muted">Rest (sec)</span>
+                            <span className="field-label !mb-0">Rest (sec)</span>
                             <input
                               type="text" inputMode="numeric" value={ex.rest_seconds}
                               onChange={e => patchExercise(ex._key, { rest_seconds: sanitizeInteger(e.target.value) })}
@@ -225,7 +222,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                             />
                           </label>
                           <label className="flex flex-col gap-1 min-w-0">
-                            <span className="text-meta font-semibold text-fg-muted">Superset group</span>
+                            <span className="field-label !mb-0">Superset group</span>
                             <input
                               type="text" inputMode="numeric" value={ex.superset_id}
                               onChange={e => patchExercise(ex._key, { superset_id: sanitizeInteger(e.target.value) })}
@@ -237,7 +234,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                           <SwitchLine on={ex.use_rep_range} onChange={on => patchExercise(ex._key, { use_rep_range: on })} label="Use rep range instead of fixed reps" className="border-t border-line pt-2" />
                         )}
                         <label className="flex flex-col gap-1">
-                          <span className="text-meta font-semibold text-fg-muted">Notes</span>
+                          <span className="field-label !mb-0">Notes</span>
                           <textarea
                             value={ex.notes}
                             onChange={e => patchExercise(ex._key, { notes: e.target.value })}
