@@ -10,6 +10,8 @@
 //    Repeat      Never / Weekly · Mon, Wed — today's choices with the day
 //                bubbles, and the next dates
 //    End Repeat  Never / On a day / After N times (193, EndRepeatRows)
+//    After done  Repeat's last choice (256, AfterDoneRows): N days, weeks or
+//                months after it was last done — a one-off with no length
 //  Stored as before: a day, a start and a length (itemScreenRules).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -17,6 +19,7 @@ import { useState } from 'react'
 import { RecurrenceField } from './fields'
 import { AllDayBand, DayTimeline } from './DayTimeline'
 import { EndRepeatRows } from './EndRepeatRows'
+import { AfterDoneClosedRow, AfterDoneRows, afterWords } from './AfterDoneRows'
 import { FieldMark } from './FieldMark'
 import { DatePill, LINE, NoteRow, Pill, Row, SelectRow, ToggleRow } from './ItemRows'
 import { cx, Truncate } from '../../ui'
@@ -30,14 +33,19 @@ import {
   displayDate, isScheduleFieldHidden, pickRecurrence, recurrenceProblem, repeatAnchorOf, repeatPreview, withStartForRepeatChange,
   RECURRENCE_OPTIONS, RECURRING_EDIT_OPTIONS, type RepeatAnchor,
 } from './planModal.config'
-import { withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
-import { END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
+import { withAfterDone, withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
+import { AFTER_DONE_FIRST } from '../../../features/todo/afterDone'
+import type { FieldChoice } from '../FieldSelect'
+import { afterDoneOffer, END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
 import type { TaskSection } from '../../../features/todo/types'
 import type { PlanModalConfig, RecurrenceMode } from './planModal.types'
 
 /** An editor opened in the list under its row (a choice from a list is a SelectRow's own list, not a panel). */
 /** The kinds whose days (or Custom's rule) are set under the Repeat row; the others say it all in the row. */
 const REPEAT_EDITED: ReadonlySet<RecurrenceMode> = new Set(['weekly', 'monthly', 'custom'])
+
+/** Repeat's choices, with the one that is no repeat on set days (256). */
+type RepeatChoice = RecurrenceMode | 'after'
 
 export type PanelKey = 'link' | 'waiting' | 'parent'
 
@@ -64,7 +72,7 @@ function zoneChoices(zone: string | null, savedZone: string | null | undefined) 
 
 export function TimeSection({
   form, patch, today, nextTime, config, occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates,
-  target, goes, own, endIssue, savedSection,
+  target, goes, own, endIssue, savedSection, taskId, plain = false, closed = false,
 }: {
   form: PlanForm
   patch: (p: Partial<PlanForm>) => void
@@ -83,6 +91,12 @@ export function TimeSection({
   endIssue: string | null
   /** An edit's task section: an undated task keeps it (Inbox or Backlog — the save's own rule). */
   savedSection?: TaskSection | null
+  /** An edit of a task: its id (when it was last done). */
+  taskId?: string | null
+  /** It may come back after done (256): an item of its own (itemScreenRules.afterDoneOffer). */
+  plain?: boolean
+  /** An edit of a done or cancelled one: its after-done rule is shown, not changed (its tick has acted). */
+  closed?: boolean
 }) {
   const day = !!occurrenceDate && form.scope === 'day'
   const repeating = form.recurrence !== 'none' && !day
@@ -90,6 +104,8 @@ export function TimeSection({
   // A saved repeat shows its start only for a choice that counts from it (Monthly, every N).
   const showDate = !pickingDates && (savedKind !== 'repeat' || day || repeatAnchorOf(form) !== null)
   const canRepeat = !day && savedKind !== 'one-off' && !isScheduleFieldHidden('recurrence', config)
+  const { after } = form
+  const offer = isScheduleFieldHidden('recurrence', config) ? null : afterDoneOffer(form, { plain: plain && !closed, savedRepeat: savedKind === 'repeat', day })
   // An iPhone event keeps its day (IT024: its slot never goes while the item stays).
   const allowNoDate = !repeating && !day && !form.spans
   const date = form.date ?? today
@@ -124,6 +140,17 @@ export function TimeSection({
   const repeatChoices = (savedKind === 'repeat' ? RECURRING_EDIT_OPTIONS : RECURRENCE_OPTIONS).map(o => (o.value === 'none' ? { ...o, label: 'Never' } : o))
   const onRepeat = (p: Partial<PlanForm>) =>
     patch(savedRepeat && savedKind === 'repeat' ? withStartForRepeatChange(form, p, savedRepeat, today) : p)
+  // A saved one-off never turns into a repeat on set days here; it may come back after done.
+  const kinds: FieldChoice<RepeatChoice>[] = [
+    ...(canRepeat || repeating ? repeatChoices : repeatChoices.filter(o => o.value === 'none')),
+    ...(offer || after ? [{ value: 'after' as const, label: 'After done', hint: offer === 'length' ? 'For an item with no length' : 'Comes back after you last did it', disabled: offer === 'length' }] : []),
+  ]
+  const pickKind = (kind: RepeatChoice) => {
+    if (kind === 'after') patch(withAfterDone(after ?? { every: String(AFTER_DONE_FIRST.every), unit: AFTER_DONE_FIRST.unit }))
+    else onRepeat({ ...pickRecurrence(form, kind, weekdayOfIso(date)), ...(after ? { after: null } : {}) })
+  }
+  // An undated one shows it only when it has one: a day comes with its first tick.
+  const repeatShows = !day && (!!after || (dated && (canRepeat || repeating || offer === 'yes')))
 
   return (
     <>
@@ -141,7 +168,7 @@ export function TimeSection({
           <ToggleRow label="All-day" mark={clockMark} on={!form.time}
             onChange={on => {
                 if (on && form.time) setHeldTime({ time: form.time, duration: form.duration, alerts: form.alerts, calendarTouched: form.calendarTouched })
-              patch(!on && heldTime ? { ...heldTime, badEnd: null } : withAllDaySwitch(form, on, target, nextTime))
+              patch(!on && heldTime ? { ...heldTime, ...(after ? { duration: null } : {}), badEnd: null } : withAllDaySwitch(form, on, target, nextTime))
             }} />
 
           <Row label="Starts" mark={form.time ? clockMark : timeMark}>
@@ -168,7 +195,7 @@ export function TimeSection({
               </span>
             </Row>
           )}
-          {form.time && (
+          {form.time && (!after || !!length) && (
             <Row label="Ends" mark={clockMark}>
               <span className="flex shrink-0 items-center gap-1.5">
                 {end ? (
@@ -198,7 +225,7 @@ export function TimeSection({
               {form.time ? (
                 <DayTimeline
                   day={timelineDay} start={minutesOf(form.time)} length={length}
-                  own={own} locked={!!form.badEnd} dayNote={repeating ? `Next ${displayDate(timelineDay)}` : undefined}
+                  own={own} locked={!!form.badEnd} point={!!after && !length} dayNote={repeating ? `Next ${displayDate(timelineDay)}` : undefined}
                   onChange={(start, len) => patch({ time: timeOfMinutes(start), duration: len, badEnd: null })}
                 />
               ) : (
@@ -214,33 +241,33 @@ export function TimeSection({
               }))}
               onChange={timeZone => patch({ timeZone })} />
           )}
-
-          {(canRepeat || repeating) && !day && (
-            <>
-              {/* Its kind in the shared field list (owner, 28.11.2026: "apply that to all dropdowns in task screen"); the days,
-                  Custom and the next dates under it only for a kind that has them (Weekly, Monthly, Custom). */}
-              <SelectRow<RecurrenceMode> label="Repeat" mark={<FieldMark goes={goes('repeat')} />}
-                value={repeating ? form.recurrence : 'none'} options={repeatChoices}
-                onChange={mode => onRepeat(pickRecurrence(form, mode, weekdayOfIso(date)))}
-                shown={<Truncate className="min-w-0">{!repeating ? 'Never' : preview?.summary ?? recurrenceProblem(form) ?? 'Repeats'}</Truncate>}
-                tone={repeating && !preview ? 'warn' : undefined} />
-              {repeating && REPEAT_EDITED.has(form.recurrence) && (
-                <div role="group" aria-label="Repeat: its days" className={cx(LINE, 'px-3.5 pb-3 pt-2')}>
-                  <RecurrenceField
-                    value={form} onChange={onRepeat} start={date} exceptDates={exceptDates} alwaysPreview end={form.repeatEnd} lists kind={false}
-                    showPreview={!form.repeatEnd}
-                    options={repeatChoices}
-                  />
-                </div>
-              )}
-              {repeating && (
-                <EndRepeatRows
-                  form={form} end={form.repeatEnd} start={date} today={today} exceptDates={exceptDates} problem={endIssue}
-                  onChange={repeatEnd => patch(withCalendarField(form, 'repeatEnd', repeatEnd))}
-                  mark={<FieldMark goes={goes('repeatEnd')} />}
-                />
-              )}
-            </>
+        </>
+      )}
+      {closed && after && <AfterDoneClosedRow after={after} taskId={taskId} />}
+      {repeatShows && !closed && (
+        <>
+          {/* Its kind in the shared field list (owner, 28.11.2026: "apply that to all dropdowns in task screen"); the days,
+              Custom and the next dates under it only for a kind that has them (Weekly, Monthly, Custom). */}
+          <SelectRow<RepeatChoice> label="Repeat" mark={<FieldMark goes={goes(after ? 'own' : 'repeat')} />}
+            value={after ? 'after' : repeating ? form.recurrence : 'none'} options={kinds} onChange={pickKind}
+            shown={<Truncate className="min-w-0">{after ? afterWords(after) : !repeating ? 'Never' : preview?.summary ?? recurrenceProblem(form) ?? 'Repeats'}</Truncate>}
+            tone={repeating && !preview ? 'warn' : undefined} />
+          {after && <AfterDoneRows after={after} today={today} taskId={taskId} onChange={v => patch({ after: v })} />}
+          {repeating && REPEAT_EDITED.has(form.recurrence) && (
+            <div role="group" aria-label="Repeat: its days" className={cx(LINE, 'px-3.5 pb-3 pt-2')}>
+              <RecurrenceField
+                value={form} onChange={onRepeat} start={date} exceptDates={exceptDates} alwaysPreview end={form.repeatEnd} lists kind={false}
+                showPreview={!form.repeatEnd}
+                options={repeatChoices}
+              />
+            </div>
+          )}
+          {repeating && (
+            <EndRepeatRows
+              form={form} end={form.repeatEnd} start={date} today={today} exceptDates={exceptDates} problem={endIssue}
+              onChange={repeatEnd => patch(withCalendarField(form, 'repeatEnd', repeatEnd))}
+              mark={<FieldMark goes={goes('repeatEnd')} />}
+            />
           )}
         </>
       )}

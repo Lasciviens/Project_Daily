@@ -360,6 +360,17 @@ export async function fetchTaskSlotDays(taskId: string): Promise<SlotDays | null
   return date ? { date, end_date: day(row?.end_date) } : null
 }
 
+/** The open task a done one came back as (256: the one its tick made, wherever it was moved since), or null — also on a
+ *  database without 256. */
+export async function fetchNextOf(taskId: string): Promise<Task | null> {
+  const { data, error } = await supabase.from('tasks').select('*').eq('after_done_of', taskId).in('status', [...OPEN_STATUSES]).maybeSingle()
+  if (error) {
+    if (missingColumnName(error)) return null
+    throw error
+  }
+  return data
+}
+
 /** The owner's own task labels, most used first (migration 180's app_task_labels) — the Add sheet's suggestions.
  *  An older database (no function yet) offers none. */
 export async function fetchTaskLabels(): Promise<string[]> {

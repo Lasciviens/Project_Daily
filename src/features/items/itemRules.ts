@@ -35,6 +35,7 @@
 import type { ScheduleBlock, TimeBlock, TimeBlockCategory } from '../daily/types'
 import type { LiveTaskSection, Task, TaskDomain, TaskSection } from '../todo/types'
 import { liveSection, sectionForDay } from '../todo/taskRules'
+import { afterDoneOf, afterDoneText, ruleOfTask } from '../todo/afterDone'
 import { labelsOf } from '../todo/taskLabels'
 import { placeOfRow } from './itemPlace'
 import { eventAlerts, eventShowAs, eventTravel, eventUrl } from '../calendar/calendarEventRules'
@@ -110,6 +111,10 @@ export function itemInputProblem(input: ItemInput): string | null {
     const problem = googleTargetProblem(input)
     if (problem?.level === 'blocked') return problem.message
   }
+  if (input.repeatAfter) {
+    if (r || input.scope === 'day') return 'After done is for an item that doesn’t repeat on set days'
+    if (!afterDoneOf(input.repeatAfter.every, input.repeatAfter.unit)) return 'After done: 1 to 99'
+  }
   if ((input.google === 'calendar' || input.google === 'both') && !input.date && !(r && input.scope !== 'day')) {
     return 'A calendar needs a day — pick one, or choose Google Tasks'
   }
@@ -176,7 +181,7 @@ export function repeatRuleOf(r: RepeatInput): RepeatRule {
 // The columns read — Picks, so a screen can pass the rows it has; the 155
 // columns are optional (a database before it has none of them).
 type TaskRow = Pick<Task, 'id' | 'title' | 'description' | 'domain' | 'priority' | 'due_date' | 'due_time'
-  | 'source_type' | 'source_id' | 'google_tasklist_id' | 'google_sync_enabled' | 'labels'> & { google_target?: GoogleTarget | null }
+  | 'source_type' | 'source_id' | 'google_tasklist_id' | 'google_sync_enabled' | 'labels' | 'after_done_every' | 'after_done_unit'> & { google_target?: GoogleTarget | null }
 type BlockRow = Pick<TimeBlock, 'id' | 'date' | 'title' | 'start_time' | 'duration_minutes' | 'category' | 'notes'
   | 'source_type' | 'source_id' | 'google_calendar_event_id'> & {
     busy?: boolean | null; google_target?: GoogleTarget | null; icloud_area?: string | null
@@ -282,6 +287,8 @@ export function itemFromRows(task?: TaskRow | null, block?: BlockRow | null, pla
     google: storedGoogleTarget(task, block, plan) ?? presentGoogleTarget(task, block, plan),
     googleTaskList: task?.google_tasklist_id ?? null,
     ...(task && !plan ? { labels: labelsOf(task) } : {}),
+    // It comes back after done (256): only when the row has the column (a database before 256 leaves it unknown).
+    ...(task && !plan && task.after_done_every !== undefined ? { repeatAfter: ruleOfTask(task) } : {}),
     // The zone its times are in, as stored (183): a slot's, a plan's (else its Google series'). Null = the home zone.
     ...(plan ? { timeZone: plan.time_zone || plan.google_calendar_time_zone || null } : block ? { timeZone: block.time_zone ?? null } : {}),
     // Its place (186), only when the rows read say (a row without the column leaves it unknown: the save keeps it).
@@ -298,7 +305,7 @@ export function itemFromRows(task?: TaskRow | null, block?: BlockRow | null, pla
 }
 
 /** What an edit keeps when the field is left out — a move never sends them, so it can't rewrite them. */
-const KEPT_WHEN_ABSENT = ['labels', 'place', 'alerts', 'showAs', 'url', 'travelMinutes', 'timeZone', 'repeatEnd', 'link', 'endDate'] as const
+const KEPT_WHEN_ABSENT = ['labels', 'repeatAfter', 'place', 'alerts', 'showAs', 'url', 'travelMinutes', 'timeZone', 'repeatEnd', 'link', 'endDate'] as const
 
 /** A one-off item as a move saves it: the item, without the fields an edit keeps when they are left out. */
 export function itemAsMove(item: ItemInput): ItemInput {
@@ -354,16 +361,16 @@ const REPEAT_APPLE_WORDS: Partial<Record<GoogleTarget, string>> = {
   both: 'on Google Tasks, one per day · sending to Apple Calendar',
 }
 
-/** When the item is, as the toast says it: "15.10.2026 17:30–18:30", "Every week on Sun", "No date". */
-export function itemWhenText(input: Pick<ItemInput, 'date' | 'time' | 'durationMinutes' | 'repeat'>): string {
+/** When the item is, as the toast says it: "15.10.2026 17:30–18:30", "Every week on Sun", "No date", "15.10.2026 · 4 weeks after done". */
+export function itemWhenText(input: Pick<ItemInput, 'date' | 'time' | 'durationMinutes' | 'repeat' | 'repeatAfter'>): string {
   const time = hhmm(input.time)
   const clock = time ? (input.durationMinutes ? `${time}–${endOf(time, input.durationMinutes)}` : time) : ''
   if (input.repeat) {
     const summary = repeatSummary(repeatRuleOf(input.repeat))
     return clock ? `${summary}, ${clock}` : summary
   }
-  if (!input.date) return 'No date'
-  return clock ? `${formatDate(input.date)} ${clock}` : formatDate(input.date)
+  const day = !input.date ? 'No date' : clock ? `${formatDate(input.date)} ${clock}` : formatDate(input.date)
+  return input.repeatAfter ? `${day} · ${afterDoneText(input.repeatAfter)}` : day
 }
 
 /**

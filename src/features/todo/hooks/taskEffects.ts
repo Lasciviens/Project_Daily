@@ -3,10 +3,12 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { fetchEffectTarget, fetchTickEffects } from '../../items/linkApi'
 import { isWatch, type TickOutcome } from '../../items/tickMessage'
-import { updateTask } from '../api/tasksApi'
+import { fetchNextOf, updateTask } from '../api/tasksApi'
+import { comesBack } from '../afterDone'
 import type { Task, TaskStatus } from '../types'
 
-export interface StatusChange { task: Task; outcomes: TickOutcome[] }
+/** `next`: the open task a done one comes back as (256), read after the write; null when it doesn't, or nothing was read. */
+export interface StatusChange { task: Task; outcomes: TickOutcome[]; next: Task | null }
 
 /** Only a task that plans an app-owned thing can have an effect (a wishlist thing, a wish, a project phase; 216: a
  *  movie, an episode of a show — its own, or the show's next one for a plan of the whole show). */
@@ -22,8 +24,11 @@ export async function changeStatusWithEffects(id: string, patch: { status: TaskS
   const before = ticking || !wasDone ? [] : await fetchTickEffects(id).catch(() => [])
   const task = await updateTask(id, patch)
   const effects = ticking ? (mayHaveEffect(task) ? await fetchTickEffects(id).catch(() => []) : []) : before
-  const outcomes = await Promise.all(effects.map(async e => ({ effect: e, now: await fetchEffectTarget(e).catch(() => ({ title: null, status: null })) })))
-  return { task, outcomes }
+  const [next, ...outcomes] = await Promise.all([
+    comesBack(task) ? fetchNextOf(id).catch(() => null) : Promise.resolve(null),
+    ...effects.map(async e => ({ effect: e, now: await fetchEffectTarget(e).catch(() => ({ title: null, status: null })) })),
+  ] as const)
+  return { task, outcomes, next }
 }
 
 /** A watch was added or removed (216): the outbox holds it for Trakt — send it soon, as the Media page does (loaded on

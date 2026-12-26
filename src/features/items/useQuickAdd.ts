@@ -11,13 +11,15 @@ import { savedItemOf } from './itemApi'
 import { describeSaved, itemWhenText } from './itemRules'
 import { itemOfTap, keptQuickAdd, tapOfItem } from './keptQuickAdd'
 import { itemFromQuickAdd } from './sheetRules'
+import type { EarlierItem } from './earlierItems'
 import { useSaveItem } from './useItems'
 import type { QuickAddResult } from './quickAdd'
 import type { TaskDomain } from '../todo/types'
 
-export function useQuickAdd(domain: TaskDomain) {
+/** `like`: an earlier item picked while typing (256) — what is added is like it (sheetRules.itemFromQuickAdd). */
+export function useQuickAdd(domain: TaskDomain, like: EarlierItem | null = null) {
   // The result line names the calendar of the item's area (Work's is Work's).
-  const calendarApp = useItemCalendarApp({ domain })
+  const calendarApp = useItemCalendarApp({ domain: like?.domain ?? domain, ...(like?.category ? { category: like.category } : {}) })
   const save = useSaveItem({ calendarApp })
   const kept = useKeptWrite(keptQuickAdd, {
     root: qk.tasks.all,
@@ -32,7 +34,7 @@ export function useQuickAdd(domain: TaskDomain) {
    *  false when there was nothing to add or the save failed (the save's own toast said why). */
   async function add(text: string, parse: QuickAddResult | null, day: string): Promise<boolean> {
     // With no Google connection here, a timed item in an area on Apple Calendar still goes there (as Home's).
-    const input = itemFromQuickAdd(text, parse, day, googleConnected, calendarApp === 'apple', domain)
+    const input = itemFromQuickAdd(text, parse, day, googleConnected, calendarApp === 'apple', domain, like)
     if (!input) return false
     const tap = tapOfItem(input, googleConnected)
     try {
@@ -46,7 +48,7 @@ export function useQuickAdd(domain: TaskDomain) {
   /** The item screen for a new item with this text in its title — read there as typed, unless "Keep text" was picked. */
   function open(text: string, keepText: boolean, day: string): void {
     const t = text.trim()
-    entityModal.open({ kind: 'task', defaults: { domain, date: day, ...(t ? (keepText ? { title: t } : { typed: t }) : {}) } })
+    entityModal.open({ kind: 'task', defaults: { domain, date: day, ...(t ? (keepText ? { title: t } : { typed: t }) : {}), ...(like ? { like } : {}) } })
   }
 
   return { add, open, busy: kept.isPending || save.isPending }

@@ -73,7 +73,7 @@ function useDaySpans(day: string, own: { blockId?: string | null; scheduleBlockI
   return { spans, answered }
 }
 
-export function DayTimeline({ day, start, length, onChange, own, dayNote, locked = false }: {
+export function DayTimeline({ day, start, length, onChange, own, dayNote, locked = false, point = false }: {
   /** The day shown (a repeat's next day). */
   day: string
   /** Minutes from midnight. */
@@ -86,6 +86,8 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
   dayNote?: string
   /** The times can't move here (an end held struck through). */
   locked?: boolean
+  /** A point in time that takes no length (one that comes back after done, 256): no grip for its end. */
+  point?: boolean
 }) {
   const motion = useMotion()
   const scroller = useRef<HTMLDivElement>(null)
@@ -161,7 +163,7 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
   const endDrag = () => { drag.current = null }
 
   function onBarKey(e: KeyboardEvent<HTMLDivElement>) {
-    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || locked) return
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || locked || (point && e.shiftKey)) return
     e.preventDefault()
     const next = nudgeTimes(start, length, e.key === 'ArrowLeft' ? -1 : 1, e.shiftKey)
     onChange(next.start, next.length)
@@ -248,7 +250,7 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
           {/* Now: over the day's other things, under the item's own bar (drawn after it), so the bar's times stay readable. */}
           {day === today && <i aria-hidden className="pointer-events-none absolute bottom-0 top-[16px] w-[2px] -translate-x-1/2 rounded-full bg-danger" style={{ left: nowMin * PPM }} />}
           {(
-            <div role="slider" tabIndex={0} aria-label="This item on the day: drag it, or use the arrows; Shift and the arrows change its end"
+            <div role="slider" tabIndex={0} aria-label={`This item on the day: drag it, or use the arrows${point ? '' : '; Shift and the arrows change its end'}`}
               aria-valuemin={0} aria-valuemax={DAY_MINUTES - 5} aria-valuenow={start}
               aria-valuetext={length ? `${timeOfMinutes(start)} to ${endText}` : `At ${timeOfMinutes(start)}`}
               onKeyDown={onBarKey} onPointerDown={e => startDrag(e, 'move')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
@@ -262,7 +264,7 @@ export function DayTimeline({ day, start, length, onChange, own, dayNote, locked
               {/* The times only where they fit whole ("18:00–19:30" in 12px semibold and the grips' 12px each side): at
                   86px a 1 h 30 m bar cut them to "18:00–19:3". */}
               {width >= 100 && <span className="pointer-events-none block overflow-hidden whitespace-nowrap">{timeOfMinutes(start)}–{timeOfMinutes(end)}</span>}
-              {!locked && !crosses && (
+              {!locked && !crosses && !point && (
                 <span aria-hidden onPointerDown={e => startDrag(e, 'end')} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={cx(gripCls, narrow ? '-right-[14px] after:bg-accent-500' : 'right-0 after:bg-on-accent/75')} />
               )}

@@ -13,6 +13,8 @@ export const TASK_LINKS_NOT_MIGRATED = 'Planning this needs migration 210 — mi
 /** A save with details (app_save_item's p_details) on a database without 215: nothing was written. Remove once 215 has
  *  been live a while (with saveItem's retry). */
 export const ITEM_DETAILS_NOT_MIGRATED = 'Saving its details needs migration 215 — migration 215 not applied yet.'
+/** A rule on a database without 256: the item is saved, the rule isn't. */
+export const AFTER_DONE_NOT_MIGRATED = 'Saved, but it won’t come back after done — that needs migration 256, not applied yet'
 /** p_link's "take the movie, show or game off" (215). */
 export const LINK_NONE = { kind: 'none' } as const
 
@@ -55,6 +57,9 @@ export interface SaveItemAnswer {
   /** The database took the calendar fields (193); false = one without 193, which drops them without a word —
    *  the save says so (itemCalendarFields.CALENDAR_FIELDS_NOT_MIGRATED). Remove once 193 has been live a while. */
   calendarFields: boolean
+  /** The database knows "after done" (256); false = one without 256, which drops the rule — the save says so
+   *  (AFTER_DONE_NOT_MIGRATED). Remove once 256 has been live a while. */
+  afterDone: boolean
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
@@ -68,7 +73,7 @@ export function saveAnswerOf(raw: unknown): SaveItemAnswer {
     replacedEventId: str(r.replacedEventId), googleSyncWas: r.googleSyncWas === true, googleSync: r.googleSync === true,
     dayTaskId: str(r.dayTaskId),
     labels: Array.isArray(r.labels) ? r.labels.filter((l): l is string => typeof l === 'string') : null,
-    calendarFields: r.calendarFields === true,
+    calendarFields: r.calendarFields === true, afterDone: r.afterDone === true,
   }
 }
 
@@ -114,7 +119,9 @@ export async function saveItem(input: ItemInput, ctx: SaveItemContext): Promise<
 /** A new item saved once per `key` (251, app_save_item_once): the same key again answers as the first time and writes
  *  nothing. Null = a database without 251 — nothing was written. `userId`: whose tap it is — refused under another session. */
 export async function saveItemOnce(key: string, input: ItemInput, ctx: SaveItemContext, userId?: string): Promise<SaveItemAnswer | null> {
-  const { data, error } = await supabase.rpc('app_save_item_once', { p_key: key, p_item: itemPayload(input, ctx), p_user: userId ?? null })
+  // Its details (a picked earlier item's category) go inside the item here: 256's app_save_item_once hands them on, one before it leaves them out.
+  const p_item = { ...itemPayload(input, ctx), ...(input.details ? { details: input.details } : {}) }
+  const { data, error } = await supabase.rpc('app_save_item_once', { p_key: key, p_item, p_user: userId ?? null })
   if (isMissingRpc(error)) return null
   if (error) throw rpcError(error)
   // A kept answer comes from a table the browser can write: a new item drops and replaces nothing, whatever it says.

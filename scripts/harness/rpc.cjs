@@ -254,14 +254,15 @@ const RPCS = {
     const had = keys.find(k => k.key === p_key)
     if (had) return had.answer
     const now = new Date().toISOString(), common = { title: i.title, domain: i.domain, priority: i.priority, google_target: i.google, created_at: now, updated_at: now }
-    const answer = { taskId: null, blockId: null, scheduleBlockId: null, created: true, occurrence: false, googleSync: false, calendarFields: true }
+    const answer = { taskId: null, blockId: null, scheduleBlockId: null, created: true, occurrence: false, googleSync: false, calendarFields: true, afterDone: true, labels: i.labels ?? [] }
     if (i.repeat) {
       const r = i.repeat
       const [rule] = store.insert('schedule_blocks', { ...common, days_of_week: r.daysOfWeek ?? [], repeat_kind: r.kind, repeat_interval: r.interval ?? null, repeat_unit: r.unit ?? null,
         effective_from: r.startsOn, start_time: i.time && `${i.time}:00`, end_time: i.time && `${plusMinutes(i.time, i.durationMinutes ?? 15)}:00`, busy: !!i.durationMinutes, category: i.domain === 'work' ? 'work' : 'daily', color: 'blue' }, {})
       answer.scheduleBlockId = rule.id
     } else {
-      const [task] = store.insert('tasks', { ...common, status: 'open', section: i.section, due_date: i.date, due_time: i.time && `${i.time}:00`, source_type: 'manual', is_focused: false, sort_order: 0, labels: [] }, {})
+      const [task] = store.insert('tasks', { ...common, status: 'open', section: i.section, due_date: i.date, due_time: i.time && `${i.time}:00`, source_type: 'manual', is_focused: false, sort_order: 0, labels: i.labels ?? [],
+        details: i.details ?? null, after_done_every: i.repeatAfter?.every ?? null, after_done_unit: i.repeatAfter?.unit ?? null, after_done_of: null }, {})
       answer.taskId = task.id
       if (i.time || i.google === 'calendar') {
         answer.blockId = store.insert('time_blocks', { title: i.title, task_id: task.id, date: i.date, start_time: i.time && `${i.time}:00`, duration_minutes: i.durationMinutes ?? 15, busy: !!i.durationMinutes,
@@ -270,6 +271,36 @@ const RPCS = {
     }
     keys.push({ user_id: store.ownerId, key: p_key, answer, created_at: now })
     return answer
+  },
+
+  // 155, 256: the item screen's save — a new item as a quick add makes one; an edit changes the task's own words and its rule.
+  app_save_item: ({ p_item: i, p_details }, store) => {
+    if (!i.taskId && !i.blockId && !i.scheduleBlockId) return RPCS.app_save_item_once({ p_key: randomUUID(), p_item: { ...i, details: p_details ?? null } }, store)
+    const t = store.rows('tasks').find(x => x.id === i.taskId)
+    if (t) {
+      Object.assign(t, { title: i.title, description: i.notes ?? null, domain: i.domain, priority: i.priority, updated_at: new Date().toISOString() })
+      if ('repeatAfter' in i) Object.assign(t, { after_done_every: i.repeatAfter?.every ?? null, after_done_unit: i.repeatAfter?.unit ?? null })
+    }
+    return { taskId: i.taskId ?? null, blockId: i.blockId ?? null, scheduleBlockId: i.scheduleBlockId ?? null, created: false, occurrence: false, googleSync: false, calendarFields: true, afterDone: true, labels: t?.labels ?? [] }
+  },
+
+  // 256: earlier items that fit the words typed so far, each title once — the open one, else the one done last.
+  app_similar_items: ({ p_text }, store) => {
+    const norm = s => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const words = norm(p_text)
+    if (words.length < 3) return []
+    const fit = t => (t === words ? 0 : t.startsWith(words) ? 1 : words.split(' ').every(w => ` ${t}`.includes(` ${w}`)) ? 2 : words.split(' ').every(w => t.includes(w)) ? 3 : null)
+    const best = new Map()
+    for (const t of store.rows('tasks')) {
+      const key = norm(t.title), open = t.status !== 'done', had = best.get(key)
+      if (t.status === 'cancelled' || t.hevy_routine_id || fit(key) === null) continue
+      if (!had || (open && !had.open) || (open === had.open && (open ? (t.due_date ?? '9') < (had.t.due_date ?? '9') : t.completed_at > had.t.completed_at))) best.set(key, { t, open, fit: fit(key) })
+    }
+    return [...best.values()].map(({ t, open, fit: f }) => {
+      const slot = store.rows('time_blocks').find(b => b.task_id === t.id)
+      return { first: f === 0 && open && !!t.after_done_every, fit: f, row: { task_id: t.id, title: t.title, is_open: open, day: open ? t.due_date : osloDay(new Date(t.completed_at)), domain: t.domain, category: slot?.category ?? t.details?.category ?? null,
+        priority: t.priority, labels: t.labels ?? [], duration_minutes: slot?.busy && slot.start_time ? slot.duration_minutes : null, google_tasklist_id: null, after_done_every: t.after_done_every ?? null, after_done_unit: t.after_done_unit ?? null } }
+    }).sort((a, b) => Number(b.first) - Number(a.first) || a.fit - b.fit || String(b.row.day).localeCompare(String(a.row.day))).slice(0, 5).map(x => x.row)
   },
 
   // 155: Settings' "Convert old items" preview — nothing old to convert.

@@ -1,6 +1,8 @@
 // What a tick of a linked plan says (owner-critic, 26.11.2026: the tick says what happened). Pure — verify-plan-this.
 // 211's ledger is the database's; the browser reads the effects of the task and their things after the write.
 
+import { formatDate } from '../../shared/utils/dateFormat'
+
 /** One effect a done plan had on its thing (task_link_effects). 216: a movie or episode plan's watch (`after.watch_id`;
  *  an episode also `after.season` / `after.episode`). */
 export interface TickEffect {
@@ -22,21 +24,25 @@ export interface EffectTarget { title: string | null; status: string | null; wat
 export interface TickOutcome { effect: TickEffect; now: EffectTarget }
 
 /** Done: "Task done · Kettle bought — check it in Shop" / "· wish fulfilled" / "· phase done" / "· Dune marked watched" /
- *  "· S01E03 marked watched";
+ *  "· S01E03 marked watched" / "· back on 24.01.2027" (`back`: the day it comes back, 256);
  *  plain "Task done" else. */
-export function doneMessage(outcomes: readonly TickOutcome[]): string {
+export function doneMessage(outcomes: readonly TickOutcome[], back?: string | null): string {
   const parts = outcomes.map(({ effect, now }) => effect.effect === 'shop_bought'
     ? `${now.title ? `${now.title} bought` : 'bought'} — check it in Shop`
     : effect.effect === 'movie_watched' ? `${now.title ?? 'movie'} marked watched`
     : effect.effect === 'episode_watched' ? episodeDone(effect)
     : effect.effect === 'wish_done' ? 'wish fulfilled' : 'phase done')
-  return ['Task done', ...parts].join(' · ')
+  return ['Task done', ...parts, ...(back ? [backText(back)] : [])].join(' · ')
 }
+
+/** "back on 24.01.2027" — the day a task that repeats after done comes back (256). */
+export const backText = (day: string) => `back on ${formatDate(day)}`
 
 /** Reopened or cancelled (`lead`): what was undone ("back on the wishlist", "wish open again", "phase open again",
  *  "watch removed"), or that the owner's own change was kept (the database undoes an effect only while the thing still
- *  holds what it set). A watch whose follow-up read failed says nothing rather than guess. */
-export function reopenMessage(outcomes: readonly TickOutcome[], lead = 'Task reopened'): string {
+ *  holds what it set). A watch whose follow-up read failed says nothing rather than guess. `kept`: the day of the next one
+ *  of a task that repeats after done (256), left where the owner had put it. */
+export function reopenMessage(outcomes: readonly TickOutcome[], lead = 'Task reopened', kept?: string | null): string {
   const parts = outcomes.flatMap(({ effect, now }) => {
     // A movie or an episode: the tick's watch is gone (removed), or the owner had changed it (kept).
     if (isWatch(effect)) return now.watchLeft === undefined ? [] : [now.watchLeft ? 'your watch kept' : 'watch removed']
@@ -45,7 +51,7 @@ export function reopenMessage(outcomes: readonly TickOutcome[], lead = 'Task reo
     if (effect.effect === 'wish_done') return [undone ? 'wish open again' : 'your wish kept']
     return [undone ? 'phase open again' : 'phase kept']
   })
-  return [lead, ...parts].join(' · ')
+  return [lead, ...parts, ...(kept ? [`the next one stays on ${formatDate(kept)}`] : [])].join(' · ')
 }
 
 /** The tick's own time of a watch the untick removed (216) — Undo ticks the plan again at it, so the watch comes back

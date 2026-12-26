@@ -24,7 +24,7 @@ import { liveSection, sectionForDay } from '../todo/taskRules'
 import { lateTickStep, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
 import { CALENDAR_FIELDS_NOT_MIGRATED, sendsCalendarFields } from './itemCalendarFields'
 import {
-  convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem, savedItemOf,
+  AFTER_DONE_NOT_MIGRATED, convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem, savedItemOf,
   undoConversion,
   type RepeatDayAnswer, type SaveItemAnswer, type SaveItemContext,
 } from './itemApi'
@@ -67,6 +67,7 @@ export function itemSaved(qc: QueryClient, input: ItemInput, answer: SaveItemAns
   // The calendar fields need migration 193: a database before it drops them without a word — said here instead.
   // (Remove with saveAnswerOf's calendarFields once 193 has been live a while.)
   if (sendsCalendarFields(input) && !answer.calendarFields) toast.warning(CALENDAR_FIELDS_NOT_MIGRATED)
+  if (input.repeatAfter && !answer.afterDone) toast.warning(AFTER_DONE_NOT_MIGRATED)
   // The slot the screen opened with: a one-off turned into a repeat names its old event first (appleRowsOf).
   void settleItemGoogle(answer, input.google, input.blockId ?? null).then(() => invalidate(qc, 'taskGraph'))
 }

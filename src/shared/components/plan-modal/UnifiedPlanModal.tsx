@@ -21,6 +21,19 @@
 //  └─────────────────────────────────────────────────────────────────────────────┘
 //
 //  CHANGELOG
+//  2026-12-26 · v37 · Repeat after done, and earlier items (owner, 26.12.2026:
+//                    "Repeat after done; to exact match the words might be
+//                    hard. So when I start to type bring similar cases so I
+//                    can easily pick that."; migration 256). The Repeat row's
+//                    last choice, After done (AfterDoneRows, form.after): N
+//                    days, weeks or months after it was last done — for an
+//                    item of its own with no length, saved as `repeatAfter`;
+//                    a saved one-off gets the Repeat row for it (it still
+//                    never turns into a repeat on set days). A new item's
+//                    title offers earlier items as it is typed (EarlierField):
+//                    a done one fills the form (withEarlierItem, never its
+//                    day), an open one opens instead of a second one.
+//                    `defaults.like`: one picked in a quick add.
 //  2026-12-07 · v36 · iPhone calendars in the app, P6 (owner, 07.12.2026:
 //                    "take everything from apple calendar, it should be
 //                    editible"; migration 220, docs/features/icloud-import.md
@@ -805,10 +818,12 @@ import { useItemAutosave, type AutosaveLine, type PersistResult } from './useIte
 import { useItemFill } from './useItemFill'
 import { ItemScreenEmbedContext } from './itemScreenEmbed'
 import {
-  applyQuickAdd, buildInitialForm, detailsOf, detailsProblem, formContentKey, formValuesKey, inputFromForm, keepQuickText, onlyDetailsChanged,
-  repeatEndIssue, repeatOfForm, revertedForm, shapeOf, switchScope, urlProblem, type PlanForm, type QuickBase, type SheetItemInput,
+  afterProblem, applyQuickAdd, buildInitialForm, detailsOf, detailsProblem, formContentKey, formValuesKey, inputFromForm, keepQuickText, onlyDetailsChanged,
+  repeatEndIssue, repeatOfForm, revertedForm, shapeOf, switchScope, urlProblem, withEarlierItem, type PlanForm, type QuickBase, type SheetItemInput,
 } from './planForm'
-import { nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
+import { isScheduleFieldHidden, nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
+import { stillLike, type EarlierItem } from '../../../features/items/earlierItems'
+import { isOpenTask, isTrainingTask } from '../../../features/todo/taskRules'
 import { itemOfWaiting, tapOfForm } from './waitingItem'
 import { UNSENT_MORE_TEXT } from '../../../features/items/unsentItems'
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
@@ -899,13 +914,14 @@ export function UnifiedPlanModal({
     const seeded = buildInitialForm({
       mode, defaults, source, item: item ?? (waiting && itemOfWaiting(waiting.tap)),
       storedGoogle: storedGoogleTarget(task, timeBlock, scheduleBlock),
-      category: timeBlock?.category ?? scheduleBlock?.category ?? null,
+      category: timeBlock?.category ?? scheduleBlock?.category ?? waiting?.tap.category ?? null,
       startDate: task?.start_date ?? null,
       link: task ? taskLinkOf(task) : null,
       occurrenceDate, today, nextTime: nextPlanTime(),
     })
     return startScope === 'day' ? switchScope(seeded, 'day') : seeded
   }
+  const listTitleOf = (e: EarlierItem) => googleTaskLists.find(l => l.id === e.googleTasklistId)?.title ?? null
   // A new item opened from a quick add (`defaults.typed`, step 3): the title field starts with the text and reads it
   // as it reads what is typed — the rows it names filled, the Read as line under it.
   const seedAll = () => {
@@ -914,7 +930,9 @@ export function UnifiedPlanModal({
     if (!text) return { form: f, typed: f.title, parse: null, base: {} as QuickBase }
     const read = parseQuickAdd(text, today)
     const applied = applyQuickAdd(f, {}, null, read, today)
-    return { form: { ...applied.form, title: read ? read.title : text }, typed: text, parse: read, base: applied.base }
+    const title = read ? read.title : text
+    const like = stillLike(defaults?.like ?? null, title)
+    return { form: like ? withEarlierItem(applied.form, like, read, listTitleOf(like)) : { ...applied.form, title }, typed: text, parse: read, base: applied.base }
   }
 
   const [first] = useState(seedAll)
@@ -968,7 +986,7 @@ export function UnifiedPlanModal({
   const urlIssue = urlProblem(form)
   const endIssue = repeatEndIssue(form, { item, today })
   const problemOf = (f: PlanForm) => (!f.title.trim() ? 'a title is needed'
-    : (repeatOfForm(f) ? recurrenceProblem(f) : null)
+    : (repeatOfForm(f) ? recurrenceProblem(f) : null) ?? afterProblem(f)
       ?? (f.badEnd ? END_PROBLEM_TEXT[f.badEnd.problem] : null)
       ?? urlProblem(f) ?? repeatEndIssue(f, { item, today }) ?? detailsProblem(f))
   const problem = problemOf(form)
@@ -1061,6 +1079,22 @@ export function UnifiedPlanModal({
     setQuickBase({})
     setParse(null)
     setKeepText(true)
+  }
+
+  // An earlier item picked under a new item's title (256): a done one fills the form — what the text said besides the title
+  // stays — and an open one opens instead of a second one (what was typed was only its title).
+  function onEarlier(e: EarlierItem) {
+    if (e.open) {
+      onClose()
+      entityModal.open({ kind: 'task', id: e.taskId })
+      return
+    }
+    setForm(withEarlierItem(form, e, parse, listTitleOf(e)))
+    setTyped(e.title)
+    setParse(null)
+    setQuickBase({})
+    // A title that would itself be read ("Gym 17:30") stays as it is.
+    setKeepText(parseQuickAdd(e.title, today) !== null)
   }
 
   // A token that is still valid (refreshed when it has expired), never the
@@ -1331,6 +1365,11 @@ export function UnifiedPlanModal({
     if (importMark) void importSend.answer(refNow(), importMark, send)
   }
 
+  // It may come back after done (256): an item of its own. A thing it plans is watched, bought or read once.
+  const plain = !importMark && !session && !form.link && !form.pendingTitle && !source?.link && source?.sourceType !== 'training_session'
+    && (!task || (!isTrainingTask(task) && !task.project_id && !task.parent_task_id && !task.schedule_block_id && !taskLinkOf(task)))
+  // Earlier items: only for a new item typed here, not one a feature plans.
+  const offersEarlier = !editMode && !waiting && !blocked && !source && !isScheduleFieldHidden('recurrence', config)
   const working = saving || del.busy
   useEffect(() => {
     if (!embedRef) return
@@ -1390,7 +1429,7 @@ export function UnifiedPlanModal({
         <div className="contents" onBlur={autosave.settle}>
         <ItemForm
           form={form} patch={patch} config={config}
-          typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText}
+          typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText} onEarlier={offersEarlier ? onEarlier : undefined}
           creating={!editMode && !waiting} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
           keptTarget={item?.google}
           occurrenceDate={scheduleBlock ? occurrenceDate : null}
@@ -1404,6 +1443,7 @@ export function UnifiedPlanModal({
           urlIssue={urlIssue} endIssue={endIssue} savedSection={task?.section} taskId={scheduleBlock ? null : task?.id}
           fill={{ button: <FillButton fill={fill} />, panel: <FillPanel fill={fill} />, rows: fill.rows }}
           phone={importMark && phone ? { mark: importMark, screen: phone, sending: importSend.busy, onSend: answerWaiting } : null}
+          plain={plain} closed={!scheduleBlock && !!task && !isOpenTask(task)}
           daySkipped={isSkippedDay(task ?? (scheduleBlock && occurrenceDate ? dayTask : undefined))}
         />
         </div>

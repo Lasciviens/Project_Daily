@@ -1,9 +1,10 @@
 import { itemOfTap, tapOfItem, type QuickAddTap } from '../../../features/items/keptQuickAdd'
 import type { ItemInput } from '../../../features/items/itemTypes'
+import { cleanLabels } from '../../../features/todo/taskLabels'
 import { buildInitialForm, inputFromForm, type PlanForm } from './planForm'
 
 // An item added without a connection and not sent yet, on the item screen: what a quick add can hold is what can change
-// there; the rest (notes, a place, a priority, a list …) needs a stored item.
+// there (256: also what an earlier item picked while typing brings); the rest (notes, a place …) needs a stored item.
 
 /** The waiting item as the screen opens it. */
 export const itemOfWaiting = (tap: QuickAddTap): ItemInput => ({ ...itemOfTap(tap), timeZone: tap.zone })
@@ -21,9 +22,14 @@ export function tapOfForm(f: PlanForm, was: QuickAddTap, today: string, googleCo
   // Without a connection Google may look signed out: the item keeps the choice it was typed with.
   const google = googleConnected || was.googleConnected
   const ctx = { today, googleConnected: google || was.google !== 'none' }
-  const asked = inputFromForm(f, ctx) as ItemInput
+  // Its labels are the ones it shows, touched here or not: a tap has no stored row that would keep them.
+  const said = (form: PlanForm) => {
+    const input = inputFromForm(form, { ...ctx, googleTaskListId: was.googleTaskList }) as ItemInput
+    return input.repeat ? input : { ...input, labels: cleanLabels(form.labels) }
+  }
+  const asked = said(f)
   const tap = tapOfItem(asked, google)
   if (!tap) return null
-  const back = buildInitialForm({ mode: 'task', item: itemOfWaiting(tap), today, nextTime: '' })
-  return back.googleListTitle === f.googleListTitle && same(inputFromForm(back, ctx), asked) ? tap : null
+  const back = buildInitialForm({ mode: 'task', item: itemOfWaiting(tap), category: tap.category, today, nextTime: '' })
+  return back.googleListTitle === f.googleListTitle && same(said(back), asked) ? tap : null
 }

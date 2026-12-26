@@ -398,6 +398,10 @@ function buildTables(now = new Date()) {
     task(2, 'Review the sign-in flow mock-ups', { domain: 'work', project_id: portal.id, project_phase_id: portal.phases[1].id, source_type: 'project_item' }),
     task(8, 'Write the help page outline', { domain: 'work', project_id: portal.id, project_phase_id: portal.phases[1].id, source_type: 'project_item' }),
   )
+  // Repeat after done (256): one that came back after its last time, and one done before with no rule.
+  const machine = { labels: ['Kitchen'], details: { category: 'daily' }, after_done_every: 4, after_done_unit: 'week' }
+  const lastClean = task(-20, 'Clean the coffee machine', { status: 'done', ...machine })
+  tasks.push(lastClean, task(8, 'Clean the coffee machine', { ...machine, after_done_of: lastClean.id }), task(-17, 'Clean the oven', { status: 'done', priority: 'low', labels: ['Kitchen'] }))
   tables.tasks = tasks
 
   // One-off slots on the calendar (time_blocks), some tied to a task.

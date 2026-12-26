@@ -28,8 +28,10 @@
 //  Editors open inside the list under their row, one at a time.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ReadAsLine } from '../../../features/items/components/ReadAsLine'
+import { EarlierField } from '../../../features/items/components/EarlierField'
+import type { EarlierItem } from '../../../features/items/earlierItems'
 import { effectiveGoogleTarget, hasGoogleTasks } from '../../../features/items/sheetRules'
 import type { GoogleTarget } from '../../../features/items/itemTypes'
 import type { CalendarApp } from '../../../features/items/itemRules'
@@ -66,6 +68,8 @@ interface Props {
   /** What quick add read from `typed`, while it reads anything. */
   parse: QuickAddResult | null
   onKeepText: () => void
+  /** A new item: earlier ones that fit its title are offered under it, and this takes the one picked (256). */
+  onEarlier?: (item: EarlierItem) => void
   creating: boolean
   today: string
   nextTime: string
@@ -109,6 +113,11 @@ interface Props {
   phone?: { mark: ImportMark; screen: PhoneScreen; sending: boolean; onSend: (send: boolean) => void } | null
   /** The task (or repeat's day) is skipped: its On leave shows locked with its reason (227). */
   daySkipped?: boolean
+  /** It may come back after done (256): an item of its own — no repeat's day, training session, project's task, subtask, link
+   *  or iPhone event. */
+  plain?: boolean
+  /** An edit of a done or cancelled item: its after-done rule is shown, not changed. */
+  closed?: boolean
 }
 
 /** What "Default" means on the Alert row where the item goes (193: null = the area's alert in Apple Calendar; nothing
@@ -118,9 +127,9 @@ const DEFAULT_ALERT_HINT: Partial<Record<ReturnType<typeof fieldGoes>, string>> 
 }
 
 export function ItemForm({
-  form, patch, config, typed, onTitle, parse, onKeepText, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
+  form, patch, config, typed, onTitle, parse, onKeepText, onEarlier, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
   occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates, showMarks, appleNotes, refused, own, onDelete, deleting,
-  urlIssue, endIssue, savedSection, taskId, fill, phone, daySkipped,
+  urlIssue, endIssue, savedSection, taskId, fill, phone, daySkipped, plain, closed,
 }: Props) {
   // A read-only calendar's event (D10, IT021): the iPhone's fields (PHONE_FIELDS) show and can't change, and there is
   // no Delete — the reason is the heading's second line; the app's own (category, its add-on fields, labels,
@@ -128,6 +137,7 @@ export function ItemForm({
   const readOnly = !!phone?.screen.readOnly
   const timeLocked = phone?.screen.timeLocked ?? null
   const titleId = useId()
+  const readLine = useRef<HTMLDivElement>(null)
   // A menu's "Set parent…" or a Waiting chip opens the screen at that row's editor (config.openRow); "Move to list…"
   // opens the List row's own list (GoogleListRow openOnMount).
   const [open, setOpen] = useState<PanelKey | null>(config?.openRow && config.openRow !== 'list' ? config.openRow : null)
@@ -165,7 +175,7 @@ export function ItemForm({
           <Locked on={readOnly}>
             <div className="flex items-start gap-2 px-3.5 py-2">
               <label htmlFor={titleId} className="sr-only">Title</label>
-              <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating}
+              <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating} title={form.title} onEarlier={onEarlier} below={readLine}
                 placeholder={creating ? 'e.g. Gym 17:30 1h every Mon Wed Fri' : 'Title'} />
               {/* ✨ fills the iPhone's fields too: not on an event they can't change. */}
               {!readOnly && fill?.button}
@@ -173,7 +183,7 @@ export function ItemForm({
             </div>
           </Locked>
           {!readOnly && fill?.panel}
-          {parse && <div className="px-3.5 pb-2"><ReadAsLine parse={parse} start={form.date ?? today} onKeepText={onKeepText} /></div>}
+          {parse && <div ref={readLine} className="px-3.5 pb-2"><ReadAsLine parse={parse} start={form.date ?? today} onKeepText={onKeepText} /></div>}
           {phone?.screen.line && <NoteRow>{phone.screen.line}</NoteRow>}
           {phone?.mark.confirmNeeded && !readOnly && (
             <ImportSendLine invitees={phone.mark.invitees} busy={phone.sending} onAnswer={phone.onSend} />
@@ -211,6 +221,7 @@ export function ItemForm({
               form={form} patch={patch} today={today} nextTime={nextTime} config={config}
               occurrenceDate={occurrenceDate} savedKind={savedKind} savedRepeat={savedRepeat} savedZone={savedZone}
               exceptDates={exceptDates} target={target} goes={goes} own={own} endIssue={endIssue} savedSection={savedSection}
+              taskId={taskId} plain={plain} closed={closed}
             />
           </Locked>
         </Section>
@@ -289,23 +300,26 @@ function Locked({ on, children }: { on: boolean; children: ReactNode }) {
 }
 
 
-function TitleField({ id, value, onChange, autoFocus, placeholder }: {
+function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarlier, below }: {
   id: string
   value: string
   onChange: (text: string) => void
   autoFocus: boolean
   placeholder: string
+  /** The title in the text (without the words read from it): what earlier items are looked for by. */
+  title: string
+  onEarlier?: (item: EarlierItem) => void
+  below: RefObject<HTMLElement | null>
 }) {
   const ref = useGrow(value)
-  return (
-    <textarea
-      ref={ref} id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}
-      onChange={e => onChange(e.target.value.replace(/\s*\n+\s*/g, ' '))}
-      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
-      {...typingHints('title', 'sentence', 'done')}
-      className="input-bare min-w-0 flex-1 resize-none overflow-hidden border-b-0 pb-0 text-title font-semibold placeholder:font-normal"
-    />
-  )
+  const field = {
+    id, rows: 1, value, autoFocus, 'data-autofocus': autoFocus || undefined, placeholder, ...typingHints('title', 'sentence', 'done'),
+    className: 'input-bare min-w-0 flex-1 resize-none overflow-hidden border-b-0 pb-0 text-title font-semibold placeholder:font-normal',
+  }
+  const type = (text: string) => onChange(text.replace(/\s*\n+\s*/g, ' '))
+  return onEarlier
+    ? <EarlierField {...field} as="textarea" title={title} onChange={type} onPick={onEarlier} field={ref} below={below} />
+    : <textarea {...field} ref={ref} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
 }
 
 /** Notes, with no box: the row is the field. */

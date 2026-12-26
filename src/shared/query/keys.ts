@@ -14,12 +14,16 @@ export const qk = {
     convertPreview: () => ['items', 'convert-preview'] as const,
     /** What earlier items' details hold (215): the item screen's suggestions — under items, so every save refreshes it. */
     earlierDetails: () => ['items', 'earlier-details'] as const,
+    /** Earlier items that fit the words typed so far (256) — never kept on the device (persistRules). */
+    similar: (words: string) => ['items', 'similar', words] as const,
   },
   tasks: {
     all: ['tasks'] as const,
     list: () => ['tasks', 'all'] as const,
     section: (section: string) => ['tasks', 'section', section] as const,
     trainingOpen: () => ['tasks', 'training-session-open'] as const,
+    /** When a task that repeats after done was last done, and the day it is back on (256). */
+    afterDone: (id: string) => ['tasks', 'after-done', id] as const,
     /** One day's list; `today` in the key so midnight starts a fresh read. */
     day: (date: string, today: string) => ['tasks', 'day', date, today] as const,
     week: (from: string, to: string) => ['tasks', 'week', from, to] as const,
