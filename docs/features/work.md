@@ -8,6 +8,8 @@
 
 **Loading (07.11.2026, layout shifts).** While the tasks load, the header keeps room for the done and active counts (every day has them), and for the overdue one only when it showed last time on this device (`useLayoutMemory`, `work:overdue`; a failed read is never learned) — on a phone it wraps the bar onto a second line, so room kept for it on a day without it dropped the board when the tasks landed (THEME.md §5).
 
+**A search or a priority that leaves nothing** says "No tasks match" with **Clear**, on the board as in the list (26.12.2026); while one is on, an empty column among others says so too. The quick add and the goal line keep their words until the save is answered (a refused one loses nothing), and Pinned links' form says which field is missing (`Enter` adds from either field, Escape folds it).
+
 ## Write my week (22.11.2026)
 
 Under "This week" in the side panel: "Write my week" opens a sheet with a short status text for a manager or a team, built from this week's closed Work tasks (Monday–Sunday, by `completed_at`), the weekly goals and the Notes. The open and overdue Work tasks go along (counted over all of them, the first 30 listed). Code finds and counts them; the model writes the sentences (English), and a number it uses that is in none of the facts is refused. The text is editable, has a Copy button and is not saved; with nothing to write about no AI is asked. Details: `docs/features/ai.md`.

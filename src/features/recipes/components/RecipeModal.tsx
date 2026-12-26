@@ -583,7 +583,7 @@ function NewIngredientInline({ defaultName, onTyped, onCancel, onCreate }: {
       {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
       <div className="mt-0.5 flex gap-1.5">
         <Button variant="ghost" size="sm" block onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" size="sm" block onClick={handleCreate} loading={saving}>Create</Button>
+        <Button variant="primary" size="sm" block onClick={() => { void handleCreate() }} loading={saving}>Add</Button>
       </div>
     </div>
   )

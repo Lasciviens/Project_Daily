@@ -50,7 +50,9 @@ Last 28 days: 26 taken · 1 skipped · 1 missed
 - **Pause**: from a day until a day or until resumed; paused days have no doses and no reminders. Resume (the card's or the popup's) ends the pause.
 - **Delete** asks, deletes (the dose states go with it; taken doses stay in the diary as plain lines) and offers Undo, which also links them again.
 
-**The dose sheet** (`supplement-dose`): Taken now · Taken earlier at [HH:MM] · Skip today · Snooze 1h — or, opened for a day, every open dose with Take / Skip / Snooze and Take all.
+**The dose sheet** (`supplement-dose`): Taken now · Taken earlier at [HH:MM] · Skip · Snooze 1h — or, opened for a day, every open dose with Take / Skip / Snooze and Take all.
+
+**A dose's ⋯** (26.12.2026): Edit schedule first, then what this dose offers (Take now · Snooze 1h · Skip · Taken at another time · Undo skip · Pause), and **Not taken** last, red under a line, since it takes the diary line away: "Remove “Creatine 08:00” from the diary?" with Undo. The popup asks before it closes on something typed, says what is missing in its footer once Add / Save is tapped, and a new schedule opens with the cursor in its name (its list opens when you type, never over the form by itself).
 
 ## Reminders (iPhone)
 
