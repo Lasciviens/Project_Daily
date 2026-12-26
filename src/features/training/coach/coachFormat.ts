@@ -27,7 +27,7 @@ import type { CoachBalance } from './coachModel'
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface CoachSetLine { title: string; sets: string }
-export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; workingSets: number; exercises: CoachSetLine[] }
+export interface CoachSession { workoutId: string; date: string; title: string | null; routineId: string | null; workingSets: number; /** The short version of its routine (249): fewer sets on purpose. */ short?: boolean; exercises: CoachSetLine[] }
 export interface CoachMuscleDose { slug: string; sets: number; restriction: 'avoid' | 'limit' | null }
 export interface CoachDay { date: string; value: number }
 export interface CoachSleepNight { date: string; total: number; deep: number; rem: number }
@@ -128,10 +128,10 @@ export function formatPtSnapshot(d: CoachData): string {
     lines.push('WORKOUTS: none logged.')
   } else {
     const prevByTitle = new Map<string, string>()
-    for (const s of d.sessions.slice(1)) for (const ex of s.exercises) if (!prevByTitle.has(ex.title)) prevByTitle.set(ex.title, ex.sets)
-    lines.push(`LATEST WORKOUT (${latest.date === d.today ? 'TODAY' : latest.date}): ${latest.title ?? 'Workout'}`)
+    for (const s of d.sessions.slice(1)) if (!s.short) for (const ex of s.exercises) if (!prevByTitle.has(ex.title)) prevByTitle.set(ex.title, ex.sets)
+    lines.push(`LATEST WORKOUT (${latest.date === d.today ? 'TODAY' : latest.date}): ${latest.title ?? 'Workout'}${latest.short ? ' (short version: fewer sets on purpose)' : ''}`)
     for (const ex of latest.exercises) {
-      const prev = prevByTitle.get(ex.title)
+      const prev = latest.short ? undefined : prevByTitle.get(ex.title)
       lines.push(`  ${ex.title}: ${ex.sets}${prev ? ` (previous: ${prev})` : ''}`)
     }
     lines.push(`Recent workout days: ${d.sessions.slice(0, 4).map(s => s.date).join(', ')}`)
@@ -263,7 +263,7 @@ export function buildCoachJson(d: CoachData, windowDays: number): Record<string,
     }))
   }
 
-  ctx.workouts = d.sessions.filter(s => s.date >= from).map(s => ({ d: s.date, t: s.title, ex: s.exercises.map(e => ({ n: e.title, s: e.sets })) }))
+  ctx.workouts = d.sessions.filter(s => s.date >= from).map(s => ({ d: s.date, t: s.title, ...(s.short ? { short: true } : {}), ex: s.exercises.map(e => ({ n: e.title, s: e.sets })) }))
   ctx.routines = d.routines.map(r => ({
     id: r.id,
     t:  r.title,

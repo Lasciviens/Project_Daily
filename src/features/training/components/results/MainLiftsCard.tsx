@@ -6,6 +6,7 @@ import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useTrainingHistory } from '../../hooks/useTrainingProgress'
 import { useProgressDataContext } from '../../progress/progressDataContext'
 import { ExerciseTrendChart } from '../../progress/ExerciseTrendChart'
+import { judgedSets } from '../../progressAggregate'
 import { FailedRead } from './FailedRead'
 import { MAIN_LIFT_WEEKS, mainLiftIds, mainLifts, type Arrow, type E1rmTrend, type MainLift, type RepsTrend } from '../../plan/results'
 
@@ -90,7 +91,7 @@ export function MainLiftsCard() {
   const { data: history, isLoading, isError } = useTrainingHistory()
   const lifts = useMemo(() => {
     if (!history) return []
-    return mainLifts(history.sets, history.templates, mainLiftIds(activeRoutines), today, id => titleById.get(id))
+    return mainLifts(judgedSets(history.sets), history.templates, mainLiftIds(activeRoutines), today, id => titleById.get(id))
   }, [history, activeRoutines, titleById, today])
 
   if ((isLoading && !isError) || loadingProgress) return <Skeleton rounded="rounded-card" className="h-48" />

@@ -194,7 +194,7 @@ Owner, 27.11.2026: "make this page more understandable … Scientific results ba
 
 ## The gym and the app agree (25.12.2026)
 
-Owner, 25.12.2026: "After that continue to improv training. Deep research articles and professional gym/training track apps to get inspired and add new or update features". The research (apps and coaching platforms, new studies, adherence and feedback, Hevy's and Apple's data) found that the progression rules hold, and that the app's next weights never reached Hevy, where the owner logs. From a plan of five parts in pictures the owner picked two: "Go for 1 and 3". Not picked: a short version of a session, a review every eight weeks, and changing the sleep advice, the trend arrows and the easy-week cue.
+Owner, 25.12.2026: "After that continue to improv training. Deep research articles and professional gym/training track apps to get inspired and add new or update features". The research (apps and coaching platforms, new studies, adherence and feedback, Hevy's and Apple's data) found that the progression rules hold, and that the app's next weights never reached Hevy, where the owner logs. From a plan of five parts in pictures the owner picked two: "Go for 1 and 3". The other three came a day later ("Do rest as well"): the short version and the review every eight weeks below, and "More honest advice".
 
 - **Today** says what is different. After the session (its day and time, and how long the routine usually takes: the middle of its last six workouts, `plan/sessionRows.usualMinutes`, nothing under three) come the exercises in groups: **N changes** (the engine's Add weight and Step back, with the new weight and the reason from the last session's own numbers), **Same as last time**, and **As the routine plans it** (no target yet). Each keeps its number in the routine. A row that is not ordinary training says so in one sentence (`stayNote`), or shows the engine's alert. The explanation stands once, not on every card. Under them, on a phone: This week, recovery (one line while nothing needs a sentence), the muscle watch, Heads-up. The day a routine was done, a line on top opens that workout.
 - **One list** (`session/PlannedExerciseRows`): Today and the planned session's popup render the same component; Today's own exercise card is gone.
@@ -204,6 +204,16 @@ Owner, 25.12.2026: "After that continue to improv training. Deep research articl
 - **The bar on a phone** is the six tabs in one row, on every tab the same (owner, 03.11.2026: "should not be reshaped, moved, resized when changing tabs"). Log and Library carry their views and Sync on top of their own content there; the other four tabs have no Sync button on a phone.
 - Checks: `verify-hevy-targets` (the server's part as it stands), `verify-session-rows` (with the real engine).
 - **Not tested: Hevy itself.** Whether a started workout shows the routine's weights or the last ones depends on a setting in the Hevy app, and what the watch shows is not documented. The owner tries it on one routine first.
+
+## A short version of a session (26.12.2026)
+
+Owner, 26.12.2026: "Do rest as well", after "Go for 1 and 3" on 25.12.2026. Beside Send to Hevy on Today and in a planned session (also opened from Daily), when there is something to make shorter (`plan/shortSession.ts`, `session/ShortVersion`, `hevy-api` `send_short`, migration 249). The sheet shows the same weights with fewer sets and about how long it takes; its button puts it into Hevy as a routine of its own, "Lower B · short", written over each time. The real routine is only read.
+
+- **What stays** (S33; the counts are the app's choice): the first exercise 2 sets; the next two compound ones 2, the rest 1; an isolation exercise 1, unless its main muscle already has 10 hard sets in the last 7 days or the session keeps 4 exercises. Never more sets than planned, never a lower weight; the first sets are the ones kept. An exercise twice in the routine is left out, and the sheet says so.
+- **Compound or isolation** is read from Hevy's muscle groups: muscles at two joints or more. Hevy's lists are uneven, so a hip thrust that names only the hamstrings counts as isolation; the cost is one set, never a wrong weight.
+- **Time:** 8 minutes to get going, then the routine's usual length by the share of sets kept; without a usual length the sheet says "6 of 12 sets".
+- **Done:** the workout counts as its real routine's session (the database reads it so), in the week, the volume and the days since a muscle. The progress engine, "Last time", the charts, the trends, the usual length and "next time" leave it out (`judgedSets`); its popup says so in one line, and the coach reads it as a short version, not as a drop.
+- Checks: `verify-short-session`, `verify-db-short-sessions`. **Not tested: Hevy itself**, above all whether a workout started from the short routine names it (`routine_id`).
 
 ## More honest advice (26.12.2026)
 

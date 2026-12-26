@@ -251,6 +251,21 @@ console.log('\n8 · Push:pull balance — the same numbers the app shows (plan/m
   check('PT prompt documents BALANCE (snapshot contract)', PT_SYSTEM_PROMPT.includes('- IMBALANCE:') && PT_SYSTEM_PROMPT.includes('never compute a ratio of your own'))
 }
 
+console.log('\n8b · A short version of a session (249)')
+{
+  const { sessionsFromHistory } = require('../src/features/training/coach/coachModel')
+  const row = (workout_id, date, i, extra = {}) => ({ workout_id, date, workout_title: 'Push', routine_id: 'r1', exercise_template_id: 'bench', set_type: 'normal', set_index: i, weight_kg: 60, reps: 10, ...extra })
+  const full = d => [0, 1, 2].map(i => row(`w${d}`, d, i))
+  const sessions = sets => sessionsFromHistory({ sets, templates: [{ id: 'bench', title: 'Bench Press', type: 'weight_reps' }] })
+  const progress = computeProgressModel({ ...base, currentProgram: [{ routine_id: 'r1' }] })
+  const text = sets => formatPtSnapshot({ today: '2026-09-23', profile: null, limitations: [], progress, routines: base.routines, sessions: sessions(sets), sessionsThisWeek: 0, weeklyMuscleSets: [], sleep: [], steps: [], activeKcal: [], bodyweight: [] })
+  const shortLast = text([...full('2026-09-18'), row('s', '2026-09-22', 0, { is_short: true })])
+  check('the latest workout says it was a short version, and is not set against the one before', /LATEST WORKOUT \(2026-09-22\): Push \(short version: fewer sets on purpose\)/.test(shortLast) && !/previous:/.test(shortLast), shortLast.split('\n').filter(l => /WORKOUT|Bench/.test(l)))
+  const fullLast = text([...full('2026-09-15'), row('s', '2026-09-18', 0, { is_short: true }), ...full('2026-09-22')])
+  check('a full one is set against the last full one, not the short one between', /\(previous: 3×/.test(fullLast) && !/short version/.test(fullLast), fullLast.split('\n').filter(l => /WORKOUT|Bench/.test(l)))
+  check('the job knows the words', PT_SYSTEM_PROMPT.includes('marked "short version" had fewer sets on purpose'))
+}
+
 console.log('\n9 · The PT assessment\'s verdicts (coachFacts.ts: code decides, the model explains)')
 {
   const progress = computeProgressModel({ ...base, currentProgram: [{ routine_id: 'r1' }] })
