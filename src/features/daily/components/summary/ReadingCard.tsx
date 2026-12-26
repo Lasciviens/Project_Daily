@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, Flame, Timer } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
@@ -44,7 +44,7 @@ export function ReadingCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>}
-      line={events.isLoading || booksLoading ? LINE_LOADING : !events.data ? LINE_FAILED : books.length === 0 && events.data.length === 0 ? 'No books yet' : <>
+      line={events.isLoading || booksLoading ? <LineLoading /> : !events.data ? LINE_FAILED : books.length === 0 && events.data.length === 0 ? 'No books yet' : <>
         {unknown ? 'Not synced yet' : <><Fig>{formatDurationMinutes(minutes)}</Fig> of {formatDurationMinutes(goal)}</>} · <Fig>{streak.current}</Fig> {streak.current === 1 ? 'day' : 'days'} in a row
       </>}>
       {books.length === 0 && !events.data?.length ? (

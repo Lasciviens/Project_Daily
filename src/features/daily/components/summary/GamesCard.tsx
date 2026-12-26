@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CalendarPlus, Gamepad2 } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading } from './cellKit'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
@@ -22,7 +22,7 @@ export function GamesCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<Gamepad2 />} title="Play next" action={<HeadingLink to="/games">Queue</HeadingLink>}
-      line={isLoading ? LINE_LOADING : top[0] ? <Fig>{top[0].title}</Fig> : isError ? LINE_FAILED : 'Queue is empty'}>
+      line={isLoading ? <LineLoading /> : top[0] ? <Fig>{top[0].title}</Fig> : isError ? LINE_FAILED : 'Queue is empty'}>
       {last && <Truncate as="p" className="-mt-1 text-meta tabular-nums text-fg-muted">Last played {formatDate(last.last_played_at)} · {last.title}</Truncate>}
 
       {isError ? <FailedRead what="your games" /> : top.length === 0 ? (

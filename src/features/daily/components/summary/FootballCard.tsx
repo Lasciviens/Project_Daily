@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, History, ListOrdered, Radio, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { TonePill, Truncate, cx, type Tone } from '../../../../shared/ui'
 import { PagedStrip } from '../../../../shared/ui/ScrollPager'
@@ -106,7 +106,7 @@ function TeamLine({ team, waiting, failed }: { team: FavouriteTeamGlance; waitin
   const { live, next } = team
   if (live) return <><Fig>{live.score}</Fig> {live.home ? 'v' : 'at'} {live.opponent}</>
   if (next) return <><Fig>{next.home ? 'v' : 'at'} {next.opponent}</Fig> · {formatWeekdayDate(next.day)}</>
-  if (waiting) return LINE_LOADING
+  if (waiting) return <LineLoading />
   if (team.position != null) return <><Fig>{ordinal(team.position)}</Fig>{team.leagueName ? ` · ${team.leagueName}` : ''}</>
   return failed ? LINE_FAILED : 'No match coming up'
 }
@@ -119,7 +119,7 @@ export function FootballCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<Trophy />} title="Football" action={<HeadingLink to="/football">Football</HeadingLink>}
-      line={team ? <TeamLine team={team} waiting={g.isLoading} failed={g.failed.includes(team.name)} /> : g.isLoading ? LINE_LOADING : g.isError ? LINE_FAILED : 'No team starred'}>
+      line={team ? <TeamLine team={team} waiting={g.isLoading} failed={g.failed.includes(team.name)} /> : g.isLoading ? <LineLoading /> : g.isError ? LINE_FAILED : 'No team starred'}>
       {g.isLoading && !team ? <StatEmpty loading /> : !team ? (
         <Link to="/football" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           Star a team on the Football page to see it here

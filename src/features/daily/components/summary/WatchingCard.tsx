@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, Clapperboard, Clock, Shuffle, Tv } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { IconButton, Truncate } from '../../../../shared/ui'
@@ -82,7 +82,7 @@ export function WatchingCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<Clapperboard />} title="Watching" action={<HeadingLink to="/media">Media</HeadingLink>}
-      line={g.loading ? LINE_LOADING : week.minutes > 0 ? <><Fig>{aboutMinutes(week.minutes)}</Fig> in 7 days</> : g.failed ? LINE_FAILED : 'Nothing in 7 days'}>
+      line={g.loading ? <LineLoading /> : week.minutes > 0 ? <><Fig>{aboutMinutes(week.minutes)}</Fig> in 7 days</> : g.failed ? LINE_FAILED : 'Nothing in 7 days'}>
       {g.failed && !g.loading && g.last30.length === 0 && (
         <FailedRead what="what you watched" />
       )}

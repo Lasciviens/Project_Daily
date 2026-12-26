@@ -122,7 +122,7 @@ eq(G.pickBySeed(['a', 'b', 'c'], '2026-10-26:0:film'), G.pickBySeed(['a', 'b', '
   const phone = src.slice(src.indexOf('if (phone) return ('), src.indexOf('return (', src.indexOf('if (phone) return (') + 30))
   eq((phone.match(/<(?:TrainingBand|FoodBand|WatchingCard|FootballCard|HealthCard|ReadingCard|GamesCard|ShopCard) date=\{dateStr\} \/>/g) || []).length, 8, 'the phone\'s pane has a line for each of the eight')
   const all = ['TrainingBand', 'FoodBand', 'WatchingCard', 'FootballCard', 'HealthCard', 'ReadingCard', 'GamesCard', 'ShopCard'].map(f => [f, fs.readFileSync(path.join(cardsDir, `${f}.tsx`), 'utf8')])
-  eq(all.filter(([, s]) => !/\bline=\{/.test(s) || !/LINE_LOADING/.test(s) || !/LINE_FAILED/.test(s)).map(([f]) => f), [], 'every card\'s line says when it is loading and when it couldn\'t be read — never a zero nobody read')
+  eq(all.filter(([, s]) => !/\bline=\{/.test(s) || !/<LineLoading \/>/.test(s) || !/LINE_FAILED/.test(s)).map(([f]) => f), [], 'every card\'s line says when it is loading and when it couldn\'t be read — never a zero nobody read')
   eq(/if \(phone\) return <LineCell/.test(kit) && /\{open && action\}/.test(kit) && /\{open && <div id=\{id\}/.test(kit) && !/remember|localStorage/.test(kit), true, 'a tap opens the whole card in place with its link; nothing opened is remembered')
   // Owner, 27.11.2026: "THIS WEEK 2 of 4" showed another week — on another day the box still said "This week", and a
   // keepPreviousData placeholder (the last week's read) was counted while the new week loaded.

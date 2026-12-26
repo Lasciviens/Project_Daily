@@ -15,7 +15,7 @@ interface CellProps {
   title: string
   /** The header's one control on the right: the way to the card's page. */
   action?: ReactNode
-  /** The card's key figures on its one line on a phone (`Fig`); LINE_LOADING while its reads are on the way, LINE_FAILED
+  /** The card's key figures on its one line on a phone (`Fig`); LineLoading while its reads are on the way, LINE_FAILED
    *  when they couldn't be read — never a zero nobody read. */
   line: ReactNode
   children: ReactNode
@@ -61,7 +61,10 @@ export function Fig({ children }: { children: ReactNode }) {
   return <span className="font-semibold text-fg">{children}</span>
 }
 
-export const LINE_LOADING = <span className="flex h-5 items-center justify-end"><Skeleton className="h-3 w-24" /></span>
+/** The line's grey shape while the card's reads are on the way. */
+export function LineLoading() {
+  return <span className="flex h-5 items-center justify-end"><Skeleton className="h-3 w-24" /></span>
+}
 export const LINE_FAILED = 'Couldn\'t load'
 
 // ─────────────────────────────────────────────────────────────────────────────

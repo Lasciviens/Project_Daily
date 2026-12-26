@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Beef, Droplet, Flame, Nut, UtensilsCrossed, Wheat } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { FoodDayPopup } from './FoodDayPopup'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -47,7 +47,7 @@ export function FoodBand({ date }: { date: string }) {
           Details
         </button>
       }
-      line={loading || !isLoaded ? LINE_LOADING : !nut.data ? LINE_FAILED
+      line={loading || !isLoaded ? <LineLoading /> : !nut.data ? LINE_FAILED
         : <><Fig>{num(totals.calories)}</Fig> / {num(goal.kcal)} kcal · <Fig>{totals.protein_g} g</Fig> protein</>}>
       {nut.isError && <p className="text-meta text-fg-muted">Couldn't load the day's food — the numbers below may be missing some of it.</p>}
       <div className="@container">

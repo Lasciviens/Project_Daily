@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarDays, Dumbbell, Flame, Plus, Target, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
@@ -116,7 +116,7 @@ export function TrainingBand({ date }: { date: string }) {
 
   // The phone's line: the day's session, then its week's count (the strip's own).
   const time = open && planStartHHMM(open.plan)
-  const line = loading || plans.isLoading || weekView.isLoading ? LINE_LOADING
+  const line = loading || plans.isLoading || weekView.isLoading ? <LineLoading />
     : (workouts.isError && !workouts.data) || plans.isError || weekView.isError ? LINE_FAILED : <>
       <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session ? ' done' : time ? ` ${time}` : ''}
       {' · '}<Fig>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</Fig>{planned > 0 ? '' : week.sessions === 1 ? ' session' : ' sessions'}{monday === mondayOf(today) ? ' this week' : ' that week'}
