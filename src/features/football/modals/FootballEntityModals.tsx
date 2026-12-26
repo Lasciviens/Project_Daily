@@ -5,13 +5,15 @@ import { useState, type ReactNode } from 'react'
 import { PlannedChip } from '../../items/components/LinkedPlanChips'
 import { useOpenPlan } from '../../items/usePlanThis'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
-import { ArrowDown, ArrowUp, CalendarCheck, CalendarPlus, ChevronDown, ExternalLink, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarCheck, CalendarPlus, ChevronDown, ExternalLink } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useEntityModal } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { ListSearch } from '../../../shared/components/ListBar'
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue'
-import { Button, MetaLine, SectionLabel, SkeletonText, TonePill, Truncate, cx, type Tone } from '../../../shared/ui'
+import { Button, EmptyLine, MetaLine, SectionLabel, SkeletonText, TonePill, Truncate, cx, type Tone } from '../../../shared/ui'
 import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { isLeagueSlug, isTeamId } from '../api/espnApi'
 import { osloParts, outcomeFor, squadGroups, type FbSearchHit, type FbSide } from '../footballModel'
@@ -50,18 +52,11 @@ export function FootballFollowModal({ onClose }: EntityModalProps<'football-foll
   return (
     <ModalShell onClose={onClose} title="Follow a team or tournament" size="md">
       <div className="flex flex-col gap-3">
-        <label className="relative block max-w-md">
-          <span className="sr-only">Search teams and tournaments</span>
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-          <input
-            autoFocus value={text} onChange={e => setText(e.target.value)} maxLength={60}
-            placeholder="Galatasaray, Premier League, Euro…" className="input pl-9"
-          />
-        </label>
+        <ListSearch autoFocus slash={false} name="football-search" label="Search teams and tournaments" placeholder="Galatasaray, Premier League, Euro…" value={text} onChange={t => setText(t.slice(0, 60))} className="w-full max-w-md" />
         <SectionLabel>{searching ? 'Results' : 'Suggestions'}</SectionLabel>
         {searching && search.isLoading ? <SkeletonText lines={4} />
-          : searching && search.isError ? <p className="text-body text-fg-muted">ESPN didn't answer. <button type="button" className="font-semibold text-accent-600" onClick={() => { void search.refetch() }}>Try again</button></p>
-          : hits.length === 0 ? <p className="text-body text-fg-muted">No team or tournament called "{query}".</p>
+          : searching && search.isError ? <FailedRead what="the results" title="ESPN didn't answer." onRetry={() => { void search.refetch() }} retrying={search.isFetching} />
+          : hits.length === 0 ? <EmptyLine>No team or tournament called "{query}".</EmptyLine>
           : (
             <ul className="-mx-1 flex flex-col">
               {hits.map(h => {
@@ -178,8 +173,8 @@ function TeamBody({ teamId, name, logo, squadLeague, espnUrl }: { teamId: string
       <section className="flex flex-col gap-2">
         <SectionLabel>Squad</SectionLabel>
         {roster.isLoading ? <SkeletonText lines={6} />
-          : roster.isError ? <p className="text-body text-fg-muted">The squad couldn't be read from ESPN.</p>
-          : !roster.data?.length ? <p className="text-body text-fg-muted">ESPN has no squad for this club.</p>
+          : roster.isError ? <FailedRead what="the squad" onRetry={() => { void roster.refetch() }} retrying={roster.isFetching} />
+          : !roster.data?.length ? <EmptyLine>ESPN has no squad for this club.</EmptyLine>
           : squadGroups(roster.data).map(g => (
             <div key={g.group} className="flex flex-col">
               <h3 className="px-1 text-meta font-semibold text-fg-muted">{g.group}</h3>

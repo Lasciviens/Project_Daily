@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Button, SectionLabel, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { SectionLabel, ShowAll, Skeleton, Truncate } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import type { FbMatch } from '../footballModel'
 import { byDayAndLeague, dayLabel, type LeagueGroup } from '../footballView'
@@ -35,8 +34,8 @@ export function MatchListSkeleton({ rem, rows = 3 }: { rem: number; rows?: numbe
 /**
  * Matches by day ("Today", "Wed 21.10.2026") and, inside a day, by
  * competition. A followed team's match always shows; the rest of a busy
- * competition folds into "Champions League · 8 more", opened in place
- * (footballView.byDayAndLeague). The first `days` days show; "Show all" opens
+ * competition folds behind "All · 9", opened in place
+ * (footballView.byDayAndLeague). The first `days` days show; "All · 12" opens
  * the rest.
  */
 export function MatchList({ matches, planned, featured, keep = 3, days = 6 }: {
@@ -60,11 +59,7 @@ export function MatchList({ matches, planned, featured, keep = 3, days = 6 }: {
           {day.leagues.map(g => <Competition key={g.league} group={g} planned={planned} />)}
         </section>
       ))}
-      {grouped.length > days && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(v => !v)} tip={all ? 'Fewer — show fewer days' : `All — show all ${grouped.length} days`}>
-          {all ? 'Fewer' : `All · ${grouped.length}`}
-        </Button>
-      )}
+      {grouped.length > days && <ShowAll open={all} onToggle={() => setAll(v => !v)} total={grouped.length} what="days" className="self-start" />}
     </div>
   )
 }
@@ -76,15 +71,7 @@ function Competition({ group, planned }: { group: LeagueGroup; planned: Readonly
     <div className="flex flex-col">
       <SectionLabel className="px-3 pt-1"><Truncate>{group.name}</Truncate></SectionLabel>
       {rows.map(m => <MatchRow key={m.id} match={m} planned={planned.has(m.id)} />)}
-      {group.more.length > 0 && (
-        <button
-          type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
-          className="row row-interactive w-full justify-center gap-1 text-meta font-medium text-fg-muted"
-        >
-          <Truncate>{open ? 'Fewer' : `${group.more.length} more`}</Truncate>
-          <ChevronDown aria-hidden className={cx('h-3.5 w-3.5 shrink-0 transition-transform', open && 'rotate-180')} />
-        </button>
-      )}
+      {group.more.length > 0 && <ShowAll open={open} onToggle={() => setOpen(v => !v)} total={group.matches.length + group.more.length} what="matches" className="self-start" />}
     </div>
   )
 }
