@@ -1,6 +1,6 @@
 import { signOut } from '../security/supabaseClient'
 import { entityModal } from '../shared/modals'
-import { settleOutbox } from '../shared/outbox/outbox'
+import { settleOutbox } from '../shared/outbox/door'
 import { changes } from '../shared/outbox/rules'
 
 /** The Sign out of every menu: what still waits on this device is sent first; when it can't be, the owner decides. */

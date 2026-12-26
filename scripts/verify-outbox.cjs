@@ -66,10 +66,11 @@ const stand = {
   },
 }
 const load = Module._load
-Module._load = function (req, parent, ...rest) { return parent?.filename?.endsWith(path.join('outbox', 'outbox.ts')) && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
+Module._load = function (req, parent, ...rest) { return /outbox[\\/](outbox|door)\.ts$/.test(parent?.filename ?? '') && stand[req] ? stand[req] : load.call(this, req, parent, ...rest) }
 const engineFile = require.resolve('../src/shared/outbox/outbox.ts')
 /** The app closed and opened again: everything in memory is gone, the device and the server stay. */
-const fresh = () => { delete require.cache[engineFile]; for (const k in listeners) delete listeners[k]; timers.length = 0; return require('../src/shared/outbox/outbox.ts') }
+const doorFile = require.resolve('../src/shared/outbox/door.ts')
+const fresh = () => { delete require.cache[engineFile]; delete require.cache[doorFile]; for (const k in listeners) delete listeners[k]; timers.length = 0; const door = require('../src/shared/outbox/door.ts'); return { ...require('../src/shared/outbox/outbox.ts'), WAITING: door.WAITING, outboxState: door.outboxState } }
 const shown = []
 const write = {
   name: 'tick', read: raw => { const v = R.fieldsOf(raw, ['thing', 'on']); return v && typeof v.thing === 'string' && typeof v.on === 'boolean' ? { thing: v.thing, on: v.on } : null },
@@ -152,7 +153,8 @@ const tap = n => ({ id: id(n), at: at(n) })
   check('signed out, nothing is written down', await E.sendOrKeep(write, { thing: 'k', on: true }, tap(17)) === 'k' && device.size === 0)
 
   console.log('5. How the app uses it')
-  const list = src('src/app/keptWrites.ts'), entries = [...list.matchAll(/^ {2}(\w+): \(\) => import\('([^']+)'\)\.then\(m => m\.(\w+)\)/gm)]
+  const list = src('src/app/keptWrites.ts'), entries = [...list.matchAll(/^ {2}(\w+): \(\) => (?:import\('([^']+)'\)\.then\(m => m\.(\w+)\)|Promise\.resolve\((\w+)\))/gm)]
+    .map(([all, name, file, what, here]) => (here ? [all, name, new RegExp(`import \\{ ${here} \\} from '([^']+)'`).exec(list)?.[1] ?? '', here] : [all, name, file, what]))
   check(`every line of the list is a kept write (${entries.length})`, entries.length > 3 && entries.length === [...list.matchAll(/^ {2}\w+: /gm)].length)
   for (const [, name, file, what] of entries) {
     const text = src(`src/${file.replace('../', '')}.ts`), from = text.indexOf(`export const ${what}: KeptWrite<`), body = text.slice(from, text.indexOf('\n}\n', from))
@@ -161,6 +163,7 @@ const tap = n => ({ id: id(n), at: at(n) })
   check('sign-out clears it, and the button asks first when something is left', /forgetOutbox\(\)/.test(src('src/security/accountState.ts')) && /settleOutbox\(\)/.test(src('src/app/askSignOut.ts'))
     && ['src/shared/components/SettingsMenu.tsx', 'src/app/shell/MoreSheet.tsx'].every(f => /askSignOut\(\)/.test(src(f)) && !/[^k]SignOut\(\)|\bsignOut\(/.test(src(f))))
   check('it starts after the kept answers and before the reads', /startQueryPersistence\(queryClient\)[\s\S]{0,200}startOutbox\(queryClient, KEPT_WRITES\)[\s\S]{0,60}answersIn = true/.test(src('src/app/queryClient.ts')))
+  check('its engine is not in the first download: only its door imports it, and only when it is needed', !['src/shared/outbox/index.ts', 'src/shared/outbox/useKeptWrite.ts', 'src/shared/components/OfflineBanner.tsx', 'src/security/accountState.ts', 'src/app/askSignOut.ts', 'src/app/queryClient.ts'].some(f => /from '[^']*outbox\/outbox'|from '\.\/outbox'/.test(src(f))) && !/^import (?!type).*'\.\/outbox'/m.test(src('src/shared/outbox/door.ts')))
   check('nothing of it is stored outside its own database but a mark that says "maybe something"', !/localStorage\.setItem\((?!MARK, '1')/.test(src('src/shared/outbox/store.ts')))
 
   console.log(`\n${passed} passed, ${failed} failed`)

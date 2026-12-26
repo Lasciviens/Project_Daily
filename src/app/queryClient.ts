@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { STALE } from '../shared/query'
-import { startOutbox } from '../shared/outbox/outbox'
+import { startOutbox } from '../shared/outbox/door'
 import { startQueryPersistence } from '../shared/query/persist'
 import { KEPT_WRITES } from './keptWrites'
 

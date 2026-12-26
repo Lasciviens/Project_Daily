@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useMutationState } from '@tanstack/react-query'
-import { outboxState, watchOutbox } from '../outbox/outbox'
+import { outboxState, watchOutbox } from '../outbox/door'
 import { lineOf, type Line } from '../outbox/rules'
 import { cx } from '../ui'
 

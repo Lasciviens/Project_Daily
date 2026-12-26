@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../hooks/useMutationWithFeedback'
-import { sendOrKeep, WAITING, type KeptWrite } from './outbox'
+import { sendOrKeep, WAITING, type KeptWrite } from './door'
 import type { Tap } from './rules'
 
 type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)

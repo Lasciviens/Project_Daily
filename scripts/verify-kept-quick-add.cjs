@@ -20,7 +20,7 @@ const K = require('../src/features/items/keptQuickAdd.ts')
 const { isUnsent } = require('../src/features/items/unsentItems.ts')
 const { itemFromQuickAdd } = require('../src/features/items/sheetRules.ts')
 const { parseQuickAdd } = require('../src/features/items/quickAdd.ts')
-const { notReached } = require('../src/shared/outbox/rules.ts')
+const { isNotYet, notReached } = require('../src/shared/outbox/rules.ts')
 const write = K.keptQuickAdd
 const typed = (text, day = '2026-12-26', google = false, apple = false, domain = 'personal') => itemFromQuickAdd(text, parseQuickAdd(text, day), day, google, apple, domain)
 const tap = { id: 'aaaaaaaa-0000-4000-8000-000000000001', at: '2026-12-26T22:50:00.000Z' }
@@ -79,7 +79,7 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
   answer = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.app_save_item_once' } })
   check('a database without 251, asked just now: nothing written, and the plain save takes over', await write.send(good, tap) === null && said.length === 0 && /if \(tap && await kept\.mutateAsync\(tap\) !== null\) return true[\s\S]{0,140}await save\.mutateAsync\(input\)/.test(src('src/features/items/useQuickAdd.ts')))
   const waits = await write.send(write.read(good), tap).then(() => null, e => e), again = await write.send(write.read(good), tap).then(() => null, e => e)
-  check('…and for a kept one it goes on waiting, said once — never the plain save, which would make a second item', notReached(waits) && notReached(again) && said.length === 1 && /migration 251/.test(said[0])
+  check('…and for a kept one it goes on waiting, said once — never the plain save, which would make a second item', isNotYet(waits) && isNotYet(again) && said.length === 1 && /migration 251/.test(said[0])
     && calls.every(c => c.fn === 'app_save_item_once') && !/\bsaveItem\b|'app_save_item'/.test(src('src/features/items/keptQuickAdd.ts')))
 
   console.log('5. Every quick add, every action on a row that waits')

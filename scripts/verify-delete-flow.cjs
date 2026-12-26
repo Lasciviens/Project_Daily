@@ -238,8 +238,8 @@ const tick = () => new Promise(r => setTimeout(r, 0))
       // with one button, and its tap is Done on.
       const fs = require('fs')
       const src = f => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8')
-      const todos = src('src/features/todo/hooks/useTodos.ts')
-      const items = src('src/features/items/useItems.ts')
+      const todos = src('src/features/todo/hooks/useTodos.ts') + src('src/features/todo/hooks/keptTaskWrites.ts')
+      const items = src('src/features/items/useItems.ts') + src('src/features/items/keptRepeatDay.ts')
       const actions = src('src/features/todo/hooks/useTaskActions.ts')
       ok(/lateTickDay\(r\.task, plainOwnDay\(r\.task, slot\), todayStr\(\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\), lateTickStep\(day, \(\) => \{ void doneOn\.setDoneOn\(r\.task, day\) \}\)\)/.test(todos),
         'late tick: a task\'s tick keeps its words and adds the day; its tap is Done on')

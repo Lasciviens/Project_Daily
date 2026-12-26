@@ -1,4 +1,5 @@
-import type { KeptWrites } from '../shared/outbox'
+import { keptToggle } from '../features/todo/hooks/keptTaskWrites'
+import type { KeptWrites } from '../shared/outbox/door'
 
 /**
  * The taps that are never lost (shared/outbox): sent later when there is no connection, also after the app was closed.
@@ -6,7 +7,7 @@ import type { KeptWrites } from '../shared/outbox'
  * read field by field (KeptWrite.read) — verify-outbox checks the list.
  */
 export const KEPT_WRITES: KeptWrites = {
-  toggle_task: () => import('../features/todo/hooks/keptTaskWrites').then(m => m.keptToggle),
+  toggle_task: () => Promise.resolve(keptToggle),
   shop_tick: () => import('../features/shop/keptShopWrites').then(m => m.keptShopTick),
   shop_quick_add: () => import('../features/shop/keptShopWrites').then(m => m.keptQuickAdd),
   quick_add_item: () => import('../features/items/keptQuickAdd').then(m => m.keptQuickAdd),

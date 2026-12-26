@@ -3,9 +3,12 @@ import { toast } from '../../app/store'
 import { storedSessionUserId } from '../../security/storedSession'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
 import { logError } from '../utils/logError'
+import { say, WAITING, type AnyWrite, type KeptWrite, type KeptWrites, type OutboxState } from './door'
 import { inTapOrder, isNotYet, notReached, readWaiting, RETRY_MS, SEND_MS, tooOld, type Tap, type Waiting } from './rules'
 import { dropAllTaps, dropTap, holdsTap, mayHoldTaps, putTap, readTaps } from './store'
 
+// The outbox's engine, loaded through its door (door.ts).
+//
 // The outbox (owner, 26.12.2026: "Go 1", the lead's "Changes you make without a connection should never get lost"). A tap
 // that can't reach the server is written down on this device, stays on screen as done, and is sent in the order of the
 // taps once there is a connection again — also when the app was closed in between. Before, it only waited in the open app's
@@ -17,30 +20,6 @@ import { dropAllTaps, dropTap, holdsTap, mayHoldTaps, putTap, readTaps } from '.
 //   fields that write knows. It is sent with the session of the moment; the database decides as for any other call.
 // - Sign-out deletes them (accountState.ts); the sign-out itself first tries to send them and asks when some are left.
 // - The server's own no is final: the tap goes, the screen shows the truth, and the app says which one it was.
-
-export interface KeptWrite<V extends object, A = unknown> {
-  /** Its name in the list and in the log: a mutation's `action`. */
-  name: string
-  /** The input as this write knows it, or null — nothing else is ever sent. */
-  read(raw: unknown): V | null
-  /** The thing it is about, in a word or two: "Milk", "300 ml water". */
-  label(v: V): string
-  /** Puts it in the cached answers; the same twice shows it once. */
-  show(qc: QueryClient, v: V, tap: Tap): void
-  /** Sends it. The same twice counts once. */
-  send(v: V, tap: Tap): Promise<A>
-  /** What follows a stored write whoever sent it: Google Tasks, Apple Calendar, Trakt. */
-  after?(qc: QueryClient, answer: A, v: V): void
-  invalidates: readonly (InvalidationGroup | QueryKey)[]
-}
-type AnyWrite = KeptWrite<object>
-/** Every kept write by its name, loaded when one is needed: a start with nothing waiting loads none of them. */
-export type KeptWrites = Readonly<Record<string, () => Promise<AnyWrite>>>
-
-/** What a kept mutation answers while it waits: there is no answer of the database yet. */
-export const WAITING = Symbol('waiting')
-
-export interface OutboxState { kept: number; loose: number; sending: number; saved: number; unreached: boolean }
 
 let client: QueryClient | null = null
 let known: KeptWrites = {}
@@ -55,16 +34,7 @@ const queued = () => list.some(w => !held.has(w.id))
 /** On their way now, with what to write down should the app be closed first. */
 const under = new Map<string, () => void>()
 
-let state: OutboxState = { kept: 0, loose: 0, sending: 0, saved: 0, unreached: false }
-const watchers = new Set<() => void>()
-export const outboxState = (): OutboxState => state
-export const watchOutbox = (w: () => void): (() => void) => { watchers.add(w); return () => { watchers.delete(w) } }
-function tell(next: Partial<OutboxState>): void {
-  const now = { ...state, ...next, kept: list.length - loose.size, loose: loose.size }
-  if ((Object.keys(now) as (keyof OutboxState)[]).every(k => now[k] === state[k])) return
-  state = now
-  watchers.forEach(w => w())
-}
+const tell = (next: Partial<OutboxState>) => say({ ...next, kept: list.length - loose.size, loose: loose.size })
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
@@ -217,13 +187,7 @@ async function takeIn(): Promise<void> {
   tell({})
 }
 
-/** The start never waits longer than this for what the device holds. */
-const TAKE_IN_MS = 500
-
-/**
- * Starts the outbox: called once, after the kept answers are in and before the app's reads open, so a page draws with what
- * waits already done. It sends as soon as there is a connection, when the app comes back to the screen, and now.
- */
+/** Starts it, once (door.ts → startOutbox): it sends now, as soon as there is a connection, and when the app comes back to the screen. */
 export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<void> {
   client = qc
   known = writes
@@ -241,9 +205,7 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<
     asked = true
     queueMicrotask(() => { asked = false; showWaiting() })
   })
-  if (!mayHoldTaps()) return
-  const inTime = new Promise<void>(resolve => { setTimeout(resolve, TAKE_IN_MS) })
-  await Promise.race([takeIn().then(showWaiting, () => undefined), inTime])
+  await takeIn().then(showWaiting, () => undefined)
   if (list.length) void sendWaiting()
 }
 
