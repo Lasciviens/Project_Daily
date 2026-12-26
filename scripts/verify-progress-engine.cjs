@@ -1450,7 +1450,7 @@ console.log('\n== 20. Audit round (2026-09-27) — targets, expectations, trend 
     const dur = planStayTargets([set(1, null, null, 'normal', { durationSeconds: 45 }), set(2, null, null, 'normal', { durationSeconds: 40 })], null, 'duration', DEFAULT_EXPECTATION(null, null, 2))
     check('stay plan for a timed hold: the floor is last time (45/40)', dur.targets.map(t => t.quantity).join('/') === '45/40')
     const durTarget = buildNextTargets(buildCanonicalSessions([row('w1', '2026-09-01', 'plank', 1, null, null, 'normal', { duration_seconds: 45 }), row('w1', '2026-09-01', 'plank', 2, null, null, 'normal', { duration_seconds: 40 })], 'plank')[0], DEFAULT_EXPECTATION(null, null, 2), 'duration', 'HOLD_STEADY', DEFAULT_POLICY, null, null, [])
-    check('a timed hold\'s stretch is +5 s on any set', durTarget && durTarget.nextSession.headline === 'Repeat 45s/40s = good · +5 s on any set = progress.', durTarget && durTarget.nextSession.headline)
+    check('a timed hold\'s stretch is +5s on any set', durTarget && durTarget.nextSession.headline === 'Repeat 45s/40s = good · +5s on any set = progress.', durTarget && durTarget.nextSession.headline)
     const dist = planStayTargets([set(1, null, null, 'normal', { distanceMeters: 400, durationSeconds: 90 })], null, 'distance', DEFAULT_EXPECTATION(null, null, 1))
     check('stay plan for distance is match-or-beat (no fabricated metre step)', dist.code === 'MATCH_OR_BEAT')
   }

@@ -10,6 +10,7 @@ import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, 
 import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../../books/readingAggregate'
 import { BookCover } from '../../../books/components/BookCover'
 import { formatDateTime } from '../../../../shared/utils/dateFormat'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 // Reading on the glance board, in the board's boxes: minutes on the viewed day
 // against the goal, the streak, and the book in hand with the last time it was
@@ -52,8 +53,8 @@ export function ReadingCard({ date }: { date: string }) {
         <>
           <div className="grid grid-cols-2 gap-2">
             <StatBox icon={<Timer aria-hidden />} label={date === today ? 'Today' : 'That day'}>
-              <StatValue tone={!unknown && goal > 0 && minutes >= goal ? 'success' : undefined}>{unknown ? '?' : `${minutes} min`}</StatValue>
-              <StatNote>{unknown ? 'Not synced yet' : `of ${goal} min`}</StatNote>
+              <StatValue tone={!unknown && goal > 0 && minutes >= goal ? 'success' : undefined}>{unknown ? '?' : formatDurationMinutes(minutes)}</StatValue>
+              <StatNote>{unknown ? 'Not synced yet' : `of ${formatDurationMinutes(goal)}`}</StatNote>
             </StatBox>
             <StatBox icon={<Flame aria-hidden />} label="Streak">
               <StatValue tone={streak.current > 0 ? 'star' : undefined}>{streak.current}</StatValue>

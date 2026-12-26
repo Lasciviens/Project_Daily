@@ -97,7 +97,7 @@ check('the program’s order comes from the weeks as planned, not from when a ro
 console.log('One thing to change')
 const falls = n => ({ ...upper(n), ROW: [70, 12, 10, 8] }), s = (sets, o) => review(sets, o).suggestion
 { const a = s(log(falls, lower), { routines: [UPPER({ rest: '90' }), LOWER] })
-  check('1. planned rest under 2 min and the reps fall at one weight: rest 2m', a?.title === 'Bent Over Row: rest 2m' && /^You rest 90 s, and your last set has 4 reps fewer than the first\. Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
+  check('1. planned rest under 2 min and the reps fall at one weight: rest 2m', a?.title === 'Bent Over Row: rest 2m' && /^You rest 1m 30s, and your last set has 4 reps fewer than the first\. Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
   check('…it is offered, not blamed on the rest', !/too short|because|proves/i.test(a.reason)) }
 check('…never when 2 min or more is planned, or the rest is not known', [{ rest: '120' }, { rest: null }, { rest: '0' }, {}].every(o => s(log(falls, lower), { routines: [UPPER(o), LOWER] })?.change.kind !== 'rest'))
 check('…or the reps hold, or the last two sessions were at two weights', s(base, { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest' && s(log(n => ({ ...upper(n), ROW: [n === 7 ? 72.5 : 70, 12, 10, 8] }), lower), { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest')

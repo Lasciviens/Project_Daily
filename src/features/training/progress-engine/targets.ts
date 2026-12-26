@@ -111,7 +111,7 @@ export function planStayTargets(
 }
 
 function stretchPhrase(unit: TargetQuantityUnit): string {
-  return unit === 'seconds' ? `+${QUANTITY_STEP.seconds} s on any set = progress` : '+1 rep anywhere = progress'
+  return unit === 'seconds' ? `+${QUANTITY_STEP.seconds}s on any set = progress` : '+1 rep anywhere = progress'
 }
 
 function progressionRequirement(

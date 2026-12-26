@@ -14,6 +14,7 @@ import { GlanceCarousel, type GlanceScreen } from './GlanceCarousel'
 import { BooksGlanceArt } from './glanceMotifs'
 import { TileDetail } from './TileDetail'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 /**
  * Reading at a glance — the same numbers as Daily's Reading cell: today's
@@ -64,7 +65,7 @@ function BooksSummary({ enabled }: { enabled: boolean }) {
   return (
     <div className="space-y-3">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta tabular-nums text-fg-2">
-        <span><span className="font-semibold text-fg">{r.minutes}</span> of {r.goal} min today</span>
+        <span><span className="font-semibold text-fg">{formatDurationMinutes(r.minutes)}</span> of {formatDurationMinutes(r.goal)} today</span>
         {r.streak.current > 0 && <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-star" />{r.streak.current}-day streak</span>}
       </p>
       {r.reading.slice(0, 3).map(b => (
@@ -121,7 +122,7 @@ export function BooksTile() {
     {
       key: 'today',
       name: 'Today',
-      value: <span className="flex items-baseline gap-1">{r.minutes}<span className="text-meta font-medium text-fg-muted">of {r.goal} min</span></span>,
+      value: <span className="flex items-baseline gap-1">{formatDurationMinutes(r.minutes)}<span className="text-meta font-medium text-fg-muted">of {formatDurationMinutes(r.goal)}</span></span>,
       hint: r.streak.current > 0
         ? <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-star" />{r.streak.current}-day streak{r.streak.atRisk ? ' · read today to keep it' : ''}</span>
         : 'No streak yet',

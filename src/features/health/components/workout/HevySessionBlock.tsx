@@ -66,7 +66,7 @@ export function HevySessionBlock({ workout, request, onClose }: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-body font-semibold text-fg">
           {match.title}
-          {/* The same formatter as the Apple duration above ("1h 05m"). */}
+          {/* The same formatter as the Apple duration above ("1h 5m"). */}
           <span className="font-normal text-fg-muted"> · {fmtDuration(hevySeconds)}</span>
         </p>
         <Button size="sm" onClick={open} tip={back ? 'Back to the Training session' : 'Open in Training'}>{back ? 'Back' : 'Training'}</Button>

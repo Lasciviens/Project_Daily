@@ -1342,7 +1342,7 @@ visuals they should look identical"; the forms are the lead's pick):
 | A number | `1 035`, `14 990 NOK`, `72.5 kg`: a space between thousands (it never breaks the line), a point before decimals | `num` · `withUnit` (`shared/utils/number.ts`) |
 | A percentage | `46%`, `−0.2%`: no space | `pct` |
 | How long | `1h 5m`, `45m`, `2h`, `40s`, `1m 30s`: no leading zeros, no empty parts | `formatDurationMinutes` · `formatDurationSeconds` · `formatSeconds` (`shared/utils/formatDuration.ts`) |
-| Minutes as a unit | `5 min` to a bus, a goal of `30 min`: only where they never become hours | — |
+| Minutes as a unit | a bus in `5 min`, `150 min` of activity a week, a field you type minutes in, a wake time `± 20 min` | — |
 
 What the phone reads aloud keeps plain digits (`briefRules` `say`).
 

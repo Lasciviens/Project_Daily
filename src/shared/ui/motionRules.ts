@@ -1,10 +1,9 @@
 // Pure pieces of the motion test set (THEME.md §7): number easing, what a
 // count-up shows mid-way, and when it runs at all.
-// Import-free so scripts/verify-truncate-and-motion.cjs can check them.
-
-/** Fast start, gentle landing — the curve every count-up and ring sweep uses. */
+// No React, so scripts/verify-truncate-and-motion.cjs can check them.
 import { num } from '../utils/number'
 
+/** Fast start, gentle landing — the curve every count-up and ring sweep uses. */
 export function easeOutCubic(t: number): number {
   const c = Math.min(1, Math.max(0, t))
   return 1 - Math.pow(1 - c, 3)

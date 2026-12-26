@@ -7,7 +7,6 @@
 import { gramsPerUnit } from './foodUnits'
 import { countLabel, portionWord } from './foodAmount'
 import type { FoodLogEntryInput, IngredientDraft, IngredientLibraryItem, MealSlot, Recipe, RecipeInput, RecipeWithIngredients } from './types'
-import { num } from '../../shared/utils/number'
 
 /** A food by weight. `entryId`: the diary row it came from (editing a dish). */
 export interface BasketItem { ingredient: IngredientLibraryItem; grams: number; entryId?: string }
@@ -138,7 +137,7 @@ const isWeighedLink = (r: IngredientDraft) => !!r.library_ingredient_id && r.qua
 export function basketToRecipeInput(items: readonly LogItem[], title: string, portions: number, extra: Partial<RecipeInput> = {}): RecipeInput {
   const rows: IngredientDraft[] = []
   for (const it of items) {
-    if (isCustomItem(it)) { rows.push({ name: it.title, quantity: null, unit: null, note: `${num(Math.round(it.macros.kcal))} kcal`, library_ingredient_id: null }); continue }
+    if (isCustomItem(it)) { rows.push({ name: it.title, quantity: null, unit: null, note: `${Math.round(it.macros.kcal)} kcal`, library_ingredient_id: null }); continue }
     if (isRecipeItem(it)) {
       const share = it.servings / Math.max(1, it.recipe.servings)
       for (const i of it.recipe.ingredients) {

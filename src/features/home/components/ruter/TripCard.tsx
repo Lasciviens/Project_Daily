@@ -3,6 +3,7 @@ import { AlertTriangle, Footprints } from 'lucide-react'
 import { TRANSPORT_ICON, type TripPattern, type TripLeg } from '../../api/ruterApi'
 import { FoldArrow, Truncate, cx } from '../../../../shared/ui'
 import { fmtTime, fmtDuration, fmtDistance, lineStyle, modeFallbackStyle, situationTone } from './transitUtils'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 interface TripCardProps {
   trip: TripPattern
@@ -149,7 +150,7 @@ function TransferMarker({ waitMins }: { waitMins: number | null }) {
     <div className="flex items-center gap-2 py-0.5">
       <div className="flex-1 border-t border-dashed border-line" />
       <span className="text-micro font-medium text-fg-faint uppercase tracking-wider flex-shrink-0">
-        {waitMins !== null ? `${waitMins} min transfer` : 'Transfer'}
+        {waitMins !== null ? `${formatDurationMinutes(waitMins)} transfer` : 'Transfer'}
       </span>
       <div className="flex-1 border-t border-dashed border-line" />
     </div>
@@ -205,7 +206,7 @@ export function TripCard({ trip, now, tag, action, note }: TripCardProps) {
           <span className="text-fg-faint">→</span>
           <span>{fmtTime(trip.arrival)}</span>
           <span className="text-fg-faint">·</span>
-          <span>{durationMin} min</span>
+          <span>{formatDurationMinutes(durationMin)}</span>
           {transfers > 0 && (
             <>
               <span className="text-fg-faint">·</span>

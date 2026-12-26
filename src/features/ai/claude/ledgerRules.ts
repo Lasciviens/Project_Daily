@@ -181,10 +181,10 @@ export function readDiagnoseAnswer(raw: unknown): DiagnoseAnswer {
   return { ok: false, reason: r.reason === 'busy' ? 'busy' : 'error', message: said || 'Diagnose could not run — try again in a moment.' }
 }
 
-/** The step's time in seconds, as the rows and the verdict say it: "1.2 s", "48 s". */
+/** The step's time in seconds, as the rows and the verdict say it: "1.2s", "48s". */
 export function stepSeconds(ms: number): string {
   const s = ms / 1000
-  return `${s < 10 ? s.toFixed(1) : Math.round(s)}${NBSP}s`
+  return `${s < 10 ? s.toFixed(1) : Math.round(s)}s`
 }
 
 export interface DiagnoseVerdict { tone: LedgerTone; text: string }
@@ -228,10 +228,10 @@ function diagnoseBaseVerdict(steps: readonly DiagnoseStep[]): DiagnoseVerdict {
   if (fill.ms >= SLOW_FILL_MS && slowAgainstTiny) {
     return {
       tone: 'warn',
-      text: `${works}${tinyIs}, but ✨’s request took ${stepSeconds(fill.ms)}: the answer form is the slow part.${fill.ms > FILL_LIMIT_MS ? ' That is over ✨’s 30 s limit, which is why it times out.' : ''} Run Diagnose again: a first call with a new form is slower once.`,
+      text: `${works}${tinyIs}, but ✨’s request took ${stepSeconds(fill.ms)}: the answer form is the slow part.${fill.ms > FILL_LIMIT_MS ? ' That is over ✨’s 30s limit, which is why it times out.' : ''} Run Diagnose again: a first call with a new form is slower once.`,
     }
   }
-  if (fill.ms > FILL_LIMIT_MS) return { tone: 'warn', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}, over its 30 s limit: Anthropic is slow overall right now.` }
+  if (fill.ms > FILL_LIMIT_MS) return { tone: 'warn', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}, over its 30s limit: Anthropic is slow overall right now.` }
   return { tone: 'success', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}: everything answers in time.` }
 }
 

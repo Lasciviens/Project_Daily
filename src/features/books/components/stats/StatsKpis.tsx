@@ -6,6 +6,7 @@ import {
 } from '../../readingAggregate'
 import type { Book, ReadingEvent, ReadingSettings } from '../../types'
 import { tileDuration } from './statsFormat'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 /** The headline tiles: today against the goal, the streak, time per calendar period, books and pages. */
 export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen, settings, streakReady, booksReady }: {
@@ -31,9 +32,9 @@ export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen,
   return (
     <div className="@container flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-3 @[40rem]:grid-cols-4 @[76rem]:grid-cols-7">
-        <StatTile label="Today" icon={<Sun />} value={todayMin} unit={`/ ${goal} min`}
+        <StatTile label="Today" icon={<Sun />} value={formatDurationMinutes(todayMin)} unit={`/ ${formatDurationMinutes(goal)}`}
           tone={todayMin >= goal ? 'success' : undefined}
-          hint={todayMin >= goal ? 'Goal reached' : `${goal - todayMin} min to the goal`} />
+          hint={todayMin >= goal ? 'Goal reached' : `${formatDurationMinutes(goal - todayMin)} to the goal`} />
         <StatTile label="Streak" icon={<Flame />} value={streak.current} ready={streakReady} unit={streak.current === 1 ? 'day' : 'days'}
           tone={streak.current > 0 ? 'star' : undefined}
           hint={streak.atRisk ? `Read today to keep it · longest ${streak.longest}` : `Longest ${streak.longest}`} />
