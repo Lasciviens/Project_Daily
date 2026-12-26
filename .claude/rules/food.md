@@ -17,6 +17,7 @@ Background: `docs/features/food.md`.
 - Planned rows are never added to the eaten total (the ring sums `eaten` only). Today's Nutrition card shows them only as the lighter part of the rings and the macro bar and one "With planned" line (`plannedTotals` / `withPlannedTotals`); a row is planned or eaten — Mark eaten flips the same row — so nothing counts twice.
 - A read of many eaten rows goes through `readEatenPages` (pages side by side; the order ends with `id`) and names only the columns its screen uses — a row's `id` only where a list needs it (`verify-diary-pages`).
 - Water is its own table (`water_log_entries`), never a food slot, never in the calorie ring.
+- Food's open tab is in the address (`?tab=`; the owner answered "Yes, stay there", 26.12.2026), nowhere else: Today leaves it plain (the first reads start by it), a tab tap replaces the history entry (`tabAddress`, `verify-open-tab`).
 - A non-weight unit ("2 pcs") contributes nothing per-100 g; every reader applies the same weight-unit gate. `foodUnits.ts` and migration 123's `food_unit_grams()` change together.
 - Macro sanity (`macroSanity.ts`) only warns — never auto-corrects declared values.
 - Pre-migration fallback: on `42703`/`PGRST204` retry once without the new column.

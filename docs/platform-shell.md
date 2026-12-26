@@ -110,7 +110,7 @@ Not changed: how many reads a start makes (Daily's 105; each also costs the brow
 - **Back lands where you left the page** (07.11.2026): the offset saved per route is set again each time the page grows (`restoreScroll`, a ResizeObserver on the page), until it fits or the user scrolls, taps or types — a single `scrollTo` in the route's layout effect ran before the page's PageBoard laid out its cards and was clamped to the top, so every Back started at the top. A page that folds the sidebar (Games) reads its route's default before `enterRoute` runs (`selectSidebarCollapsed(routeFolds)`): drawn open and then folded, the sidebar's width transition slid the page 164px on every load.
 - **The phone header's hide moves `<main>`** (measured 07.11.2026): it slides away with a negative margin on a 300ms transition, so the page moves up with it — a layout shift of about 0.04 for each hide or show while scrolling (a tap within 0.5 s doesn't count). Taking the header out of the flow (an overlay with the page's top padding) would remove it, but it touches sticky bars, pull-to-refresh and Games' full-height panes: not done without a device check.
 - **`<main>` keeps a stable scrollbar gutter with a mouse or trackpad** (`[@media(pointer:fine)]:[scrollbar-gutter:stable]`, 03.11.2026): the app's styled 5px scrollbar takes room in a desktop browser, so a section too short to scroll made the page — and every header bar on it — 5px wider than a long one (owner: a bar never resizes on a tab switch). Touch screens draw their scrollbar over the page and keep the full width (a phone's page stays 370px wide at 402).
-- **CommandBar (⌘K) has a phone trigger**: `MobileHeader`'s Search icon button (⌘K can't be typed on a phone).
+- **CommandBar (⌘K) has a phone trigger**: `MobileHeader`'s Search icon button (⌘K can't be typed on a phone). What it finds: `docs/features/search.md`.
 - **Motion test set** (THEME §7): card lift, count-ups, ring sweeps, check pop, row arrival and toast fade — always on (the Animations setting was removed 29.09.2026), never with reduced motion (a global reduced-motion rule also stops the base slides; JS motion checks `useMotion()`).
 
 **iOS platform limits — hard constraints for anything "while the app is closed"** (full rationale: `docs/iphone-web-integration.md`):
@@ -127,8 +127,8 @@ Not changed: how many reads a start makes (Daily's 105; each also costs the brow
 /#/login          → LoginPage (public)
 /#/reset-password → ResetPasswordPage (public — reachable only via Supabase's recovery email link or LoginPage's "Forgot password?")
 /#/home       → HomePage
-/#/daily      → DailyPage    (nav: "Personal" — Daily ONLY, no in-header group tabs)
-/#/recipes    → RecipesPage  (nav: "Food")
+/#/daily      → DailyPage    (nav: "Personal" — Daily ONLY, no in-header group tabs; ?view=month|tasks|diary, ?date=)
+/#/recipes    → RecipesPage  (nav: "Food"; ?tab=library|ingredients|plan|insights, ?food=, ?date=)
 /#/shop       → ShopPage     (nav: "Shop" — its own entry since 06.10.2026: sidebar under Life, phone More sheet)
 /#/media      → MediaPage
 /#/work       → WorkPage
@@ -158,7 +158,7 @@ LoginPage + password recovery (`/reset-password`, see Routes above)
 
 ## Command bar
 
-`CommandBar` (⌘K) via `useUIStore.openCommandBar`
+`CommandBar` (⌘K) via `useUIStore.openCommandBar`: pages, every thing of the owner's by its name, and "add …" (`docs/features/search.md`)
 
 ## Dark mode
 

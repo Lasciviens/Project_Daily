@@ -5,6 +5,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | Feature | Route | File | Rules |
 |---|---|---|---|
 | Home (brief, glance tiles, transit, news) | `/#/home` | [home.md](home.md) | `home.md` |
+| Search everything (the search at the top, ⌘K) | every page | [search.md](search.md) | `shell.md`, `database.md` |
 | Personal (today, month, tasks, diary; glance board) | `/#/daily` | [daily.md](daily.md) | `tasks.md` |
 | Tasks — one table, one model, one action hook | — | [tasks.md](tasks.md) | `tasks.md` |
 | Planning, schedule, Apple Calendar and Google Tasks | — | [planning-calendar.md](planning-calendar.md) | `planning.md` |

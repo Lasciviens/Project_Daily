@@ -510,6 +510,10 @@ export const qk = {
     all: ['connections'] as const,
     watch: () => ['connections', 'watch'] as const,
   },
+  /** "Search everything" (253's app_search), one per search. Never kept on the device (persistRules.NEVER_KEPT): what the owner looked for. */
+  search: {
+    everything: (query: string, today: string) => ['app-search', query, today] as const,
+  },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {
     all: ['subscriptions'] as const,
