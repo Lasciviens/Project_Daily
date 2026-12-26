@@ -60,7 +60,8 @@ export function GameProgress({ game }: { game: TgGame }) {
           </p>
         )}
       </section>
-      <div className="flex min-h-[44px] items-center justify-between gap-2">
+      {/* The narrow column of a wide popup has no room for both on one line. */}
+      <div className="flex min-h-[44px] items-center justify-between gap-2 md:flex-col md:items-start md:gap-0 [@media(max-height:499px)]:md:flex-row [@media(max-height:499px)]:md:items-center">
         <h3 className="section-label">Your rating</h3>
         <StarRating value={rating} onChange={setRating} onClear={() => setRating(null)} />
       </div>

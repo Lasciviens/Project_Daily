@@ -79,7 +79,7 @@ export function ContinueWatching({ posters, onOpenDetail }: { posters: Map<strin
     <section className="card p-3 sm:p-4">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <SectionLabel>Continue watching</SectionLabel>
-        {older > 0 && <ShowAll open={showOld} onToggle={() => setShowOld(v => !v)} total={Math.min(MOST, relevant.length)} what="paused titles" className="-my-2" />}
+        {older > 0 && <ShowAll open={showOld} onToggle={() => setShowOld(v => !v)} total={Math.min(MOST, relevant.length)} what="paused titles" className="-my-2 -mr-2" />}
       </div>
       <PagedStrip noun="titles" className="flex gap-2.5 pb-1">
         {items.map(i => (

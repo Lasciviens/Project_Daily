@@ -12,7 +12,7 @@ export function InYourLibrary({ strip, all, closest, type, onLibrary, onOpenDeta
   const sequence = strip.map(i => ({ tmdbId: i.tmdbId, mediaType: i.mediaType }))
   return (
     <div className="mb-3 border-b border-line pb-3">
-      <div className="mb-1 flex items-center justify-between gap-2">
+      <div className="-mb-0.5 -mr-1.5 -mt-1.5 flex items-center justify-between gap-2">
         <SectionLabel>In your library · {closest ? 'closest match' : all.toLocaleString('en-GB')}</SectionLabel>
         <HeadingLink tip="Library — open it with the same words" onClick={onLibrary}>Library</HeadingLink>
       </div>

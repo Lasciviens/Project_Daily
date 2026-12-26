@@ -163,7 +163,7 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
             <label className="flex flex-col gap-1"><span className="field-label">Finished</span>
               <DateInput optional value={d.finished} onChange={v => set({ finished: v })} aria-label="Finished" /></label>
           </div>
-          <div><span className="field-label">Your rating</span><StarRating value={d.rating} onChange={v => set({ rating: v })} onClear={() => set({ rating: null })} /></div>
+          <div><span className="field-label">Your rating</span><StarRating value={d.rating} onChange={v => set({ rating: v })} /></div>
           <BookDetailsFields draft={d} onChange={set} problem={problem} />
           <label className="flex flex-col gap-1"><span className="field-label">Review</span>
             <textarea className="input min-h-[88px]" value={d.review} onChange={e => set({ review: e.target.value })} placeholder="What you thought of it" /></label>

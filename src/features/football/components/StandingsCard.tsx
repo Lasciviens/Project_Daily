@@ -21,9 +21,9 @@ export function StandingsCard({ league, followed }: { league: string; followed: 
   if (q.isError || !q.data || !q.data.tables.length) {
     return (
       <Card>
-        <CardHeader title={q.data?.name || league} />
+        <CardHeader title={q.data?.name || 'Table'} />
         {q.isError
-          ? <FailedRead what="this table" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
+          ? <FailedRead what={`the table of ${league}`} onRetry={() => { void q.refetch() }} retrying={q.isFetching} />
           : <EmptyLine>No table for this tournament right now.</EmptyLine>}
       </Card>
     )

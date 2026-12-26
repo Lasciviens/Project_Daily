@@ -80,31 +80,33 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
 
   return (
     <section className="@container">
-      <div className="mb-2 flex items-center gap-2">
-        <TabTrack ref={tabsRef} role="tablist" aria-label="Discover">
-          {tabs.map(t => {
-            const on = t.key === 'today' ? isTrending(current) : current === t.key
-            return (
-              <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.key === 'today' && isTrending(current) ? current : t.key)} className="pill-tab press-feedback shrink-0">
-                {t.key === 'today' ? 'Trending' : t.label}
-              </button>
-            )
-          })}
-        </TabTrack>
-        {edges.right && (
-          <IconButton label="More lists" onClick={() => tabsRef.current?.scrollBy({ left: tabsRef.current.clientWidth * 0.7, behavior: 'smooth' })}>
-            <ChevronRight />
-          </IconButton>
-        )}
-      </div>
-      {/* The list's own choice: which days trend, else its order (Trending has none to pick). The same height on every list. */}
-      <div className="mb-3 flex items-center gap-2">
-        {isTrending(current)
-          ? <SegmentedControl<DiscoverTab> value={current} onChange={setTab} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: 'This week' }]} />
-          : <SortPick value={filters.sort ?? 'list'} options={SORTS} onChange={by => changeFilters({ ...filters, sort: by === 'list' ? null : by })} />}
-        <span className="flex-1" />
-        <FiltersButton picked={count} label={count ? `Filters (${count} on)` : 'Filters'} onClick={() => setShowFilters(true)} />
-        <RefreshButton what="this list" onClick={list.refetch} busy={list.isFetching} />
+      <div className="mb-3 flex flex-col gap-2 @[64rem]:flex-row @[64rem]:items-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <TabTrack ref={tabsRef} role="tablist" aria-label="Discover">
+            {tabs.map(t => {
+              const on = t.key === 'today' ? isTrending(current) : current === t.key
+              return (
+                <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.key === 'today' && isTrending(current) ? current : t.key)} className="pill-tab press-feedback shrink-0">
+                  {t.key === 'today' ? 'Trending' : t.label}
+                </button>
+              )
+            })}
+          </TabTrack>
+          {edges.right && (
+            <IconButton label="More lists" onClick={() => tabsRef.current?.scrollBy({ left: tabsRef.current.clientWidth * 0.7, behavior: 'smooth' })}>
+              <ChevronRight />
+            </IconButton>
+          )}
+        </div>
+        {/* The list's own choice: which days trend, else its order (Trending has none to pick). The same height on every list. */}
+        <div className="flex shrink-0 items-center gap-2 @[64rem]:ml-auto">
+          {isTrending(current)
+            ? <SegmentedControl<DiscoverTab> value={current} onChange={setTab} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: 'This week' }]} />
+            : <SortPick value={filters.sort ?? 'list'} options={SORTS} onChange={by => changeFilters({ ...filters, sort: by === 'list' ? null : by })} />}
+          <span className="flex-1" />
+          <FiltersButton picked={count} label={count ? `Filters (${count} on)` : 'Filters'} onClick={() => setShowFilters(true)} />
+          <RefreshButton what="this list" onClick={list.refetch} busy={list.isFetching} />
+        </div>
       </div>
       {showFilters && <DiscoverFilterSheet type={type} filters={filters} onChange={changeFilters} onClose={() => setShowFilters(false)} />}
       {ignored.length > 0 && <p className="mb-2 text-meta text-fg-muted">This list ignores: {ignored.join(', ')}.</p>}
