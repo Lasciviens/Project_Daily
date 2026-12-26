@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useDeleteSubscription, useSaveSubscription } from '../hooks/useSubscriptions'
@@ -10,7 +10,6 @@ import {
 import { Select } from '../../../shared/components/Select'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
-const FORM_ID = 'subscription-form'
 const CYCLE_LABEL: Record<BillingCycle, string> = { monthly: 'Monthly', yearly: 'Yearly', weekly: 'Weekly', once: 'One-off', free: 'Free' }
 
 function initialInput(sub: ServiceSubscription | null, service?: string): SubscriptionInput {
@@ -38,15 +37,20 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
   const set = <K extends keyof SubscriptionInput>(k: K, v: SubscriptionInput[K]) => setForm(f => ({ ...f, [k]: v }))
   const price = priceFromText(priceText)
   const priceBad = price === undefined
-  const valid = form.service.trim() !== ''
+  const noService = form.service.trim() === ''
   // A row saved earlier in another currency keeps its own option, so opening
   // and saving it never changes the currency behind the user's back.
   const currencyOptions: string[] = (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(form.currency)
     ? [...SUBSCRIPTION_CURRENCIES] : [...SUBSCRIPTION_CURRENCIES, form.currency]
   const busy = save.isPending || remove.busy
+  const dirty = useDirty([form, priceText])
+  const close = useGuardedClose(dirty && !busy, onClose)
+  const problem = useFormProblem(noService ? 'Give it a name' : priceBad ? 'Not a price — write it like 1\u00a0299,00' : null)
 
   async function submit() {
-    if (!valid || price === undefined || busy) return
+    if (busy) return
+    if (sub && !dirty) { onClose(); return }
+    if (!problem.check() || price === undefined) return
     const input: SubscriptionInput = {
       ...form,
       service: serviceKey(form.service),
@@ -61,27 +65,28 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
 
   async function handleDelete() {
     if (!sub) return
-    const result = await remove.run([sub.id], { title: 'Delete this subscription?', message: sub.name ?? undefined, confirmLabel: 'Delete', done: 'Subscription deleted' })
+    const result = await remove.run([sub.id], { title: 'Delete this subscription?', message: sub.name ?? undefined, done: 'Subscription deleted' })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
   return (
     <ModalShell
       open={open}
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void submit() }}
       size="sm"
       dismissible={!busy}
       title={sub ? 'Edit subscription' : 'New subscription'}
       footer={
-        <FormFooter onCancel={onClose} busy={busy} onDelete={sub ? () => { void handleDelete() } : undefined} deleteLabel="Delete subscription">
-          <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending} disabled={!valid || priceBad}>Save</Button>
+        <FormFooter onCancel={close} busy={busy} problem={problem.shown} onDelete={sub ? () => { void handleDelete() } : undefined} deleteLabel="Delete subscription">
+          <Button variant="primary" loading={save.isPending} onClick={() => { void submit() }}>{sub ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
-      <form id={FORM_ID} className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="field-label">Service</span>
-          <input list="subscription-services" value={form.service} onChange={e => set('service', e.target.value)} className="input w-full" placeholder="e.g. hevy, netflix" required />
+          <input list="subscription-services" value={form.service} onChange={e => set('service', e.target.value)} className="input w-full" placeholder="e.g. hevy, netflix" autoFocus={!sub} aria-invalid={!!problem.shown && noService} />
           <datalist id="subscription-services">
             {KNOWN_SERVICES.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
           </datalist>
@@ -100,8 +105,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
           <label className="flex flex-col gap-1">
             <span className="field-label">Price</span>
             <input inputMode="decimal" value={priceText} onChange={e => setPriceText(e.target.value.replace(/[^0-9.,]/g, ''))} className="input w-full" placeholder="0"
-              aria-invalid={priceBad} aria-describedby={priceBad ? 'sub-price-bad' : undefined} />
-            {priceBad && <span id="sub-price-bad" className="text-meta text-danger">Not a price — write it like 1&nbsp;299,00</span>}
+              aria-invalid={!!problem.shown && priceBad} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="field-label">Currency</span>
@@ -129,7 +133,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
           <textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} rows={2} className="input w-full py-2" />
         </label>
         <SwitchLine on={form.active} onChange={on => set('active', on)} label="Active" />
-      </form>
+      </div>
     </ModalShell>
   )
 }

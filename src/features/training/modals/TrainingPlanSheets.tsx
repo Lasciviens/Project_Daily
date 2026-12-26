@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { CalendarClock, SkipForward } from 'lucide-react'
-import { ModalShell, entityModal } from '../../../shared/modals'
+import { ModalShell, entityModal, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { findTwinOn } from '../api/trainingPlanApi'
 import { planTwinMessage } from '../plan/planTwins'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { Button, FormFooter } from '../../../shared/ui'
+import { Button, FormFooter, cx } from '../../../shared/ui'
 import { FieldLabel } from '../../../shared/components/plan-modal/fields'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
@@ -41,8 +41,11 @@ export function TrainingPlanMoveModal({ request, onClose }: EntityModalProps<'tr
   // A week is the session's first day and the next six (owner, 26.10.2026: "If it is moved more than 7 days then it is skipped").
   const firstDay = useSessionFirstDay(plan)
   const pastWeek = date !== plan.info.date && movesPastWeek(firstDay, date)
+  const close = useGuardedClose(useDirty([date, time]) && !actions.busy, onClose)
+  const problem = useFormProblem(unchanged ? 'Pick another day or time' : null)
 
   const submit = async () => {
+    if (actions.busy || !problem.check()) return
     // The same session already on that day: ask first (the plan editor's rule).
     if (date !== plan.info.date) {
       const twin = await findTwinOn(date, plan)
@@ -59,14 +62,15 @@ export function TrainingPlanMoveModal({ request, onClose }: EntityModalProps<'tr
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void submit() }}
       size="sm"
       dismissible={!actions.busy}
       title="Move session"
       subtitle={`${plan.info.title} · ${whenOf(plan)}`}
       footer={
-        <FormFooter onCancel={onClose} busy={actions.busy}>
-          <Button variant="primary" icon={<CalendarClock />} loading={actions.busy} disabled={unchanged} onClick={() => void submit()}>Move</Button>
+        <FormFooter onCancel={close} busy={actions.busy} problem={problem.shown}>
+          <Button variant="primary" icon={<CalendarClock />} loading={actions.busy} onClick={() => void submit()}>Move</Button>
         </FormFooter>
       }
     >
@@ -99,32 +103,37 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
   const reason = composeSkipReason(chip, details)
   const valid = isValidSkipReason(reason)
   const busy = actions.busy
+  const dirty = useDirty([chip, details]) && !busy
+  const close = useGuardedClose(dirty, onClose)
+  const moveInstead = useGuardedClose(dirty, () => { onClose(); actions.openMove(plan) })
+  const problem = useFormProblem(valid ? null : 'A reason is required — pick one above or write at least 3 characters.')
 
   const submit = async () => {
-    if (!valid) return
+    if (busy || !problem.check()) return
     try {
       await actions.skip(plan, reason)
     } catch { return }
     onClose()
   }
 
-  const instead = <Button icon={<CalendarClock />} disabled={busy} onClick={() => { onClose(); actions.openMove(plan) }} tip="Move it instead">Move</Button>
+  const instead = <Button icon={<CalendarClock />} disabled={busy} onClick={() => { void moveInstead() }} tip="Move it instead">Move</Button>
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void submit() }}
       size="sm"
       dismissible={!busy}
       title="Skip session"
       subtitle={`${plan.info.title} · ${whenOf(plan)}`}
       footer={
-        <FormFooter onCancel={onClose} busy={busy}>
+        <FormFooter onCancel={close} busy={busy}>
           {instead}
-          <Button variant="primary" icon={<SkipForward />} loading={busy} disabled={!valid} onClick={() => void submit()}>Skip session</Button>
+          <Button variant="primary" icon={<SkipForward />} loading={busy} onClick={() => void submit()}>Skip session</Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <div className="flex flex-col gap-4">
         <div>
           <p className="field-label" id="skip-reason-label">Why are you skipping it?</p>
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="skip-reason-label">
@@ -142,16 +151,18 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
             onChange={e => setDetails(e.target.value)}
             rows={2}
             maxLength={DETAILS_MAX}
+            aria-invalid={!!problem.shown}
             placeholder={chip ? 'e.g. flu since Thursday' : 'e.g. work trip to Bergen'}
             className="input w-full py-2"
           />
         </label>
-        <p className="text-meta text-fg-muted">
+        {/* Three buttons leave the footer no room for words on a phone: what is missing turns red here. */}
+        <p role={problem.shown ? 'alert' : undefined} className={cx('text-meta', problem.shown ? 'font-medium text-danger' : 'text-fg-muted')}>
           {!valid
             ? 'A reason is required — pick one above or write at least 3 characters.'
             : 'The session shows as skipped, with your reason, and its task is cancelled. Undo brings it back.'}
         </p>
-      </form>
+      </div>
     </ModalShell>
   )
 }

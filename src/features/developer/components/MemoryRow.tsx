@@ -30,7 +30,7 @@ function Body({ memory }: { memory: AiMemory }) {
   )
 }
 
-// One ⋯ at every width (Edit, Delete). Pane mode has none: the editor beside the list holds Save and Delete.
+// A tap opens the edit sheet, and one ⋯ at every width (Edit, Delete). Pane mode has none: the editor beside the list holds Save and Delete.
 export function MemoryRow({ memory, onEdit, onDelete, onSelect, selected = false }: Props) {
   if (onSelect) {
     return (
@@ -50,17 +50,18 @@ export function MemoryRow({ memory, onEdit, onDelete, onSelect, selected = false
     )
   }
   return (
-    <li className="flex min-h-[44px] items-start gap-2.5 py-3 pl-4 pr-2">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <li className="flex min-h-[44px] items-start pr-2 transition-colors [@media(hover:hover)]:hover:bg-surface-hover">
+      <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 flex-col gap-1 py-3 pl-4 pr-2.5 text-left">
         <Body memory={memory} />
-      </div>
+      </button>
 
-      <RowMenu className="shrink-0">
+      <RowMenu label={`More for ${memory.title}`} className="shrink-0 py-3">
         {() => (
           <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
             <MenuItem>
               <button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button>
             </MenuItem>
+            <div className="menu-sep" />
             <MenuItem>
               <button type="button" onClick={onDelete} className="menu-item is-danger"><Trash2 aria-hidden className="h-4 w-4" /> Delete</button>
             </MenuItem>

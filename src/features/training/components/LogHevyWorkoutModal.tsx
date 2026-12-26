@@ -1,16 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, X } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, EmptyState, FormFooter, Truncate } from '../../../shared/ui'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { toast } from '../../../app/store'
 import { useLogHevyWorkout } from '../hooks/useHevyWorkouts'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import {
-  blankExercise, blankSet, newKey, routineToWorkoutExercises, sanitizeInteger, setFieldsForType,
+  MAX_WORKOUT_MINUTES, blankExercise, blankSet, newKey, routineToWorkoutExercises, sanitizeInteger, setFieldsForType,
   validateWorkoutForm, workoutFormToPayload, workoutTimes,
   type FormSet, type WorkoutForm,
 } from '../routineForm'
@@ -92,13 +91,14 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
     setForm(f => ({ ...f, exercises: f.exercises.map(e => e._key === exKey ? { ...e, sets: e.sets.filter(s => s._key !== setKey) } : e) }))
   }
 
+  const saving = logWorkout.isPending
+  const close = useGuardedClose(useDirty(form) && !saving, onClose)
+  const times = workoutTimes(form.startLocal, form.durationMin)
+  const problem = useFormProblem(validateWorkoutForm(form) ?? (times ? null : 'Pick the date and time the workout started.'))
+  const minutes = Number(form.durationMin)
+
   async function handleSave() {
-    const problem = validateWorkoutForm(form)
-    const times = workoutTimes(form.startLocal, form.durationMin)
-    if (problem || !times) {
-      toast.error(problem ?? 'Pick the date and time the workout started.')
-      return
-    }
+    if (saving || !problem.check() || !times) return
     try {
       await logWorkout.mutateAsync(workoutFormToPayload(form, times))
     } catch {
@@ -109,14 +109,15 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title="Log workout"
       size="xl"
       mobile="fullscreen"
-      dismissible={!logWorkout.isPending}
+      dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose}>
-          <Button variant="primary" onClick={handleSave} loading={logWorkout.isPending}>Log workout</Button>
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={handleSave} loading={saving}>Log workout</Button>
         </FormFooter>
       }
     >
@@ -124,7 +125,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="log-workout-title" className="field-label">Title <span className="text-danger">*</span></label>
-            <input id="log-workout-title" type="text" value={form.title} onChange={e => patch({ title: e.target.value })} placeholder="e.g. Push Day" className="input w-full" />
+            <input id="log-workout-title" type="text" autoFocus aria-invalid={!!problem.shown && !form.title.trim()} value={form.title} onChange={e => patch({ title: e.target.value })} placeholder="e.g. Push Day" className="input w-full" />
           </div>
           {routines.length > 0 && (
             <div>
@@ -147,6 +148,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
             <input
               id="log-workout-duration" type="text" inputMode="numeric" value={form.durationMin}
               onChange={e => patch({ durationMin: sanitizeInteger(e.target.value) })}
+              aria-invalid={!!problem.shown && !(minutes >= 1 && minutes <= MAX_WORKOUT_MINUTES)}
               className="input w-full text-center"
             />
           </div>
@@ -155,7 +157,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
         <div>
           <p className="field-label flex items-center gap-1.5">Exercises <span className="count-badge">{form.exercises.length}</span></p>
           <div className="mb-3 max-w-md">
-            <ExerciseSearch templates={templates} onSelect={addExercise} />
+            <ExerciseSearch templates={templates} onSelect={addExercise} invalid={!!problem.shown && form.exercises.length === 0} />
           </div>
 
           {form.exercises.length === 0 ? (

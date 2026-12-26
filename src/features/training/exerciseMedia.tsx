@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Pencil, Play } from 'lucide-react'
-import { ModalShell, useEntityModal } from '../../shared/modals'
+import { ModalShell, useEntityModal, useFormProblem, useGuardedClose } from '../../shared/modals'
 import { Button, Truncate } from '../../shared/ui'
 import { useExerciseGifOverrides, useUpsertExerciseGifOverride, useDeleteExerciseGifOverride } from './hooks/useExerciseGifOverrides'
 import type { ExerciseMediaChoice, ExercisePopupPictures } from './exerciseGifResolver'
@@ -147,25 +147,9 @@ export function ExerciseHevyStill({ url, title, onFail }: { url: string; title: 
  * beats a pencil icon on every card in five different tabs.
  */
 export function ExerciseGifPicker({ templateId, title }: { templateId: string; title: string }) {
-  const { data: db } = useExerciseImageDb()
   const { data: overrides } = useExerciseGifOverrides()
-  const upsert = useUpsertExerciseGifOverride()
-  const remove = useDeleteExerciseGifOverride()
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [customUrl, setCustomUrl] = useState('')
-
   const existing = overrides?.find(o => o.exercise_template_id === templateId)
-
-  const results = useMemo(() => {
-    if (!db || !query.trim()) return []
-    const q = query.trim().toLowerCase()
-    return db.filter(e => e.name.toLowerCase().includes(q)).slice(0, 20)
-  }, [db, query])
-
-  function pick(gifUrl: string, source: 'manual' | 'exercisegymgifsdb') {
-    upsert.mutate({ templateId, gifUrl, source }, { onSuccess: () => setOpen(false) })
-  }
 
   return (
     <>
@@ -177,75 +161,109 @@ export function ExerciseGifPicker({ templateId, title }: { templateId: string; t
         <Pencil className="h-3.5 w-3.5" aria-hidden />
         {existing ? 'GIF (fixed)' : 'Fix GIF'}
       </button>
+      {open && <GifSheet templateId={templateId} title={title} existing={existing} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
 
-      <ModalShell open={open} onClose={() => setOpen(false)} title={`Fix GIF — ${title}`} size="sm">
-        <div className="flex flex-col gap-4">
-          <p className="text-meta text-fg-muted">
-            This sets the <strong className="font-semibold text-fg-2">animated demo</strong>, the big picture on top of the exercise&apos;s popup.
-            The card picture stays Hevy&apos;s own whenever Hevy has one.
-          </p>
-          {existing && (
-            <div className="flex items-center gap-3 rounded-row border border-line bg-surface-2 p-2.5">
-              <img src={existing.gif_url} alt="" className="h-14 w-14 rounded-md border border-line object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="text-meta font-semibold text-fg-2">Currently manually set</p>
-                <Truncate as="p" className="text-micro font-normal text-fg-muted">{existing.gif_url}</Truncate>
-              </div>
-              <Button size="sm" variant="ghost" className="shrink-0 !text-danger" loading={remove.busy} onClick={() => void remove.run([existing.id], { title: 'Go back to the automatic GIF?', message: title, confirmLabel: 'Revert', done: 'Back to the automatic GIF' })}>
-                Revert
-              </Button>
+/** Mounts only while open, so each opening starts blank. */
+function GifSheet({ templateId, title, existing, onClose }: {
+  templateId: string; title: string; existing: { id: string; gif_url: string } | undefined; onClose: () => void
+}) {
+  const { data: db } = useExerciseImageDb()
+  const upsert = useUpsertExerciseGifOverride()
+  const remove = useDeleteExerciseGifOverride()
+  const [query, setQuery] = useState('')
+  const [customUrl, setCustomUrl] = useState('')
+
+  const saving = upsert.isPending
+  const link = customUrl.trim()
+  const linkOk = /^https?:\/\/\S+$/i.test(link)
+  const problem = useFormProblem(linkOk ? null : 'Use a link that starts with https://')
+  const close = useGuardedClose(link !== '' && !saving, onClose)
+  const saveLink = () => { if (!saving && problem.check()) pick(link, 'manual') }
+
+  const results = useMemo(() => {
+    if (!db || !query.trim()) return []
+    const q = query.trim().toLowerCase()
+    return db.filter(e => e.name.toLowerCase().includes(q)).slice(0, 20)
+  }, [db, query])
+
+  function pick(gifUrl: string, source: 'manual' | 'exercisegymgifsdb') {
+    upsert.mutate({ templateId, gifUrl, source }, { onSuccess: onClose })
+  }
+
+  return (
+    <ModalShell onClose={close} onSubmit={saveLink} dismissible={!saving} title={`Fix GIF — ${title}`} size="sm">
+      <div className="flex flex-col gap-4">
+        <p className="text-meta text-fg-muted">
+          This sets the <strong className="font-semibold text-fg-2">animated demo</strong>, the big picture on top of the exercise&apos;s popup.
+          The card picture stays Hevy&apos;s own whenever Hevy has one.
+        </p>
+        {existing && (
+          <div className="flex items-center gap-3 rounded-row border border-line bg-surface-2 p-2.5">
+            <img src={existing.gif_url} alt="" className="h-14 w-14 rounded-md border border-line object-cover" />
+            <div className="min-w-0 flex-1">
+              <p className="text-meta font-semibold text-fg-2">Currently manually set</p>
+              <Truncate as="p" className="text-micro font-normal text-fg-muted">{existing.gif_url}</Truncate>
+            </div>
+            <Button size="sm" variant="ghost" className="shrink-0 !text-danger" loading={remove.busy} onClick={() => void remove.run([existing.id], { title: 'Go back to the automatic GIF?', message: title, confirmLabel: 'Revert', done: 'Back to the automatic GIF' })}>
+              Revert
+            </Button>
+          </div>
+        )}
+
+        <div data-own-enter="" className="flex flex-col gap-1.5">
+          <label htmlFor={`gif-search-${templateId}`} className="field-label">Search the demo GIF library</label>
+          <input
+            id={`gif-search-${templateId}`}
+            type="search"
+            autoFocus
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="e.g. incline dumbbell press"
+            className="input w-full"
+          />
+          {results.length > 0 && (
+            <div className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto group-box">
+              {results.map(r => (
+                <button
+                  key={r.name}
+                  type="button"
+                  onClick={() => pick(r.gifUrl, 'exercisegymgifsdb')}
+                  className="flex min-h-[44px] items-center gap-2.5 p-2 text-left hover:bg-surface-hover"
+                >
+                  <img src={r.gifUrl} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded border border-line object-cover" />
+                  <Truncate className="flex-1 text-body text-fg-2">{r.name}</Truncate>
+                </button>
+              ))}
             </div>
           )}
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`gif-search-${templateId}`} className="field-label">Search the demo GIF library</label>
-            <input
-              id={`gif-search-${templateId}`}
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="e.g. incline dumbbell press"
-              className="input w-full"
-            />
-            {results.length > 0 && (
-              <div className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto group-box">
-                {results.map(r => (
-                  <button
-                    key={r.name}
-                    type="button"
-                    onClick={() => pick(r.gifUrl, 'exercisegymgifsdb')}
-                    className="flex min-h-[44px] items-center gap-2.5 p-2 text-left hover:bg-surface-hover"
-                  >
-                    <img src={r.gifUrl} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded border border-line object-cover" />
-                    <Truncate className="flex-1 text-body text-fg-2">{r.name}</Truncate>
-                  </button>
-                ))}
-              </div>
-            )}
-            {query.trim() && results.length === 0 && (
-              <p className="text-meta text-fg-muted">No matches in the demo library — paste a GIF URL below instead.</p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`gif-url-${templateId}`} className="field-label">Or paste a GIF URL directly</label>
-            <div className="flex gap-2">
-              <input
-                id={`gif-url-${templateId}`}
-                type="url"
-                value={customUrl}
-                onChange={e => setCustomUrl(e.target.value)}
-                placeholder="https://…"
-                className="input min-w-0 flex-1"
-              />
-              <Button variant="primary" disabled={!customUrl.trim()} loading={upsert.isPending} onClick={() => pick(customUrl.trim(), 'manual')}>
-                Save
-              </Button>
-            </div>
-            <p className="text-meta text-fg-muted">For an exercise the demo library doesn&apos;t have at all — any public, direct GIF/image URL works.</p>
-          </div>
+          {query.trim() && results.length === 0 && (
+            <p className="text-meta text-fg-muted">No matches in the demo library — paste a GIF URL below instead.</p>
+          )}
         </div>
-      </ModalShell>
-    </>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`gif-url-${templateId}`} className="field-label">Or paste a GIF URL directly</label>
+          <div className="flex gap-2">
+            <input
+              id={`gif-url-${templateId}`}
+              type="url"
+              value={customUrl}
+              onChange={e => setCustomUrl(e.target.value)}
+              aria-invalid={!!problem.shown}
+              placeholder="https://…"
+              className="input min-w-0 flex-1"
+            />
+            <Button variant="primary" loading={saving} onClick={saveLink}>
+              Save
+            </Button>
+          </div>
+          {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
+          <p className="text-meta text-fg-muted">For an exercise the demo library doesn&apos;t have at all — any public, direct GIF/image URL works.</p>
+        </div>
+      </div>
+    </ModalShell>
   )
 }

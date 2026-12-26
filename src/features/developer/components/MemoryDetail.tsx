@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button, Card, CardHeader } from '../../../shared/ui'
+import { useFormProblem } from '../../../shared/modals'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { relativeTime } from '../../../shared/utils/relativeTime'
 import { useUpdateMemory } from '../../ai/hooks/useMemory'
 import { MemoryFields } from './MemoryFields'
-import { SOURCE_LABEL, draftChanged, draftOf, draftValid } from './memoryMeta'
+import { SOURCE_LABEL, draftChanged, draftOf, draftProblem } from './memoryMeta'
 import type { AiMemory } from '../../ai/api/memoryApi'
 
 /**
@@ -23,6 +24,7 @@ export function MemoryDetail({ memory, onDelete, onDirtyChange }: {
   const update = useUpdateMemory()
   const [draft, setDraft] = useState(() => draftOf(memory))
   const changed = draftChanged(draft, memory)
+  const problem = useFormProblem(changed ? draftProblem(draft) : null)
 
   useEffect(() => {
     onDirtyChange?.(changed)
@@ -31,7 +33,7 @@ export function MemoryDetail({ memory, onDelete, onDirtyChange }: {
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   async function handleSave() {
-    if (!draftValid(draft) || !changed) return
+    if (!changed || update.isPending || !problem.check()) return
     await withProgress(
       () => update.mutateAsync({ id: memory.id, patch: { kind: draft.kind, title: draft.title.trim(), content: draft.content.trim() } }),
       { loading: 'Saving…' },
@@ -41,13 +43,13 @@ export function MemoryDetail({ memory, onDelete, onDirtyChange }: {
   return (
     <Card aria-label="Memory details" className="flex max-h-[calc(100dvh-7rem)] flex-col overflow-y-auto">
       <CardHeader title="Edit memory" subtitle={`${SOURCE_LABEL[memory.source]} · ${relativeTime(memory.updated_at)}`} />
-      <MemoryFields draft={draft} onChange={setDraft} idPrefix="memory-pane" />
-      <div className="mt-4 flex items-center gap-2">
+      <MemoryFields draft={draft} onChange={setDraft} idPrefix="memory-pane" asked={!!problem.shown} />
+      {/* Revert and Save come with a change, as a record's footer does (THEME §8). */}
+      <div className="mt-4 flex min-h-[44px] items-center gap-2">
         <Button variant="ghost" icon={<Trash2 />} onClick={onDelete} className="text-danger">Delete</Button>
-        {changed && <Button variant="ghost" onClick={() => setDraft(draftOf(memory))} className="ml-auto">Revert</Button>}
-        <Button variant="primary" className={changed ? undefined : 'ml-auto'} onClick={() => { void handleSave() }} loading={update.isPending} disabled={!changed || !draftValid(draft)}>
-          Save
-        </Button>
+        <span role={problem.shown ? 'alert' : undefined} className="min-w-0 flex-1 text-meta font-medium text-danger">{problem.shown}</span>
+        {changed && <Button variant="ghost" onClick={() => setDraft(draftOf(memory))} disabled={update.isPending}>Revert</Button>}
+        {changed && <Button variant="primary" onClick={() => { void handleSave() }} loading={update.isPending}>Save</Button>}
       </div>
     </Card>
   )

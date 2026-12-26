@@ -45,10 +45,11 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
     setEditing(true)
   }
   async function saveStatusLine() {
+    if (update.isPending) return
     const next = draft.trim()
+    // It folds on the answer: a refused save keeps what was typed.
+    try { if (next !== (project.status_line ?? '')) await update.mutateAsync({ id: project.id, patch: { status_line: next || null } }) } catch { return }
     setEditing(false)
-    if (next === (project.status_line ?? '')) return
-    try { await update.mutateAsync({ id: project.id, patch: { status_line: next || null } }) } catch { /* the hook said what failed */ }
   }
   async function remove() {
     const result = await del.run([project.id], {
@@ -139,9 +140,9 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
         <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); void saveStatusLine() }}>
           <input autoFocus value={draft} onChange={e => setDraft(e.target.value)} maxLength={200} aria-label="Status line"
             placeholder="Where it stands, in one line" className="input input-sm min-w-0 flex-1 basis-56"
-            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }} />
-          <Button size="sm" variant="primary" type="submit">Save</Button>
-          <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (!update.isPending) setEditing(false) } }} />
+          <Button size="sm" variant="primary" type="submit" loading={update.isPending}>Save</Button>
+          <Button size="sm" variant="ghost" disabled={update.isPending} onClick={() => setEditing(false)}>Cancel</Button>
         </form>
       ) : project.status_line ? (
         <div className="flex items-start gap-2 rounded-row bg-surface-2 py-1.5 pl-3 pr-1">
