@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../hooks/useMutationWithFeedback'
-import { sendOrKeep, WAITING, type KeptWrite } from './door'
+import { expect, sendOrKeep, WAITING, type KeptWrite } from './door'
 import type { Tap } from './rules'
 
 type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)
@@ -47,7 +47,7 @@ export function useKeptWrite<V extends object, A>(write: KeptWrite<V, A>, { root
       if (r === WAITING) { const said = waiting?.(v); return said && `${said} · sent later` }
       return typeof success === 'function' ? success(r, v) : success
     },
-    instant: { root, patch: (c: QueryClient, v: V) => write.show(c, v, tapOf(v)) },
+    instant: { root, patch: (c: QueryClient, v: V) => write.show(c, v, tapOf(v)), ...(write.alone && { lane: (v: V) => tapOf(v).id }) },
     mutationFn: v => sendOrKeep(write, v, tapOf(v)),
     onSuccess: (r, v) => {
       if (r === WAITING) return
@@ -59,10 +59,13 @@ export function useKeptWrite<V extends object, A>(write: KeptWrite<V, A>, { root
     invalidates: r => (r === WAITING ? [] : write.invalidates),
   })
   const { mutate, mutateAsync } = m
-  // A copy for each call: the same object tapped twice is two taps.
-  return useMemo(() => ({
-    ...m,
-    mutate: (v: V, o?: Parameters<typeof mutate>[1]) => mutate({ ...v }, o),
-    mutateAsync: (v: V, o?: Parameters<typeof mutateAsync>[1]) => mutateAsync({ ...v }, o),
-  }) as typeof m, [m, mutate, mutateAsync])
+  // A copy for each call — the same object tapped twice is two taps — and the outbox knows of it from the tap on.
+  return useMemo(() => {
+    const made = (v: V) => { const copy = { ...v }; expect(write, copy, tapOf(copy)); return copy }
+    return {
+      ...m,
+      mutate: (v: V, o?: Parameters<typeof mutate>[1]) => mutate(made(v), o),
+      mutateAsync: (v: V, o?: Parameters<typeof mutateAsync>[1]) => mutateAsync(made(v), o),
+    } as typeof m
+  }, [m, mutate, mutateAsync, write])
 }

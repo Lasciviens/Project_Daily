@@ -119,6 +119,7 @@ function cantSendYet(v: QuickAddTap): Error {
 /** Null: a database without 251, asked with the item just typed — nothing was written, and useQuickAdd saves it as before. */
 export const keptQuickAdd: KeptWrite<QuickAddTap, SaveItemAnswer | null> = {
   name: 'quick_add_item',
+  alone: true,
   read: raw => {
     const v = readTap(raw)
     return v && { ...v, waited: true }

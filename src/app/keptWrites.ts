@@ -11,5 +11,10 @@ export const KEPT_WRITES: KeptWrites = {
   shop_tick: () => import('../features/shop/keptShopWrites').then(m => m.keptShopTick),
   shop_quick_add: () => import('../features/shop/keptShopWrites').then(m => m.keptQuickAdd),
   quick_add_item: () => import('../features/items/keptQuickAdd').then(m => m.keptQuickAdd),
+  log_food: () => import('../features/recipes/hooks/keptFoodLog').then(m => m.keptFoodLog),
+  add_water: () => import('../features/daily/hooks/keptWater').then(m => m.keptWater),
+  take_supplement: () => import('../features/supplements/hooks/keptDoses').then(m => m.keptTake),
+  skip_supplement: () => import('../features/supplements/hooks/keptDoses').then(m => m.keptSkip),
+  unskip_supplement: () => import('../features/supplements/hooks/keptDoses').then(m => m.keptUnskip),
   repeat_day: () => import('../features/items/keptRepeatDay').then(m => m.keptRepeatDay),
 }

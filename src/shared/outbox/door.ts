@@ -20,6 +20,8 @@ export interface KeptWrite<V extends object, A = unknown> {
   /** What follows a stored write whoever sent it: Google Tasks, Apple Calendar, Trakt. */
   after?(qc: QueryClient, answer: A, v: V): void
   invalidates: readonly (InvalidationGroup | QueryKey)[]
+  /** Each tap makes a thing of its own, so two may go side by side. Without it, taps on one thing (`id`; else all of them) go in order. */
+  alone?: true
 }
 export type AnyWrite = KeptWrite<object>
 /** Every kept write by its name, loaded when one is needed: a start with nothing waiting loads none of them. */
@@ -60,6 +62,11 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<
   if (mayHoldTaps()) await Promise.race([ready().catch(() => undefined), new Promise(resolve => { setTimeout(resolve, TAKE_IN_MS) })])
   else setTimeout(() => { void ready().catch(() => undefined) }, 4000)
 }
+
+/** A tap, the moment it is made (outbox.ts → expect): what it waits behind may take a while, and the app may be closed first. */
+export const expect = <V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): void => { void ready().then(e => e.expect(write, input, tap), () => undefined) }
+/** Everything that waits, sent now: what is written next may be about one of them (useMutationWithFeedback). */
+export const sendWaiting = (): Promise<void> => (state.kept + state.loose > 0 ? ready().then(e => e.sendWaiting(), () => undefined) : Promise.resolve())
 
 /** One tap of a kept write (outbox.ts → sendOrKeep). Without the engine — its download failed — it goes out as any save. */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
