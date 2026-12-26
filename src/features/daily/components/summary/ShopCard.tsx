@@ -1,6 +1,6 @@
 import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Cell, Fig } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LINE_LOADING } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { RowList, Struck, Tick, Truncate, cx } from '../../../../shared/ui'
 import { useTickHold } from '../../../../shared/hooks/useTickHold'
@@ -8,7 +8,6 @@ import { useEntityModal } from '../../../../shared/modals'
 import { useQuickToPickUp, useShopTick } from '../../../shop/hooks/useQuickList'
 import type { ShopQuickRow } from '../../../shop/api/shopApi'
 import { REGION_FLAG } from '../../../shop/shopMeta'
-import { LOOK } from '../../../../shared/look'
 
 /** How many quick-list rows the cell lists before "+N more". */
 const SHOWN = 6
@@ -31,7 +30,7 @@ export function ShopCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<ShoppingCart />} title="Shopping" action={<HeadingLink to="/shop?view=quick">Quick list</HeadingLink>}
-      figures={isPending ? undefined : !quick?.length ? 'Nothing on the list' : <><Fig>{quick.length}</Fig> to pick up</>}>
+      line={quick ? (quick.length > 0 ? <><Fig>{quick.length}</Fig> to pick up</> : 'Nothing to pick up') : isPending ? LINE_LOADING : LINE_FAILED}>
 
       <RowList scope={scope}>
         <RowList as="ul" key="rows" scope={scope} className="flex flex-col">
@@ -54,7 +53,7 @@ function PickUpRow({ item }: { item: ShopQuickRow }) {
   const tick = useShopTick(item, id => modal.open({ kind: 'shop-item', id }))
   return (
     <li className="flex items-center gap-1">
-      <Tick shape="box" className={LOOK === 'a' ? '-ml-1.5 h-8 w-8' : undefined} {...tick} label={`${tick.checked ? 'Not picked up:' : 'Picked up'} ${item.title}`} title="Picked up" />
+      <Tick shape="box" {...tick} label={`${tick.checked ? 'Not picked up:' : 'Picked up'} ${item.title}`} title="Picked up" />
       <Truncate as="p" fullText={item.title} className={cx('min-w-0 flex-1 text-body transition-colors duration-200', tick.checked ? 'text-fg-faint' : 'text-fg')}>
         {item.region && <span className="mr-1">{REGION_FLAG[item.region]}</span>}<Struck done={tick.checked} now={tick.justDone}>{item.title}</Struck>
       </Truncate>

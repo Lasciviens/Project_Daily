@@ -104,6 +104,8 @@
     --warn:    217 119 6;    --warn-soft:    250 236 220;
     --danger:  220 38 38;    --danger-soft:  250 225 225;
     --on-danger: 255 255 255; /* text on a filled danger (the danger button) */
+    /* These three as plain WORDS on a pane or their own soft tint (.tone-ink): the tones above are 2.8–3.9 : 1 there, these ≥ 4.5. */
+    --success-ink: 21 118 56; --warn-ink: 168 78 6; --danger-ink: 185 28 28;
     --info:    14 116 144;   --info-soft:    222 242 247;  /* cyan — never the accent hue */
     --neutral: 139 149 165;  --neutral-soft: 239 240 242;
     --neutral-fg: 71 85 105; /* neutral LABEL text: the dot colour is too faint for words */
@@ -188,6 +190,7 @@
     --warn:    245 158 11;   --warn-soft:    50 40 25;
     --danger:  248 113 113;  --danger-soft:  51 33 42;
     --on-danger: 13 18 28;   /* near-black: white on this lighter red is 2.6:1 */
+    --success-ink: 34 197 94; --warn-ink: 245 158 11; --danger-ink: 248 113 113; /* the tones read on dark panes */
     --info:    34 196 224;   --info-soft:    12 40 50;     /* cyan — never the accent hue */
     --neutral: 138 148 166;  --neutral-soft: 33 39 50;
     --neutral-fg: 150 160 177;
@@ -970,6 +973,12 @@ select:focus-visible,
 [data-tone='accent']  { --tone: var(--accent-500); --tone-soft: var(--accent-50); --tone-fg: var(--accent-500); }
 .tone-dot  { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: rgb(var(--tone, var(--neutral))); flex-shrink: 0; }
 .tone-text { color: rgb(var(--tone-fg, var(--neutral-fg))); }
+/* A tone's words with no box of their own, on a pane or on the tone's soft tint: 4.5 : 1 in both themes (THEME §2.4). */
+[data-tone] { --tone-ink: initial; }
+[data-tone='success'] { --tone-ink: var(--success-ink); }
+[data-tone='warn']    { --tone-ink: var(--warn-ink); }
+[data-tone='danger']  { --tone-ink: var(--danger-ink); }
+.tone-ink { color: rgb(var(--tone-ink, var(--tone-fg, var(--neutral-fg)))); }
 /* A small corner badge on a picture (how a thing left): the tone's soft fill and its ink. */
 .tone-badge { background: rgb(var(--tone-soft, var(--neutral-soft))); color: rgb(var(--tone-fg, var(--neutral-fg))); }
 .tone-pill {
@@ -984,13 +993,14 @@ select:focus-visible,
    limits keep a long label inside its box (see .chip). */
 :where(.tone-pill) { display: inline-flex; max-width: 100%; min-width: 0; overflow: hidden; }
 .tone-soft { background: rgb(var(--tone-soft, var(--neutral-soft))); }
-/* A tick's empty ring in its task's priority (Tick's `tone`). */
+/* A tick's empty ring in its task's priority (Tick's `mark`: the word goes with it). */
 .tone-ring { border-color: rgb(var(--tone, var(--neutral)) / 0.85); }
-/* A row's pills as one line of words ("Personal · 2d overdue · # home"): the same pills, each in its tone, without their boxes. */
+/* The phone's task row: its pills as one line of words ("Personal · 2d overdue · # home") — the same pills, each in its
+   tone, without their boxes (todo/phoneRow.ts, THEME §5). */
 .pill-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
-.pill-line > .tone-pill { padding: 0; background: none; font-size: 12px; font-weight: 500; line-height: 16px; }
+.pill-line > .tone-pill { padding: 0; background: none; color: rgb(var(--tone-ink, var(--tone-fg))); font-size: 12px; font-weight: 500; line-height: 16px; }
 .pill-line > .tone-pill[data-tone='neutral'] { color: rgb(var(--ink-500)); font-weight: 400; }
-.pill-line > * + *::before { content: '·' / ''; color: rgb(var(--ink-400)); font-weight: 400; }
+.pill-line > :not(:last-child)::after { content: '·' / ''; color: rgb(var(--ink-400)); font-weight: 400; }
 /* A solid tone band (progress fills). */
 .tone-solid { background: rgb(var(--tone, var(--neutral))); color: #fff; }
 /* A category's tint (THEME.md §2.5): the chart series by data attribute, for a

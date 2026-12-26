@@ -14,6 +14,9 @@ import { ToDoItemHoverActions, ToDoItemMenu } from '../../todo/components/ToDoIt
 import type { TaskActions } from '../../todo/hooks/useTaskActions'
 import { useTaskRowActions } from '../../todo/hooks/useTaskRowActions'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { priorityMark } from '../../todo/taskTones'
+import { PHONE_ROW } from '../../todo/phoneRow'
 
 interface RowProps {
   act: TaskActions
@@ -35,6 +38,7 @@ const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
 
 // Triage view: one row per task, the row of Personal's list (TaskRowParts), overdue first, then by activity/priority.
 export default function WorkListView({ tasks, placed, scope, focusedTaskIds, onClearFilters, onAddTask, ...row }: Props) {
+  const phone = useBreakpoint() === 'phone'
   const today = todayStr()
   // D8: an unticked iPhone calendar's items are left out of the view (the read stays as it is).
   const hidden = useHiddenImport()
@@ -63,7 +67,7 @@ export default function WorkListView({ tasks, placed, scope, focusedTaskIds, onC
   }
 
   return (
-    <RowList as="ul" scope={scope} className="card max-w-5xl divide-y divide-line overflow-hidden">
+    <RowList as="ul" scope={scope} className={cx('card max-w-5xl divide-y divide-line overflow-hidden', phone && 'py-1.5')}>
       {rows.map(task => <WorkRow key={task.id} task={task} focused={focusedTaskIds.includes(task.id)} {...row} />)}
     </RowList>
   )
@@ -71,6 +75,7 @@ export default function WorkListView({ tasks, placed, scope, focusedTaskIds, onC
 
 /** The To do row (ToDoItem) with Work's own: who it waits for, the focus's bolt, Focus and the steps in ⋯. */
 function WorkRow({ task, focused, act, onStatusChange }: RowProps & { task: Task; focused: boolean }) {
+  const phone = useBreakpoint() === 'phone'
   const [active, setActive] = useState(false)
   const ticked = useTickedNow(task.id)
   const lastDayOf = useSpanLastDays()
@@ -89,17 +94,18 @@ function WorkRow({ task, focused, act, onStatusChange }: RowProps & { task: Task
         onMouseLeave={() => setActive(false)}
         onFocus={() => setActive(true)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActive(false) }}
-        className={cx('group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 px-3 py-2 transition-colors duration-150', '[@media(hover:hover)]:hover:bg-surface-hover')}
+        className={cx(phone ? cx(PHONE_ROW.row, '!rounded-none px-1') : 'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5 px-3 py-2 transition-colors duration-150', '[@media(hover:hover)]:hover:bg-surface-hover')}
       >
         <Tick checked={isDone} onToggle={() => onStatusChange(task.id, isDone ? 'open' : 'done')} justDone={ticked}
           label={isDone ? 'Mark as open' : 'Mark as done'}
-          className="-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0" />
-        <div className="min-w-0 flex-1 py-0.5">
-          <TaskTitle task={task} justDone={ticked} before={focused && <Zap aria-label="Focused" className="-mt-0.5 mr-1 inline h-3.5 w-3.5 fill-current text-accent-600" />} />
-          <TaskPills task={task} area={false}>{task.status === 'waiting' && task.waiting_for && <WaitingChip text={task.waiting_for} />}</TaskPills>
+          mark={phone ? priorityMark(task) : undefined}
+          className={phone ? PHONE_ROW.tick : '-ml-3 min-h-[44px] min-w-[44px] lg:ml-0 lg:mt-0.5 lg:min-h-0 lg:min-w-0'} />
+        <div className={cx('min-w-0 flex-1', !phone && 'py-0.5')}>
+          <TaskTitle task={task} justDone={ticked} compact={phone} before={focused && <Zap aria-label="Focused" className="-mt-0.5 mr-1 inline h-3.5 w-3.5 fill-current text-accent-600" />} />
+          <TaskPills task={task} area={false} compact={phone}>{task.status === 'waiting' && task.waiting_for && <WaitingChip text={task.waiting_for} />}</TaskPills>
         </div>
         {/* On a phone, and on any touch screen, one ⋯; with a mouse from `lg`, buttons while the row is under it. */}
-        <ToDoItemMenu task={task} {...own} />
+        <ToDoItemMenu task={task} {...own} className={phone ? PHONE_ROW.menu : undefined} />
         {active && <ToDoItemHoverActions task={task} {...own} />}
       </div>
       {sheet}

@@ -182,7 +182,7 @@ console.log('\n== 6b. An overdue task is today\'s: its old day shows "On today" 
     'Daily draws a carried row as the one task row in its carried mode (dimmed, "On today", no tick, its whole menu)')
   const item = require('fs').readFileSync(require('path').join(__dirname, '../src/features/todo/components/ToDoItem.tsx'), 'utf8')
   const parts = require('fs').readFileSync(require('path').join(__dirname, '../src/features/todo/components/TaskRowParts.tsx'), 'utf8')
-  eq([/carried \? <TonePill tone="warn">On today<\/TonePill>/.test(parts) && /<TaskPills task=\{task\} carried=\{carried\} span=\{span\} \/>/.test(item), /onMarkDone: carried && !isDone \? handleToggle/.test(item)], [true, true],
+  eq([/carried \? <TonePill tone="warn">On today<\/TonePill>/.test(parts) && /<TaskPills task=\{task\} carried=\{carried\} span=\{span\} compact=\{phone\} \/>/.test(item), /onMarkDone: carried && !isDone \? handleToggle/.test(item)], [true, true],
     'ToDoItem\'s carried mode: "On today" for the due, Mark done in the menu instead of the tick')
   // Counts: the rows stay, the number doesn't (a past day's carried open tasks count on today).
   eq(D.dayRowCounts({ open: 2, done: 1 }, 0, 2), { open: 0, done: 1 }, 'a past day\'s header: its carried open tasks are not "open" there')

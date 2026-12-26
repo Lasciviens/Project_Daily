@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarDays, Dumbbell, Flame, Plus, Target, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, FIGURES_3, Fig, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
@@ -31,7 +31,6 @@ import { trainingWeekGlance } from '../../personalGlance'
 import { ThisWeekStrip } from '../../../training/components/week/ThisWeekStrip'
 import { useTrainingWeek } from '../../../training/hooks/useTrainingWeek'
 import { num } from '../../../../shared/utils/number'
-import { LOOK } from '../../../../shared/look'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 // Personal's Training band (owner, 26.10.2026: "easily understandable results
@@ -45,8 +44,6 @@ import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 const PHASE: Record<string, string> = { cut: 'Cut', maintain: 'Maintain', gain: 'Gain' }
 const STREAK_WEEKS = 26
 const LIFT_WEEKS = 4
-/** Look a: the figures stand without boxes, three in a row. */
-const TIGHT_FIGURES = LOOK === 'a'
 
 export function TrainingBand({ date }: { date: string }) {
   const today = todayStr()
@@ -117,15 +114,19 @@ export function TrainingBand({ date }: { date: string }) {
   const plannedFor = useMemo(() => (session ? plansClosedBy(session.workout.id, plans.data, date).map(plannedOnNote) : []), [session, plans.data, date])
   const more = dayView.today.sessions.length + dayView.today.openPlans.length - 1
 
+  // The phone's line: the day's session, then its week's count (the strip's own).
   const time = open && planStartHHMM(open.plan)
+  const line = loading || plans.isLoading || weekView.isLoading ? LINE_LOADING
+    : (workouts.isError && !workouts.data) || plans.isError || weekView.isError ? LINE_FAILED : <>
+      <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session ? ' done' : time ? ` ${time}` : ''}
+      {' · '}<Fig>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</Fig>{planned > 0 ? '' : week.sessions === 1 ? ' session' : ' sessions'}{monday === mondayOf(today) ? ' this week' : ' that week'}
+    </>
+
   return (
-    <Cell icon={<Dumbbell />} title="Training" action={<HeadingLink to="/training">Training</HeadingLink>}
-      figures={loading || weekView.isLoading || plans.isLoading ? undefined : <>
-        <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session ? ' done' : time ? ` ${time}` : ''} · <Fig>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</Fig> this week
-      </>}>
+    <Cell icon={<Dumbbell />} title="Training" action={<HeadingLink to="/training">Training</HeadingLink>} line={line}>
       {(workouts.isError || plans.isError) && <p className="text-meta text-fg-muted">Couldn't load all of your training — some numbers below may be missing.</p>}
       <div className="@container">
-        <div className={TIGHT_FIGURES ? FIGURES_3 : 'grid grid-cols-2 gap-2 @[34rem]:grid-cols-3 @[62rem]:grid-cols-6'}>
+        <div className="grid grid-cols-2 gap-2 @[34rem]:grid-cols-3 @[62rem]:grid-cols-6">
           {/* 1. The day's session: done, still planned, or a rest day. */}
           {session ? (
             <StatBox icon={<Dumbbell aria-hidden />} label={date === today ? 'Today' : formatWeekdayDate(date)}
@@ -157,7 +158,7 @@ export function TrainingBand({ date }: { date: string }) {
             {loading || weekView.isLoading ? <StatEmpty loading /> : (
               <>
                 <StatValue>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</StatValue>
-                <StatNote>{planned > 0 ? (TIGHT_FIGURES ? 'done' : 'planned sessions done') : 'sessions · nothing planned'}{stravaCount > 0 ? ` · +${stravaCount} Strava` : ''}</StatNote>
+                <StatNote>{planned > 0 ? 'planned sessions done' : 'sessions · nothing planned'}{stravaCount > 0 ? ` · +${stravaCount} Strava` : ''}</StatNote>
               </>
             )}
           </StatBox>
@@ -167,7 +168,7 @@ export function TrainingBand({ date }: { date: string }) {
             {loading ? <StatEmpty loading /> : week.average == null ? <StatEmpty loading={false} text="No sessions in the last 4 weeks" /> : (
               <>
                 <StatValue>{num(week.average)}</StatValue>
-                <StatNote>a week · {TIGHT_FIGURES ? '4 weeks' : 'last 4 weeks'}</StatNote>
+                <StatNote>a week · last 4 weeks</StatNote>
               </>
             )}
           </StatBox>
@@ -193,24 +194,19 @@ export function TrainingBand({ date }: { date: string }) {
           </StatBox>
 
           {/* 6. The plan: the phase and how the weight is moving (the goal decision's pace). */}
-          <StatBox icon={<Target aria-hidden />} label={TIGHT_FIGURES && targets.goalWeightKg != null ? `Plan to ${num(targets.goalWeightKg)} kg` : 'Plan'} ariaLabel="Your goal — open the goal editor" onClick={() => modal.open({ kind: 'day-targets', date })}>
+          <StatBox icon={<Target aria-hidden />} label="Plan" ariaLabel="Your goal — open the goal editor" onClick={() => modal.open({ kind: 'day-targets', date })}>
             <StatValue>{PHASE[targets.goal] ?? targets.goal}</StatValue>
-            {pace && TIGHT_FIGURES ? (
-              <>
-                {pace.kgPerWeek != null && <StatNote tone={pace.tone}>{pace.kgPerWeek > 0 ? '+' : pace.kgPerWeek < 0 ? '−' : '±'}{Math.abs(pace.kgPerWeek).toFixed(1)} kg a week</StatNote>}
-                <StatNote tone={pace.tone}>{pace.label}</StatNote>
-              </>
-            ) : pace ? (
+            {pace ? (
               <StatNote tone={pace.tone}>
                 {pace.kgPerWeek != null ? `${pace.kgPerWeek > 0 ? '+' : pace.kgPerWeek < 0 ? '−' : '±'}${Math.abs(pace.kgPerWeek).toFixed(1)} kg a week · ` : ''}{pace.label}
               </StatNote>
             ) : <StatNote>{coach.isLoading ? '…' : 'Pace once there are enough weigh-ins'}</StatNote>}
-            {!TIGHT_FIGURES && targets.goalWeightKg != null && <StatNote>Goal {num(targets.goalWeightKg)} kg</StatNote>}
+            {targets.goalWeightKg != null && <StatNote>Goal {num(targets.goalWeightKg)} kg</StatNote>}
           </StatBox>
         </div>
       </div>
       {/* The day's week, session by session (the strip Training's Next and Log show) — under the box that names the week. */}
-      <ThisWeekStrip date={date} where="daily" heading={false} className={TIGHT_FIGURES ? 'mt-0.5' : 'mt-1'} />
+      <ThisWeekStrip date={date} where="daily" heading={false} className="mt-1" />
     </Cell>
   )
 }

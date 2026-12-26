@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Arrived } from '../../../../shared/ui/Arrived'
 import { Flame, Footprints, Heart, HeartPulse, Moon, Scale } from 'lucide-react'
-import { Cell, FIGURES_3, Fig, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LINE_LOADING, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { formatSleepHours as fmtHrs } from '../../../health/healthAggregate'
 import { makeWindow } from '../../../health/healthWindowStats'
@@ -12,7 +12,6 @@ import { nightEndingOn, nightMissingText, nightNoun } from '../../../health/heal
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { num } from '../../../../shared/utils/number'
-import { LOOK } from '../../../../shared/look'
 
 // A health glance: one box each — Sleep, Steps, Energy, Heart, Weight — in a
 // grid that wraps to the cell's width (owner, 16.10.2026: "Not horizontal.
@@ -44,13 +43,13 @@ export function HealthCard({ date }: { date: string }) {
 
   return (
     <Cell icon={<HeartPulse />} title="Health" action={<HeadingLink to={`/health?date=${date}&period=day`}>Health</HeadingLink>}
-      figures={sleep.isLoading || steps.isLoading ? undefined : night == null && stepVal == null ? 'No data' : <>
-        {night != null && <><Fig>{fmtHrs(night)}</Fig> sleep</>}{night != null && stepVal != null && ' · '}{stepVal != null && <><Fig>{num(round(stepVal))}</Fig> steps</>}
-      </>}>
+      line={sleep.isLoading || steps.isLoading ? LINE_LOADING
+        : night == null && stepVal == null ? (sleep.isError || steps.isError ? LINE_FAILED : 'No data')
+          : <><Fig>{night != null ? fmtHrs(night) : '—'}</Fig> sleep · <Fig>{stepVal != null ? num(round(stepVal)) : '—'}</Fig> steps</>}>
 
       {/* Explicit column counts by the cell's own width (Daily's board never auto-fills): 2 · 3 · 5. */}
       <div className="@container">
-      <div className={LOOK === 'a' ? FIGURES_3 : 'grid grid-cols-2 gap-2 @[25rem]:grid-cols-3 @[40rem]:grid-cols-5'}>
+      <div className="grid grid-cols-2 gap-2 @[25rem]:grid-cols-3 @[40rem]:grid-cols-5">
         <Panel icon={<Moon aria-hidden />} label="Sleep">
           {night != null
             ? (<><Big>{fmtHrs(night)}</Big><Sub>{nightNoun(date, today)}</Sub></>)
@@ -75,8 +74,8 @@ export function HealthCard({ date }: { date: string }) {
           {w ? (
             <>
               <Big><Arrived id="weight" value={isToday ? `${w.date} ${w.kg}` : null}>{round(w.kg, 1)}</Arrived></Big>
-              <Sub>kg · {formatDate(w.date)}{LOOK === 'a' && ` · ${BODYWEIGHT_SOURCE_LABEL[w.source]}`}</Sub>
-              {LOOK !== 'a' && <p className="text-micro text-fg-faint">{BODYWEIGHT_SOURCE_LABEL[w.source]}</p>}
+              <Sub>kg · {formatDate(w.date)}</Sub>
+              <p className="text-micro text-fg-faint">{BODYWEIGHT_SOURCE_LABEL[w.source]}</p>
             </>
           ) : <Empty loading={weight.isLoading} />}
         </Panel>

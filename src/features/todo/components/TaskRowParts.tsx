@@ -9,7 +9,7 @@ import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { spanText } from '../../items/itemRules'
 import { DOMAIN_LABEL } from '../domainColors'
 import { dueLabel, isOverdueOn, isTrainingTask } from '../taskRules'
-import { DOMAIN_TONE, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone } from '../taskTones'
+import { DOMAIN_TONE, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone, priorityWord } from '../taskTones'
 import type { Task } from '../types'
 import { TaskLabelPills } from './TaskLabelPills'
 
@@ -22,14 +22,14 @@ export type TaskSpan = { n: number; of: number; last: string } | null
 /** Its priority: a dot in its tone; the word is its tip and what a screen reader hears. */
 export function PriorityDot({ task, className }: { task: Task; className?: string }) {
   return (
-    <span role="img" aria-label={`${PRIORITY_LABEL[task.priority]} priority`} title={`${PRIORITY_LABEL[task.priority]} priority`} className={cx('flex', className)}>
+    <span role="img" aria-label={priorityWord(task)} title={priorityWord(task)} className={cx('flex', className)}>
       <ToneDot tone={PRIORITY_TONE[task.priority]} />
     </span>
   )
 }
 
 /** The priority's dot, the title, an iPhone event's small mark. */
-export function TaskTitle({ task, justDone, before, lines, tight = false }: {
+export function TaskTitle({ task, justDone, before, lines, compact = false }: {
   task: Task
   /** Ticked here a moment ago (useTickHold): the line crosses it. */
   justDone?: boolean
@@ -37,8 +37,8 @@ export function TaskTitle({ task, justDone, before, lines, tight = false }: {
   before?: ReactNode
   /** Cut after so many lines (a card); a row shows it whole. */
   lines?: 2 | 3
-  /** The tight row (look a / b): its priority is the ring's tone, not a dot of its own. */
-  tight?: boolean
+  /** The phone's row: its priority is the ring's tone and name (`priorityMark`), not a dot of its own. */
+  compact?: boolean
 }) {
   const isDone = task.status === 'done'
   const closed = isDone || task.status === 'cancelled'
@@ -47,7 +47,7 @@ export function TaskTitle({ task, justDone, before, lines, tight = false }: {
   return (
     // items-start keeps the priority dot beside a wrapped title's FIRST line.
     <span className="flex items-start gap-2">
-      {tight ? <span className="sr-only">{PRIORITY_LABEL[task.priority]} priority</span> : <PriorityDot task={task} className="mt-[6px]" />}
+      {!compact && <PriorityDot task={task} className="mt-[6px]" />}
       {lines ? <Truncate lines={lines} fullText={task.title} className={look}>{words}</Truncate> : <span className={look}>{words}</span>}
       {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
       <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />
@@ -80,18 +80,18 @@ export function TaskDuePill({ task, span = null }: { task: Task; span?: TaskSpan
 }
 
 /** Under the title: its status when it isn't plainly open, its area, when it is due, its labels, a work day's log. */
-export function TaskPills({ task, carried = false, span, area = true, tight = false, children }: {
+export function TaskPills({ task, carried = false, span, area = true, compact = false, children }: {
   task: Task; carried?: boolean; span?: TaskSpan
   /** Its area; off on a page that has only one (Work). */
   area?: boolean
-  /** The tight row (look a / b): the same facts as one line of words. */
-  tight?: boolean
+  /** The phone's row: the same facts as one line of words, each in its tone (`.pill-line`). */
+  compact?: boolean
   /** A list's own, after the due. */
   children?: ReactNode
 }) {
   const training = isTrainingTask(task)
   return (
-    <div className={tight ? 'pill-line empty:hidden' : 'ml-4 mt-1 flex flex-wrap items-center gap-1.5 empty:hidden'}>
+    <div className={compact ? 'pill-line empty:hidden' : 'ml-4 mt-1 flex flex-wrap items-center gap-1.5 empty:hidden'}>
       {task.status === 'cancelled' && (!training && task.closed_reason === 'missed'
         // 220 (D5): an iPhone event whose last day passed unticked closes as missed — as a repeat's day reads.
         ? <TonePill tone="danger">Missed</TonePill>

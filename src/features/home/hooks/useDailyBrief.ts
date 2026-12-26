@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatDate, formatWeekday } from '../../../shared/utils/dateFormat'
-import { TIGHT } from '../../../shared/look'
 import { buildDailyBrief, type BriefInput, type BriefSectionId, type DailyBrief } from '../briefRules'
 import { hoursFromNow, weatherLabel, type WeatherData } from '../api/weatherApi'
 import { useTodayOverview } from './useTodayOverview'
@@ -116,7 +115,8 @@ export interface BriefState {
   late: ReadonlySet<BriefSectionId>
 }
 
-export function useDailyBrief(): BriefState {
+/** `labelled`: the card shows each section's name beside its lines, so they are worded for it (BriefInput.labelled). */
+export function useDailyBrief(labelled: boolean): BriefState {
   const hour = useHourNow()
   const date = todayStr()
 
@@ -173,7 +173,7 @@ export function useDailyBrief(): BriefState {
         weekTarget: profile?.training_days_per_week ?? null,
       },
       say: num,
-      labelled: TIGHT,
+      labelled,
       nutrition: nutrition ? {
         kcal: nutrition.calories,
         kcalTarget: targets.calories,
@@ -200,7 +200,7 @@ export function useDailyBrief(): BriefState {
       nokTry: currency ? { rate: currency.primary.rate, changePct: currency.primary.changePct } : null,
     }
     return buildDailyBrief(input)
-  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp])
+  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
 
   // Each section shows once its own reads are in, never waiting for another's; the card keeps the room of the
   // ones still on the way (DailyBrief), so a section landing late doesn't push the cards under it.

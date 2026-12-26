@@ -89,7 +89,8 @@ export interface BriefWishlistTitle { title: string; tmdbId: number; mediaType: 
 export interface BriefInput {
   /** How a big number is written: Home's "1 035"; without it plain digits, which the phone reads aloud right. */
   say?: (n: number) => string
-  /** The section's name stands beside its lines (look a / b): a line leaves out the words the name already says. */
+  /** Home's card on a phone: the section's name stands beside its lines, so a line leaves out the words the name says and
+   *  fits on one line. Never set by the iPhone's brief (phone-gateway): its words are read on their own. */
   labelled?: boolean
   /** Local wall clock, 0–23 (+ fraction for minutes). */
   hour: number

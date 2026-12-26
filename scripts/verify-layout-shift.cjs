@@ -153,8 +153,8 @@ console.log('A failed read is never learned as "nothing there"')
     ['Football\'s filter row', 'src/features/football/pages/FootballPage.tsx', /useRememberedFlag\('football:filter', follows\.length > 1, !followsQ\.isLoading && !followsQ\.isError\)/],
     ['the Google list sheet', 'src/features/todo/components/MoveToListSheet.tsx', /useRememberedCount\('sheet:taskLists', lists\.length, !isLoading && !isError, 3\)/],
     ['Books\' Reading now', 'src/features/books/components/LibraryTab.tsx', /useRememberedCount\('books:reading', Math\.min\(reading\.length, READING_NOW_MAX\), !isLoading && !isError, 0\)/],
-    ['the day list\'s room', 'src/features/daily/components/DayAgenda.tsx', /first=\{ROOM_DEFAULT_REM\[cols\]\} remember=\{!failed\}/],
-    ['today\'s Next line', 'src/features/daily/components/DayAgenda.tsx', /if \(settled && !failed && viewingToday\) rememberNext\(day, hasNext\)/],
+    ['the day list\'s room', 'src/features/daily/components/DayAgenda.tsx', /first=\{ROOM_DEFAULT_REM\[cols\]\} remember=\{asNextVisit\}/],
+    ['today\'s Next line', 'src/features/daily/components/DayAgenda.tsx', /const asNextVisit = !failed && !\(fold && \(allShown \|\| lateShown\)\)\n\s*useEffect\(\(\) => \{ if \(settled && asNextVisit && viewingToday\) rememberNext\(day, hasNext, kind\)/],
     ['the brief\'s sections', 'src/features/home/components/DailyBrief.tsx', /pending\.has\(id\) \|\| failed\.has\(id\) \|\| unsure\.has\(id\) \? '-'/],
     ['the brief\'s headline', 'src/features/home/components/DailyBrief.tsx', /ids="brief:headline" loading=\{headlineLoading\} remember=\{failed\.size === 0 && unsure\.size === 0\}/],
     ['Health\'s hero tiles', 'src/features/health/components/overview/HeroTile.tsx', /loading=\{!!isLoading\} remember=\{!failed\}/],
@@ -198,7 +198,13 @@ console.log('Room only for what every outcome shows; the rest from the memory')
 const agenda = code('src/features/daily/components/DayAgenda.tsx')
 check('the day list keeps the room of its last load — the day, else the last today, else about an empty day\'s — not a screen of rows',
   /<KeepRoom ids=\{roomIds\} loading=\{!settled \|\| !colsKnown\} first=\{ROOM_DEFAULT_REM\[cols\]\}/.test(agenda)
-    && /const ROOM_DEFAULT_REM: Record<1 \| 2, number> = \{ 1: 9\.75, 2: 8\.5 \}/.test(agenda) && /\[roomKey\(day, cols\), todayRoomKey\(cols\)\]/.test(agenda))
+    && /const ROOM_DEFAULT_REM: Record<1 \| 2, number> = \{ 1: 9\.75, 2: 8\.5 \}/.test(agenda) && /\[roomKey\(day, cols, kind\), todayRoomKey\(cols, kind\)\]/.test(agenda))
+check('the phone\'s lower rows and Home\'s folded day each have a memory of their own, and what was opened is never the next visit\'s room (it starts folded)',
+  /const kind = folded && viewingToday \? 'fold' : phone \? 'phone' : ''/.test(agenda) && /`dayList\$\{kind\}:\$\{day\}:\$\{cols\}`/.test(agenda) && /`dayNext\$\{kind\}:\$\{day\}`/.test(agenda)
+    && /const asNextVisit = !failed && !\(fold && \(allShown \|\| lateShown\)\)/.test(agenda))
+check('the loading rows are the loaded rows\' height: 46px a row on a phone, 62 + 4px elsewhere',
+  /const ROW_REM = 3\.875\nconst ROW_GAP_REM = 0\.25\nconst PHONE_ROW_REM = 2\.5\nconst PHONE_GAP_REM = 0\.375/.test(agenda) && /phone \? \[PHONE_ROW_REM, PHONE_GAP_REM\] : \[ROW_REM, ROW_GAP_REM\]/.test(agenda)
+    && /phone \? 'h-10' : 'h-\[3\.875rem\]'/.test(agenda) && /phone \? 'gap-1\.5' : 'gap-1'/.test(agenda))
 check('the day list shows once its own reads are in (one time order: tasks, slots, the slots\' tasks), never waiting for the wishes or the week',
   /\{!listReady \? <ListSkeleton/.test(agenda) && /const firstAnswer = !list\.isLoading && !templatesLoading && !blocksLoading && !prevLoading/.test(agenda)
     && !/firstAnswer = [^\n]*(wishesLoading|weekLoading)/.test(agenda) && !/(wishesLoading|weekLoading)[^\n]*\n?\s*&& !\(linkedIds/.test(agenda))
@@ -211,7 +217,8 @@ check('the loading copy is the day\'s first answer only: a delete or a move (a n
   /if \(firstAnswer && drawnDay !== day\) setDrawnDay\(day\)/.test(agenda) && /const listReady = firstAnswer \|\| drawnDay === day/.test(agenda)
     && /linkedIds\.length > 0 && \(linked\.isLoading \|\| linked\.isPlaceholderData\)/.test(agenda)
     && /placeholderData: ids\.length > 0 \? keepPreviousData : undefined/.test(code('src/features/todo/hooks/useTodos.ts')))
-check('today\'s Next line keeps its room only when it showed last time', /const nextRoom = viewingToday && !settled && !hasNext && rememberedNext\(day\)/.test(agenda))
+check('today\'s Next line keeps its room only when it showed last time', /const nextRoom = viewingToday && !settled && !hasNext && rememberedNext\(day, kind\)/.test(agenda)
+  && /const hasNext = !!next && !short && \(kind !== 'fold' \|\| settled\)/.test(agenda))
 const work = code('src/features/work/pages/WorkPage.tsx')
 check('Work: done and active keep their room; overdue only when the last visit had it',
   /useRememberedFlag\('work:overdue', counts\.overdue > 0, !isLoading && !isError\)/.test(work) && /overdueRoom \? COUNT_ROOM : COUNT_ROOM\.slice\(0, 2\)/.test(work))

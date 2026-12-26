@@ -1,69 +1,68 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { CardHeader, FoldArrow, Skeleton, Truncate, cx, type Tone } from '../../../../shared/ui'
-import { LOOK } from '../../../../shared/look'
+import { useBreakpoint } from '../../../../shared/hooks/useBreakpoint'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Shared anatomy for the glance-board cells. Every module is one card in a
 //  FIXED grid slot of TodaySummary (h-full, so a row's cards line up). Header =
-//  icon chip + title + exactly one right-side control.
+//  icon chip + title + exactly one right-side control. On a phone the board is ONE
+//  pane with a line for each card — icon, name, its one or two key figures — that
+//  opens in place to the same card (owner, 26.12.2026: "B both").
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface CellProps {
   icon: ReactNode
   title: string
-  /** The header's one control on the right. */
+  /** The header's one control on the right: the way to the card's page. */
   action?: ReactNode
-  /** Look b: its one or two key figures, on the card's one line while it is closed. Undefined while they load. */
-  figures?: ReactNode
+  /** The card's key figures on its one line on a phone (`Fig`); LINE_LOADING while its reads are on the way, LINE_FAILED
+   *  when they couldn't be read — never a zero nobody read. */
+  line: ReactNode
   children: ReactNode
 }
 
-export function Cell({ icon, title, action, figures, children }: CellProps) {
-  if (LOOK === 'b') return <FoldCell icon={icon} title={title} action={action} figures={figures}>{children}</FoldCell>
-  if (LOOK === 'a') return (
-    <section className="card flex h-full min-w-0 flex-col gap-2 px-4 pb-3.5 pt-2.5">
-      <CardHeader className="!mb-0 !min-h-8" icon={icon} title={title} action={action && <div className="-my-1.5 -mr-1.5">{action}</div>} />
-      {children}
-    </section>
-  )
+export function Cell({ line, ...card }: CellProps) {
+  const phone = useBreakpoint() === 'phone'
+  if (phone) return <LineCell line={line} {...card} />
   return (
     <section className="card flex h-full min-w-0 flex-col gap-3 p-4">
-      <CardHeader className="!mb-0 min-h-[44px]" icon={icon} title={title} action={action} />
-      {children}
+      <CardHeader className="!mb-0 min-h-[44px]" icon={card.icon} title={card.title} action={card.action} />
+      {card.children}
     </section>
   )
 }
 
-/** Look b: a card as one line of the board's one pane — icon, name, key figures — that opens in place to the whole card. */
-function FoldCell({ icon, title, action, figures, children }: CellProps) {
+/** The phone's card: its line, and the whole card in place once it is tapped. Closed again on the next visit. */
+function LineCell({ icon, title, action, line, children }: CellProps) {
   const [open, setOpen] = useState(false)
+  const id = useId()
   const toggle = () => setOpen(o => !o)
   return (
     <section className="min-w-0 px-4">
       <div className="flex min-h-[46px] items-center gap-1.5">
-        <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch text-left">
-          <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
-          <h3 className="shrink-0 text-ui font-semibold text-fg">{title}</h3>
-          {!open && (figures === undefined
-            ? <span className="flex flex-1 justify-end"><Skeleton className="h-3 w-24" /></span>
-            : <Truncate reveal="none" className="min-w-0 flex-1 text-right text-body tabular-nums text-fg-muted">{figures}</Truncate>)}
-        </button>
+        <h3 className="flex min-w-0 flex-1 self-stretch">
+          <button type="button" onClick={toggle} aria-expanded={open} aria-controls={open ? id : undefined} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+            <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+            <span className="shrink-0 text-ui font-semibold text-fg">{title}</span>
+            {!open && <Truncate reveal="none" className="min-w-0 flex-1 text-right text-body font-normal tabular-nums text-fg-muted">{line}</Truncate>}
+          </button>
+        </h3>
         {open && action}
-        <button type="button" onClick={toggle} aria-hidden tabIndex={-1} className="-mr-2 grid self-stretch place-items-center px-2"><FoldArrow open={open} /></button>
+        {/* The arrow is part of the line's tap; the button above says it. */}
+        <button type="button" onClick={toggle} aria-hidden tabIndex={-1} className="-mr-2 grid place-items-center self-stretch px-2"><FoldArrow open={open} /></button>
       </div>
-      {open && <div className="flex flex-col gap-3 pb-4 pt-0.5">{children}</div>}
+      {open && <div id={id} className="flex flex-col gap-3 pb-4 pt-0.5">{children}</div>}
     </section>
   )
 }
 
-/** A key figure in a card's one line (look b); its words around it stay quiet. */
+/** A key figure on a card's line; the words around it stay quiet. */
 export function Fig({ children }: { children: ReactNode }) {
   return <span className="font-semibold text-fg">{children}</span>
 }
 
-/** Look a: a card's figures without boxes, on one or two lines of three (or two) equal columns. */
-export const FIGURES_3 = 'grid grid-cols-3 gap-x-3 gap-y-2'
-export const FIGURES_2 = 'grid grid-cols-2 gap-x-3 gap-y-2'
+export const LINE_LOADING = <span className="flex h-5 items-center justify-end"><Skeleton className="h-3 w-24" /></span>
+export const LINE_FAILED = 'Couldn\'t load'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The one box every card on the board is made of (owner, 16.10.2026: "Not
@@ -83,13 +82,6 @@ export function StatBox({ icon, label, children, className, onClick, ariaLabel }
   /** Its name for a screen reader when it is a button (the label alone says little). */
   ariaLabel?: string
 }) {
-  if (LOOK === 'a') {
-    const plain = cx('flex min-w-0 flex-col text-left', className)
-    const inside = <><Truncate as="p" className="min-w-0 text-meta text-fg-muted">{label}</Truncate>{children}</>
-    return onClick
-      ? <button type="button" onClick={onClick} aria-label={ariaLabel} className={cx(plain, 'rounded-[6px] press-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40')}>{inside}</button>
-      : <div className={plain}>{inside}</div>
-  }
   const body = (
     <>
       <p className="flex min-w-0 items-center gap-1.5 section-label [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0">{icon}<Truncate as="span" className="min-w-0">{label}</Truncate></p>
@@ -106,7 +98,7 @@ export function StatBox({ icon, label, children, className, onClick, ariaLabel }
  *  (a session, an opponent) — up to two lines, the rest on tap (<Truncate>);
  *  a number stays one line, as on the Health card. */
 export function StatValue({ children, tone, className, text = false }: { children: ReactNode; tone?: Tone; className?: string; text?: boolean }) {
-  const cls = cx('min-w-0 tabular-nums', LOOK === 'a' ? 'text-lead font-semibold !leading-5' : 'text-title font-bold tracking-tight', tone ? 'tone-text' : 'text-fg', className)
+  const cls = cx('min-w-0 text-title font-bold tabular-nums tracking-tight', tone ? 'tone-text' : 'text-fg', className)
   return text
     ? <Truncate as="p" lines={2} className={cx(cls, 'leading-tight')}><span data-tone={tone}>{children}</span></Truncate>
     : <p data-tone={tone} className={cx(cls, 'truncate leading-none')}>{children}</p>
@@ -114,7 +106,7 @@ export function StatValue({ children, tone, className, text = false }: { childre
 
 /** A short line under the value. */
 export function StatNote({ children, tone, className }: { children: ReactNode; tone?: Tone; className?: string }) {
-  return <p data-tone={tone} className={cx('min-w-0', LOOK === 'a' ? 'text-micro' : 'text-meta', tone ? 'tone-text font-medium' : 'text-fg-muted', className)}>{children}</p>
+  return <p data-tone={tone} className={cx('min-w-0 text-meta', tone ? 'tone-text font-medium' : 'text-fg-muted', className)}>{children}</p>
 }
 
 /** What a box says while it loads or has nothing for the day. */

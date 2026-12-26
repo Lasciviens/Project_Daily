@@ -160,6 +160,9 @@ interface BriefWishlistTitle { title: string; tmdbId: number; mediaType: 'movie'
 interface BriefInput {
   /** How a big number is written: Home's "1 035"; without it plain digits, which the phone reads aloud right. */
   say?: (n: number) => string
+  /** Home's card on a phone: the section's name stands beside its lines, so a line leaves out the words the name says and
+   *  fits on one line. Never set by the iPhone's brief (phone-gateway): its words are read on their own. */
+  labelled?: boolean
   /** Local wall clock, 0–23 (+ fraction for minutes). */
   hour: number
   /** Local date, yyyy-MM-dd — air dates and the daily wishlist pick read it. */
@@ -359,14 +362,16 @@ function tasksSection(i: BriefInput): BriefSection | null {
     return { id: 'tasks', title: BRIEF_SECTION_TITLE.tasks, lines }
   }
   const high = t.open.filter(x => x.priority === 'high').length
-  const parts = [`${plural(t.open.length, 'open task')}`]
+  const parts = [i.labelled ? `${t.open.length} open` : `${plural(t.open.length, 'open task')}`]
   if (overdue) parts.push(`${overdue} overdue`)
-  if (high) parts.push(`${high} high priority`)
+  if (high) parts.push(i.labelled ? `${high} high` : `${high} high priority`)
   if (t.doneToday) parts.push(`${t.doneToday} done`)
   // Neutral on purpose: the headline already carries the overdue alert.
   lines.push({ text: parts.join(' · '), href: '/daily' })
   const focus = pickFocusTask(t.open)
-  if (focus) lines.push({ text: `Start with “${focus.title}”${focus.overdue ? ' (overdue)' : focus.dueTime ? ` (due ${focus.dueTime.slice(0, 5)})` : ''}.`, href: '/daily' })
+  const when = focus?.overdue ? 'overdue' : focus?.dueTime ? `due ${focus.dueTime.slice(0, 5)}` : null
+  if (focus && i.labelled) lines.push({ text: `First: ${focus.title}${when ? ` · ${when}` : ''}`, href: '/daily' })
+  else if (focus) lines.push({ text: `Start with “${focus.title}”${when ? ` (${when})` : ''}.`, href: '/daily' })
   return { id: 'tasks', title: BRIEF_SECTION_TITLE.tasks, lines }
 }
 
@@ -399,7 +404,7 @@ function trainingSection(i: BriefInput): BriefSection | null {
   if (!t) return null
   const lines: BriefLine[] = []
   if (t.today) {
-    lines.push({ text: `Training today${t.today.startTime ? ` at ${t.today.startTime.slice(0, 5)}` : ''}: ${t.today.title}`, tone: 'info', href: '/training' })
+    lines.push({ text: `${i.labelled ? 'Today' : 'Training today'}${t.today.startTime ? ` at ${t.today.startTime.slice(0, 5)}` : ''}: ${t.today.title}`, tone: 'info', href: '/training' })
   } else if (t.daysSinceLastWorkout != null) {
     const d = t.daysSinceLastWorkout
     if (d === 0) lines.push({ text: 'Workout logged today — nice.', tone: 'success', href: '/training' })
@@ -425,10 +430,10 @@ function nutritionSection(i: BriefInput): BriefSection | null {
     lines.push({ text: i.hour >= 11 ? 'Nothing logged yet today.' : `Target ${say(round(n.kcalTarget))} kcal · ${round(n.proteinTarget)} g protein.`, tone: i.hour >= 14 ? 'warn' : undefined, href: '/recipes' })
   } else {
     const left = n.kcalTarget - n.kcal
-    const kcal = left >= 0 ? `${say(round(n.kcal))} / ${say(round(n.kcalTarget))} kcal (${say(round(left))} left)` : `${say(round(n.kcal))} kcal (${say(round(-left))} over target)`
+    const kcal = left >= 0 ? `${say(round(n.kcal))} / ${say(round(n.kcalTarget))} kcal${i.labelled ? '' : ` (${say(round(left))} left)`}` : `${say(round(n.kcal))} kcal (${say(round(-left))} over target)`
     const pLeft = n.proteinTarget - n.proteinG
     const protein = n.proteinTarget > 0 ? (pLeft > 0 ? ` · protein ${round(pLeft)} g to go` : ' · protein target hit') : ''
-    lines.push({ text: `${kcal}${protein}.`, tone: left < 0 ? 'warn' : undefined, href: '/recipes' })
+    lines.push({ text: `${kcal}${protein}${i.labelled ? '' : '.'}`, tone: left < 0 ? 'warn' : undefined, href: '/recipes' })
   }
   if (n.waterTarget && n.waterMl != null && i.hour >= 12 && n.waterMl < n.waterTarget * (i.hour / 24)) {
     lines.push({ text: `Water ${(n.waterMl / 1000).toFixed(1)} L of ${(n.waterTarget / 1000).toFixed(1)} L — behind pace.`, tone: 'info' })
@@ -482,13 +487,13 @@ function watchSection(i: BriefInput): BriefSection | null {
       const code = epCode(n.season, n.episode)
       const name = n.episodeTitle ? ` “${n.episodeTitle}”` : ''
       if (n.airDate && today && n.airDate > today) lines.push({ text: `Next episode: ${n.title} ${code} ${airLabel(n.airDate, today)}.`, media })
-      else lines.push({ text: `Continue ${n.title}: ${code}${name}`, media })
+      else lines.push({ text: i.labelled ? `Next ${code}: ${n.title}${name}` : `Continue ${n.title}: ${code}${name}`, media })
     }
   }
   const pick = today ? pickWishlistTitle(w.wishlist ?? [], today) : null
   if (pick) {
     const year = pick.releaseDate ? `${pick.releaseDate.slice(0, 4)}, ` : ''
-    lines.push({ text: `From your wishlist: ${pick.title} (${year}${pick.mediaType === 'movie' ? 'film' : 'series'})`, media: { tmdbId: pick.tmdbId, mediaType: pick.mediaType } })
+    lines.push({ text: `${i.labelled ? 'Wishlist' : 'From your wishlist'}: ${pick.title} (${year}${pick.mediaType === 'movie' ? 'film' : 'series'})`, media: { tmdbId: pick.tmdbId, mediaType: pick.mediaType } })
   }
   return lines.length ? { id: 'watch', title: BRIEF_SECTION_TITLE.watch, lines } : null
 }

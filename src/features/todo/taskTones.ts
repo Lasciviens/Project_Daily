@@ -17,6 +17,12 @@ export const PRIORITY_LABEL: Record<TaskPriority, string> = {
   high:   'High',
 }
 
+/** "High priority": what the priority's colour says in words. */
+export const priorityWord = (t: { priority: TaskPriority }) => `${PRIORITY_LABEL[t.priority]} priority`
+
+/** The priority on a phone row's ring (Tick's `mark`): its tone, and its word in the ring's name and tip. */
+export const priorityMark = (t: { priority: TaskPriority }) => ({ tone: PRIORITY_TONE[t.priority], word: priorityWord(t) })
+
 export const STATUS_STAGE: Record<TaskStatus, Stage> = {
   open:        'idle',
   in_progress: 'active',

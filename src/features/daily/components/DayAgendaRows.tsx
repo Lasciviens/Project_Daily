@@ -33,8 +33,8 @@ import { workLogOf } from '../../items/workLog'
 import { ImportBadge } from '../../calendar/imports/ImportMark'
 import { useImportMarks, useImportSend } from '../../calendar/imports/useImportMarks'
 import { importMarkOf, spanText } from '../../items/itemRules'
-import { TIGHT } from '../../../shared/look'
-import { TIGHT_ROW } from '../../todo/tightRow'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { PHONE_ROW } from '../../todo/phoneRow'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The rows of Daily's one day list (DayAgenda). A task row is the shared
@@ -75,8 +75,9 @@ function edgeOf(row: DayRow): string {
 /** The time column beside a timed row: start, where a span ends, whose clock it is when not the phone's (183: "Oslo";
  *  `hideZone` when the Schedule heading says it once for every row), its colour, an overlap. */
 export function TimeGutter({ row, hideZone = false }: { row: DayRow; hideZone?: boolean }) {
+  const phone = useBreakpoint() === 'phone'
   const zone = hideZone ? null : zoneTag(rowTimeZone(row))
-  if (TIGHT) return <TightGutter row={row} zone={zone} />
+  if (phone) return <PhoneGutter row={row} zone={zone} />
   return (
     <div className={cx('flex w-12 shrink-0 flex-col items-end border-r-2 pr-1.5 pt-2.5 tabular-nums', edgeOf(row))}>
       <span className="text-meta font-semibold leading-none text-fg">{hourLabel(row.startHour ?? 0)}</span>
@@ -91,14 +92,14 @@ export function TimeGutter({ row, hideZone = false }: { row: DayRow; hideZone?: 
   )
 }
 
-/** The tight row's time column (look a / b): on the heading's left edge, two lines at most — an overlap stands beside the end. */
-function TightGutter({ row, zone }: { row: DayRow; zone: string | null }) {
+/** The phone row's time column: from the heading's left edge, two lines at most — an overlap stands beside the end. */
+function PhoneGutter({ row, zone }: { row: DayRow; zone: string | null }) {
   return (
     <>
-      <div className="flex w-[52px] shrink-0 flex-col items-start pt-[9px] tabular-nums">
+      <div className="flex w-[54px] shrink-0 flex-col items-start pt-[9px] tabular-nums">
         <span className="text-meta font-semibold leading-none text-fg">{hourLabel(row.startHour ?? 0)}</span>
         {row.endHour !== null && (
-          <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-micro leading-none text-fg-muted">
+          <span className="mt-1 flex flex-wrap items-center gap-1 text-micro leading-none text-fg-muted">
             –{untilLabel(row.endHour)}
             {row.overlaps && <AlertTriangle data-tone="danger" className="tone-text h-2.5 w-2.5" aria-label="Overlaps another plan" />}
           </span>
@@ -112,9 +113,9 @@ function TightGutter({ row, zone }: { row: DayRow; zone: string | null }) {
 
 /** The now-line between timed rows (today only). */
 export function NowMarker({ hour }: { hour: number }) {
-  if (TIGHT) return (
+  if (useBreakpoint() === 'phone') return (
     <div className="my-1 flex items-center" data-tone="danger" aria-label={`Now, ${hourLabel(hour)}`}>
-      <span className="tone-text w-[50px] shrink-0 text-micro font-semibold leading-none tabular-nums">{hourLabel(hour)}</span>
+      <span className="tone-ink w-[52px] shrink-0 text-micro font-semibold leading-none tabular-nums">{hourLabel(hour)}</span>
       <span className="tone-dot !h-1.5 !w-1.5" aria-hidden />
       <span className="mr-4 flex-1 border-t border-danger/40" aria-hidden />
     </div>
@@ -135,11 +136,13 @@ const ROW = 'group relative flex min-h-[44px] cursor-pointer items-start gap-2.5
 // one-line row stays 44px tall.
 const LEAD = '-my-2 -ml-3 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:my-0 lg:ml-0 lg:mt-0.5 lg:h-5 lg:min-h-0 lg:w-5 lg:min-w-0'
 
-const TICK_BOX = TIGHT ? TIGHT_ROW.tick : LEAD
+/** The tick's box: the phone's narrow column, else the 44px one. */
+const useTickBox = () => (useBreakpoint() === 'phone' ? PHONE_ROW.tick : LEAD)
 
 /** Where there is nothing to tick: what the row is, in the tick's place. */
 function Mark({ children, label }: { children: ReactNode; label: string }) {
-  return <span className={cx(TIGHT ? TIGHT_ROW.mark : LEAD, 'text-fg-faint [&_svg]:h-4 [&_svg]:w-4')} aria-label={label} role="img">{children}</span>
+  const phone = useBreakpoint() === 'phone'
+  return <span className={cx(phone ? PHONE_ROW.mark : LEAD, 'text-fg-faint [&_svg]:h-4 [&_svg]:w-4')} aria-label={label} role="img">{children}</span>
 }
 
 /** A repeat's mark on its row, with its end when it has one (193: "until 31.12.2026", "last time" on its last day). */
@@ -160,21 +163,22 @@ function RowShell({ lead, title, icons, pills, menu, onOpen, dim, struck, ticked
   /** Ticked here a moment ago (useTickedNow): the line crosses the words, and the row dims after it. */
   ticked?: boolean
 }) {
+  const phone = useBreakpoint() === 'phone'
   return (
     <div
       role="button" tabIndex={0}
       onClick={onOpen}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
-      className={cx(TIGHT ? cx(TIGHT_ROW.row, 'bg-surface hover:bg-surface-hover') : ROW, 'transition-[opacity,background-color]', dim && !ticked && 'opacity-60')}
+      className={cx(phone ? cx(PHONE_ROW.row, 'bg-surface hover:bg-surface-hover') : ROW, 'transition-[opacity,background-color]', dim && !ticked && 'opacity-60')}
     >
       {lead}
-      <div className={cx('min-w-0 flex-1', !TIGHT && 'py-0.5')}>
+      <div className={cx('min-w-0 flex-1', !phone && 'py-0.5')}>
         <p className={cx('flex min-w-0 items-start gap-1.5 text-body leading-snug', struck ? 'text-fg-faint' : 'text-fg')}>
           {/* The row opens the editor, which shows the whole title. */}
           <Truncate lines={2} reveal="none" fullText={title}><Struck done={!!struck} now={ticked}>{title}</Struck></Truncate>
           {icons && <span className="mt-[3px] flex shrink-0 items-center gap-1 [&_svg]:h-3.5 [&_svg]:w-3.5">{icons}</span>}
         </p>
-        {pills && <div className={TIGHT ? 'pill-line' : 'mt-1 flex flex-wrap items-center gap-1.5'}>{pills}</div>}
+        {pills && <div className={phone ? 'pill-line' : 'mt-1 flex flex-wrap items-center gap-1.5'}>{pills}</div>}
       </div>
       {menu}
     </div>
@@ -184,9 +188,11 @@ function RowShell({ lead, title, icons, pills, menu, onOpen, dim, struck, ticked
 interface MenuEntry { key: string; label: string; icon: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean }
 
 function EntriesMenu({ entries }: { entries: readonly MenuEntry[] }) {
+  const phone = useBreakpoint() === 'phone'
   if (entries.length === 0) return null
+  const box = phone ? PHONE_ROW.menu : '-my-2 shrink-0'
   return (
-    <RowMenu className={TIGHT ? TIGHT_ROW.menu : '-my-2 shrink-0'}>{() => (
+    <RowMenu className={box}>{() => (
       <MenuItems anchor="bottom end" className="menu w-56 [--anchor-gap:4px]">
         {entries.map((e, n) => (
           <div key={e.key} className="contents">
@@ -211,6 +217,7 @@ const NowWord = () => <span className="shrink-0 text-micro font-semibold text-ac
 /** Tick, skip and undo ONE day of a repeat (useRepeatDay reports it and offers Undo). */
 export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const modal = useEntityModal()
+  const tickBox = useTickBox()
   const repeatDay = useRepeatDay()
   const askJob = useJobDayQuestion()
   const r = row.repeat!
@@ -268,7 +275,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     <RowShell
       lead={offers.tick
         ? <Tick checked={done} onToggle={() => act(done ? 'undo' : 'done')} disabled={repeatDay.isPending} justDone={ticked} saving={asked.saving}
-            className={TICK_BOX} label={done ? 'Mark as not done' : 'Mark this day done'} />
+            className={tickBox} label={done ? 'Mark as not done' : 'Mark this day done'} />
         : <Mark label="Skipped (Undo skip is in More actions)"><SkipForward /></Mark>}
       title={row.title}
       icons={<><RepeatMark rule={row.item?.template} day={r.date} />{mark && <ImportBadge mark={mark} />}{active && <NowWord />}</>}
@@ -315,6 +322,8 @@ function trainingPlanOf(row: DayRow, planCtx: PlanContext): TrainingPlanRef {
 
 export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; planCtx: PlanContext; nowHour: number; active: boolean }) {
   const modal = useEntityModal()
+  const tickBox = useTickBox()
+  const phone = useBreakpoint() === 'phone'
   const actions = useTrainingPlanActions()
   const i = row.item!
   const b = i.block
@@ -350,13 +359,13 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
   const canToggle = asked.saving || (isDone ? can.includes('reopen') || status.state !== 'done' : can.includes('done') || status.state === 'done')
   return (
     <RowShell
-      lead={<Tick checked={isDone} onToggle={toggle} disabled={!canToggle || actions.busy} justDone={ticked} saving={asked.saving} className={TICK_BOX}
+      lead={<Tick checked={isDone} onToggle={toggle} disabled={!canToggle || actions.busy} justDone={ticked} saving={asked.saving} className={tickBox}
         title={canToggle ? undefined : isDone ? 'Done by a workout' : SESSION_LABEL[status.state]}
         label={isDone ? (canToggle ? 'Reopen the session' : 'Done by a workout') : canToggle ? 'Mark the session done' : SESSION_LABEL[status.state]} />}
       title={row.title}
       icons={<>{(i.kind === 'recurring' || row.repeat) && <RepeatMark rule={i.template} day={i.planDate} />}{active && <NowWord />}</>}
       pills={mark ? <TonePill tone={SESSION_TONE[mark]}>{planStateWord(mark, elsewhere)}</TonePill> : undefined}
-      menu={<div className={TIGHT ? TIGHT_ROW.menu : '-my-2 flex shrink-0 items-center'} onClick={e => e.stopPropagation()}><TrainingPlanMenu plan={plan} status={status} weekly={weekly} skipId={facts.skipId} /></div>}
+      menu={<div className={phone ? PHONE_ROW.menu : '-my-2 flex shrink-0 items-center'} onClick={e => e.stopPropagation()}><TrainingPlanMenu plan={plan} status={status} weekly={weekly} skipId={facts.skipId} /></div>}
       onOpen={open}
       dim={isDone || status.state === 'skipped'}
       struck={isDone}
@@ -414,10 +423,11 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
 /** A slot's task that hasn't loaded yet (it is read by id): the row still opens it. */
 export function LinkedTaskRow({ row }: { row: DayRow }) {
   const modal = useEntityModal()
+  const phone = useBreakpoint() === 'phone'
   const taskId = row.item?.taskId
   return (
     <RowShell
-      lead={<Tick checked={row.state === 'done'} onToggle={() => {}} disabled label="Loading the task" />}
+      lead={<Tick checked={row.state === 'done'} onToggle={() => {}} disabled label="Loading the task" className={phone ? PHONE_ROW.tick : undefined} />}
       title={row.title}
       onOpen={() => { if (taskId) modal.open({ kind: 'task', id: taskId }) }}
       dim={row.state !== 'open'}

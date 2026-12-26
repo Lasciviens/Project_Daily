@@ -256,5 +256,27 @@ console.log('\n12 · A first visit keeps room only for what every account shows 
   check('each section carries its label from BRIEF_SECTION_TITLE (the failed line uses the same)', bare(9).sections.every(s => s.title === BRIEF_SECTION_TITLE[s.id]))
 }
 
+console.log('\n13 · Home\'s card on a phone (labelled): each section\'s name stands beside its lines, so they leave its words out')
+{
+  const input = {
+    hour: 8.5, today: '2026-11-23', tasks: { open: [task('Pay rent', 'high', true), task('Call Ola', 'low', false, '14:00')], doneToday: 2 },
+    schedule: { next: { title: 'Dentist', startLabel: '16:00', startHour: 16, inProgress: false }, remainingCount: 2 },
+    training: { today: { title: 'Push', startTime: '18:00' }, weekSessions: 2, weekTarget: 4 },
+    nutrition: { kcal: 1035, kcalTarget: 2300, proteinG: 98, proteinTarget: 160 },
+    watch: { next: { title: 'Harbour Lights', tmdbId: 1, season: 1, episode: 4, episodeTitle: 'The Pier' }, wishlist: [{ title: 'Midnight Kitchen', tmdbId: 2, mediaType: 'tv', releaseDate: '2021-03-01' }] },
+  }
+  const long = buildDailyBrief(input), short = buildDailyBrief({ ...input, labelled: true })
+  check('the short words', JSON.stringify(short.sections.map(texts)) === JSON.stringify([
+    '2 open · 1 overdue · 1 high · 2 done | First: Pay rent · overdue', 'Next: 16:00 Dentist · 1 more today', 'Today at 18:00: Push | 2 of 4 sessions this week.',
+    '1035 / 2300 kcal · protein 62 g to go', 'Next S01E04: Harbour Lights “The Pier” | Wishlist: Midnight Kitchen (2021, series)']), short.sections.map(texts).join(' / '))
+  check('…say the same things: the same sections, lines, tones and links, and the one headline',
+    JSON.stringify(long.sections.map(s => [s.id, s.lines.map(({ text: _text, ...rest }) => rest)])) === JSON.stringify(short.sections.map(s => [s.id, s.lines.map(({ text: _text, ...rest }) => rest)]))
+      && JSON.stringify(long.headline) === JSON.stringify(short.headline))
+  const due = buildDailyBrief({ hour: 9, labelled: true, tasks: { open: [task('Call Ola', 'low', false, '14:00')], doneToday: 0 }, nutrition: { kcal: 2500, kcalTarget: 2300, proteinG: 170, proteinTarget: 160 } })
+  check('a due time, one task, a day over its calories', texts(sec(due, 'tasks')) === '1 open | First: Call Ola · due 14:00' && texts(sec(due, 'nutrition')) === '2500 kcal (200 over target) · protein target hit', texts(sec(due, 'nutrition')))
+  const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8')
+  check('only the phone\'s card asks for them (a wide card keeps the full words)', /useDailyBrief\(phone\)/.test(read('src/features/home/components/DailyBrief.tsx')) && /const phone = useBreakpoint\(\) === 'phone'/.test(read('src/features/home/components/DailyBrief.tsx')))
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`)
 if (failed > 0) process.exit(1)
