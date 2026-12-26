@@ -4,6 +4,7 @@ import type { CurrencyData } from '../api/currencyApi'
 import { CURRENCY_FLAG as FLAG } from '../api/currencyConvert'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { CurrencyConverter } from './CurrencyConverter'
+import { num } from '../../../shared/utils/number'
 
 type Mode = 'rates' | 'convert' | 'change'
 
@@ -42,7 +43,7 @@ function Rates({ data }: { data: CurrencyData }) {
         <span className="text-meta font-medium text-fg-muted">{FLAG.XAU} Gold</span>
         <span className="flex items-center gap-2">
           <span className="text-body tabular-nums text-fg">
-            ${data.gold.usdPerOz.toLocaleString('en-GB', { maximumFractionDigits: 0 })}/oz
+            ${num(data.gold.usdPerOz, { max: 0 })}/oz
             <span className="text-fg-muted"> · {data.gold.nokPerGram.toFixed(1)} NOK/g</span>
           </span>
           <ChangeBadge pct={data.gold.changePct} />

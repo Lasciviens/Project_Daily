@@ -2,6 +2,7 @@ import { Gauge } from 'lucide-react'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { Skeleton, cx, useChartColors } from '../../../../shared/ui'
 import type { ZoneSummary, ZoneTime } from '../../workoutStats'
+import { formatDurationSeconds } from '../../../../shared/utils/formatDuration'
 
 // Time in each heart-rate zone (workoutStats.timeInZones): one stacked bar and
 // a row per zone. Zones are categories, not a status, so they take the chart
@@ -9,7 +10,7 @@ import type { ZoneSummary, ZoneTime } from '../../workoutStats'
 
 const ZONE_SERIES: Record<ZoneTime['id'], number> = { very_light: 5, light: 0, moderate: 4, vigorous: 2, max: 3 }
 
-const mins = (s: number) => (s === 0 ? '—' : s < 60 ? `${s}s` : `${Math.round(s / 60)} min`)
+const mins = (s: number) => (s === 0 ? '—' : formatDurationSeconds(s))
 
 export function HeartRateZones({ summary, age, hrMax, isLoading }: {
   summary: ZoneSummary | null

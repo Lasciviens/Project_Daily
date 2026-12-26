@@ -26,6 +26,8 @@ import type { HappenedOpen } from './happenedOpen'
 import type { DiaryCheckRow } from './diaryCheckTypes'
 import { DAY_MINUTES, PART_START, partOfMinute, spanFrom, spanOfClock, type DayPart, type RowSpan } from './happenedTimeline'
 import { dayHighlights, sleepVsUsual, stepsVsUsual, usualWorkDay, workVsUsual, workoutVsUsual, type DayHighlight, type DiaryHistory } from './dayCompare'
+import { num } from '../../shared/utils/number'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 
 export type DiaryKind =
   | 'food' | 'training' | 'watched' | 'reading' | 'game' | 'task' | 'planned'
@@ -209,7 +211,7 @@ function repeatDayState(task: TaskRow | null | undefined, day: string, today: st
 const isTrainingTask = (t: TaskRow) => t.source_type === 'training_session'
 const taskOpen = (t: TaskRow): HappenedOpen => (isTrainingTask(t) ? { kind: 'training-task', taskId: t.id } : { kind: 'task', id: t.id })
 const round = (n: number, d = 0) => { const p = 10 ** d; return Math.round(n * p) / p }
-const count = (n: number) => round(n).toLocaleString('en-GB')
+const count = (n: number) => num(round(n))
 /** A no-break space: a count stays with its word when a two-line title wraps ("1 missed", "rest HR 54"). */
 const NB = '\u00a0'
 /** A day-long thing (health, money) sorts after every moment of the day. */
@@ -303,7 +305,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
       const kcal = sittings.length === 1 ? g.kcal : eatenTotals(s.items).calories
       push({
         key: s.key, kind: 'food', when: s.time, lines: 2,
-        title: `${g.name} · ${s.items.map(m => splitTitleQty(m.title).name).join(', ')}`, detail: kcal > 0 ? `${kcal} kcal` : null,
+        title: `${g.name} · ${s.items.map(m => splitTitleQty(m.title).name).join(', ')}`, detail: kcal > 0 ? `${num(kcal)} kcal` : null,
       }, s.time ? clockMinutes(s.time) : usualMinutes(g.slot))
     }
   }
@@ -331,7 +333,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (t && t.day !== input.day) continue
     shownWorkouts.add(w.id)
     const span = spanFrom(w.start_time, w.minutes)
-    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: !span && w.minutes ? `${w.minutes} min` : null, span,
+    push({ key: `training:${w.id}`, kind: 'training', when: t?.hhmm ?? '–', title: w.title, detail: !span && w.minutes ? formatDurationMinutes(w.minutes) : null, span,
       compare: workoutVsUsual(history.workouts, w, input.day), open: { kind: 'workout', id: w.id } }, t?.minutes ?? 24 * 60)
   }
 
@@ -347,7 +349,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     const span = spanFrom(w.start_time, minutes, w.end_time)
     push({
       key: `workout:${w.id}`, kind: isStrengthWorkout(w.name) ? 'training' : 'workout', when: t.hhmm, title: w.name || 'Workout', span,
-      detail: [!span && minutes ? `${minutes} min` : '', w.kcal != null ? `${round(w.kcal)} kcal` : ''].filter(Boolean).join(' · ') || null,
+      detail: [!span && minutes ? formatDurationMinutes(minutes) : '', w.kcal != null ? `${round(w.kcal)} kcal` : ''].filter(Boolean).join(' · ') || null,
       open: { kind: 'health-workout', id: w.id },
     }, t.minutes)
   }
@@ -364,7 +366,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     // page per day).
     const span = spanFrom(a.start_date, a.minutes)
     push({ key: `activity:${a.id}`, kind: isStrengthWorkout(a.title) ? 'training' : 'workout', when: t.hhmm, title: a.title || 'Activity', span,
-      detail: !span && a.minutes ? `${a.minutes} min` : null, open: { kind: 'page', to: '/training?tab=log&view=strava' } }, t.minutes)
+      detail: !span && a.minutes ? formatDurationMinutes(a.minutes) : null, open: { kind: 'page', to: '/training?tab=log&view=strava' } }, t.minutes)
   }
 
   const watchedTitles: string[] = []
@@ -385,7 +387,7 @@ export function buildDiary(input: DiaryInput): DiaryRow[] {
     if (minutes < 1) continue
     const to = local(new Date(b.endMs).toISOString())
     const span: RowSpan | null = to && to.day === input.day && to.minutes > b.first ? { from: b.hhmm, to: to.hhmm, minutes } : null
-    push({ key: `reading:${id}`, kind: 'reading', when: b.hhmm, title: input.bookTitles.get(id) ?? 'A book', detail: span ? null : `${minutes} min`, span, open: { kind: 'book', id } }, b.first)
+    push({ key: `reading:${id}`, kind: 'reading', when: b.hhmm, title: input.bookTitles.get(id) ?? 'A book', detail: span ? null : formatDurationMinutes(minutes), span, open: { kind: 'book', id } }, b.first)
   }
 
   if (input.lastPlayed) {

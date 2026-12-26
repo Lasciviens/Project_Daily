@@ -1,5 +1,6 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import type { MacroConsistency } from '../macroSanity'
+import { num } from '../../../shared/utils/number'
 
 // A small warn-tone "this nutrition data looks inconsistent" indicator — tap/
 // hover for the exact numbers. Renders nothing when there's nothing to flag
@@ -22,8 +23,8 @@ export function MacroWarningBadge({ result }: { result: MacroConsistency | null 
       >
         <p className="mb-1 font-semibold text-warn">Nutrition data looks inconsistent</p>
         <p>
-          Declared <strong className="text-fg">{result.calories} kcal</strong>, but {result.proteinG} g protein × 4 + {result.carbsG} g carbs × 4 + {result.fatG} g fat × 9
-          {' ≈ '}<strong className="text-fg">{result.atwaterKcal} kcal</strong> — {result.deltaPct}% {direction} what the macros imply.
+          Declared <strong className="text-fg">{num(result.calories)} kcal</strong>, but {result.proteinG} g protein × 4 + {result.carbsG} g carbs × 4 + {result.fatG} g fat × 9
+          {' ≈ '}<strong className="text-fg">{num(result.atwaterKcal)} kcal</strong> — {result.deltaPct}% {direction} what the macros imply.
         </p>
         <p className="mt-1.5 text-fg-muted">
           Usually a source-data error, not something wrong with your entry. Worth double-checking before you trust it.

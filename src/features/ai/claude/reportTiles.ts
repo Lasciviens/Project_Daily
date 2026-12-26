@@ -5,6 +5,7 @@
 // builds on it. Pure: scripts/verify-ai-reports-ui.cjs runs it through sucrase.
 
 import { groupDigits } from './reportRules'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 /** Better, worse or neither: a tone, never the accent (THEME §2.4). */
 export type ChangeTone = 'success' | 'warn' | 'neutral'
@@ -52,12 +53,8 @@ export function figure(value: number): string {
   return `${r < 0 ? '-' : ''}${groupDigits(Number(whole))}${frac ? `.${frac}` : ''}`
 }
 
-/** Hours as "6 h 47 min", "7 h", "47 min". */
-export function duration(hours: number): string {
-  const total = Math.round(Math.abs(hours) * 60)
-  const h = Math.floor(total / 60), m = total % 60
-  return h > 0 ? (m > 0 ? `${h} h ${m} min` : `${h} h`) : `${m} min`
-}
+/** Hours as "6h 47m", "7h", "47m". */
+export const duration = (hours: number): string => formatDurationMinutes(Math.abs(hours) * 60)
 
 export const signed = (diff: number, show: (v: number) => string) => `${diff < 0 ? '-' : '+'}${show(Math.abs(diff))}`
 
@@ -73,7 +70,7 @@ export function changeOf(cur: number, prev: number, opts: { better: 'up' | 'down
   const pct = opts.percent !== false && prev > 0 && !same ? Math.round((diff / prev) * 100) : null
   const main = same ? 'no change' : `${signed(diff, show)}${opts.unit ? ` ${opts.unit}` : ''}`
   const tone: ChangeTone = dir === 'same' || opts.better === 'none' ? 'neutral' : dir === opts.better ? 'success' : 'warn'
-  const pctText = pct !== null && pct !== 0 ? `${pct > 0 ? '+' : '-'}${Math.abs(pct)} %` : null
+  const pctText = pct !== null && pct !== 0 ? `${pct > 0 ? '+' : '-'}${Math.abs(pct)}%` : null
   // A duration reads best as itself ("+47 min"); a count or an amount as its percent.
   return { text: pctText ? `${main} · ${pctText}` : main, short: opts.show && opts.show !== figure ? main : pctText ?? main, dir, tone, against: opts.against }
 }

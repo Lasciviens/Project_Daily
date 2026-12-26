@@ -11,9 +11,10 @@ import { useScrapeQueueStore } from './tgScrapeQueueStore'
 import {
   FILTER_LABEL, UNDO_CHUNK, afterUndo, handBusy, queueCounters, runParts, runState, stepNow, stopLine, type ScrapeQueue,
 } from './tgScrapeQueueModel'
+import { num } from '../../../../../shared/utils/number'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const nf = (n: number) => n.toLocaleString('en-GB')
+const nf = (n: number) => num(n)
 /** Where a closed run's Undo is. */
 const UNDO_AT = 'Fix → Not scraped → Recent saves'
 

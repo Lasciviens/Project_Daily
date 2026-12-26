@@ -36,6 +36,7 @@ import { MealNameLine } from './MealNameLine'
 import { useMealNames } from '../hooks/useMealNames'
 import { slotSittings } from '../mealNames'
 import { FailedRead } from '../../../shared/components/FailedRead'
+import { num as written } from '../../../shared/utils/number'
 
 // The wide meal-row grid: name · amount · kcal · protein · carbs · fat · fiber · ✓ · ✕.
 // Shared by the rows, their column-heading row and the meal's header totals,
@@ -94,7 +95,7 @@ function PlannedLine({ kcal, target }: { kcal: number; target: number }) {
       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full opacity-40"
         style={{ backgroundColor: over ? 'rgb(var(--danger))' : MACRO_COLOR.calories }} />
       <MetaLine as="span" items={[
-        <>With planned <strong className="font-semibold text-fg-2">{kcal}</strong> kcal</>,
+        <>With planned <strong className="font-semibold text-fg-2">{written(kcal)}</strong> kcal</>,
         target > 0 && (over ? <span className="text-danger">{-left} over</span> : `${left} left`),
       ]} />
     </p>
@@ -172,19 +173,19 @@ export function FoodTodayTab({ date }: { date: string }) {
       <header className={cx('flex items-center gap-2 border-b border-line py-1 pl-4 pr-2 @[40rem]:grid @[40rem]:gap-x-2', MACRO_COLS)}>
         <div className="flex min-w-0 flex-auto shrink-0 items-center gap-1">
           {/* The title (and Supplement's Schedule) never shrinks; the totals beside it wrap instead. */}
-          <h3 className="flex shrink-0 items-center gap-2 text-ui font-semibold text-fg">
+          <h3 className="flex shrink-0 items-center gap-2 text-lead font-semibold text-fg">
             <span aria-hidden className="text-base leading-none">{icon}</span>{label}
           </h3>
           {extra}
         </div>
         {kcal > 0 && (
           <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 text-meta tabular-nums text-fg-muted @[40rem]:hidden">
-            <span><Rolling of={date}>{kcal}</Rolling> kcal</span>
+            <span><Rolling of={date}>{written(kcal)}</Rolling> kcal</span>
             <MacroLine protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} of={date} className="flex-nowrap" />
           </span>
         )}
         <span aria-hidden className="hidden @[40rem]:block" />
-        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 && <Rolling of={date}>{kcal}</Rolling>}</span>
+        <span className={cx(HEAD_NUM, 'font-semibold text-fg')}>{kcal > 0 && <Rolling of={date}>{written(kcal)}</Rolling>}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.protein_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.carbs_g)}</span>
         <span className={cx(HEAD_NUM, 'font-medium text-fg-2')}>{head(totals.fat_g)}</span>
@@ -216,7 +217,7 @@ export function FoodTodayTab({ date }: { date: string }) {
     const approx = isGuessLine(meal.logEntry ?? meal.planEntry, meal.calories) ? GUESS_MARK : ''
     const macroLine = [
       qty,
-      meal.calories > 0 && `${approx && `${approx} `}${meal.calories} kcal`,
+      meal.calories > 0 && `${approx && `${approx} `}${written(meal.calories)} kcal`,
       meal.protein_g > 0 && `${meal.protein_g} g protein`,
       meal.carbs_g > 0 && `${meal.carbs_g} g carbs`,
       meal.fat_g > 0 && `${meal.fat_g} g fat`,
@@ -253,7 +254,7 @@ export function FoodTodayTab({ date }: { date: string }) {
         <div className={cx(MACRO_GRID, 'text-body', indent ? 'pl-9 pr-2' : 'pl-4 pr-2')}>
           {nameBtn}
           {qty ? <Truncate className={num}>{qty}</Truncate> : <span />}
-          <span className={cx(num, !planned && 'font-medium text-fg-2')}>{meal.calories > 0 ? `${approx}${meal.calories}` : '–'}</span>
+          <span className={cx(num, !planned && 'font-medium text-fg-2')}>{meal.calories > 0 ? `${approx}${written(meal.calories)}` : '–'}</span>
           <span className={num}>{grams(meal.protein_g)}</span>
           <span className={num}>{grams(meal.carbs_g)}</span>
           <span className={num}>{grams(meal.fat_g)}</span>
@@ -276,7 +277,7 @@ export function FoodTodayTab({ date }: { date: string }) {
     const approx = group.items.some(m => isGuessLine(m.logEntry ?? m.planEntry, m.calories)) ? GUESS_MARK : ''
     const totals = [
       group.amount,
-      `${approx && `${approx} `}${group.calories} kcal`,
+      `${approx && `${approx} `}${written(group.calories)} kcal`,
       group.protein_g > 0 && `${group.protein_g} g protein`,
       group.carbs_g > 0 && `${group.carbs_g} g carbs`,
       group.fat_g > 0 && `${group.fat_g} g fat`,
@@ -303,7 +304,7 @@ export function FoodTodayTab({ date }: { date: string }) {
         <div className={cx(MACRO_GRID, 'pl-3 pr-2 text-body')}>
           {nameBtn}
           <span className={num}>{group.amount}</span>
-          <span className={cx(num, 'font-medium text-fg-2')}>{approx}{group.calories}</span>
+          <span className={cx(num, 'font-medium text-fg-2')}>{approx}{written(group.calories)}</span>
           <span className={num}>{grams(group.protein_g)}</span>
           <span className={num}>{grams(group.carbs_g)}</span>
           <span className={num}>{grams(group.fat_g)}</span>
@@ -395,7 +396,7 @@ export function FoodTodayTab({ date }: { date: string }) {
                 label="protein left" overLabel="protein over" sizeClass="h-[88px] w-[88px]" ready={nut != null} overIs="success" />
               <div className="min-w-[10rem] flex-1">
                 <p className="text-body text-fg-muted tabular-nums">
-                  <AnimatedNumber value={consumed} ready={nut != null} className="text-title font-bold text-fg" /> / {targets.calories} kcal
+                  <AnimatedNumber value={consumed} ready={nut != null} className="text-title font-bold text-fg" /> / {written(targets.calories)} kcal
                 </p>
                 <p className="mt-0.5 flex items-center gap-1 text-meta tabular-nums">
                   <DoneMark done={proteinHit} of={nut && goalRead ? date : null} />

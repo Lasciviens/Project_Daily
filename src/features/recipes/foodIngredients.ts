@@ -10,6 +10,7 @@
 // (custom title) has no foods.
 import { toGrams } from './foodUnits'
 import { foldText } from './foodSearch'
+import { num } from '../../shared/utils/number'
 
 export const MACRO_KEYS = ['calories', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'sugar_g'] as const
 export type MacroKey = typeof MACRO_KEYS[number]
@@ -328,12 +329,12 @@ export function mostUsedIngredients(
 
 /** "850 g", "5.4 kg", "330 ml", "1.2 l". */
 export function formatAmount(grams: number, unit: 'g' | 'ml'): string {
-  if (grams >= 1000) return `${(Math.round(grams / 100) / 10).toLocaleString('en-GB')} ${unit === 'ml' ? 'l' : 'kg'}`
+  if (grams >= 1000) return `${num(Math.round(grams / 100) / 10)} ${unit === 'ml' ? 'l' : 'kg'}`
   return `${Math.round(grams)} ${unit}`
 }
 
 /** One decimal, the way the peek shows an exact amount ("70.6"). */
-export const oneDecimal = (v: number): string => (Math.round(v * 10) / 10).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+export const oneDecimal = (v: number): string => num(Math.round(v * 10) / 10, 1)
 
 /** A peek row's amount: "3.4 g", and "< 0.1 g" for a trace — never "0.0 g". */
 export const peekGrams = (v: number): string => (v > 0 && !readsAtLeastATenth(v) ? '< 0.1 g' : `${oneDecimal(v)} g`)

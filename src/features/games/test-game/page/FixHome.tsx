@@ -17,6 +17,7 @@ import { useSureMerge } from '../useSureMerge'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { LibraryFailed } from './GamesStates'
 import { useScreenScroll } from '../../../../shared/list/useScreenScroll'
+import { num } from '../../../../shared/utils/number'
 
 /** The Fix tab (the owner's pick, docs/design/games-look/C-phone-fix.png): what the library still needs, one card per kind with its one button, and under them the Fix all that runs. */
 export function FixHome({ lib }: { lib: TestGameLibrary }) {
@@ -66,7 +67,7 @@ function FixCard({ title, count, open, tip, action, className, children }: {
           <Truncate as="h2" className="min-w-0 text-lead font-semibold text-fg">{title}</Truncate>
           {done
             ? <span className="flex shrink-0 items-center gap-1 text-meta font-medium text-success"><Check aria-hidden className="h-4 w-4" />All done</span>
-            : <TonePill tone="warn" className="shrink-0 tabular-nums">{count.toLocaleString('en-GB')}</TonePill>}
+            : <TonePill tone="warn" className="shrink-0 tabular-nums">{num(count)}</TonePill>}
           <ChevronRight aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint', done && 'ml-auto')} />
         </button>
         {action && <span className="relative z-[1] shrink-0">{action}</span>}
@@ -95,10 +96,10 @@ function NotScraped({ games, counts }: { games: TgGame[]; counts: FixCounts }) {
     >
       {(count > 0 || missed > 0) && (
         <div className="min-w-0">
-          {names.length > 0 && <Truncate as="p" className="text-body text-fg-muted">{`${names.join(', ')}${count > names.length ? ` and ${(count - names.length).toLocaleString('en-GB')} more` : ''}`}</Truncate>}
-          {!queue && n > 0 && <p className="text-meta text-fg-muted">Looks up {n.toLocaleString('en-GB')} game{n === 1 ? '' : 's'} · exact matches are saved</p>}
+          {names.length > 0 && <Truncate as="p" className="text-body text-fg-muted">{`${names.join(', ')}${count > names.length ? ` and ${num(count - names.length)} more` : ''}`}</Truncate>}
+          {!queue && n > 0 && <p className="text-meta text-fg-muted">Looks up {num(n)} game{n === 1 ? '' : 's'} · exact matches are saved</p>}
           <p className="text-meta text-fg-muted empty:hidden">
-            {missed > 0 && `${missed.toLocaleString('en-GB')} not found last time`}
+            {missed > 0 && `${num(missed)} not found last time`}
             {!queue && n > 0 && <ReplaceNote before={missed > 0 ? ' · ' : ''} />}
           </p>
           {!queue && <MissesUnread fix={fix} />}
@@ -162,7 +163,7 @@ function NeedsReview({ games, count }: { games: TgGame[]; count: number }) {
 
 /** The first few of a list as pictures and how many more there are; a wide card shows more of them. */
 function Peek<T>({ items, item, narrow, wide, noun }: { items: T[]; item: (x: T) => ReactNode; narrow: number; wide: number; noun?: string }) {
-  const more = (shown: number) => items.length > shown && <span className="self-center whitespace-nowrap text-meta text-fg-muted">+{(items.length - shown).toLocaleString('en-GB')}{noun && ` ${noun}`}</span>
+  const more = (shown: number) => items.length > shown && <span className="self-center whitespace-nowrap text-meta text-fg-muted">+{num(items.length - shown)}{noun && ` ${noun}`}</span>
   return (
     <div aria-hidden className="@container">
       <div className="flex gap-2.5 @[30rem]:hidden">{items.slice(0, narrow).map(item)}{more(narrow)}</div>

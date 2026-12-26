@@ -19,6 +19,7 @@ import { toGrams } from '../foodUnits'
 import { plannedKcal } from '../mealPlanRows'
 import type { PlannedMeal } from '../api/mealPlanApi'
 import type { IngredientLibraryItem, MealSlot, MealPlanEntry, Recipe } from '../types'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Edit a PLANNED row (opened by id from a plan cell or Today's planned row).
@@ -75,8 +76,8 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
     calories: ownLine ? existing.kcal : null,
   })
   const sub = recipe
-    ? [recipe.is_temp ? 'Saved meal' : 'Recipe', recipe.calories != null && `${Math.round(recipe.calories)} kcal / ${portionWord(recipe.serving_label)}`]
-    : lib ? ['Food', lib.calories != null && `${Math.round(lib.calories)} kcal / 100 ${amountUnit(lib.unit)}`]
+    ? [recipe.is_temp ? 'Saved meal' : 'Recipe', recipe.calories != null && `${num(Math.round(recipe.calories))} kcal / ${portionWord(recipe.serving_label)}`]
+    : lib ? ['Food', lib.calories != null && `${num(Math.round(lib.calories))} kcal / 100 ${amountUnit(lib.unit)}`]
     : ['One-off line']
 
   function pick(next: Source) {
@@ -135,7 +136,7 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
         {model && <AmountField key={`${source.kind}-${recipe?.id ?? lib?.id}`} model={model} value={amount} onChange={setAmount} label="Amount" id="plan-amount" />}
 
         <p className="text-meta text-fg-muted tabular-nums">
-          {kcal != null && <><span className="font-semibold text-fg-2">{Math.round(kcal)} kcal</span> planned · </>}
+          {kcal != null && <><span className="font-semibold text-fg-2">{num(Math.round(kcal))} kcal</span> planned · </>}
           Counts once you tick it eaten
         </p>
 
@@ -167,11 +168,11 @@ function WhatSearch({ name, recipes, foods, onPick }: {
     if (!q) return []
     const r = rankMatches([...recipes], q, x => x.title, 6).map(x => ({
       key: `r:${x.id}`, source: { kind: 'recipe', id: x.id } as Source, label: x.title,
-      meta: [x.is_temp ? 'Saved meal' : 'Recipe', x.calories != null && `${Math.round(x.calories)} kcal / ${portionWord(x.serving_label)}`].filter(Boolean).join(' · '),
+      meta: [x.is_temp ? 'Saved meal' : 'Recipe', x.calories != null && `${num(Math.round(x.calories))} kcal / ${portionWord(x.serving_label)}`].filter(Boolean).join(' · '),
     }))
     const f = rankMatches([...foods], q, x => x.name, 8).map(x => ({
       key: `f:${x.id}`, source: { kind: 'food', id: x.id } as Source, label: x.name,
-      meta: ['Food', x.calories != null && `${Math.round(x.calories)} kcal / 100 ${amountUnit(x.unit)}`].filter(Boolean).join(' · '),
+      meta: ['Food', x.calories != null && `${num(Math.round(x.calories))} kcal / 100 ${amountUnit(x.unit)}`].filter(Boolean).join(' · '),
     }))
     return [...r, ...f, { key: 'c', source: { kind: 'custom', title: q }, label: `“${q}”`, meta: 'As a one-off line — no ingredient saved' }]
   }, [recipes, foods, query])

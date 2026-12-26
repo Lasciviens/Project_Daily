@@ -3,6 +3,8 @@
 // Import-free so scripts/verify-truncate-and-motion.cjs can check them.
 
 /** Fast start, gentle landing — the curve every count-up and ring sweep uses. */
+import { num } from '../utils/number'
+
 export function easeOutCubic(t: number): number {
   const c = Math.min(1, Math.max(0, t))
   return 1 - Math.pow(1 - c, 3)
@@ -23,7 +25,7 @@ export function roundTo(value: number, decimals: number): number {
 
 /** The text a count-up shows: fixed decimals, so its width doesn't jump between frames. */
 export function formatTweenNumber(value: number, decimals = 0): string {
-  return roundTo(value, decimals).toFixed(Math.max(0, decimals))
+  return num(roundTo(value, decimals), Math.max(0, decimals))
 }
 
 /**

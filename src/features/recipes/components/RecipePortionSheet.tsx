@@ -7,6 +7,7 @@ import { countLabel, portionWord, recipeAmountModel } from '../foodAmount'
 import { AmountField } from './AmountField'
 import { RecipeBatchPanel } from './RecipeBatch'
 import type { RecipeWithIngredients } from '../types'
+import { num } from '../../../shared/utils/number'
 
 // The portion chooser for a saved meal (Food point 8.1): a stacked local
 // sheet (a bottom sheet on the phone, THEME §8 "a portion chooser") instead
@@ -42,7 +43,7 @@ export function RecipePortionSheet({ recipe, initial, last, busy = false, onClos
       size="sm"
       title={recipe.title}
       subtitle={recipe.calories != null
-        ? `${Math.round(recipe.calories)} kcal · ${Math.round(recipe.protein_g ?? 0)} g protein per ${word}`
+        ? `${num(Math.round(recipe.calories))} kcal · ${Math.round(recipe.protein_g ?? 0)} g protein per ${word}`
         : 'No macros yet'}
       footer={
         <FormFooter>
@@ -56,7 +57,7 @@ export function RecipePortionSheet({ recipe, initial, last, busy = false, onClos
       <div className="flex flex-col gap-3">
         <AmountField model={model} value={servings} onChange={setServings} last={last} batch={batch} id="portion-amount" />
         <MetaLine className="text-meta text-fg-muted tabular-nums" items={[
-          <><strong className="text-fg">{Math.round(m.calories ?? 0)}</strong> kcal</>,
+          <><strong className="text-fg">{num(Math.round(m.calories ?? 0))}</strong> kcal</>,
           `${Math.round(m.protein_g ?? 0)} g protein`,
           `${Math.round(m.carbs_g ?? 0)} g carbs`,
           `${Math.round(m.fat_g ?? 0)} g fat`,

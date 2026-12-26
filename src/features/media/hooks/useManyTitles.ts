@@ -24,6 +24,7 @@ import { isPlaceholder, type Watch } from '../watches'
 import { resolveWatchedAt, type WatchedWhen } from '../watchedWhen'
 import { episodeAirDates } from './useTMDB'
 import type { useWatchedWhenPrompt } from './useWatchedWhenPrompt'
+import { num } from '../../../shared/utils/number'
 
 /** A title of the library that was ticked, with its entry. */
 export type ManyTitle = { key: string; tmdb: number; title: string } & ({ type: 'movie'; entry: UserMovieEntry } | { type: 'tv'; entry: UserTVEntry })
@@ -258,10 +259,10 @@ export function useManyTitles({ ask, onDone }: { ask: ReturnType<typeof useWatch
     const films = plans.filter(p => p.t.type === 'movie' && (p.step.do === 'complete' || p.step.do === 'finish-rewatch')), shows = plans.filter(p => p.step.do === 'complete' && p.t.type === 'tv')
     if (!given && films.length + shows.length > 0) {
       const episodes = shows.reduce((n, p) => n + p.todo.length, 0), watches = films.length + episodes
-      if (watches > MOST_WATCHES) { toast.warning(`That is ${watches.toLocaleString('en-GB')} watches; ${MOST_WATCHES.toLocaleString('en-GB')} at most at once. Select fewer shows.`, 8000); return }
+      if (watches > MOST_WATCHES) { toast.warning(`That is ${num(watches)} watches; ${num(MOST_WATCHES)} at most at once. Select fewer shows.`, 8000); return }
       when = await toastsAside(() => ask({
         title: `${nTitles(films.length + shows.length)} → ${label}`, subtitle: 'When did you watch them?', releaseLabel: shows.length > 0 ? 'each its own' : 'each film’s own',
-        note: `Writes ${watches.toLocaleString('en-GB')} ${watches === 1 ? 'watch' : 'watches'}${trakt ? ', sent to Trakt too' : ''}${shows.length > 0 ? `: ${films.length > 0 ? `${films.length} film${films.length === 1 ? '' : 's'} and ` : ''}every aired episode of ${shows.length} show${shows.length === 1 ? '' : 's'} not marked yet` : ''}. Undo takes these watches off again; a plan they close stays closed.`,
+        note: `Writes ${num(watches)} ${watches === 1 ? 'watch' : 'watches'}${trakt ? ', sent to Trakt too' : ''}${shows.length > 0 ? `: ${films.length > 0 ? `${films.length} film${films.length === 1 ? '' : 's'} and ` : ''}every aired episode of ${shows.length} show${shows.length === 1 ? '' : 's'} not marked yet` : ''}. Undo takes these watches off again; a plan they close stays closed.`,
       }))
       if (!when) return
     }

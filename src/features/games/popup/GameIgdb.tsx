@@ -9,8 +9,8 @@ import type { DetailRow } from '../test-game/components/tgDetailFieldsModel'
 import { playSeconds, type TgGame } from '../test-game/testGameModel'
 import { Rows } from './GameFacts'
 import { GameText } from './GameText'
+import { num as n } from '../../../shared/utils/number'
 
-const n = (v: number) => v.toLocaleString('en-GB')
 
 function Tile({ label, value, sub, title }: { label: string; value: string; sub?: string; title: string }) {
   return (
@@ -80,7 +80,7 @@ export function GameIgdb({ game, games, onOpen, onFind }: {
             <div className="grid grid-cols-3 gap-1.5">
               <Tile label="Main story" value={main ?? '—'} title="To the credits, without spending much time on extras" />
               <Tile label="+ Extras" value={extra ?? '—'} title="Story plus some side content" />
-              <Tile label="100 %" value={full ?? '—'} title="Everything the game has" />
+              <Tile label="100%" value={full ?? '—'} title="Everything the game has" />
             </div>
             <p className="mt-1 text-meta text-fg-muted">
               {game.ttb_count ? `Averages from ${n(game.ttb_count)} IGDB member${game.ttb_count === 1 ? '' : 's'}.` : 'Averages from IGDB members.'}

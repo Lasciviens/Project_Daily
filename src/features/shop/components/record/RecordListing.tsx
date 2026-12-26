@@ -114,7 +114,7 @@ function PriceForm({ listing, onSave, onCancel, busy }: { listing: ShopListing; 
         <DecimalInput value={price} onValue={setPrice} placeholder={String(now)} aria-label="New price" className="input w-[6.5rem] tabular-nums" autoFocus />
         <span className="text-meta text-fg-muted">{listing.currency}</span>
         {priceCuts(now).map((p, i) => (
-          <button key={p} type="button" onClick={() => setPrice(p)} aria-label={`${money(p, listing.currency)} (${i === 0 ? '5' : '10'} % off)`}
+          <button key={p} type="button" onClick={() => setPrice(p)} aria-label={`${money(p, listing.currency)} (${i === 0 ? '5' : '10'}% off)`}
             className="chip min-h-[36px] px-3 tabular-nums hover:bg-surface-hover">{num(p)}</button>
         ))}
       </div>

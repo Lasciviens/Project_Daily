@@ -21,6 +21,7 @@ import type { TrainingPlanRef } from '../../api/trainingPlanApi'
 import { NEXT_BOARD } from '../../trainingBoards'
 import { NextReadsAhead } from './NextReadsAhead'
 import { MuscleWatchLine } from '../../../health/goal/MuscleWatchCard'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 function whenText(date: string, startTime: string | null, today: string): string {
   const d = daysBetween(today, date)
@@ -65,7 +66,7 @@ function SessionHeader({ plan }: { plan: NextPlan }) {
             {pick?.source === 'planned' && session
               ? whenText(session.date, session.startTime, today)
               : `Nothing planned — your current-program routine trained longest ago${routine ? ` · ${lastDoneText(pick?.lastTrained ?? null, today)}` : ''}`}
-            {plan.minutes ? ` · about ${plan.minutes} min` : ''}
+            {plan.minutes ? ` · about ${formatDurationMinutes(plan.minutes)}` : ''}
           </p>
         </div>
         {planned && status && (

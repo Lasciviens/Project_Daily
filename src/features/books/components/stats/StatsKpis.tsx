@@ -37,9 +37,9 @@ export function StatsKpis({ events, perDay, books, today, lastSeenDay, lastSeen,
         <StatTile label="Streak" icon={<Flame />} value={streak.current} ready={streakReady} unit={streak.current === 1 ? 'day' : 'days'}
           tone={streak.current > 0 ? 'star' : undefined}
           hint={streak.atRisk ? `Read today to keep it · longest ${streak.longest}` : `Longest ${streak.longest}`} />
-        <StatTile label="This week" icon={<Clock />} value={week.value} unit={week.unit} hint={`Since Mon ${formatDate(wk)}`} />
-        <StatTile label="This month" icon={<CalendarDays />} value={monthT.value} unit={monthT.unit} hint={`Since ${formatDate(month)}`} />
-        <StatTile label="This year" icon={<CalendarRange />} value={yearT.value} unit={yearT.unit} hint={`Since ${formatDate(yearStart)}`} />
+        <StatTile label="This week" icon={<Clock />} value={week.value} hint={`Since Mon ${formatDate(wk)}`} />
+        <StatTile label="This month" icon={<CalendarDays />} value={monthT.value} hint={`Since ${formatDate(month)}`} />
+        <StatTile label="This year" icon={<CalendarRange />} value={yearT.value} hint={`Since ${formatDate(yearStart)}`} />
         <StatTile label="Finished" icon={<BookCheck />} value={finished} ready={booksReady} unit={finished === 1 ? 'book' : 'books'} hint={`In ${today.slice(0, 4)}`} />
         <StatTile label="Pages" icon={<FileText />} value={pagesMonth} unit="pages" hint="This month, each page once" hintLines={2} />
       </div>

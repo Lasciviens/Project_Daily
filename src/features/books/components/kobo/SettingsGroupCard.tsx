@@ -29,7 +29,7 @@ export function GroupCard({ group, keys, s, color, areaTitle, showInapplicable }
         <div className="min-w-0 flex-1">
           {areaTitle && <p className="text-micro font-semibold uppercase tracking-wide text-fg-muted">{areaTitle}</p>}
           <div className="flex items-center gap-2">
-            <h3 className="text-body font-semibold text-fg">{group.label}</h3>
+            <h3 className="text-lead font-semibold text-fg">{group.label}</h3>
             <HelpTip label={`About ${group.label}`}>
               <p className="mb-1 font-semibold text-fg">{group.label}</p>
               <p>{group.summary}</p>

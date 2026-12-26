@@ -1,4 +1,5 @@
 import { formatPlaytime } from '../../api/playtimeFormat'
+import { num } from '../../../../shared/utils/number'
 
 // Formatting and shared class strings for the Analytics components (a .tsx
 // file may export only components).
@@ -26,7 +27,7 @@ export const TGA_PRESS = 'rounded-control text-left transition-colors [@media(ho
 /** 44px rows on touch, a denser 34px where a mouse can aim. */
 export const TGA_ROW_H = 'min-h-[34px] [@media(pointer:coarse)]:min-h-[40px]'
 
-export const fmtInt = (n: number) => n.toLocaleString('en-GB')
+export const fmtInt = (n: number) => num(n)
 
 /** A share that never rounds away its extremes: 1 of 250 is "<1%", 249 of 250 is ">99%", only all of it is "100%". */
 export function fmtPct(part: number, whole: number): string {

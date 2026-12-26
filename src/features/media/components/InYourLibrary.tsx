@@ -5,6 +5,7 @@ import type { useInYourLibrary } from '../hooks/useInYourLibrary'
 import { kindMark } from '../typePick'
 import type { OpenMediaDetail, TypePick } from '../types'
 import { PosterTile } from './PosterTile'
+import { num } from '../../../shared/utils/number'
 
 /** What of the words is already yours stands first among the results, and only there. Its button opens the library on all of it, with the same words. */
 export function InYourLibrary({ strip, all, closest, type, onLibrary, onOpenDetail }: ReturnType<typeof useInYourLibrary> & { type: TypePick; onLibrary: () => void; onOpenDetail: OpenMediaDetail }) {
@@ -13,7 +14,7 @@ export function InYourLibrary({ strip, all, closest, type, onLibrary, onOpenDeta
   return (
     <div className="mb-3 border-b border-line pb-3">
       <div className="-mb-0.5 -mr-1.5 -mt-1.5 flex items-center justify-between gap-2">
-        <SectionLabel>In your library · {closest ? 'closest match' : all.toLocaleString('en-GB')}</SectionLabel>
+        <SectionLabel>In your library · {closest ? 'closest match' : num(all)}</SectionLabel>
         <HeadingLink tip="Library — open it with the same words" onClick={onLibrary}>Library</HeadingLink>
       </div>
       <PagedStrip noun="titles" className="flex gap-2.5 pb-1">

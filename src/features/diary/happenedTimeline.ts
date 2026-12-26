@@ -6,6 +6,8 @@
 
 /** Where a row is listed. `allday`: a thing of the whole day (health, doses, money, a trip over several days, a
  *  missed task with no time) — after every part with a clock time. */
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
+
 export type DayPart = 'night' | 'morning' | 'day' | 'evening' | 'allday'
 
 /** The parts in the order they are listed, with their small headings. */
@@ -53,15 +55,10 @@ export function blockRem(minutes: number): number {
   return Math.round(Math.min(BLOCK_REM.max, Math.max(BLOCK_REM.min, rem)) * 100) / 100
 }
 
-/** "52 min" under an hour, else the app's own "7h 53m" (formatDurationMinutes; the sleep hours read the same). */
-export function minutesText(minutes: number): string {
-  const m = Math.round(minutes)
-  if (m < 60) return `${m} min`
-  const h = Math.floor(m / 60), r = m % 60
-  return r ? `${h}h ${r}m` : `${h}h`
-}
+/** "52m", "7h 53m", as everywhere (formatDurationMinutes). */
+export const minutesText = formatDurationMinutes
 
-/** A block's line: "15:26–16:18 · 52 min". */
+/** A block's line: "15:26–16:18 · 52m". */
 export function spanLine(s: RowSpan): string {
   return `${s.from}–${s.to} · ${minutesText(s.minutes)}`
 }

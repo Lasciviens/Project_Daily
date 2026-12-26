@@ -2,6 +2,7 @@
 // same numbers read as ONE goal everywhere. Pure (scripts/verify-body-goal.cjs).
 
 import { formatDate } from '../../shared/utils/dateFormat'
+import { num } from '../../shared/utils/number'
 
 const PHASE: Record<string, string> = { cut: 'Cut', maintain: 'Maintain', gain: 'Gain' }
 
@@ -20,7 +21,7 @@ export function sinceLabel(date: string): string {
   return formatDate(date.slice(0, 10))
 }
 
-const n0 = (v: number) => Math.round(v).toLocaleString('en-GB')
+const n0 = (v: number) => num(Math.round(v))
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString()
 
 /** ["Cut since 07.09.2026", "2,100 kcal", "165 g protein", "→ 72 kg · 16 % body fat"]. */
@@ -28,7 +29,7 @@ export function goalSummaryParts(t: GoalSummaryInput): string[] {
   const phase = PHASE[t.goal] ?? t.goal
   const body = [
     t.goalWeightKg != null ? `${n1(t.goalWeightKg)} kg` : null,
-    t.goalBodyFatPct != null ? `${n1(t.goalBodyFatPct)} % body fat` : null,
+    t.goalBodyFatPct != null ? `${n1(t.goalBodyFatPct)}% body fat` : null,
     t.goalMuscleMassKg != null ? `${n1(t.goalMuscleMassKg)} kg muscle` : null,
   ].filter((x): x is string => x != null)
   return [

@@ -7,6 +7,7 @@ import { MissesUnread } from './MissesUnread'
 import { ReplaceNote } from './ReplaceNote'
 import { WhichGames } from './WhichGames'
 import { useFixAll } from './useFixAll'
+import { num } from '../../../../../shared/utils/number'
 
 /**
  * "Fix all" before it runs (owner, 23.12.2026: "just quick button and fix them all by queue"): which games, one button,
@@ -26,7 +27,7 @@ export function FixAllStart({ games, loading }: { games: TgGame[]; loading: bool
           variant="primary" icon={<ListChecks />} disabled={!ready || !n} onClick={start} className="shrink-0 @[40rem]:min-w-[12rem]"
           tip={n ? `Fix all — ${line}, 10 at a time: a match by the game’s own file is saved, a name match waits for your tap` : 'Fix all — nothing to look up in this list'}
         >
-          Fix all{n ? ` · ${n.toLocaleString('en-GB')}` : ''}
+          Fix all{n ? ` · ${num(n)}` : ''}
         </Button>
       </div>
       <p className="mt-2.5 text-meta text-fg-muted">

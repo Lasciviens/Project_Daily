@@ -32,6 +32,7 @@ import { toast } from '../../../app/store'
 import type { IngredientLibraryItem, MealSlot, RecipeWithIngredients } from '../types'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  LOG FOOD — full-screen, calm, visual (2026-07-21 redesign, user brief:
@@ -241,13 +242,13 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
     const title = quickParsed.title.trim()
     if (!title) return
     const kcal = quickParsed.kcal
-    logNow([{ date, meal_slot: slot, custom_title: title, calories: kcal }], kcal != null ? `${title} · ${kcal} kcal` : title, () => setQuery(''))
+    logNow([{ date, meal_slot: slot, custom_title: title, calories: kcal }], kcal != null ? `${title} · ${num(kcal)} kcal` : title, () => setQuery(''))
   }
 
   function handleQuickAdd(v: QuickAddValues) {
     logNow(
       [{ date, meal_slot: slot, custom_title: v.title, calories: v.calories, protein_g: v.protein_g, carbs_g: v.carbs_g, fat_g: v.fat_g }],
-      `${v.title} · ${Math.round(v.calories ?? 0)} kcal`,
+      `${v.title} · ${num(Math.round(v.calories ?? 0))} kcal`,
       () => setQuery(''),
     )
   }
@@ -327,7 +328,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
         <span className="min-w-0 flex-1">
           <Truncate className="text-body font-medium text-accent-700">{`Plan “${quickParsed.title}” as typed`}</Truncate>
           <span className="block text-meta text-fg-muted tabular-nums">
-            {quickParsed.kcal != null ? `A one-off line · ${quickParsed.kcal} kcal` : 'A one-off line — no ingredient saved'}
+            {quickParsed.kcal != null ? `A one-off line · ${num(quickParsed.kcal)} kcal` : 'A one-off line — no ingredient saved'}
           </span>
         </span>
       </button>
@@ -410,7 +411,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                   {/* Over the protein target is good news (success), over the calories a warning. */}
                   After: <span className={cx(protLeft < 0 && 'text-success')}>{protLeft >= 0 ? `${protLeft} g protein left` : `${-protLeft} g protein over`}</span>
                   {' · '}
-                  <span className={cx(kcalLeft < 0 && 'text-danger')}>{kcalLeft >= 0 ? `${kcalLeft} kcal left` : `${-kcalLeft} kcal over`}</span>
+                  <span className={cx(kcalLeft < 0 && 'text-danger')}>{kcalLeft >= 0 ? `${num(kcalLeft)} kcal left` : `${num(-kcalLeft)} kcal over`}</span>
                 </Truncate>
               )}
             </div>
@@ -453,7 +454,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                   <span className="min-w-0 flex-1">
                     <Truncate className="text-body font-medium text-fg">{r.title}</Truncate>
                     <Truncate className="text-meta text-fg-muted tabular-nums">
-                      {['Saved meal', r.calories != null && `${Math.round(r.calories)} kcal / ${portionWord(r.serving_label)}`, note?.text].filter(Boolean).join(' · ')}
+                      {['Saved meal', r.calories != null && `${num(Math.round(r.calories))} kcal / ${portionWord(r.serving_label)}`, note?.text].filter(Boolean).join(' · ')}
                     </Truncate>
                   </span>
                 </span>
@@ -467,7 +468,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
               <span className="min-w-0 flex-1">
                 <Truncate className="text-body font-medium text-fg">{r.title}</Truncate>
                 <span className="block text-meta text-fg-muted">
-                  Logged before{r.calories != null && ` · ${Math.round(r.calories)} kcal`}{r.protein_g != null && ` · ${Math.round(r.protein_g)} g protein`}
+                  Logged before{r.calories != null && ` · ${num(Math.round(r.calories))} kcal`}{r.protein_g != null && ` · ${Math.round(r.protein_g)} g protein`}
                 </span>
               </span>
               <span className="shrink-0 text-meta font-semibold text-accent-600">{plan ? 'Plan' : 'Log again'}</span>
@@ -532,8 +533,8 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                   const word = portionWord(r.serving_label)
                   const note = batchNote(batches.get(r.id), word)
                   const line = note
-                    ? [note.text, r.calories != null && `${Math.round(r.calories)} kcal`].filter(Boolean).join(' · ')
-                    : [r.calories != null && `${Math.round(r.calories)} kcal`, r.servings > 1 && countLabel(r.servings, word)].filter(Boolean).join(' · ')
+                    ? [note.text, r.calories != null && `${num(Math.round(r.calories))} kcal`].filter(Boolean).join(' · ')
+                    : [r.calories != null && `${num(Math.round(r.calories))} kcal`, r.servings > 1 && countLabel(r.servings, word)].filter(Boolean).join(' · ')
                   return (
                     <div key={r.id} className="relative w-40 shrink-0 snap-start">
                       <button type="button" onClick={() => openPortion(r)} title={contents}

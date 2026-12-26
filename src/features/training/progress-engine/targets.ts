@@ -236,7 +236,7 @@ export function buildNextTargets(
         ? `${verb} from ${loadLabel(load)} — the smallest step your equipment allows; ${repsClause}.`
         : `${verb} — the smallest step your equipment allows; ${repsClause}.`
     } else {
-      const change = assisted ? `down from ${formatKg(load as number)}` : `+${formatKg(step.stepKg)} · +${step.percent} %`
+      const change = assisted ? `down from ${formatKg(load as number)}` : `+${formatKg(step.stepKg)} · +${step.percent}%`
       const what = assisted ? (isBackoff ? 'Cut assistance on the top set' : 'Cut assistance') : (isBackoff ? 'Add weight to the top set' : 'Add weight')
       const backoffs = isBackoff ? `, backoff sets at ${formatSetTargets(setTargets.slice(1), metricKind)}` : ''
       headline = `${what}: ${loadLabel(nextLoad)} (${change})${backoffs}. ${expectText}`
@@ -284,8 +284,8 @@ export function buildNextTargets(
       // The jump is offered only when the estimate reaches the minimum; otherwise it says so plainly (S5).
       const jumpOk = expectation.repMin == null || expect.high >= expectation.repMin
       headline = jumpOk
-        ? `${loadLabel(step.nextKg)} would be +${step.percent} % (expect about ${range} reps there). Push reps first, up to ${repsGoal} on ${where} — or try ${loadLabel(step.nextKg)} × ${expect.high} now; both are progress.`
-        : `${loadLabel(step.nextKg)} would be +${step.percent} %: expect about ${range} reps there, under your ${expectation.repMin} minimum. Push reps first, up to ${repsGoal} on ${where}.`
+        ? `${loadLabel(step.nextKg)} would be +${step.percent}% (expect about ${range} reps there). Push reps first, up to ${repsGoal} on ${where} — or try ${loadLabel(step.nextKg)} × ${expect.high} now; both are progress.`
+        : `${loadLabel(step.nextKg)} would be +${step.percent}%: expect about ${range} reps there, under your ${expectation.repMin} minimum. Push reps first, up to ${repsGoal} on ${where}.`
       explanationCode = 'ALMOST_REPS_FIRST'
       progReq = {
         headline: `Add weight once ${isBackoff ? 'the top set reaches' : 'every set reaches'} ${repsGoal} reps at ${loadLabel(load)}${jumpOk ? ` — or jump to ${loadLabel(step.nextKg)} whenever you choose` : ''}.`,

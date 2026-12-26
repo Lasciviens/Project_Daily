@@ -7,6 +7,7 @@ import { FIELD_LABEL } from '../../../scraper/ssPlan'
 import { mediaInfo } from '../../../scraper/ssMediaCatalog'
 import { display, formatBytes, type FieldRow } from './tgScrapeModel'
 import { Button } from '../../../../../shared/ui'
+import { num } from '../../../../../shared/utils/number'
 
 const TITLE: Record<ApplyResult['outcome'], string> = {
   applied: 'Saved', no_match: 'Not found any more', stale: 'The entry changed', error: 'Could not save',
@@ -87,7 +88,7 @@ export function TgScrapeApplied({ game, runId, result, rows, onBack, onAgain }: 
             )}
           </div>
         )}
-        {result.remaining_today != null && <p className="mt-4 text-meta tabular-nums text-fg-muted">{result.remaining_today.toLocaleString('en-GB')} ScreenScraper requests left today</p>}
+        {result.remaining_today != null && <p className="mt-4 text-meta tabular-nums text-fg-muted">{num(result.remaining_today)} ScreenScraper requests left today</p>}
       </section>
 
       <div className="flex flex-wrap gap-2">

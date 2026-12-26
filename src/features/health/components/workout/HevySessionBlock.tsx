@@ -10,6 +10,7 @@ import { workoutRates } from '../../workoutStats'
 import { fmtDuration } from '../healthFormat'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { WorkoutStat } from './WorkoutStat'
+import { num } from '../../../../shared/utils/number'
 
 // The Hevy session logged at the same time as this Apple workout: what was
 // lifted (sets, volume, RPE, top sets), the per-minute rates, and a link into
@@ -74,9 +75,9 @@ export function HevySessionBlock({ workout, request, onClose }: {
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <WorkoutStat label="Working sets" value={stats.workingSets} sub={`${stats.exercises} exercise${stats.exercises === 1 ? '' : 's'}`} />
-            <WorkoutStat label="Volume" value={stats.volumeKg != null ? stats.volumeKg.toLocaleString('en-GB') : '—'}
-              sub={rates.kgPerMin != null ? `kg · ${rates.kgPerMin.toLocaleString('en-GB')} kg/min` : 'kg'} />
-            <WorkoutStat label="Set pace" value={rates.minPerSet != null ? rates.minPerSet.toLocaleString('en-GB') : '—'}
+            <WorkoutStat label="Volume" value={stats.volumeKg != null ? num(stats.volumeKg) : '—'}
+              sub={rates.kgPerMin != null ? `kg · ${num(rates.kgPerMin)} kg/min` : 'kg'} />
+            <WorkoutStat label="Set pace" value={rates.minPerSet != null ? num(rates.minPerSet) : '—'}
               sub="min per set" />
             <WorkoutStat label="Avg RPE" value={stats.avgRpe != null ? formatRpe(stats.avgRpe) : '—'}
               sub={stats.avgRpe != null ? `${stats.ratedSets} of ${stats.workingSets} rated` : 'not rated'} />

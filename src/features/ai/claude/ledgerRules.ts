@@ -7,6 +7,7 @@ import {
   type AiCall, type AiCallWithText, type AiJobSettings, type AiSettings, type AiUsageRow, type CallOutcome, type CallSummary,
   DIAGNOSE_STEP_NAMES, type ClaudeReason, type Describe, type DiagnoseStep, type DescribeJob, type DescribeModelPrice, type DescribePrices,
 } from './types'
+import { formatSeconds } from '../../../shared/utils/formatDuration'
 
 // ── Values as they enter ─────────────────────────────────────────────────────
 // PostgREST sends `numeric` and `bigint` as JSON numbers, but a driver or a proxy may hand them over as
@@ -452,11 +453,11 @@ export function formatTokens(n: unknown): string {
   return `${(v / 1_000_000).toFixed(2)}M`
 }
 
-/** "850 ms", "1.2 s", "14 s"; '' when the row has none. */
+/** "850ms", "1.2s", "14s", "2m 5s"; '' when the row has none. */
 export function formatDuration(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return ''
-  if (ms < 1000) return `${Math.round(ms)}${NBSP}ms`
-  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}${NBSP}s`
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : formatSeconds(ms / 1000)
 }
 
 // ── The month, on Oslo's clock ───────────────────────────────────────────────

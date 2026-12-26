@@ -212,7 +212,7 @@ export function buildMuscleWatch(inp: MuscleWatchInput): MuscleWatch {
     reasons.push({
       signal: 'strength', evidenceTier: 'measured',
       tone: st.strengthDown ? 'danger' : st.holding ? 'success' : st.down > 0 ? 'warn' : 'neutral',
-      text: `${st.downBig} of ${plural(st.judged, 'main lift')} down more than 5 % (est. 1RM, last 4 weeks), ${st.up} up. ${
+      text: `${st.downBig} of ${plural(st.judged, 'main lift')} down more than 5% (est. 1RM, last 4 weeks), ${st.up} up. ${
         st.strengthDown ? 'Falling strength is the clearest sign the scale drop is real muscle.'
           : st.holding ? 'Strength holding is a good sign that any scale drop is water, not muscle.'
             : 'Not a clear sign either way.'}`,
@@ -252,7 +252,7 @@ export function buildMuscleWatch(inp: MuscleWatchInput): MuscleWatch {
     const share = Math.min(1, -lean.change / -weight.change)
     reasons.push({
       signal: 'share', evidenceTier: 'heuristic', tone: 'neutral',
-      text: `On the scale, about ${Math.round(share * 100)} % of the ${Math.abs(weight.change).toFixed(1)} kg lost was lean mass (${fat ? `fat ${signed(fat.change)} kg, ` : ''}lean ${signed(lean.change)} kg). Early in a cut much of that is water and glycogen; only falling strength makes it muscle.`,
+      text: `On the scale, about ${Math.round(share * 100)}% of the ${Math.abs(weight.change).toFixed(1)} kg lost was lean mass (${fat ? `fat ${signed(fat.change)} kg, ` : ''}lean ${signed(lean.change)} kg). Early in a cut much of that is water and glycogen; only falling strength makes it muscle.`,
     })
   }
 
@@ -263,8 +263,8 @@ export function buildMuscleWatch(inp: MuscleWatchInput): MuscleWatch {
     reasons.push({
       signal: 'rate', evidenceTier: 'evidence', tone: rate < WAY_FAST_RATE_PCT ? 'danger' : rateFast ? 'warn' : 'success',
       text: rateFast
-        ? `Losing ${Math.abs(rate).toFixed(2)} % of bodyweight a week — faster than the 0.5–1 % that keeps muscle (Helms 2014, Garthe 2011).`
-        : `Losing ${Math.abs(rate).toFixed(2)} % of bodyweight a week — inside the 1 %/week limit that keeps muscle.`,
+        ? `Losing ${Math.abs(rate).toFixed(2)}% of bodyweight a week — faster than the 0.5–1% that keeps muscle (Helms 2014, Garthe 2011).`
+        : `Losing ${Math.abs(rate).toFixed(2)}% of bodyweight a week — inside the 1%/week limit that keeps muscle.`,
     })
   }
 
@@ -330,11 +330,11 @@ export function buildMuscleWatch(inp: MuscleWatchInput): MuscleWatch {
 
   // ── headline ─────────────────────────────────────────────────────────────
   const parts: string[] = []
-  if (st.strengthDown) parts.push(`${st.downBig} of ${st.judged} main lifts down more than 5 %`)
+  if (st.strengthDown) parts.push(`${st.downBig} of ${st.judged} main lifts down more than 5%`)
   if (muscle && -muscle.change >= SMALL_DROP_KG && (scaleDown || level !== 'ok')) parts.push(`scale muscle ${signed(muscle.change)} kg since ${ddmmyyyy(muscle.startDate)}`)
   if (scaleDropped(lean) && lean) parts.push(`lean mass ${signed(lean.change)} kg since ${ddmmyyyy(lean.startDate)}`)
   if (proteinLow && gPerKg != null) parts.push(`protein ${gPerKg.toFixed(1)} g/kg (aim ${aimPerKg.toFixed(1)})`)
-  if (rateFast && rate != null) parts.push(`losing ${Math.abs(rate).toFixed(1)} % a week`)
+  if (rateFast && rate != null) parts.push(`losing ${Math.abs(rate).toFixed(1)}% a week`)
   const list = parts.join(', ')
   let headline: string
   if (level === 'likely_loss') headline = `You may be losing muscle: ${list}.`
@@ -356,7 +356,7 @@ export function buildMuscleWatch(inp: MuscleWatchInput): MuscleWatch {
     const aim = level === 'likely_loss' ? -0.5 : FAST_RATE_PCT
     if (rate < aim) {
       const kcal = Math.max(50, Math.round((((aim - rate) / 100) * kg * KCAL_PER_KG / 7) / 50) * 50)
-      actions.push(`Slow the cut: eat about ${kcal} kcal a day more, aiming at ${Math.abs(aim)} % of bodyweight a week.`)
+      actions.push(`Slow the cut: eat about ${kcal} kcal a day more, aiming at ${Math.abs(aim)}% of bodyweight a week.`)
     }
   }
   if (concern) actions.push('Keep the heavy compound sets (squat, press, row, hinge) at 5–8 reps close to failure; trim accessory volume before you cut heavy sets.')

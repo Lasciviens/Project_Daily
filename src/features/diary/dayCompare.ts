@@ -10,6 +10,7 @@ import { addDaysIso, median } from '../health/healthWindowStats'
 import { mondayOfIso } from '../health/healthTrendStats'
 import { workLogOf } from '../items/workLog'
 import { minutesText } from './happenedTimeline'
+import { num } from '../../shared/utils/number'
 
 /** What the comparisons read besides the day itself; each null/undefined until its read answered. */
 export interface DiaryHistory {
@@ -164,7 +165,7 @@ export interface HighlightFacts {
 }
 
 const NB = ' '
-const count = (n: number) => Math.round(n).toLocaleString('en-GB')
+const count = (n: number) => num(Math.round(n))
 
 /** The day's highlights, ranked and capped at 4. */
 export function dayHighlights(f: HighlightFacts): DayHighlight[] {

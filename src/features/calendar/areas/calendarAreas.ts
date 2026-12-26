@@ -6,6 +6,8 @@
 // change it here, then copy it there.
 
 // <calendar-areas>
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
+
 export const AREA_KEYS = ['training', 'work', 'personal', 'media', 'football', 'games'] as const
 export type AreaKey = typeof AREA_KEYS[number]
 
@@ -130,12 +132,12 @@ export function areaProblem(a: CalendarArea): string | null {
   return null
 }
 
-/** "None", "At the start", "10 min before", "1 h 30 min before", "2 days before". */
+/** "None", "At the start", "10m before", "1h 30m before", "2 days before". */
 export function alertLabel(minutes: number | null): string {
   if (minutes === null) return 'None'
   if (minutes === 0) return 'At the start'
   const days = Math.floor(minutes / 1440), hours = Math.floor((minutes % 1440) / 60), mins = minutes % 60
-  const parts = [days ? `${days} day${days === 1 ? '' : 's'}` : '', hours ? `${hours} h` : '', mins ? `${mins} min` : ''].filter(Boolean)
+  const parts = [days ? `${days} day${days === 1 ? '' : 's'}` : '', hours || mins ? formatDurationMinutes(hours * 60 + mins) : ''].filter(Boolean)
   return `${parts.join(' ')} before`
 }
 

@@ -44,6 +44,7 @@
 
 import { CUT_LIMIT, ENERGY_DENSITY, kcalForPace, paceAdvice, PHASE_TARGET, STILL_BAND, type Phase, type Tone } from './bodyGoal'
 import type { MuscleWatchLevel } from './muscleWatch'
+import { num } from '../../../shared/utils/number'
 
 // ── constants ──────────────────────────────────────────────────────────────
 export const PROTEIN_FFM = { target: 2.8, low: 2.3, high: 3.1 }
@@ -149,7 +150,7 @@ export interface GoalDecision {
 // ── helpers ────────────────────────────────────────────────────────────────
 const round5 = (v: number) => Math.round(v / 5) * 5
 const round10 = (v: number) => Math.round(v / 10) * 10
-const n0 = (v: number) => Math.round(v).toLocaleString('en-GB')
+const n0 = (v: number) => num(Math.round(v))
 const pct2 = (v: number) => Math.abs(v).toFixed(2)
 const signedPct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${pct2(v)}`
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -203,7 +204,7 @@ export function calorieFloor(weightKg: number | null, bodyFatPct: number | null,
   const basis: CalorieFloor['basis'] = raw === FLOOR_ABS ? 'absolute' : raw === resting ? 'resting' : 'scale'
   const kcal = round10(raw)
   const why = basis === 'resting' ? (ffm != null ? 'your estimated resting burn (500 + 22 × lean mass)' : 'about 24 kcal per kg')
-    : basis === 'scale' ? '75 % of what the scale says you burn' : 'the 1,500 kcal minimum'
+    : basis === 'scale' ? '75% of what the scale says you burn' : 'the 1\u00a0500 kcal minimum'
   return { kcal, basis, restingKcal: round10(resting), text: `Calorie floor ~${n0(kcal)} kcal — ${why}; a heuristic that only limits cutting.` }
 }
 
@@ -333,14 +334,14 @@ export function buildGoalDecision(i: DecisionInputs): GoalDecision {
     const delta = aim != null ? clampUp(kcalForPace(pct, aim, kg)) : (i.targetKcal < floor.kcal ? floor.kcal - i.targetKcal : null)
     const lines: string[] = []
     const also = likelyLoss ? ' Muscle watch also flags likely muscle loss.' : ''
-    if (fast && i.phase === 'cut') lines.push(`Past 1 % a week muscle is increasingly at risk — aim for 0.5–1 % (Helms 2014, Garthe 2011).${also}`)
-    else if (fast) lines.push(`Losing over 1 % a week is far from a ${i.phase} pace.${also}`)
+    if (fast && i.phase === 'cut') lines.push(`Past 1% a week muscle is increasingly at risk — aim for 0.5–1% (Helms 2014, Garthe 2011).${also}`)
+    else if (fast) lines.push(`Losing over 1% a week is far from a ${i.phase} pace.${also}`)
     else lines.push(`Hit ~${protein?.targetG ?? '—'} g protein a day and keep lifting heavy.`)
     const dietBreak = i.phase === 'cut' && (likelyLoss || longCut)
     if (dietBreak) lines.push(breakLine)
     const head = fast
-      ? `Losing fast (${pct2(lossPct)} %/wk) — eat about ${n0(delta ?? 0)} kcal/day more.`
-      : `Muscle watch flags likely muscle loss — ${delta ? `eat about ${n0(delta)} kcal/day more` : "don't eat less"}${delta && aim != null && i.phase === 'cut' ? ` to slow to ${pct2(aim)} %/wk` : ''}.`
+      ? `Losing fast (${pct2(lossPct)}%/wk) — eat about ${n0(delta ?? 0)} kcal/day more.`
+      : `Muscle watch flags likely muscle loss — ${delta ? `eat about ${n0(delta)} kcal/day more` : "don't eat less"}${delta && aim != null && i.phase === 'cut' ? ` to slow to ${pct2(aim)}%/wk` : ''}.`
     return done('eat_more', fast && lossPct > -CUT_LIMIT ? 'danger' : 'warn', head, lines, delta, dietBreak)
   }
 
@@ -350,7 +351,7 @@ export function buildGoalDecision(i: DecisionInputs): GoalDecision {
   if (i.phase === 'cut') {
     const slow = lossPct < -PHASE_TARGET.cut.hi
     if (slow) {
-      const moveWord = lossPct < -STILL_BAND ? `Weight is going up (${signedPct(pct)} %/wk)` : `Loss is slow (${pct2(lossPct)} %/wk)`
+      const moveWord = lossPct < -STILL_BAND ? `Weight is going up (${signedPct(pct)}%/wk)` : `Loss is slow (${pct2(lossPct)}%/wk)`
       const tone: Tone = lossPct >= SLOW_BUT_FINE ? 'neutral' : 'warn'
       const neededCut = ((-PHASE_TARGET.cut.hi - lossPct) / 100) * kg * ENERGY_DENSITY / 7
       const room = Math.floor((i.targetKcal - floor.kcal) / 50) * 50
@@ -368,32 +369,32 @@ export function buildGoalDecision(i: DecisionInputs): GoalDecision {
       // Gate 4 — slow with room: the smallest cut to 0.5 %/wk.
       if (cooling) return done('hold', tone, `${moveWord} — hold ${plural(cooldownDaysLeft, 'more day')} before cutting further.`, [coolLine, longCut ? breakLine : ''], null, longCut)
       const cut = Math.min(room, Math.max(50, Math.round(neededCut / 50) * 50))
-      return done('cut_more', tone, `${moveWord} — eat about ${n0(cut)} kcal/day less to reach 0.5 %/wk.`,
+      return done('cut_more', tone, `${moveWord} — eat about ${n0(cut)} kcal/day less to reach 0.5%/wk.`,
         [`That's ~${n0(i.targetKcal - cut)} kcal a day, still above your floor (~${n0(floor.kcal)}).`, longCut ? breakLine : ''], -cut, longCut)
     }
     // Gate 5 — on track.
     const kgw = i.kgPerWeek != null ? `${Math.abs(i.kgPerWeek).toFixed(2)} kg/wk, ` : ''
-    return done('on_track', 'success', `On track — losing ${kgw}${pct2(lossPct)} %/wk.`,
-      ['Right where a cut should be (0.5–1 % of bodyweight a week).', longCut ? breakLine : ''], null, longCut)
+    return done('on_track', 'success', `On track — losing ${kgw}${pct2(lossPct)}%/wk.`,
+      ['Right where a cut should be (0.5–1% of bodyweight a week).', longCut ? breakLine : ''], null, longCut)
   }
 
   // Maintain / gain — the same pace rule as the report (bodyGoal.paceAdvice).
   const adv = paceAdvice(i.phase, pct, kg)
-  const range = i.phase === 'maintain' ? '±0.25 % a week' : '0.25–0.5 % of bodyweight a week'
+  const range = i.phase === 'maintain' ? '±0.25% a week' : '0.25–0.5% of bodyweight a week'
   if (!adv.adjust) {
-    const head = i.phase === 'maintain' ? `Holding steady (${signedPct(pct)} %/wk).` : `On track — gaining ${pct2(pct)} %/wk.`
+    const head = i.phase === 'maintain' ? `Holding steady (${signedPct(pct)}%/wk).` : `On track — gaining ${pct2(pct)}%/wk.`
     return done('on_track', 'success', head, [`Inside the ${range} range.`])
   }
   const lbl = paceLabel(i.phase, pct).label
-  if (cooling) return done('hold', 'neutral', `${lbl} (${signedPct(pct)} %/wk) — hold ${plural(cooldownDaysLeft, 'more day')} before the next change.`, [coolLine])
+  if (cooling) return done('hold', 'neutral', `${lbl} (${signedPct(pct)}%/wk) — hold ${plural(cooldownDaysLeft, 'more day')} before the next change.`, [coolLine])
   let delta = adv.adjust.kcal
   if (delta < 0 && i.targetKcal + delta < floor.kcal) {
     const room = Math.floor((i.targetKcal - floor.kcal) / 50) * 50
-    if (room < 50) return done('near_floor', 'neutral', `${lbl} (${signedPct(pct)} %/wk) but you're already near your floor.`, [`Check logging for a week (oils, drinks, weekends) before eating less.`])
+    if (room < 50) return done('near_floor', 'neutral', `${lbl} (${signedPct(pct)}%/wk) but you're already near your floor.`, [`Check logging for a week (oils, drinks, weekends) before eating less.`])
     delta = -room
   }
-  const target = i.phase === 'maintain' ? 'hold steady' : `reach ${pct2(adv.adjust.pct)} %/wk`
-  return done('adjust', 'info', `${lbl} (${signedPct(pct)} %/wk) — eat about ${n0(Math.abs(delta))} kcal/day ${delta > 0 ? 'more' : 'less'} to ${target}.`,
+  const target = i.phase === 'maintain' ? 'hold steady' : `reach ${pct2(adv.adjust.pct)}%/wk`
+  return done('adjust', 'info', `${lbl} (${signedPct(pct)}%/wk) — eat about ${n0(Math.abs(delta))} kcal/day ${delta > 0 ? 'more' : 'less'} to ${target}.`,
     [`Aim for ${range}.`], delta)
 }
 

@@ -16,7 +16,7 @@ import { DrillRowButton } from './StatsDrillSheet'
 // definitions are statsModel's.
 
 const when = (p: Period) => p.year ?? 'all time'
-const pct = (share: number | null) => (share == null ? '—' : `${Math.round(share * 100)} %`)
+const pct = (share: number | null) => (share == null ? '—' : `${Math.round(share * 100)}%`)
 
 /** "+12 %" / "−300" against the year before, or null when there is nothing to compare with. */
 function change(now: Amount | number, before: Amount | number): string | null {
@@ -25,7 +25,7 @@ function change(now: Amount | number, before: Amount | number): string | null {
   if (a == null || b == null) return null
   if (Math.round(b) === 0) return Math.round(a) === 0 ? 'same' : null
   const d = Math.round(((a - b) / Math.abs(b)) * 100)
-  return d === 0 ? 'same' : `${d > 0 ? '+' : '−'}${Math.abs(d)} %`
+  return d === 0 ? 'same' : `${d > 0 ? '+' : '−'}${Math.abs(d)}%`
 }
 
 const YEAR_ROWS: { key: keyof Between; label: string }[] = [

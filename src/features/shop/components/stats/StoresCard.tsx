@@ -24,7 +24,7 @@ function scoreFacts(s: StoreScore | undefined): string[] {
     s.claims > 0 && plural(s.claims, 'claim'),
     s.matches > 0 && plural(s.matches, 'price match', 'price matches'),
     (s.claims > 0 || s.matches > 0) && (complete(s.back) ? `${num(s.back.nok)} back` : 'money back pending'),
-    s.keptShare != null && `kept ${Math.round(s.keptShare * 100)} % when sold`,
+    s.keptShare != null && `kept ${Math.round(s.keptShare * 100)}% when sold`,
   ].filter((x): x is string => !!x)
 }
 

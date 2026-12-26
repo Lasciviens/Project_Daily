@@ -12,6 +12,7 @@ import { useDayTargets, useDayTargetProfiles, type NutritionGoal, type DayTarget
 import { useNutritionCoach } from '../hooks/useNutritionCoach'
 import { BodyTargetFields, EditorSection, StepperRow } from './goalEditorParts'
 import { GoalCoachBlock } from './GoalCoachBlock'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  "Your goal" — the ONE goal editor for Food, Daily and Health. Opened
@@ -107,13 +108,13 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
             </div>
           </EditorSection>
 
-          <EditorSection title="Daily targets" hint="Each phase remembers its own targets. Leave carbs or fat empty and they’re worked out from calories and protein (the grey number). Fiber ≈ 14 g per 1,000 kcal.">
+          <EditorSection title="Daily targets" hint="Each phase remembers its own targets. Leave carbs or fat empty and they’re worked out from calories and protein (the grey number). Fiber ≈ 14 g per 1&nbsp;000 kcal.">
             <StepperRow label="Calories">
               <Stepper emptyIs={0} label="Calorie target" value={draft.calories} step={50} unit="kcal" onChange={v => patch({ calories: v ?? 0 })} />
             </StepperRow>
             {draft.calories < coach.calorieFloor && (
               <p data-tone="warn" className="tone-text -mt-1 text-meta">
-                Below your calorie floor (~{coach.calorieFloor.toLocaleString('en-GB')} kcal) — the coach won&apos;t suggest eating less than that.
+                Below your calorie floor (~{num(coach.calorieFloor)} kcal) — the coach won&apos;t suggest eating less than that.
               </p>
             )}
             <StepperRow label="Protein">

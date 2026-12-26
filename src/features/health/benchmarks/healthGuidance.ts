@@ -109,7 +109,7 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
       tone: 'info',
       title: 'Fitness is the risk marker you can move fastest',
       text:
-        'In 122,007 treadmill tests, being in the bottom quarter for fitness (5× the mortality of the fittest group) carried more risk than smoking (1.41×), diabetes (1.40×) or coronary disease (1.29×) — and VO2 max responds to training within weeks.',
+        'In 122\u00a0007 treadmill tests, being in the bottom quarter for fitness (5× the mortality of the fittest group) carried more risk than smoking (1.41×), diabetes (1.40×) or coronary disease (1.29×) — and VO2 max responds to training within weeks.',
       why:
         'Each 1 MET (3.5 ml/kg/min) more fitness is linked to about 13% lower all-cause mortality (Kodama 2009), and across 20.9 million observations high fitness went with about half the mortality of low fitness (Lang 2024, HR 0.47).',
       action: vo2 ? null : 'Do an outdoor walk, run or hike with your watch now and then — Apple only estimates VO2 max from those.',
@@ -156,7 +156,7 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
       tone: met ? 'success' : 'info',
       title: met ? 'You combine lifting and cardio — the strongest pattern' : 'Lifting plus cardio is linked to about twice the benefit',
       text:
-        `In 11 studies (370,256 people), resistance training alone was linked to 21% lower mortality and resistance plus aerobic exercise to 40% lower (Saeidifard 2019). You log about ${fmt(aerobic)} moderate-equivalent aerobic minutes a week; WHO recommends 150–300.`,
+        `In 11 studies (370\u00a0256 people), resistance training alone was linked to 21% lower mortality and resistance plus aerobic exercise to 40% lower (Saeidifard 2019). You log about ${fmt(aerobic)} moderate-equivalent aerobic minutes a week; WHO recommends 150–300.`,
       why: 'WHO 2020 recommends both. In these studies, people who did both had clearly lower mortality than people who only lifted.',
       action: met ? null : `Add about ${fmt(150 - aerobic)} min a week of brisk walking, cycling or intervals.`,
       sources: [SRC.saeidifard2019, SRC.who2020],

@@ -1,5 +1,7 @@
 import { formatDate, formatDayMonth, formatWeekday, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import type { WindowSummary } from '../healthWindowStats'
+import { num } from '../../../shared/utils/number'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 // The Health feature's date and number formatters — these were copied into
 // six files with three different formats (H-21). Dates are DD.MM.YYYY
@@ -31,16 +33,15 @@ export function fmtDayLong(date: string): string {
   return formatWeekdayDate(date)
 }
 
-/** "45m", "1h 05m", "—" for nothing. */
+/** "45m", "1h 5m", "—" for nothing. */
 export function fmtDuration(seconds: number | null | undefined): string {
   if (!seconds) return '—'
-  const mins = Math.round(seconds / 60)
-  return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`
+  return formatDurationMinutes(seconds / 60)
 }
 
 /** Thousands-separated integer, "—" for null. */
 export function fmtInt(v: number | null | undefined): string {
-  return v == null || !Number.isFinite(v) ? '—' : Math.round(v).toLocaleString('en-GB')
+  return v == null || !Number.isFinite(v) ? '—' : num(Math.round(v))
 }
 
 /** "+4%" / "−3%" for a trend badge; null when there's nothing to say. */

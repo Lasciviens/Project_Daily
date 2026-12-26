@@ -1,6 +1,6 @@
 import { Button } from './Button'
+import { num as n } from '../utils/number'
 
-const n = (count: number) => count.toLocaleString('en-GB')
 
 /** The rest of a list that shows only its first rows: "All · 12", then "Fewer". Under the list. */
 export function ShowAll({ open, onToggle, total, what, className }: {

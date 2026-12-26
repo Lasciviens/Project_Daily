@@ -23,9 +23,9 @@ import { LibraryBar } from './LibraryBar'
 import { LibraryGrid, LibraryGridSkeleton } from './LibraryGrid'
 import { TypeMissing } from './TypeMissing'
 import { LazyLibraryFilters, LazySelectionBar } from './mediaParts'
+import { num as n } from '../../../shared/utils/number'
 
 const NONE: readonly string[] = []
-const n = (x: number) => x.toLocaleString('en-GB')
 
 /** What narrows the covers, over them: how many titles are left, each pick to take off, and the way to the same words on all of TMDB. */
 function NarrowedLine({ filters, mixed, shown, total, closest, unchecked, onToggle, onClear, everywhere }: {

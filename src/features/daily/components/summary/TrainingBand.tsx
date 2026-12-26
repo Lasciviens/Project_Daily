@@ -30,6 +30,8 @@ import { useNutritionCoach } from '../../hooks/useNutritionCoach'
 import { trainingWeekGlance } from '../../personalGlance'
 import { ThisWeekStrip } from '../../../training/components/week/ThisWeekStrip'
 import { useTrainingWeek } from '../../../training/hooks/useTrainingWeek'
+import { num } from '../../../../shared/utils/number'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 // Personal's Training band (owner, 26.10.2026: "easily understandable results
 // and stats: averages, and how the plan is doing — cut / maintain / gain"):
@@ -124,7 +126,7 @@ export function TrainingBand({ date }: { date: string }) {
               ariaLabel={`${session.workout.title || 'Workout'}, done — open the session`}
               onClick={() => modal.open({ kind: 'training-session', workoutId: session.workout.id })}>
               <StatValue text>{session.workout.title || 'Workout'}</StatValue>
-              <StatNote tone="success">Done{getWorkoutDuration(session.workout) ? ` · ${getWorkoutDuration(session.workout)} min` : ''}{more > 0 ? ` · +${more} more` : ''}</StatNote>
+              <StatNote tone="success">Done{getWorkoutDuration(session.workout) ? ` · ${formatDurationMinutes(getWorkoutDuration(session.workout)!)}` : ''}{more > 0 ? ` · +${more} more` : ''}</StatNote>
               {plannedFor.length > 0 && <StatNote>{plannedFor.join(' · ')}</StatNote>}
             </StatBox>
           ) : open ? (
@@ -158,7 +160,7 @@ export function TrainingBand({ date }: { date: string }) {
           <StatBox icon={<TrendingUp aria-hidden />} label="Average">
             {loading ? <StatEmpty loading /> : week.average == null ? <StatEmpty loading={false} text="No sessions in the last 4 weeks" /> : (
               <>
-                <StatValue>{week.average.toLocaleString('en-GB')}</StatValue>
+                <StatValue>{num(week.average)}</StatValue>
                 <StatNote>a week · last 4 weeks</StatNote>
               </>
             )}
@@ -192,7 +194,7 @@ export function TrainingBand({ date }: { date: string }) {
                 {pace.kgPerWeek != null ? `${pace.kgPerWeek > 0 ? '+' : pace.kgPerWeek < 0 ? '−' : '±'}${Math.abs(pace.kgPerWeek).toFixed(1)} kg a week · ` : ''}{pace.label}
               </StatNote>
             ) : <StatNote>{coach.isLoading ? '…' : 'Pace once there are enough weigh-ins'}</StatNote>}
-            {targets.goalWeightKg != null && <StatNote>Goal {targets.goalWeightKg.toLocaleString('en-GB')} kg</StatNote>}
+            {targets.goalWeightKg != null && <StatNote>Goal {num(targets.goalWeightKg)} kg</StatNote>}
           </StatBox>
         </div>
       </div>

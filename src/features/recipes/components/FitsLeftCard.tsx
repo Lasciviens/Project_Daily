@@ -12,6 +12,7 @@ import { dayMacroTargets, FAT_SHARE, type DayMacroTargets } from '../../health/g
 import { macrosLeft, suggestForRemaining, type DayMacro, type FitSuggestion, type MacroLeft } from '../foodLibraryModel'
 import { MACRO_COLOR } from '../macroColors'
 import { slotForNow, SLOT_OPTIONS } from './foodLogUtils'
+import { num } from '../../../shared/utils/number'
 
 const LABEL: Record<DayMacro, string> = { kcal: 'Kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }
 const COLOR: Record<DayMacro, string> = { kcal: MACRO_COLOR.calories, protein: MACRO_COLOR.protein, carbs: MACRO_COLOR.carbs, fat: MACRO_COLOR.fat }
@@ -50,7 +51,7 @@ function LeftFigure({ m, ready, judgedOver }: { m: MacroLeft; ready: boolean; ju
 function carbFatText(t: DayMacroTargets): string {
   const set = [t.carbsSet && `carbs (${t.carbs} g)`, t.fatSet && `fat (${t.fat} g)`].filter(Boolean)
   const worked = [
-    !t.fatSet && `fat (${t.fat} g) is ${t.fatFromFloor ? 'the coach’s floor for a cut' : `${Math.round(FAT_SHARE * 100)} % of the calories`}`,
+    !t.fatSet && `fat (${t.fat} g) is ${t.fatFromFloor ? 'the coach’s floor for a cut' : `${Math.round(FAT_SHARE * 100)}% of the calories`}`,
     !t.carbsSet && `carbs (${t.carbs} g) are what protein and fat leave`,
   ].filter(Boolean)
   const parts: string[] = []
@@ -117,10 +118,10 @@ export function FitsLeftCard({ date, goal, eaten, fatFloorG }: {
         {left.map(m => <LeftFigure key={m.key} m={m} ready={eaten != null} judgedOver={judged(m.key, targets)} />)}
       </div>
       {top && (
-        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2" title={`${top.portion} · ${top.kcal} kcal · ${top.protein} g protein`}>
+        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2" title={`${top.portion} · ${num(top.kcal)} kcal · ${top.protein} g protein`}>
           <span className="shrink-0 text-meta text-fg-muted">Fits</span>
           <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{top.title}</Truncate>
-          <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-fg-muted">{top.kcal} kcal · {top.protein} g protein</span>
+          <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-fg-muted">{num(top.kcal)} kcal · {top.protein} g protein</span>
           <IconButton label={`Log ${top.title} (${top.portion}) to ${slotName}`} onClick={() => log(top)} className="-my-1 -mr-2 shrink-0 text-accent-600"><Plus /></IconButton>
         </div>
       )}

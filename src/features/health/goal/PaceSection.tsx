@@ -37,7 +37,7 @@ function PaceGauge({ phase, pct }: { phase: Phase; pct: number }) {
   const at = (v: number) => ((Math.min(a.max, Math.max(a.min, v)) - a.min) / (a.max - a.min)) * 100
   const t = PHASE_TARGET[phase]
   return (
-    <div role="img" aria-label={`Pace ${signed(pct, 2)} % a week; the ${phase} range is ${fmtTick(t.lo)} to ${fmtTick(t.hi)} %.`} className="pt-1">
+    <div role="img" aria-label={`Pace ${signed(pct, 2)}% a week; the ${phase} range is ${fmtTick(t.lo)} to ${fmtTick(t.hi)}%.`} className="pt-1">
       <div className="relative h-2.5 rounded-full bg-surface-2">
         {a.zones.map(z => (
           <span key={z.from} aria-hidden className={cx('absolute inset-y-0', z.cls)} style={{ left: `${at(z.from)}%`, width: `${at(z.to) - at(z.from)}%` }} />
@@ -56,9 +56,9 @@ function PaceGauge({ phase, pct }: { phase: Phase; pct: number }) {
 }
 
 const RANGE_NOTE: Record<Phase, string> = {
-  cut: 'Past 1 % a week muscle is increasingly at risk; beyond 1.4 % it is outside the studied range.',
+  cut: 'Past 1% a week muscle is increasingly at risk; beyond 1.4% it is outside the studied range.',
   maintain: 'That is about as much as the trend moves on its own over a few weeks.',
-  gain: 'Past 0.5 % a week most of the extra is fat; advanced lifters do best near 0.25 %.',
+  gain: 'Past 0.5% a week most of the extra is fat; advanced lifters do best near 0.25%.',
 }
 
 /** Pace per week vs the phase's range, as kg and % of bodyweight. */
@@ -66,18 +66,18 @@ export function PaceSection({ phase, rate, meanKg }: { phase: Phase; rate: RateV
   const t = PHASE_TARGET[phase]
   const lo = Math.min(Math.abs(t.lo), Math.abs(t.hi)), hi = Math.max(Math.abs(t.lo), Math.abs(t.hi))
   const range = phase === 'maintain'
-    ? 'Steady: within ±0.25 % a week.'
-    : `${phase === 'cut' ? 'Cut' : 'Gain'} range: ${lo}–${hi} % a week${meanKg ? ` (${(lo * meanKg / 100).toFixed(2)}–${(hi * meanKg / 100).toFixed(2)} kg at your weight)` : ''}.`
+    ? 'Steady: within ±0.25% a week.'
+    : `${phase === 'cut' ? 'Cut' : 'Gain'} range: ${lo}–${hi}% a week${meanKg ? ` (${(lo * meanKg / 100).toFixed(2)}–${(hi * meanKg / 100).toFixed(2)} kg at your weight)` : ''}.`
   return (
     <GoalBlock title="Pace" info={<>
-      The slope of a straight line through every weigh-in in the window, as a share of your weight. Cut: lose ~0.5–1 % a week to keep muscle (Helms 2014); at ~0.7 %/wk athletes gained lean mass while cutting, at ~1.4 %/wk it only held (Garthe 2011). Gain: ~0.25–0.5 % a week with a 10–20 % surplus (Iraki 2019). Maintain: ±0.25 % is a heuristic, not a published cut-off. The kcal advice uses 7,700 kcal per kg (Hall 2008) — read it as ±15 %.
+      The slope of a straight line through every weigh-in in the window, as a share of your weight. Cut: lose ~0.5–1% a week to keep muscle (Helms 2014); at ~0.7%/wk athletes gained lean mass while cutting, at ~1.4%/wk it only held (Garthe 2011). Gain: ~0.25–0.5% a week with a 10–20% surplus (Iraki 2019). Maintain: ±0.25% is a heuristic, not a published cut-off. The kcal advice uses 7&nbsp;700 kcal per kg (Hall 2008) — read it as ±15%.
       <Cites keys={['helms2014prep', 'garthe2011', 'iraki2019', 'hall2008']} />
     </>}>
       {!rate ? <p className="text-body text-fg-muted">Needs 4+ weigh-ins over a week.</p> : (
         <>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <strong className="text-lead tabular-nums text-fg">{signed(rate.kgPerWeek, 2, ' kg')}/week</strong>
-            <span className="text-meta tabular-nums text-fg-muted">({signed(rate.pctPerWeek, 2, ' %')} of bodyweight)</span>
+            <span className="text-meta tabular-nums text-fg-muted">({signed(rate.pctPerWeek, 2, '%')} of bodyweight)</span>
             <TonePill tone={paceLabel(phase, rate.pctPerWeek).tone}>{paceLabel(phase, rate.pctPerWeek).label}</TonePill>
           </p>
           <PaceGauge phase={phase} pct={rate.pctPerWeek} />

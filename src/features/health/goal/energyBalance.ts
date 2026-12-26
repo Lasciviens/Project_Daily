@@ -380,7 +380,7 @@ export function buildEnergyReport(inp: EnergyInputs): EnergyReport {
     // Confidence: how much the window can support, not how sure the model is.
     let score = 0
     if (days >= 28) score++; else confidenceNotes.push(`${days}-day window — daily water swings weigh more in a short one.`)
-    if (completeness >= 0.85) score++; else confidenceNotes.push(`Food logged on ${Math.round(completeness * 100)} % of days.`)
+    if (completeness >= 0.85) score++; else confidenceNotes.push(`Food logged on ${Math.round(completeness * 100)}% of days.`)
     if (trendWeights.length >= Math.min(12, Math.ceil(days * 0.5))) score++
     else confidenceNotes.push(`${trendWeights.length} weigh-ins — daily weighing tightens the trend.`)
     if (seKcal <= 150) score++; else confidenceNotes.push(`The weight trend is noisy (±${Math.round(seKcal)} kcal/day).`)

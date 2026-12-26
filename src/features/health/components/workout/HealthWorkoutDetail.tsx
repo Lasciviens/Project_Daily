@@ -18,6 +18,7 @@ import { timeInZones, workoutRates } from '../../workoutStats'
 import { HeartRateZones } from './HeartRateZones'
 import { HevySessionBlock } from './HevySessionBlock'
 import { WorkoutStat as Stat } from './WorkoutStat'
+import { num } from '../../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  One Apple Health workout (the `health-workout` popup): the rich data Health
@@ -72,7 +73,7 @@ function Body({ workout, raw, request, onClose }: { workout: HealthWorkout; raw:
         {paceStr != null && <Stat label="Pace" value={paceStr} sub="min/km" />}
         {avgSpeed != null && <Stat label="Avg speed" value={avgSpeed.toFixed(1)} sub={maxSpeed != null ? `max ${maxSpeed.toFixed(1)} km/h` : 'km/h'} />}
         {cadence != null && <Stat label="Cadence" value={Math.round(cadence)} sub="spm" />}
-        {steps != null && steps > 0 && <Stat label="Steps" value={steps.toLocaleString('en-GB')} />}
+        {steps != null && steps > 0 && <Stat label="Steps" value={num(steps)} />}
         {elevation != null && elevation > 0 && <Stat label="Elevation" value={Math.round(elevation)} sub="m up" />}
         {recovery != null && <Stat label="HR recovery" value={recovery} sub="bpm drop" />}
         {intensity != null && <Stat label="Intensity" value={intensity.toFixed(1)} sub="kcal/hr·kg" />}

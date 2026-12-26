@@ -12,6 +12,7 @@ import type { ApplyResult, BatchItem, FindResult } from '../../../scraper/ssApi'
 import type { MatchBasis, MediaEndpoint, SsCandidate, SsMediaEntry, SsStopped } from '../../../scraper/ssTypes'
 import { MEDIA_TOKEN, isStopKind, pickMediaEntry } from '../../../scraper/ssRules'
 import { isScraped, primaryVariant, scrapedId } from './tgScrapeModel'
+import { num } from '../../../../../shared/utils/number'
 
 export type BatchFilter = ScrapeBatchState['filter']
 
@@ -76,7 +77,7 @@ const WHICH: Record<BatchFilter, string> = { todo: '', old: ' with an old match'
 
 /** What one tap on Fix all does, in one short line: "Looks up 41 games without a cover · SNES". */
 export function scopeLine(n: number, filter: BatchFilter, system: string | null): string {
-  return `Looks up ${filter === 'all' && n > 1 ? 'all ' : ''}${n.toLocaleString('en-GB')} game${n === 1 ? '' : 's'}${WHICH[filter]} · ${system ?? 'All systems'}`
+  return `Looks up ${filter === 'all' && n > 1 ? 'all ' : ''}${num(n)} game${n === 1 ? '' : 's'}${WHICH[filter]} · ${system ?? 'All systems'}`
 }
 
 /**

@@ -24,7 +24,7 @@ const MARK_CLS: Record<MarkKind, string> = {
 /** What agreed and what didn't: title, platform and year, yours beside IGDB's. */
 function Comparison({ c, ours }: { c: ScoredCandidate; ours: IgdbOurs }) {
   const titleKind: MarkKind = c.titleMatch === 'same' ? 'good' : c.titleMatch === 'weak' ? 'bad' : 'close'
-  const titleNote = c.titleMatch === 'same' ? 'same title' : c.titleMatch === 'subtitle' ? 'same game name, subtitle differs' : c.titleMatch === 'close' ? `similar (${Math.round(c.titleScore * 100)} %)` : `different (${Math.round(c.titleScore * 100)} %)`
+  const titleNote = c.titleMatch === 'same' ? 'same title' : c.titleMatch === 'subtitle' ? 'same game name, subtitle differs' : c.titleMatch === 'close' ? `similar (${Math.round(c.titleScore * 100)}%)` : `different (${Math.round(c.titleScore * 100)}%)`
   const viaAlt = c.matchedName && c.matchedName !== c.name ? ` · matched IGDB's other name “${c.matchedName}”` : ''
   const platKind: MarkKind = c.platformMatch === true ? 'good' : c.platformMatch === false ? 'bad' : 'unknown'
   const platNote = c.platformMatch === true ? `on ${ours.platform}` : c.platformMatch === false ? `IGDB lists ${c.platformNames.slice(0, 3).join(', ') || 'other platforms'}` : 'IGDB lists no platform we can compare'

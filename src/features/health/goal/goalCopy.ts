@@ -2,6 +2,7 @@ import type { Tone } from '../../../shared/ui'
 import type { Confidence, PairedBalance, Phase, ProteinBand, Reason, Verdict } from './energyBalance'
 import type { CompositionVerdict, GoalKind } from './bodyGoal'
 import type { MuscleWatchLevel } from './muscleWatch'
+import { num } from '../../../shared/utils/number'
 
 // Plain-language copy for the goal report. Never a diagnosis: each line says
 // what the numbers show and the most common explanation.
@@ -24,8 +25,8 @@ export function verdictCopy(v: Verdict, phase: Phase): { title: string; tone: To
 export function reasonCopy(r: Reason, phase: Phase): string {
   switch (r) {
     case 'partial_logging': return 'Some days are missing or half-logged in the diary, so the average intake is likely too low.'
-    case 'intake_underlogged': return 'Most likely: the diary misses some of what you eat. Food records typically miss 19–41 % of intake — oils, sauces, snacks and portion sizes are the usual culprits.'
-    case 'apple_overestimates': return 'Also common: Apple\'s energy reads high. Wrist wearables were off by ~28 % on average in a 2025 review, mostly overestimating active energy.'
+    case 'intake_underlogged': return 'Most likely: the diary misses some of what you eat. Food records typically miss 19–41% of intake — oils, sauces, snacks and portion sizes are the usual culprits.'
+    case 'apple_overestimates': return 'Also common: Apple\'s energy reads high. Wrist wearables were off by ~28% on average in a 2025 review, mostly overestimating active energy.'
     case 'early_water': return phase === 'gain'
       ? 'This window includes the start of your gain. Refilling glycogen and water adds weight that holds little energy — this settles down.'
       : 'This window includes the start of your cut. Early loss is largely glycogen and water, which weighs a lot but holds little energy — this settles down.'
@@ -84,7 +85,7 @@ export function signed(v: number, dp = 0, unit = ''): string {
 }
 
 export function kcal(v: number | null): string {
-  return v == null ? '—' : Math.round(v).toLocaleString('en-GB')
+  return v == null ? '—' : num(Math.round(v))
 }
 
 /** The report's name for the source string an app wrote. */

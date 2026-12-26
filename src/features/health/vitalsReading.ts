@@ -38,6 +38,7 @@ import { SRC, type Source } from './benchmarks/sources'
 import { normalizeSpo2 } from './benchmarks/classifyCardio'
 import { addDaysIso, daysBetweenIso, mean, type DayValue } from './healthWindowStats'
 import { usualRange, type UsualRange } from './healthTrendStats'
+import { num } from '../../shared/utils/number'
 
 export type VitalKey = 'rhr' | 'hrv' | 'resp' | 'spo2' | 'temp' | 'walking' | 'hrr'
 export type VitalStatus = 'inside' | 'above' | 'below' | 'unknown'
@@ -253,7 +254,7 @@ export interface VitalsReadingInput {
 
 export function fmtVital(v: number, decimals: number): string {
   const r = Math.abs(v) < 0.5 * 10 ** -decimals ? 0 : v
-  const s = Math.abs(r).toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  const s = num(Math.abs(r), decimals)
   return r < 0 ? `−${s}` : s
 }
 

@@ -41,7 +41,7 @@ export function DueAgainCard({ rows }: { rows: readonly DueAgain[] }) {
         <ChevronDown aria-hidden className={cx('ml-auto h-4 w-4 shrink-0 text-fg-muted transition-transform', open && 'rotate-180')} />
       </button>
       <div className="hidden items-baseline gap-2 px-3.5 py-2 @[40rem]:flex">
-        <h2 className="text-ui font-semibold text-fg">Buy again</h2>
+        <h2 className="text-lead font-semibold text-fg">Buy again</h2>
         <span className="count-badge"><Rolling>{rows.length}</Rolling></span>
       </div>
       {/* Each cell draws its top and left line; -ml-px tucks the first column's left line under the card's edge. */}

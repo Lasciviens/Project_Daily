@@ -1,4 +1,5 @@
 import type { MediaType, TypePick } from './types'
+import { num } from '../../shared/utils/number'
 
 // All | Shows | Movies: the type switch's three choices and their words. Pure (scripts/verify-media-search.cjs).
 
@@ -21,7 +22,7 @@ export const kindMark = (type: MediaType, mixed: boolean) => (mixed && type === 
 
 /** How many of each were found, as the switch shows it: "…" while one is still asked, "!" when one failed. All is both. */
 export function foundCounts(found: Record<MediaType, number | '…' | '!'>): Record<TypePick, string> {
-  const { movie, tv } = found, say = (n: number | string) => (typeof n === 'number' ? n.toLocaleString('en-GB') : n)
+  const { movie, tv } = found, say = (n: number | string) => (typeof n === 'number' ? num(n) : n)
   const all = typeof movie === 'number' && typeof tv === 'number' ? movie + tv : movie === '!' || tv === '!' ? '!' : '…'
   return { all: say(all), tv: say(tv), movie: say(movie) }
 }

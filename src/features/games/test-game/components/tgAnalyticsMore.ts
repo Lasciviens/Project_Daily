@@ -15,6 +15,7 @@ import {
 } from '../testGameModel'
 import { libraryOf, type TgaBarRow, type TgaLibrary } from './tgAnalyticsModel'
 import { fmtPct } from './tgAnalyticsFormat'
+import { num } from '../../../../shared/utils/number'
 
 const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN)
 const byTitle = (a: TgGame, b: TgGame) => a.title.localeCompare(b.title)
@@ -424,7 +425,7 @@ export function funFacts(scoped: TgGame[], fmtHours: (seconds: number) => string
   const oldest = played.filter(g => g.release_year != null).sort((a, b) => (a.release_year ?? 0) - (b.release_year ?? 0) || byTitle(a, b))[0]
   if (oldest) facts.push({ key: 'oldest', label: 'Oldest game played', value: `${oldest.title} (${oldest.release_year})`, game: oldest })
   const launched = mostLaunched(scoped, 1)[0]
-  if (launched) facts.push({ key: 'launched', label: 'Most launched', value: `${launched.game.title} · ${launched.launches.toLocaleString('en-GB')}×`, game: launched.game })
+  if (launched) facts.push({ key: 'launched', label: 'Most launched', value: `${launched.game.title} · ${num(launched.launches)}×`, game: launched.game })
   const longest = scoped
     .filter(g => isRealPlay(playSeconds(g)))
     .map(game => ({ game, avg: avgSessionSeconds(game) }))

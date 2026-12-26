@@ -10,6 +10,7 @@ import { MacroWarningBadge } from './MacroWarningBadge'
 import { checkMacroConsistency } from '../macroSanity'
 import { amountUnit, basketTotals, portionSteps, type BasketItem } from '../foodBasket'
 import type { IngredientLibraryItem, MealSlot } from '../types'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Shared visual kit for the food-logging surfaces: the slot dropdown (one
@@ -129,7 +130,7 @@ export function FoodTile({ title, imageUrl, group, calories, isFavorite, onAdd, 
         <FoodThumb name={title} group={group} imageUrl={imageUrl} sizeClass={sizeClass} />
         <Truncate lines={2} className="w-full text-center text-meta font-medium leading-tight text-fg-2">{title}</Truncate>
         {calories != null && calories > 0 && (
-          <span className="text-micro tabular-nums text-fg-muted">{Math.round(calories)} kcal</span>
+          <span className="text-micro tabular-nums text-fg-muted">{num(Math.round(calories))} kcal</span>
         )}
       </button>
       <button type="button" onClick={onToggleFavorite} aria-label={isFavorite ? 'Remove favourite' : 'Add favourite'}
@@ -199,7 +200,7 @@ export function BasketRow({ item, onGrams, onRemove, showProtein = false }: {
           </>
         )}
       </div>
-      <span className="w-[3.25rem] shrink-0 text-right text-meta text-fg-muted tabular-nums sm:w-14">{Math.round(t.kcal)} kcal</span>
+      <span className="w-[3.25rem] shrink-0 text-right text-meta text-fg-muted tabular-nums sm:w-14">{num(Math.round(t.kcal))} kcal</span>
       {showProtein && <span className="hidden w-20 shrink-0 text-right text-meta text-fg-muted tabular-nums sm:block">{Math.round(t.protein)} g protein</span>}
       <IconButton label={`Remove ${f.name}`} className="h-9 w-8 shrink-0 text-fg-faint hover:text-danger sm:w-9" onClick={onRemove}><X /></IconButton>
     </div>
@@ -226,7 +227,7 @@ export function PortionBasketRow({ title, amount, kcal, imageUrl, onAmount, onRe
         <button type="button" onClick={onAmount} aria-label={`${title}: ${amount} — change the amount`}
           className={chipClass('add')}>{amount}</button>
       )}
-      <span className="min-w-[3.25rem] shrink-0 whitespace-nowrap text-right text-meta text-fg-muted tabular-nums sm:min-w-14">{Math.round(kcal)} kcal</span>
+      <span className="min-w-[3.25rem] shrink-0 whitespace-nowrap text-right text-meta text-fg-muted tabular-nums sm:min-w-14">{num(Math.round(kcal))} kcal</span>
       <IconButton label={`Remove ${title}`} className="h-9 w-8 shrink-0 text-fg-faint hover:text-danger sm:w-9" onClick={onRemove}><X /></IconButton>
     </div>
   )
@@ -249,7 +250,7 @@ export function FoodMatchRow({ food, onAdd, showProtein = false }: {
         <span className="min-w-0 flex-1">
           <Truncate className="text-body font-medium text-fg">{food.name}</Truncate>
           <span className="block text-meta text-fg-muted">
-            {food.calories != null && `${Math.round(food.calories)} kcal`}
+            {food.calories != null && `${num(Math.round(food.calories))} kcal`}
             {showProtein && food.protein_g != null && ` · ${Math.round(food.protein_g)} g protein`}
             {food.calories != null && ` · 100${amountUnit(food.unit)}`}
             {food.serving_label && ` · ${food.serving_label}`}

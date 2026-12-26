@@ -204,7 +204,7 @@ export function keptWords(cost: OwnershipCost, categoryName: string | null): str
   const newKept = withKept.find(o => o.kind === 'new')?.kept
   const usedKept = withKept.find(o => o.kind !== 'new')?.kept
   const pcts = [newKept && ['new', newKept.pct] as const, usedKept && ['used', usedKept.pct] as const].filter(Boolean) as (readonly [string, number])[]
-  const share = pcts.length === 2 && pcts[0][1] !== pcts[1][1] ? pcts.map(([k, p]) => `${p} % ${k}`).join(', ') : `${pcts[0][1]} %`
+  const share = pcts.length === 2 && pcts[0][1] !== pcts[1][1] ? pcts.map(([k, p]) => `${p}% ${k}`).join(', ') : `${pcts[0][1]}%`
   const widest = withKept.map(o => o.kept).reduce((a, b) => (b.count > a.count ? b : a))
   const from = widest.count === 1 ? 'your one sale' : `${widest.count} of your sales`
   const where = widest.scope === 'category' && categoryName ? ` in ${categoryName}` : ''

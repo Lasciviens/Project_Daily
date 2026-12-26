@@ -16,9 +16,9 @@ const KODAMA_PER_MET =
 /** Mandsager 2018, Figure 2C, inverted to "vs the bottom quarter" (fact-checked). */
 const MANDSAGER_BY_BAND: Record<string, string> = {
   very_low:
-    'In 122,007 treadmill tests (Mandsager 2018), people in the bottom quarter for their age had about twice the mortality of the next quarter up (HR 1.95) and five times that of the fittest 2.3% (HR 5.04).',
+    'In 122\u00a0007 treadmill tests (Mandsager 2018), people in the bottom quarter for their age had about twice the mortality of the next quarter up (HR 1.95) and five times that of the fittest 2.3% (HR 5.04).',
   low:
-    'In 122,007 treadmill tests (Mandsager 2018), people in the bottom quarter for their age had about twice the mortality of the next quarter up (HR 1.95) and five times that of the fittest 2.3% (HR 5.04).',
+    'In 122\u00a0007 treadmill tests (Mandsager 2018), people in the bottom quarter for their age had about twice the mortality of the next quarter up (HR 1.95) and five times that of the fittest 2.3% (HR 5.04).',
   below_average:
     'In Mandsager 2018 this quarter had about half the mortality of the bottom quarter (HR ≈0.51).',
   above_average:

@@ -19,6 +19,7 @@ import { useNextEpisode } from '../../media/hooks/useNextEpisode'
 import type { UserTVEntry } from '../../media/types'
 import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { todayStr } from '../../../shared/utils/dateUtils'
+import { num } from '../../../shared/utils/number'
 
 /** Local clock as fractional hours, re-read every minute and whenever the app comes back into view. */
 function useHourNow(): number {
@@ -170,6 +171,7 @@ export function useDailyBrief(): BriefState {
         weekSessions: training.hasData ? training.sessions : null,
         weekTarget: profile?.training_days_per_week ?? null,
       },
+      say: num,
       nutrition: nutrition ? {
         kcal: nutrition.calories,
         kcalTarget: targets.calories,

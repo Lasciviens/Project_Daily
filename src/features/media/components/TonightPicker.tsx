@@ -158,7 +158,7 @@ export function TonightPicker({ movieEntries, tvEntries, onOpenDetail }: Tonight
     if (source !== 'mylist' || movieEntries.length + tvEntries.length === 0 || poolOf(type).length > 0) return null
     const what = type === 'movie' ? 'movie' : 'series'
     if (!mine && !max) return `No ${what} on your list`
-    return [`No ${what} left`, mine && 'on your services', max > 0 && `within ${max === 90 ? '90 min' : '2 h'}`].filter(Boolean).join(' ')
+    return [`No ${what} left`, mine && 'on your services', max > 0 && `within ${max === 90 ? '1h 30m' : '2h'}`].filter(Boolean).join(' ')
   }
 
   function buildPool(type: 'movie' | 'tv'): Candidate[] {

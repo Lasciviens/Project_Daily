@@ -9,6 +9,7 @@ import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { MACRO_COLOR } from '../macroColors'
 import { periodEnd, PERIOD_DAYS, summarizePeriod, ON_TARGET_SHARE, type Macros, type PeriodDay, type PeriodDays } from '../weeklyNutrition'
 import { buildFindings, type Finding } from '../nutritionStats'
+import { num } from '../../../shared/utils/number'
 
 type PeriodValue = `${PeriodDays}`
 const PERIODS = PERIOD_DAYS.map(n => ({ value: String(n) as PeriodValue, label: periodWord(n) }))
@@ -20,7 +21,7 @@ const PROT_H = 'h-10 @[42rem]:h-16'
 const PROT_TOP = 'top-[5.5rem] @[42rem]:top-[8.5rem]'
 
 const macroFacts = (m: Macros) => [
-  `${m.kcal.toLocaleString('en-GB')} kcal`, `${m.protein} g protein`, `${m.carbs} g carbs`, `${m.fat} g fat`, `${m.fiber} g fiber`, m.sugar > 0 && `${m.sugar} g sugar`,
+  `${num(m.kcal)} kcal`, `${m.protein} g protein`, `${m.carbs} g carbs`, `${m.fat} g fat`, `${m.fiber} g fiber`, m.sugar > 0 && `${m.sugar} g sugar`,
 ]
 
 function Legend() {
@@ -61,7 +62,7 @@ function DayChart({ days, targets, overIsBad, selected, onSelect }: {
           {days.map(d => {
             const over = overIsBad && targets.calories > 0 && d.kcal - targets.calories > targets.calories * ON_TARGET_SHARE
             const missed = targets.protein > 0 && d.protein < targets.protein
-            const facts = d.logged ? `${d.kcal} kcal · ${d.protein} g protein${d.half ? ' · probably not fully logged' : ''}` : 'not logged'
+            const facts = d.logged ? `${num(d.kcal)} kcal · ${d.protein} g protein${d.half ? ' · probably not fully logged' : ''}` : 'not logged'
             return (
               <button key={d.date} type="button" onClick={() => onSelect(d.date)} aria-pressed={selected === d.date}
                 aria-label={`${formatWeekdayDate(d.date)}: ${facts}`} title={`${formatWeekdayDate(d.date)} · ${facts}`}

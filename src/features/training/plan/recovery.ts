@@ -18,6 +18,7 @@
 
 import { creditedMuscles, templateMuscleCredit } from '../muscleMap'
 import type { ProgressSetRow } from '../progressAggregate'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 export const SLEEP_GUIDELINE_H = 7
 export const SHORT_SLEEP_H = 6
@@ -30,8 +31,7 @@ export type NoteTone = 'success' | 'warn' | 'neutral'
 export interface RecoveryNote { text: string; tone: NoteTone; short?: string }
 
 export function fmtHours(h: number): string {
-  const total = Math.round(h * 60)
-  return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, '0')}m`
+  return formatDurationMinutes(h * 60)
 }
 
 /** Last night's sleep, or null when the newest night isn't from today's or

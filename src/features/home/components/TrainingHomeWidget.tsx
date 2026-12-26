@@ -16,6 +16,7 @@ import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { TileDetail } from './TileDetail'
 import { useTilePopup } from '../hooks/useTilePopup'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 function Stat({ value, label }: { value: string | number; label: string }) {
   return (
@@ -172,7 +173,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
       key: 'week',
       name: 'This week',
       value: <span className="flex items-baseline gap-1"><AnimatedNumber value={stats.sessions} />{target ? <span className="text-meta font-medium text-fg-muted">of {target} sessions</span> : <span className="text-meta font-medium text-fg-muted">sessions</span>}</span>,
-      hint: stats.minutes > 0 ? `${stats.minutes} min${stats.km > 0 ? ` · ${stats.km.toFixed(1)} km` : ''}` : 'Nothing logged yet this week',
+      hint: stats.minutes > 0 ? `${formatDurationMinutes(stats.minutes)}${stats.km > 0 ? ` · ${stats.km.toFixed(1)} km` : ''}` : 'Nothing logged yet this week',
     })
   }
   if (w) {

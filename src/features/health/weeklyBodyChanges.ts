@@ -183,8 +183,8 @@ export function weekComment(row: WeekRow, phase: Phase | null): WeekComment {
   const { weight, fat, muscle, score } = row.cells
   if (!WEEKLY_METRICS.some(m => row.cells[m.key].avg != null)) return { text: 'No scale reading this week.', tone: 'neutral' }
   const fatMove = moveOf(fat), muscleMove = moveOf(muscle), weightMove = moveOf(weight)
-  const fatText = fat.change != null ? `fat ${signedChange(fat.change, 1)} %` : ''
-  const muscleText = muscle.change != null ? `muscle ${signedChange(muscle.change, 1)} %` : ''
+  const fatText = fat.change != null ? `fat ${signedChange(fat.change, 1)}%` : ''
+  const muscleText = muscle.change != null ? `muscle ${signedChange(muscle.change, 1)}%` : ''
 
   if (fatMove && muscleMove) {
     const nums = `${fatText.charAt(0).toUpperCase()}${fatText.slice(1)} and ${muscleText}`

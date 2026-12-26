@@ -476,7 +476,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     id: 'igdb', name: 'IGDB', provider: 'Twitch (Amazon)', category: 'Games', official: true,
     docsUrl: 'https://api-docs.igdb.com/',
     moreDocs: [{ label: 'Make the Twitch app', url: 'https://dev.twitch.tv/console' }],
-    purpose: 'How long each game takes (to finish, with extras, 100 %), member and critic scores, themes, modes, franchise, similar games and a link to its IGDB page — for retro, Steam and PlayStation games.',
+    purpose: 'How long each game takes (to finish, with extras, 100%), member and critic scores, themes, modes, franchise, similar games and a link to its IGDB page — for retro, Steam and PlayStation games.',
     transports: ['edge', 'cdn'],
     connection: 'igdb-api exchanges a Twitch app\'s Client ID + Secret for an app token (client credentials) and calls IGDB (no CORS). Steam games match by app id; the rest by title, platform and year — exact matches save by themselves, the rest wait for a tick on Games → IGDB. Cover thumbnails come from images.igdb.com.',
     edgeFunctions: ['igdb-api'], endpoints: ['api.igdb.com/v4', 'id.twitch.tv/oauth2/token', 'images.igdb.com'],

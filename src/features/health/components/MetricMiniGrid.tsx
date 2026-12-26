@@ -51,7 +51,7 @@ export function MetricMiniGrid({ title, metrics, window, onViewDay, hideWhenEmpt
     // Columns follow the grid's OWN width (a side track, main, or a card spanning several tracks).
     <div id={id} className={standalone ? '@container card flex w-full scroll-mt-4 flex-col gap-2 p-4 sm:p-5' : '@container flex flex-col gap-2 border-t border-line pt-3'}>
       {standalone === 'h2' ? <h2 className="text-lead font-semibold text-fg">{title}</h2>
-        : standalone === 'h3' ? <h3 className="text-body font-semibold text-fg">{title}</h3>
+        : standalone === 'h3' ? <h3 className="text-lead font-semibold text-fg">{title}</h3>
         : <p className="section-label">{title}</p>}
       {loading ? (
         <div className="grid grid-cols-2 gap-2 @[36rem]:grid-cols-4">

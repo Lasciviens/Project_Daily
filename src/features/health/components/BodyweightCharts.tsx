@@ -5,6 +5,7 @@ import { RATE_MIN_DAYS } from '../healthTrendStats'
 import { daysBetweenIso, fillDays, linearTrendPerDay, mean, rollingMean } from '../healthWindowStats'
 import { HealthTrendChart, type TrendPoint, type TrendSeries } from './HealthTrendChart'
 import { fmtAxisDate, fmtDayMonth } from './healthFormat'
+import { withUnit } from '../../../shared/utils/number'
 
 // The smart scale's weight, body fat and lean mass as plain lines (owner:
 // "only show the scale… don't need dots"), over the period picked in the range
@@ -157,7 +158,7 @@ function ScaleMetricChart({ series, field, from, to, onViewDay, title, unit, col
           {info && <InfoBubble label={`About ${title.toLowerCase()}`}>{info}</InfoBubble>}
         </p>
         <p className="text-meta text-fg-muted">
-          <span className="font-semibold tabular-nums text-fg">{avg.toFixed(1)} {unit}</span>{isDay ? '' : ' · average'}
+          <span className="font-semibold tabular-nums text-fg">{withUnit(avg.toFixed(1), unit)}</span>{isDay ? '' : ' · average'}
         </p>
       </div>
       {!isDay && (

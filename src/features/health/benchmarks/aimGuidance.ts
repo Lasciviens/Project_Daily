@@ -9,6 +9,7 @@
 import { DECIMALS, fmt, round } from './classifyKit'
 import { computeBmi } from './classifyBody'
 import type { BenchmarkContext, BenchmarkMetric, Classification } from './types'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 /** keep = you're there · improve = a step worth taking · watch = a short-term signal. */
 export type AimStatus = 'keep' | 'improve' | 'watch'
@@ -45,10 +46,7 @@ export const TILE_PLAIN = {
     'HRV (heart rate variability) is how much the gap between heartbeats varies: above your usual means well rested, below it often follows hard training, short sleep, alcohol, stress or a coming cold. Breathing rate, blood oxygen and wrist temperature are checked overnight against your own usual too.',
 } as const
 
-const hm = (hours: number) => {
-  const m = Math.round(hours * 60)
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
-}
+const hm = (hours: number) => formatDurationMinutes(hours * 60)
 
 // ─── Resting heart rate ─────────────────────────────────────────────────────
 

@@ -17,6 +17,7 @@ import type { OpenMediaDetail, TypePick } from '../types'
 import { MediaTypeSwitch } from './MediaTypeSwitch'
 import { PersonFace } from './PersonFace'
 import { POSTER_COLUMNS, POSTER_GRID, PosterTile } from './PosterTile'
+import { num } from '../../../shared/utils/number'
 
 /** What a person's page shows and how far down it is: kept by the popup, so Back from a title finds it so. */
 export interface PersonPlace { type: TypePick; role: Role; sort: PersonSort; top: number }
@@ -78,7 +79,7 @@ export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number
   const both = hasType(all, 'movie') && hasType(all, 'tv')
   const roles = ROLES.filter(r => titlesIn(all, type, r).length > 0)
   /** Each choice's titles, in the role it opens on. */
-  const counts = Object.fromEntries(TYPE_PICKS.map(t => [t, titlesIn(all, t, roleIn(all, t, role)).length.toLocaleString('en-GB')])) as Record<TypePick, string>
+  const counts = Object.fromEntries(TYPE_PICKS.map(t => [t, num(titlesIn(all, t, roleIn(all, t, role)).length)])) as Record<TypePick, string>
   const seen = seenOf(titles, t => { const mine = index.get(libraryKey(t.type, t.tmdbId)); return mine?.bucket === 'completed' || !!mine?.watchedAt }, todayStr())
 
   return (

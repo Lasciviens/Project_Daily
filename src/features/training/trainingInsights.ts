@@ -21,6 +21,7 @@ import type {
 import { VOLUME_HIGH_MAX, VOLUME_MIN_SETS, volumeBandOf } from './plan/volumeBands'
 import type { ExerciseProgressResult } from './progress-engine/types'
 import { formatDate } from '../../shared/utils/dateFormat'
+import { num } from '../../shared/utils/number'
 
 export { lastCompleteWeek }
 
@@ -333,7 +334,7 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10
 }
 function fmtKg(n: number): string {
-  return `${Math.round(n).toLocaleString('en-GB')} kg`
+  return `${num(Math.round(n))} kg`
 }
 function fmtWeekLabel(dateStr: string): string {
   return formatDate(dateStr)

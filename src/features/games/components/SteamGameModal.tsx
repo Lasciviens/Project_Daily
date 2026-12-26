@@ -10,6 +10,7 @@ import { FailedRead } from '../../../shared/components/FailedRead'
 import { ProgressBar, StatTile } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
+import { num } from '../../../shared/utils/number'
 
 // Detail popup for one owned Steam game — the anchor piece of the Steam tab
 // (the user asked for a popup showing a game's details). Pulls together
@@ -129,7 +130,7 @@ export function SteamGameModal({ game, onClose }: {
                   ? `%${Math.round((rv.total_positive / rv.total_reviews) * 100)} · `
                   : ''}
                 {rv.review_score_desc}
-                {rv.total_reviews ? ` (${rv.total_reviews.toLocaleString('en-GB')})` : ''}
+                {rv.total_reviews ? ` (${num(rv.total_reviews)})` : ''}
               </span>
             )}
           </div>
@@ -146,7 +147,7 @@ export function SteamGameModal({ game, onClose }: {
             <span className="text-body text-fg-muted">Checking…</span>
           ) : players.data != null ? (
             <span className="text-body text-fg-2">
-              🟢 <strong>{players.data.toLocaleString('en-GB')}</strong> playing right now
+              🟢 <strong>{num(players.data)}</strong> playing right now
             </span>
           ) : (
             <FailedRead what="the player count" onRetry={() => { void players.refetch() }} retrying={players.isFetching} />

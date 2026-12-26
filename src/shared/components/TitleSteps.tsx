@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cx } from '../ui'
+import { num } from '../utils/number'
 
 const TURN = 'grid h-11 w-10 place-items-center rounded-full transition-colors disabled:opacity-35 [@media(hover:hover)]:hover:enabled:bg-white/15'
 
@@ -22,7 +23,7 @@ export function TitleSteps({ position, total, onPrev, onNext, what, plain, mark 
       {dir === 'Previous' ? <ChevronLeft aria-hidden className="h-[18px] w-[18px]" /> : <ChevronRight aria-hidden className="h-[18px] w-[18px]" />}
     </button>
   )
-  const count = `${position.toLocaleString('en-GB')} / ${total.toLocaleString('en-GB')}`
+  const count = `${num(position)} / ${num(total)}`
   const pill = <span className={cx('flex rounded-full', skin, !plain && 'absolute right-16 top-2')}>{turn('Previous', onPrev)}{turn('Next', onNext)}</span>
   if (plain) return <span className="flex items-center gap-2"><span className="text-meta font-semibold tabular-nums text-fg-muted">{count}{mark}</span>{pill}</span>
   return (

@@ -12,6 +12,7 @@ import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Recovery vs Load — a follow-up sports-scientist review (2026-08-31) of the
@@ -131,7 +132,7 @@ export function RecoveryLoadPanel() {
                 real week of training look like a near-empty sliver. */}
             <YAxis tick={tick} axisLine={false} tickLine={false} width={32} domain={[0, 'auto']} />
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- recharts formatter's props type is awkward to import cleanly. */}
-            <Tooltip cursor={false} formatter={(v: any) => [`${Number(v).toLocaleString('en-GB')} kg`, 'Tonnage']} labelFormatter={weekRangeLabelFormatter} contentStyle={tip.contentStyle} labelStyle={tip.labelStyle} />
+            <Tooltip cursor={false} formatter={(v: any) => [`${num(Number(v))} kg`, 'Tonnage']} labelFormatter={weekRangeLabelFormatter} contentStyle={tip.contentStyle} labelStyle={tip.labelStyle} />
             <Bar dataKey="tonnageKg" fill={c.series[1]} fillOpacity={0.35} radius={[3, 3, 0, 0]} barSize={10} {...drawLoad} />
           </BarChart>
         </ResponsiveContainer>
@@ -180,7 +181,7 @@ export function RecoveryLoadPanel() {
       <ChartNote className="mt-1 flex flex-col gap-1">
         <p>
           Three separate measurements on one timeline — not combined into a score, and nothing here predicts anything. A short night lowers
-          performance by 7.6 % on average over all kinds of tasks, but one all-out strength effort only by about 2.9 % (Craven 2022), so a single bad
+          performance by 7.6% on average over all kinds of tasks, but one all-out strength effort only by about 2.9% (Craven 2022), so a single bad
           night usually isn&apos;t visible in a lift. Resting heart rate and HRV track training status in <em>endurance</em> athletes — there&apos;s no comparable
           evidence for lifting.
         </p>

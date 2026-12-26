@@ -11,6 +11,7 @@ import { useWaterDay } from '../../hooks/useWater'
 import { dayMacroTargets } from '../../../health/goal/cutDecision'
 import { dayFoodTotals, litres } from '../../foodGlance'
 import { MACRO_COLOR } from '../../../recipes/macroColors'
+import { num } from '../../../../shared/utils/number'
 
 // Personal's food summary (owner, 26.10.2026: "Just a clear summary of food,
 // which opens a bigger popup with details. Calories, macros.. Water.."):
@@ -52,8 +53,8 @@ export function FoodBand({ date }: { date: string }) {
           <StatBox icon={<Flame aria-hidden />} label={totals.planned ? 'Calories · planned' : 'Calories'} onClick={show} ariaLabel={name('Calories')}>
             {loading ? <StatEmpty loading /> : (
               <>
-                <StatValue tone={kcalLeft < 0 ? 'danger' : undefined}><Rolling of={date}>{totals.calories}</Rolling></StatValue>
-                <StatNote>of {goal.kcal} kcal</StatNote>
+                <StatValue tone={kcalLeft < 0 ? 'danger' : undefined}><Rolling of={date}>{num(totals.calories)}</Rolling></StatValue>
+                <StatNote>of {num(goal.kcal)} kcal</StatNote>
                 <ProgressBar className={BAR} label="Calories of the goal" value={goal.kcal ? totals.calories / goal.kcal : 0} tone={kcalLeft < 0 ? 'danger' : undefined} color={MACRO_COLOR.calories} />
               </>
             )}

@@ -11,6 +11,7 @@ import { BODYWEIGHT_SOURCE_LABEL } from '../../../health/bodyweight'
 import { nightEndingOn, nightMissingText, nightNoun } from '../../../health/healthDateLabels'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatDate } from '../../../../shared/utils/dateFormat'
+import { num } from '../../../../shared/utils/number'
 
 // A health glance: one box each — Sleep, Steps, Energy, Heart, Weight — in a
 // grid that wraps to the cell's width (owner, 16.10.2026: "Not horizontal.
@@ -53,7 +54,7 @@ export function HealthCard({ date }: { date: string }) {
             : <Empty loading={sleep.isLoading} text={nightMissingText(date, today)} />}
         </Panel>
         <Panel icon={<Footprints aria-hidden />} label="Steps">
-          {stepVal != null ? (<><Big>{round(stepVal).toLocaleString('en-GB')}</Big><Sub>{isToday ? 'steps so far' : 'steps'}</Sub></>) : <Empty loading={steps.isLoading} />}
+          {stepVal != null ? (<><Big>{num(round(stepVal))}</Big><Sub>{isToday ? 'steps so far' : 'steps'}</Sub></>) : <Empty loading={steps.isLoading} />}
         </Panel>
         <Panel icon={<Flame aria-hidden />} label="Energy">
           {active != null ? (<><Big>{round(active)}</Big><Sub>active kcal{isToday ? ' so far' : ''}</Sub></>) : <Empty loading={energy.isLoading} />}

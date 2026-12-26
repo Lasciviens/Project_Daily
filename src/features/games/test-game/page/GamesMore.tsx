@@ -8,6 +8,7 @@ import { useTestGameStore } from '../testGameStore'
 import { useTgAddGame } from '../components/tgAddGame'
 import { useTgPlatformPrefs } from '../components/tgPlatformPrefs'
 import { useRefreshLibraryAction } from '../components/useRefreshLibraryAction'
+import { num } from '../../../../shared/utils/number'
 
 /** One line of the menu; `tip` is its full words (hover, a long press, a screen reader) and starts with its own. */
 function Line({ icon, label, tip, count, on, onClick }: {
@@ -22,7 +23,7 @@ function Line({ icon, label, tip, count, on, onClick }: {
       <button type="button" title={tip} aria-label={on == null ? tip : `${tip}: ${on ? 'on' : 'off'}`} onClick={onClick} className="menu-item data-[focus]:bg-surface-hover">
         <span aria-hidden className="shrink-0 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
         <span className="min-w-0 flex-1">{label}</span>
-        {count != null && count > 0 && <span className="text-meta tabular-nums text-fg-muted">{count.toLocaleString('en-GB')}</span>}
+        {count != null && count > 0 && <span className="text-meta tabular-nums text-fg-muted">{num(count)}</span>}
         {on != null && <Check aria-hidden className={cx('h-4 w-4 shrink-0 text-accent-600', !on && 'invisible')} />}
       </button>
     </MenuItem>

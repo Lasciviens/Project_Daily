@@ -5,6 +5,7 @@ import type { Tone } from '../../../../shared/ui/Tone'
 import { useTestGameStore } from '../testGameStore'
 import { tabOf, type TgSection, type TgTab } from '../tgPlaces'
 import { useTgAddGame } from '../components/tgAddGame'
+import { num } from '../../../../shared/utils/number'
 
 /** The screen's name for a screen reader, which also takes the focus after a jump from Stats. */
 const NAME: Record<TgSection, string> = {
@@ -37,7 +38,7 @@ export function GamesHeader({ phone, queued, toFix, more }: {
   const setSection = useTestGameStore(s => s.setSection)
   const run = useTestGameStore(s => s.scrapeRun)
   const openAdd = useTgAddGame(s => s.setOpen)
-  const n = (x: number | null) => (x == null ? null : x.toLocaleString('en-GB'))
+  const n = (x: number | null) => (x == null ? null : num(x))
 
   // A Fix all run shows on Fix wherever the owner is on the page; its card stands on that tab's first screen.
   const tabs: SegmentedOption<TgTab>[] = [

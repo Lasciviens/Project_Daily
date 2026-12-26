@@ -12,6 +12,7 @@ import { TgIgdbRow } from './TgIgdbRow'
 import { TgIgdbSetup } from './TgIgdbSetup'
 import { IGDB_BOARD } from '../tgStatsBoards'
 import { igdbCandidates, igdbCoverage, igdbFilterCounts, igdbRowMatches, igdbScopes, isIgdbMatched, libraryMatches, needsReview, toLookUp } from './tgIgdbModel'
+import { num as n } from '../../../../../shared/utils/number'
 
 const FILTERS: { key: IgdbFilter; label: string }[] = [
   { key: 'todo', label: 'Not looked up' }, { key: 'review', label: 'To review' }, { key: 'none', label: 'No match' },
@@ -19,8 +20,7 @@ const FILTERS: { key: IgdbFilter; label: string }[] = [
 ]
 const SCOPE_LABEL: Record<string, string> = { all: 'All games', retro: 'All retro', steam: 'Steam', playstation: 'PlayStation' }
 const PAGE = 100
-const n = (x: number) => x.toLocaleString('en-GB')
-const pct = (part: number, of: number) => (of ? `${Math.round((part / of) * 100)} %` : '—')
+const pct = (part: number, of: number) => (of ? `${Math.round((part / of) * 100)}%` : '—')
 
 /**
  * The IGDB page: bulk-match the library to IGDB for game length, ratings and a

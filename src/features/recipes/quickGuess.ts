@@ -10,6 +10,8 @@
 // draft are read here too (review-first: they only fill a form).
 // Pure and import-free; verified by scripts/verify-quick-guess.cjs.
 
+import { num } from '../../shared/utils/number'
+
 export interface GuessMacros { kcal: number; protein: number; carbs: number; fat: number; sugar: number }
 
 export interface GuessPreset extends GuessMacros {
@@ -33,7 +35,7 @@ export const DEFAULT_GUESSES: readonly GuessPreset[] = [
   { key: 'sweet', title: 'Sweet', icon: '🍬', portion: 'a handful (about 50 g)', kcal: 220, protein: 2, carbs: 38, fat: 7, sugar: 30 },
   { key: 'soda', title: 'Soft drink', icon: '🥤', portion: '0.5 L, not sugar-free', kcal: 210, protein: 0, carbs: 53, fat: 0, sugar: 53 },
   { key: 'juice', title: 'Juice', icon: '🧃', portion: 'a glass (250 ml)', kcal: 115, protein: 2, carbs: 26, fat: 0, sugar: 22 },
-  { key: 'beer', title: 'Beer', icon: '🍺', portion: '0.5 L, 4.7 %', kcal: 215, protein: 2, carbs: 18, fat: 0, sugar: 0 },
+  { key: 'beer', title: 'Beer', icon: '🍺', portion: '0.5 L, 4.7%', kcal: 215, protein: 2, carbs: 18, fat: 0, sugar: 0 },
   { key: 'wine', title: 'Wine', icon: '🍷', portion: 'a glass (150 ml)', kcal: 125, protein: 0, carbs: 4, fat: 0, sugar: 1 },
   { key: 'latte', title: 'Latte', icon: '☕', portion: 'a coffee with milk (about 300 ml)', kcal: 130, protein: 8, carbs: 12, fat: 5, sugar: 12 },
   { key: 'small', title: 'Small snack', icon: '🥨', portion: 'a biscuit, a bun or a few crisps', kcal: 150, protein: 4, carbs: 18, fat: 7, sugar: 6 },
@@ -370,7 +372,7 @@ export function choiceHint(c: GuessChoice, pick: GuessPick, mult: number): strin
   const protein = Math.round(c.protein * mult)
   if (protein >= 5) return `+${protein} g protein`
   const kcal = Math.round(c.kcal * mult)
-  return kcal > 0 ? `+${kcal} kcal` : ''
+  return kcal > 0 ? `+${num(kcal)} kcal` : ''
 }
 
 // ── The editor's options form ──────────────────────────────────────────────
@@ -419,7 +421,7 @@ export function optionsProblem(groups: readonly GroupDraft[]): string | null {
         continue
       }
       if (c.kcal != null && c.kcal < 0) return `“${cname}” can't add less than 0 kcal`
-      if (c.kcal != null && c.kcal > ADD_MAX.kcal) return `“${cname}” adds at most ${ADD_MAX.kcal} kcal`
+      if (c.kcal != null && c.kcal > ADD_MAX.kcal) return `“${cname}” adds at most ${num(ADD_MAX.kcal)} kcal`
       for (const k of ['protein', 'carbs', 'fat', 'sugar'] as const) {
         const v = c[k]
         if (v != null && v < 0) return `“${cname}”: ${MACRO_NAME[k].toLowerCase()} can't be below 0`

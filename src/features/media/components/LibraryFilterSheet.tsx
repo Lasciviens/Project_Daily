@@ -8,6 +8,7 @@ import { filterGroups, type FilterGroup } from '../libraryFilterGroups'
 import { filterCount, uncheckedCount } from '../libraryFilters'
 import type { LibraryItem } from '../libraryModel'
 import type { FilterKind, LibraryFilters } from '../libraryPlace'
+import { num } from '../../../shared/utils/number'
 
 type Watch = ReturnType<typeof useLibraryServices>
 
@@ -22,7 +23,7 @@ function WatchGroup({ group, picked, onToggle, watch, unchecked }: {
       {watch.isLoading ? <Skeleton className="h-9 w-2/3 [@media(pointer:coarse)]:h-11" /> : !watch.isError && (
         <p className={`flex flex-wrap gap-x-3 gap-y-1 text-meta text-fg-muted ${group.choices.length > 0 ? 'mt-2' : ''}`}>
           {group.choices.length === 0 && unchecked === 0 && <span>Nothing here streams in Norway now</span>}
-          {unchecked > 0 && <span className="tabular-nums">{unchecked.toLocaleString('en-GB')} not checked yet</span>}
+          {unchecked > 0 && <span className="tabular-nums">{num(unchecked)} not checked yet</span>}
           <span>{JUSTWATCH_CREDIT}</span>
         </p>
       )}

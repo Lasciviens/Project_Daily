@@ -8,6 +8,7 @@ import { ModalShell } from '../../../../../shared/modals/ModalShell'
 import { ListSearch } from '../../../../../shared/components/ListBar'
 import { Button, EmptyLine, Truncate, cx } from '../../../../../shared/ui'
 import { PagedStrip } from '../../../../../shared/ui/ScrollPager'
+import { num } from '../../../../../shared/utils/number'
 
 type PickFilter = 'todo' | 'no_cover' | 'no_desc' | 'all'
 const FILTERS: { key: PickFilter; label: string }[] = [
@@ -105,7 +106,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
         <PagedStrip noun="filters" role="group" aria-label="Show" wrapClassName="mt-2" className="flex gap-1.5">
           {FILTERS.map(f => (
             <button key={f.key} type="button" data-tone="accent" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className="stage-option shrink-0 whitespace-nowrap">
-              {f.label} <span className="font-medium tabular-nums">{counts[f.key].toLocaleString('en-GB')}</span>
+              {f.label} <span className="font-medium tabular-nums">{num(counts[f.key])}</span>
             </button>
           ))}
         </PagedStrip>

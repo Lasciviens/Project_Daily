@@ -4,6 +4,7 @@
 // (which only fetches) so these are trivially unit-testable without a DB.
 import { getAggregationType } from './healthMetrics'
 import type { HealthMetric } from './api/healthApi'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 
 // ── Intra-stream duplicate collapse (display-level, sum metrics only) ───────
 // A SINGLE stream can carry overlapping samples of the same physical activity:
@@ -548,8 +549,7 @@ export function estimateSleepStageProportions(summaries: SleepSummary[]): { deep
 // the app reads the same way.
 export function formatSleepHours(hours: number): string {
   if (!Number.isFinite(hours)) return '—'
-  const total = Math.round(hours * 60)
-  return `${Math.floor(total / 60)}h ${total % 60}m`
+  return formatDurationMinutes(hours * 60)
 }
 
 /** Nights (wake-day keys) that carry a manual entry. A manual entry replaces

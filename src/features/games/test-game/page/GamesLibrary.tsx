@@ -13,8 +13,8 @@ import { LibraryEmpty, LibraryFailed, ProviderFailed } from './GamesStates'
 import { LibraryBar } from './LibraryBar'
 import { useOpenFromList } from './useOpenFromList'
 import { useScreenScroll } from '../../../../shared/list/useScreenScroll'
+import { num as n } from '../../../../shared/utils/number'
 
-const n = (x: number) => x.toLocaleString('en-GB')
 
 /** The search or the filters leave nothing. */
 function Nothing() {

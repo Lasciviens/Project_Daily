@@ -80,7 +80,7 @@ export function StepsDetail({ hero, onViewDay }: Props) {
       </Summary>
       {!isDay && (
         <DailyTrend series={steps.series} from={F} to={A} kind="bar" rolling={rollingFor(hero.days)} label="steps" unit=""
-          ariaLabel="Steps per day" band={{ y1: 7000, y2: 8000, label: '7,000–8,000', labelSide: 'right' }} onViewDay={onViewDay} />
+          ariaLabel="Steps per day" band={{ y1: 7000, y2: 8000, label: '7\u00a0000–8\u00a0000', labelSide: 'right' }} onViewDay={onViewDay} />
       )}
       <TrendStatsBlock stats={stats} format={v => num(v)} formatDelta={v => signed(v)} direction="up" rateUnit="steps/day per week" />
       <div className="border-t border-line pt-4">

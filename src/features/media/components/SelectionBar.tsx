@@ -13,9 +13,9 @@ import { useWatchedWhenPrompt } from '../hooks/useWatchedWhenPrompt'
 import { BUCKET_LABEL, BUCKET_TONE, MOST_TITLES } from '../libraryModel'
 import { libraryKey } from '../listModel'
 import { AddToListMenu } from './AddToListMenu'
+import { num as n } from '../../../shared/utils/number'
 
 const STATUSES = ['wishlist', 'watching', 'paused', 'completed', 'dropped'] as const
-const n = (x: number) => x.toLocaleString('en-GB')
 
 /**
  * What to do with the ticked titles, along the bottom of the library: how many (and how many of them the filters, the

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ModalShell } from '../modals/ModalShell'
 import { Button, cx } from '../ui'
+import { num } from '../utils/number'
 
 export interface ChipChoice {
   value: string
@@ -32,7 +33,7 @@ export function FilterChips({ label, all, onClear, options, picked, onToggle, ch
         {all && <button type="button" aria-pressed={picked.length === 0} onClick={onClear} className={CHIP}>{all}</button>}
         {options.map(o => (
           <button key={o.value} type="button" aria-pressed={picked.includes(o.value)} title={o.tip} aria-label={o.tip && (o.count === undefined ? o.tip : `${o.tip}, ${o.count}`)} onClick={() => onToggle(o.value)} className={cx(CHIP, o.count === 0 && !picked.includes(o.value) && 'opacity-50')}>
-            {o.label ?? o.value}{o.count !== undefined && <span className="font-medium tabular-nums">{o.count.toLocaleString('en-GB')}</span>}
+            {o.label ?? o.value}{o.count !== undefined && <span className="font-medium tabular-nums">{num(o.count)}</span>}
           </button>
         ))}
       </div>
@@ -56,7 +57,7 @@ export function FilterSheet({ shown, picked, resetTip, onReset, onClose, childre
     <ModalShell
       onClose={onClose} title="Filters"
       headerActions={picked && <Button size="sm" variant="ghost" tip={resetTip} onClick={onReset}>Reset</Button>}
-      footer={<Button variant="primary" block onClick={onClose}>{shown === undefined ? 'Done' : `Show ${shown.toLocaleString('en-GB')}`}</Button>}
+      footer={<Button variant="primary" block onClick={onClose}>{shown === undefined ? 'Done' : `Show ${num(shown)}`}</Button>}
     >
       <div className="flex flex-col gap-5">{children}</div>
     </ModalShell>

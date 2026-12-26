@@ -5,6 +5,7 @@ import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { dayMacroSources, diaryLineFromMeal, oneDecimal, peekGrams, type DiaryLine, type MacroKey } from '../foodIngredients'
 import type { DayMeal } from '../../daily/api/dayNutritionApi'
+import { num } from '../../../shared/utils/number'
 
 /**
  * One of Food · Today's totals ("71g fat"): hover with a mouse or tap
@@ -50,7 +51,7 @@ function MacroSourcesPanel({ macro, label, meals }: { macro: MacroKey; label: st
         <span className="text-ui font-semibold text-fg">{oneDecimal(s.total)} g {label}</span>
         {s.kcal != null && (
           <span className="text-fg-muted">
-            ≈ {Math.round(s.kcal).toLocaleString('en-GB')} kcal{s.kcalShare != null && ` · ${s.kcalShare} % of the day`}
+            ≈ {num(Math.round(s.kcal))} kcal{s.kcalShare != null && ` · ${s.kcalShare}% of the day`}
           </span>
         )}
       </p>

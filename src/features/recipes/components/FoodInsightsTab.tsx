@@ -17,6 +17,7 @@ import { MacroBar } from './MacroBar'
 import type { IngredientLibraryItem, RecipeWithIngredients } from '../types'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import { FailedRead } from '../../../shared/components/FailedRead'
+import { num } from '../../../shared/utils/number'
 
 // A bar that counts (days eaten, times logged) is neutral: a macro's colour
 // (kcal violet, fiber lime) on it would read as that macro.
@@ -97,7 +98,7 @@ export function FoodInsightsTab() {
     return <div className="flex flex-col gap-3">{header}<EmptyState bordered icon={<BarChart3 />} title="Nothing logged in this window" description="Log a few days and this page shows your average day and the foods you use most." /></div>
   }
 
-  const pctOf = (v: number, t: number | null) => (t != null && t > 0 ? `${Math.round((v / t) * 100)}% of ${t.toLocaleString('en-GB')}` : null)
+  const pctOf = (v: number, t: number | null) => (t != null && t > 0 ? `${Math.round((v / t) * 100)}% of ${num(t)}` : null)
   // Against a target where there is one: calories and protein always, carbs and
   // fat only when they are the owner's own goals (a worked-out one is no goal).
   const hint: Record<keyof FoodInsights['avg'], string | null> = {
@@ -125,7 +126,7 @@ export function FoodInsightsTab() {
             <div className="grid grid-cols-3 gap-x-3 gap-y-3 @[34rem]:grid-cols-6">
               {AVERAGES.map(a => (
                 <AverageFigure key={a.key} label={a.label} unit={a.unit} color={a.color} hint={hint[a.key]}
-                  value={Math.round(ins.avg[a.key]).toLocaleString('en-GB')} />
+                  value={num(Math.round(ins.avg[a.key]))} />
               ))}
             </div>
             <div className="mt-4">
@@ -141,7 +142,7 @@ export function FoodInsightsTab() {
         ),
         protein: (
           <SourceList title="Top protein sources" icon={<Beef />} items={ins.topProtein} color={MACRO_COLOR.protein} onOpen={openSource}
-            value={s => `${Math.round(s.protein)} g`} hint="Share of all protein in the window" />
+            value={s => `${num(Math.round(s.protein))} g`} hint="Share of all protein in the window" />
         ),
         most: (
           <SourceList title="Most logged" icon={<Repeat />} items={ins.mostLogged} color={COUNT_BAR} onOpen={openSource}

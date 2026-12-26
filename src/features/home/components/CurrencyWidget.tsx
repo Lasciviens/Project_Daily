@@ -11,6 +11,7 @@ import { MoneyGlanceArt } from './glanceMotifs'
 import type { CurrencyData } from '../api/currencyApi'
 import { ChangeBadge, CurrencyDetails } from './CurrencyDetails'
 import { CurrencyConverter } from './CurrencyConverter'
+import { num } from '../../../shared/utils/number'
 
 function CurrencySkeleton() {
   return <div className="space-y-3"><Skeleton className="h-9 w-48" /><Skeleton className="h-16 w-full" /><Skeleton className="h-4 w-3/4" /></div>
@@ -31,7 +32,7 @@ export function CurrencyWidget() {
   )
 }
 
-const fmt = (n: number, d = 2) => n.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d })
+const fmt = (n: number, d = 2) => num(n, d)
 const unit = (text: string) => <span className="text-meta font-medium text-fg-muted">{text}</span>
 
 /**
@@ -45,7 +46,7 @@ function NokTryScreen({ rate }: { rate: number }) {
       <Truncate className="text-title font-bold tabular-nums text-fg">
         <span className="flex items-baseline gap-1">{unit('1 NOK =')}<AnimatedNumber value={rate} decimals={3} />{unit('TRY')}</span>
       </Truncate>
-      <Truncate className="mt-0.5 text-meta tabular-nums text-fg-muted">{`1,000 TRY = ${fmt(1000 / rate, 0)} NOK`}</Truncate>
+      <Truncate className="mt-0.5 text-meta tabular-nums text-fg-muted">{`1\u00a0000 TRY = ${fmt(1000 / rate, 0)} NOK`}</Truncate>
     </div>
   )
 }
