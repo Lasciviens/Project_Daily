@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Checks the quick add of an item as a tap that is never lost (src/features/items/keptQuickAdd.ts, migration 251): what is
+// taken back from the device, what is sent, where its row shows until it is stored, a database without 251, and that every
+// quick add goes this way. The real module against a made-up server; the outbox itself is verify-outbox's.
+//   node scripts/verify-kept-quick-add.cjs
+require('sucrase/register')
+const fs = require('fs'), path = require('path'), { isDeepStrictEqual: same } = require('util')
+const root = path.join(__dirname, '..'), src = p => fs.readFileSync(path.join(root, p), 'utf8')
+let passed = 0, failed = 0
+const check = (name, ok, detail) => { if (ok) { passed++; console.log(`  ✓ ${name}`) } else { failed++; console.log(`  ✗ ${name}`, detail === undefined ? '' : JSON.stringify(detail)) } }
+
+const calls = [], said = [], followed = []
+let answer = () => ({ data: { taskId: 't1', blockId: 'b1', scheduleBlockId: null, created: true }, error: null })
+const stand = (file, exports) => { const f = path.join(root, file); require.cache[f] = { id: f, filename: f, loaded: true, exports, children: [], paths: [] } }
+stand('src/integrations/supabase/client.ts', { supabase: { rpc: async (fn, args) => { calls.push({ fn, args }); return answer(args) } } })
+stand('src/app/store.ts', { toast: { warning: m => said.push(m) } })
+stand('src/features/items/useItems.ts', { itemSaved: (_qc, item, a) => followed.push({ item, a }) })
+
+const K = require('../src/features/items/keptQuickAdd.ts')
+const { isUnsent } = require('../src/features/items/unsentItems.ts')
+const { itemFromQuickAdd } = require('../src/features/items/sheetRules.ts')
+const { parseQuickAdd } = require('../src/features/items/quickAdd.ts')
+const { notReached } = require('../src/shared/outbox/rules.ts')
+const write = K.keptQuickAdd
+const typed = (text, day = '2026-12-26', google = false, apple = false, domain = 'personal') => itemFromQuickAdd(text, parseQuickAdd(text, day), day, google, apple, domain)
+const tap = { id: 'aaaaaaaa-0000-4000-8000-000000000001', at: '2026-12-26T22:50:00.000Z' }
+const good = { title: 'Gym', domain: 'personal', date: '2026-12-26', time: '17:30', durationMinutes: 60, repeat: null, google: 'none', today: '2026-12-26', zone: 'Europe/Oslo', googleConnected: false }
+
+console.log('1. What is kept is what was typed')
+const TYPED = ['Gym 17:30', 'Gym 7:05 1h30', 'Call the plumber', 'Swim every Mon Wed 18:00 45m', 'Clean every month', 'Report every 2 weeks on Tue', 'Water plants every 3 days', 'Dentist 15.10 09:00', 'Blåbær på Grønland']
+check('every kind of quick add can be kept, and reads back as the same item', TYPED.every(t => {
+  const item = typed(t, '2026-12-26', true), kept = K.tapOfItem(item, true), back = kept && write.read(structuredClone(kept))
+  return back && same({ ...K.itemOfTap(back), timeZone: undefined }, { ...K.itemOfTap(kept), timeZone: undefined })
+    && ['title', 'domain', 'priority', 'date', 'time', 'durationMinutes', 'google'].every(k => same(K.itemOfTap(kept)[k], item[k])) && same(K.itemOfTap(kept).repeat, item.repeat)
+}))
+check('a title too long to keep is not kept (it is saved as before)', K.tapOfItem({ ...typed('Gym'), title: 'x'.repeat(2001) }, false) === null)
+
+console.log('2. What the device gives back is input')
+check('the fields of a quick add, each of its kind', !!write.read(good))
+for (const [what, more] of [
+  ['an existing task, slot or repeat', { taskId: 't' }], ['a slot', { blockId: 'b' }], ['a repeat', { scheduleBlockId: 'p' }], ['a scope', { scope: 'all' }],
+  ['a note', { notes: 'x' }], ['a link', { url: 'https://example.com' }], ['a place', { place: {} }], ['details', { details: {} }], ['"waited" of its own', { waited: true }],
+]) check(`refused with ${what}`, write.read({ ...good, ...more }) === null)
+check('refused with a wrong value', [
+  { title: '  ' }, { title: 5 }, { title: 'x'.repeat(2001) }, { domain: 'admin' }, { date: '2026-13-01' }, { date: null }, { today: 'now' }, { time: '25:00' }, { time: '7:05' }, { durationMinutes: 0 }, { durationMinutes: 1441 }, { durationMinutes: '60' },
+  { google: 'email' }, { googleConnected: 'yes' }, { zone: 'x; drop' }, { zone: 'x'.repeat(65) }, { repeat: undefined }, { repeat: 'weekly' }, { repeat: { kind: 'dates', dates: ['2026-12-26'], startsOn: '2026-12-26' } },
+  { repeat: { kind: 'weekly', daysOfWeek: [7], startsOn: '2026-12-26' } }, { repeat: { kind: 'weekly', daysOfWeek: [1], startsOn: 'soon' } }, { repeat: { kind: 'interval', daysOfWeek: [], interval: 100, unit: 'day', startsOn: '2026-12-26' } },
+].every(x => write.read({ ...good, ...x }) === null) && [null, [], 'x', 5].every(x => write.read(x) === null))
+
+console.log('3. Where its row shows until it is stored')
+const lists = v => {
+  const cache = new Map([['tasks', 'all'], ['tasks', 'work'], ['tasks', 'section', 'today'], ['tasks', 'section', 'backlog'], ['tasks', 'day', '2026-12-26', '2026-12-26'], ['tasks', 'day', '2026-12-28', '2026-12-26'],
+    ['tasks', 'week', '2026-12-28', '2027-01-03'], ['tasks', 'month', '2026-12-01', '2026-12-31'], ['tasks', 'by-ids', 'x'], ['tasks', 'subtasks', 'x'], ['tasks', 'labels']].map(k => [JSON.stringify(k), []]))
+  const qc = { getQueriesData: () => [...cache].map(([k, d]) => [JSON.parse(k), d]), setQueryData: (k, d) => { cache.set(JSON.stringify(k), d) } }
+  write.show(qc, v, tap); write.show(qc, v, tap)
+  return { on: [...cache].filter(([, d]) => d.length).map(([k]) => JSON.parse(k).slice(1).join(' ')), rows: [...cache.values()].flat(), once: [...cache.values()].every(d => d.length <= 1) }
+}
+const today = lists(write.read(good))
+check('today\'s: the day, Today, the month and the whole list — once', same(today.on, ['all', 'section today', 'day 2026-12-26 2026-12-26', 'month 2026-12-01 2026-12-31']) && today.once, today.on)
+check('…as an open task at its time, under the tap\'s id, which no action touches', today.rows.every(t => t.id === tap.id && t.status === 'open' && t.due_time === '17:30:00') && isUnsent(tap.id) && !isUnsent('t1'))
+check('a Work item on another day: Work, Backlog, that day and its week', same(lists(K.tapOfItem(typed('Review 28.12 14:00', '2026-12-26', false, false, 'work'), false) && { ...good, domain: 'work', date: '2026-12-28' }).on,
+  ['all', 'work', 'section backlog', 'day 2026-12-28 2026-12-26', 'week 2026-12-28 2027-01-03', 'month 2026-12-01 2026-12-31']))
+check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', daysOfWeek: [1], startsOn: '2026-12-26' } }).rows.every(t => t.due_date === '2026-12-28'))
+
+;(async () => {
+  console.log('4. What is sent')
+  const a = await write.send(good, tap)
+  check('one call, with the tap\'s id as its key', calls.length === 1 && calls[0].fn === 'app_save_item_once' && calls[0].args.p_key === tap.id && a.taskId === 't1')
+  check('…a new item with the day and the section of the tap, and nothing that names an old one', same(calls[0].args.p_item, { title: 'Gym', domain: 'personal', priority: 'medium', date: '2026-12-26', time: '17:30', durationMinutes: 60, repeat: null, google: 'none', section: 'today', today: '2026-12-26', googleConnected: false }), calls[0].args.p_item)
+  await write.send(write.read({ ...good, zone: 'Asia/Tokyo' }), tap)
+  check('one that waited names the zone it was typed in', calls[1].args.p_item.timeZone === 'Asia/Tokyo' && calls[1].args.p_item.today === '2026-12-26')
+  write.after({}, a, good); write.after({}, null, good)
+  check('Google Tasks and Apple Calendar follow a stored one, whoever sent it — and nothing follows none', followed.length === 1 && followed[0].item.title === 'Gym' && followed[0].a === a)
+  answer = () => ({ data: { taskId: 't1', blockId: 'b1', blockToDrop: 'b1', replacedTaskId: 'x', replacedScheduleBlockId: 'x', replacedEventId: 'x' }, error: null })
+  const forged = await write.send(good, tap)
+  check('an answer that names something to drop or replace is not believed', [forged.blockToDrop, forged.replacedTaskId, forged.replacedScheduleBlockId, forged.replacedEventId].every(x => x === null))
+  answer = () => ({ data: null, error: { code: 'IT005', message: 'A length is 1 minute to 24 hours' } })
+  check('the server\'s no is final, in its own words', await write.send(good, tap).then(() => false, e => /24 hours/.test(e.message) && !notReached(e)))
+  answer = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.app_save_item_once' } })
+  check('a database without 251, asked just now: nothing written, and the plain save takes over', await write.send(good, tap) === null && said.length === 0 && /if \(tap && await kept\.mutateAsync\(tap\) !== null\) return true[\s\S]{0,140}await save\.mutateAsync\(input\)/.test(src('src/features/items/useQuickAdd.ts')))
+  const waits = await write.send(write.read(good), tap).then(() => null, e => e), again = await write.send(write.read(good), tap).then(() => null, e => e)
+  check('…and for a kept one it goes on waiting, said once — never the plain save, which would make a second item', notReached(waits) && notReached(again) && said.length === 1 && /migration 251/.test(said[0])
+    && calls.every(c => c.fn === 'app_save_item_once') && !/\bsaveItem\b|'app_save_item'/.test(src('src/features/items/keptQuickAdd.ts')))
+
+  console.log('5. Every quick add, every action on a row that waits')
+  check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', 'personal'], ['src/features/work/components/WorkToolbar.tsx', 'work'], ['src/shared/components/CommandPalette.tsx', 'personal']]
+    .every(([f, d]) => src(f).includes(`useQuickAdd('${d}')`) && !/useSaveItem|itemFromQuickAdd/.test(src(f))))
+  const given = src('src/features/todo/hooks/useTaskActions.ts').match(/return \{\n\s*setDone[\s\S]*?\n {2}\}/)?.[0] ?? ''
+  check('a task\'s actions say that it isn\'t saved yet', ['setDone', 'cancel', 'reopen', 'setStatus', 'toggleFocus', 'edit', 'open', 'moveToDay', 'moveToToday'].every(n => given.includes(`${n}: stored(${n})`)) && given.includes('remove: stored(removeTask)'))
+  check('…and so does its screen', /isUnsent\(id\) \? \{ loadError: \{ message: UNSENT_TEXT \} \}/.test(src('src/shared/components/plan-modal/PlanEntityModals.tsx')))
+
+  console.log(`\n${passed} passed, ${failed} failed`)
+  process.exit(failed ? 1 : 0)
+})().catch(e => { console.error(e); process.exit(1) })

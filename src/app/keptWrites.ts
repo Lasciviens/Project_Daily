@@ -7,5 +7,6 @@ import type { KeptWrites } from '../shared/outbox'
  */
 export const KEPT_WRITES: KeptWrites = {
   toggle_task: () => import('../features/todo/hooks/keptTaskWrites').then(m => m.keptToggle),
+  quick_add_item: () => import('../features/items/keptQuickAdd').then(m => m.keptQuickAdd),
   repeat_day: () => import('../features/items/keptRepeatDay').then(m => m.keptRepeatDay),
 }
