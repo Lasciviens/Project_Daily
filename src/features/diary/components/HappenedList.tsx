@@ -28,7 +28,7 @@ export interface HappenedListRow {
   open?: HappenedOpen | null
   /** The part of the day it is listed under (happenedTimeline.partOfMinute). */
   part:    DayPart
-  /** A thing with a start and an end: a block whose height follows its length, "15:26–16:18 · 52 min". */
+  /** A thing with a start and an end: a block whose height follows its length, "15:26–16:18 · 52m". */
   span?:   RowSpan | null
   /** Compared to usual: "40 min less than usual" (Diary only; dayCompare). */
   compare?: string | null

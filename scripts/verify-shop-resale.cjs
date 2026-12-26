@@ -313,10 +313,10 @@ check('kept %: the share that came back, for things sold or traded in with a pri
   OC.keptSales(own).length === 5 && OC.keptSales(own).every(s => s.share > 0))
 {
   const k = OC.keptShare(own, scope, false)
-  check('…the category\'s own when three of yours left there: new ones apart (60 %, 50 %, 70 % → 60 %, about 9 months)',
+  check('…the category\'s own when three of yours left there: new ones apart (60%, 50%, 70% → 60%, about 9 months)',
     k && k.scope === 'category' && k.bought === 'new' && k.pct === 60 && k.count === 3 && Math.round(k.months) === 12, JSON.stringify(k))
   const u = OC.keptShare(own, scope, true)
-  check('…used ones apart only with three of them there; else both kinds (4 sales: 60–80 % → 65 %)', u && u.bought === 'any' && u.count === 4 && u.pct === 65, JSON.stringify(u))
+  check('…used ones apart only with three of them there; else both kinds (4 sales: 60–80% → 65%)', u && u.bought === 'any' && u.count === 4 && u.pct === 65, JSON.stringify(u))
   const all = OC.keptShare(own, new Set([uid(399)]), false)
   check('…a category with fewer than three: all of yours (median of five)', all && all.scope === 'all' && all.count === 4 && all.bought === 'new', JSON.stringify(all))
   check('…no sale at all: none', OC.keptShare([item({ price: 100 })], null, false) === null)
@@ -324,7 +324,7 @@ check('kept %: the share that came back, for things sold or traded in with a pri
 {
   const c = OC.ownershipCost({ items: own, categoryIds: scope, prices: { new: 8000, used: 5000, refurbished: 6000 }, currency: 'NOK', rates })
   const by = Object.fromEntries(c.options.map(o => [o.kind, o]))
-  check('the net cost of each: new 8 000 keeping 60 % = 3 200; used and refurbished at the both-kinds 65 % = 1 750 and 2 100',
+  check('the net cost of each: new 8 000 keeping 60% = 3 200; used and refurbished at the both-kinds 65% = 1 750 and 2 100',
     by.new.net === 3200 && by.new.getBack === 4800 && by.used.net === 1750 && by.refurbished.net === 2100 && c.cheapest === 'used' && c.note === null, JSON.stringify(c.options.map(o => [o.kind, o.net])))
   check('…per month over the months yours were usually kept', by.new.perMonth === Math.round(3200 / by.new.kept.months))
   const eur = OC.ownershipCost({ items: own, categoryIds: scope, prices: { new: 700 }, currency: 'EUR', rates: null })
@@ -335,10 +335,10 @@ check('kept %: the share that came back, for things sold or traded in with a pri
   check('…and with one price and no net cost there is nothing to show; two prices or one with its net cost are worth a look',
     !OC.worthShowing(none) && OC.worthShowing(c) && OC.worthShowing(OC.ownershipCost({ items: own, categoryIds: scope, prices: { new: 8000 }, currency: 'NOK', rates })))
   check('the kept % in one line: new and used apart when they differ, how many sales and where, how long they were kept',
-    OC.keptWords(c, 'Phones') === `You get back about 60 % new, 65 % used — from 4 of your sales in Phones, kept ≈ ${Math.round(by.used.kept.months)} months`, OC.keptWords(c, 'Phones'))
+    OC.keptWords(c, 'Phones') === `You get back about 60% new, 65% used — from 4 of your sales in Phones, kept ≈ ${Math.round(by.used.kept.months)} months`, OC.keptWords(c, 'Phones'))
   const allScope = OC.ownershipCost({ items: own, categoryIds: new Set([uid(399)]), prices: { new: 8000 }, currency: 'NOK', rates })
   check('…all your sales when the category has too few; none without a kept %',
-    /^You get back about \d+ % — from 4 of your sales, kept/.test(OC.keptWords(allScope, 'Phones')) && OC.keptWords(none, 'Phones') === null, OC.keptWords(allScope, 'Phones'))
+    /^You get back about \d+% — from 4 of your sales, kept/.test(OC.keptWords(allScope, 'Phones')) && OC.keptWords(none, 'Phones') === null, OC.keptWords(allScope, 'Phones'))
 }
 {
   const cats = [{ id: CAT, parent_id: null }, { id: SUB, parent_id: CAT }, { id: uid(302), parent_id: null }]

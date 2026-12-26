@@ -78,7 +78,7 @@ export interface DiaryRow {
   /** The part of the day it is listed under (happenedTimeline.partOfMinute over its place in time). */
   part:   DayPart
   /** A thing with a start and an end — a workout, the night, the work day, a timed slot, a reading sitting — drawn
-   *  as a block whose height follows its length ("15:26–16:18 · 52 min"). */
+   *  as a block whose height follows its length ("15:26–16:18 · 52m"). */
   span?:  RowSpan | null
   /** Compared to usual, by fixed rules over the feature's own reads (dayCompare): "40 min less than usual". */
   compare?: string | null

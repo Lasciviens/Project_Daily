@@ -80,7 +80,7 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
     howToImprove:
       'Give yourself at least 7 hours in bed for sleep, and fix your wake time first — weekends included — so bedtime follows.',
     caveats:
-      'Most of the evidence uses self-reported sleep, which runs higher than measured sleep: healthy adults measured in a sleep lab average only 6.2–6.8 h asleep. A watch counts time asleep, not time in bed, so 6.5–7 h on the watch is not the same as "short" by self-report standards. Stage estimates (deep, REM) from the wrist are weak.',
+      'Most of the evidence uses self-reported sleep, which runs higher than measured sleep: healthy adults measured in a sleep lab average only 6.2–6.8h asleep. A watch counts time asleep, not time in bed, so 6.5–7h on the watch is not the same as "short" by self-report standards. Stage estimates (deep, REM) from the wrist are weak.',
     sources: [SRC.watson2015, SRC.hirshkowitz2015, SRC.cappuccio2010, SRC.windred2024, SRC.boulos2019],
     higherIsBetter: null,
     confidence: 'high',

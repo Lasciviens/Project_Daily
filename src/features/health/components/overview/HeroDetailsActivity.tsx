@@ -32,16 +32,16 @@ export function SleepDetail({ hero, onViewDay }: Props) {
       <Summary>
         {isDay
           ? sleep.lastNight != null
-            ? <>{hero.isToday ? 'Last night' : 'That night'} you slept <b className="text-fg">{hm(sleep.lastNight)}</b>, against the 7 h guideline.</>
+            ? <>{hero.isToday ? 'Last night' : 'That night'} you slept <b className="text-fg">{hm(sleep.lastNight)}</b>, against the 7h guideline.</>
             : <>{nightMissingText(A, hero.today)}.</>
           : sleep.value != null
-            ? <>You averaged <b className="text-fg">{hm(sleep.value)}</b> a night ({sleep.count} nights), against the 7 h guideline.</>
+            ? <>You averaged <b className="text-fg">{hm(sleep.value)}</b> a night ({sleep.count} nights), against the 7h guideline.</>
             : <>No sleep recorded in this period.</>}
       </Summary>
       {!isDay && (
         <DailyTrend series={sleep.nights} from={F} to={A} kind="bar" rolling={rollingFor(hero.days)} label="asleep" unit=""
           ariaLabel="Hours asleep per night" color={SLEEP_COLOR} formatValue={hm}
-          refLines={[{ y: 7, label: '7 h' }]} onViewDay={onViewDay} />
+          refLines={[{ y: 7, label: '7h' }]} onViewDay={onViewDay} />
       )}
       <TrendStatsBlock stats={stats} format={hm} formatDelta={signedHm} per="per night" direction="up" />
 

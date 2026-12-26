@@ -226,23 +226,23 @@ export function classifySleepDuration(hours: number, ctx: BenchmarkContext): Cla
   const older = age != null && age >= 65
   const upper = older ? 8 : 9
   const reference =
-    `${older ? 'Adults 65+: 7–8 h' : 'Adults 18–64: 7–9 h'} a night (AASM/SRS, National Sleep Foundation). ` +
-    'Watch-measured sleep runs below self-reported sleep: healthy adults measured in a sleep lab average 6.2–6.8 h asleep.'
+    `${older ? 'Adults 65+: 7–8h' : 'Adults 18–64: 7–9h'} a night (AASM/SRS, National Sleep Foundation). ` +
+    'Watch-measured sleep runs below self-reported sleep: healthy adults measured in a sleep lab average 6.2–6.8h asleep.'
   const evidence =
     'Habitual short sleep was linked to 12% higher mortality and long sleep to 30% higher (Cappuccio 2010, self-reported; long sleep is partly a sign of illness). Regular timing matters too: the most regular sleepers had 20–30% lower mortality after full adjustment (Windred 2024).'
   const sources = [SRC.watson2015, SRC.hirshkowitz2015, SRC.cappuccio2010, SRC.windred2024, SRC.boulos2019]
   if (hours < 6) {
-    return build('sleep_duration', { band: 'short', label: 'Short (under 6 h)', tone: 'warn' }, {
+    return build('sleep_duration', { band: 'short', label: 'Short (under 6h)', tone: 'warn' }, {
       referenceText: reference, sources: [...sources, SRC.craven2022],
-      nextStep: nextStep('sleep_duration', '7 h a night', 7, hours),
-      meaning: `After nights of 6 h or less, exercise performance — strength included — drops about 7.6% on average (Craven 2022). ${evidence}`,
+      nextStep: nextStep('sleep_duration', '7h a night', 7, hours),
+      meaning: `After nights of 6h or less, exercise performance — strength included — drops about 7.6% on average (Craven 2022). ${evidence}`,
     })
   }
   if (hours < 7) {
-    return build('sleep_duration', { band: 'just_under', label: 'Just under 7 h', tone: 'neutral' }, {
+    return build('sleep_duration', { band: 'just_under', label: 'Just under 7h', tone: 'neutral' }, {
       referenceText: reference, sources,
-      nextStep: nextStep('sleep_duration', '7 h a night', 7, hours),
-      meaning: `Close to what healthy people actually sleep when measured, but under the 7 h guideline, which is based mostly on self-reported sleep. ${evidence}`,
+      nextStep: nextStep('sleep_duration', '7h a night', 7, hours),
+      meaning: `Close to what healthy people actually sleep when measured, but under the 7h guideline, which is based mostly on self-reported sleep. ${evidence}`,
     })
   }
   if (hours <= upper) {
@@ -250,7 +250,7 @@ export function classifySleepDuration(hours: number, ctx: BenchmarkContext): Cla
       referenceText: reference, sources, meaning: evidence,
     })
   }
-  return build('sleep_duration', { band: 'long', label: `Long (over ${upper} h)`, tone: 'info' }, {
+  return build('sleep_duration', { band: 'long', label: `Long (over ${upper}h)`, tone: 'info' }, {
     referenceText: reference, sources,
     meaning: `Longer sleep can be right when recovering from sleep debt, hard training or illness; otherwise it's unclear whether it carries risk. ${evidence}`,
   })

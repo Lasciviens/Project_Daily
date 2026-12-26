@@ -106,12 +106,12 @@ export function hrvAim(p: { value: number | null; range: { low: number; high: nu
 
 export function sleepAim(p: { avg7: number | null; wakeSd: number | null }): Aim {
   const { avg7, wakeSd } = p
-  if (avg7 == null) return { status: null, text: '7 h or more asleep most nights, with a wake time that moves less than about 30 minutes.' }
+  if (avg7 == null) return { status: null, text: '7h or more asleep most nights, with a wake time that moves less than about 30 minutes.' }
   if (avg7 < 7) {
     const gap = Math.max(5, Math.round(((7 - avg7) * 60) / 5) * 5)
     return {
       status: 'improve',
-      text: `7 h or more asleep (you average ${hm(avg7)}). Keep a fixed wake time — weekends too — and get to bed about ${gap} min earlier.`,
+      text: `7h or more asleep (you average ${hm(avg7)}). Keep a fixed wake time — weekends too — and get to bed about ${gap} min earlier.`,
     }
   }
   if (wakeSd != null && wakeSd > 30) {
@@ -120,7 +120,7 @@ export function sleepAim(p: { avg7: number | null; wakeSd: number | null }): Aim
       text: `the same wake time every day, within about ±30 min (yours moves ±${Math.round(wakeSd)} min). You get enough sleep; a steady wake time was linked to longer life even more than length.`,
     }
   }
-  return { status: 'keep', text: `7 h+ asleep${wakeSd != null ? ' and a steady wake time' : ''} — this is good, keep it.` }
+  return { status: 'keep', text: `7h+ asleep${wakeSd != null ? ' and a steady wake time' : ''} — this is good, keep it.` }
 }
 
 // ─── Steps ──────────────────────────────────────────────────────────────────

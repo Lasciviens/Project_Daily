@@ -726,7 +726,7 @@ export function costBreakdown(call: AiCall, prices: DescribePrices | undefined):
     ['input', 'Input', 'your text (and the instructions when too short to cache)', call.input_tokens, price.inputPerMTok],
     ['cacheRead', 'Cached read', 'the instructions, read from the cache', call.cache_read_tokens, price.cacheReadPerMTok],
     ['cacheWrite5m', 'Cache write, 5 min', 'the instructions, stored for 5 minutes', call.cache_write_5m_tokens, price.cacheWrite5mPerMTok],
-    ['cacheWrite1h', 'Cache write, 1 h', 'the instructions, stored for an hour', call.cache_write_1h_tokens, price.cacheWrite1hPerMTok],
+    ['cacheWrite1h', 'Cache write, 1h', 'the instructions, stored for an hour', call.cache_write_1h_tokens, price.cacheWrite1hPerMTok],
     ['output', 'Output', call.thinking_tokens > 0 ? `thinking and answer (${int(call.thinking_tokens)} tokens of it thinking)` : 'the answer', call.output_tokens, price.outputPerMTok],
   ]
   const lines = kinds.filter(([, , , tokens]) => tokens > 0).map(([key, label, what, tokens, perMTok]) => ({ key, label, what, tokens, perMTok, usd: round6((tokens * perMTok) / 1_000_000) }))

@@ -16,7 +16,7 @@ const EXAMPLE = { input: 1200, output: 300 }
 
 const PRICE_ROWS: readonly (readonly [string, keyof Omit<DescribeModelPrice, 'model'>])[] = [
   ['Input', 'inputPerMTok'], ['Output', 'outputPerMTok'], ['Cache read', 'cacheReadPerMTok'],
-  ['Cache write, 5 min', 'cacheWrite5mPerMTok'], ['Cache write, 1 h', 'cacheWrite1hPerMTok'],
+  ['Cache write, 5 min', 'cacheWrite5mPerMTok'], ['Cache write, 1h', 'cacheWrite1hPerMTok'],
 ]
 
 function PriceTable({ about }: { about: Describe }) {

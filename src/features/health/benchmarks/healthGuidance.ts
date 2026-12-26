@@ -4,6 +4,7 @@
 // input always gives the same list, in the same order. Every sentence is
 // population evidence phrased as an association, never a diagnosis.
 import { SRC } from './sources'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { fmt } from './classifyKit'
 import {
   classify, computeBmi, computeWaistToHeight, heartRateZones, moderateEquivalentMinutes, vo2Explain,
@@ -221,21 +222,21 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
     const c = classify('sleep_duration', input.avgSleepH7, ctx)!
     const short = input.avgSleepH7 < 7
     const lossEvidence =
-      'after nights of 6 h or less, performance dropped about 7.6% on average over all kinds of tasks and 2.9% in one all-out strength effort (Craven 2022), and one sleepless night cut muscle protein synthesis by 18% (Lamon 2021).'
+      'after nights of 6h or less, performance dropped about 7.6% on average over all kinds of tasks and 2.9% in one all-out strength effort (Craven 2022), and one sleepless night cut muscle protein synthesis by 18% (Lamon 2021).'
     out.push({
       id: 'sleep-duration',
       tone: c.tone,
-      title: `Sleep: ${fmt(input.avgSleepH7, 1)} h a night`,
+      title: `Sleep: ${formatDurationMinutes(input.avgSleepH7 * 60)} a night`,
       text: input.avgSleepH7 < 6
         ? `Short sleep undercuts training: ${lossEvidence}`
         : short
-          ? `Just under the 7 h guideline. Sleep protects training: ${lossEvidence}`
+          ? `Just under the 7h guideline. Sleep protects training: ${lossEvidence}`
           : `${c.label} — the recovery the evidence supports.`,
       why: short
-        ? `In a small diet study, 5.5 h instead of 8.5 h in bed meant 60% more of the weight lost came from lean mass (Nedeltcheva 2010). ${c.meaning}`
+        ? `In a small diet study, 5.5h instead of 8.5h in bed meant 60% more of the weight lost came from lean mass (Nedeltcheva 2010). ${c.meaning}`
         : c.meaning,
       action: short
-        ? 'Fix your wake time and move bedtime earlier until the average reaches 7 h. A short night is no reason to skip a session: it may feel harder, and a rep less is normal.'
+        ? 'Fix your wake time and move bedtime earlier until the average reaches 7h. A short night is no reason to skip a session: it may feel harder, and a rep less is normal.'
         : null,
       sources: short ? [...c.sources, SRC.craven2022, SRC.lamon2021, SRC.nedeltcheva2010] : c.sources,
     })

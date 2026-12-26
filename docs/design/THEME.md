@@ -1334,6 +1334,18 @@ Buttons are verbs; toasts confirm in past tense ("Saved", "Deleted", "Logged 420
 what failed and what to do. Numbers carry units. No exclamation marks, no apologies, no emoji in
 chrome. English in the product (`AGENTS.md`).
 
+**Numbers and lengths of time are written one way** (owner, 26.12.2026: "Continue for more", after "same thing with different
+visuals they should look identical"; the forms are the lead's pick):
+
+| What | Written | By |
+|---|---|---|
+| A number | `1 035`, `14 990 NOK`, `72.5 kg`: a space between thousands (it never breaks the line), a point before decimals | `num` · `withUnit` (`shared/utils/number.ts`) |
+| A percentage | `46%`, `−0.2%`: no space | `pct` |
+| How long | `1h 5m`, `45m`, `2h`, `40s`, `1m 30s`: no leading zeros, no empty parts | `formatDurationMinutes` · `formatDurationSeconds` · `formatSeconds` (`shared/utils/formatDuration.ts`) |
+| Minutes as a unit | `5 min` to a bus, a goal of `30 min`: only where they never become hours | — |
+
+What the phone reads aloud keeps plain digits (`briefRules` `say`).
+
 ---
 
 ## 12. Accessibility & touch

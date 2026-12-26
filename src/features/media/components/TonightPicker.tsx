@@ -22,7 +22,7 @@ import { Select } from '../../../shared/components/Select'
 type Source = 'mylist' | 'trending' | 'popular' | 'list'
 
 const LENGTHS: { value: 0 | 90 | 120; label: string }[] = [
-  { value: 0, label: 'Any length' }, { value: 90, label: '≤ 90 min' }, { value: 120, label: '≤ 2 h' },
+  { value: 0, label: 'Any length' }, { value: 90, label: '≤ 1h 30m' }, { value: 120, label: '≤ 2h' },
 ]
 
 const CHIP = 'chip press-feedback aria-pressed:bg-accent-50 aria-pressed:text-accent-700'

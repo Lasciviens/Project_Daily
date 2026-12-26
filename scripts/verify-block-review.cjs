@@ -51,7 +51,7 @@ check('while a change is tried, that is all it says', stage('2027-01-24', tried)
 check('…on its day the answer, or "too early" with the sessions since', stage('2027-01-25', tried, { look: { sessions: 4, check: { outcome: 'helped', words: null } } }).kind === 'check' && same(stage('2027-01-30', tried, { look: { sessions: 1, check: null } }).sessions, 1))
 check('…and it never holds the next review back', stage('2027-02-22', tried, { look: { sessions: 1, check: null } }).kind === 'due' && stage('2027-02-22', tried, { look: { sessions: 4, check: { outcome: 'worse', words: null } } }).kind === 'check')
 check('…once closed, or an exercise dropped (nothing to check), the wait goes on', stage('2027-02-01', { ...tried, outcome: 'helped' }).kind === 'wait' && stage('2027-02-01', stored({ decision: 'accepted', change: { ...REST, kind: 'drop' } })).kind === 'wait')
-check('a fair test: at least 60 % of all its sessions done', B.fairTest({ done: 31, planned: 32, skipped: 0 }) && B.fairTest({ done: 6, planned: 10, skipped: 0 }) && !B.fairTest({ done: 5, planned: 10, skipped: 0 }) && !B.fairTest({ done: 0, planned: 0, skipped: 0 }))
+check('a fair test: at least 60% of all its sessions done', B.fairTest({ done: 31, planned: 32, skipped: 0 }) && B.fairTest({ done: 6, planned: 10, skipped: 0 }) && !B.fairTest({ done: 5, planned: 10, skipped: 0 }) && !B.fairTest({ done: 0, planned: 0, skipped: 0 }))
 check('…the skipped ones count there: the week’s end skips what was not done, and "done of planned" then reads 10 of 10', !B.fairTest({ done: 10, planned: 10, skipped: 22 }))
 check('losing weight on purpose: a cut, and the scale really going down', B.losingOnPurpose('cut', [{ date: day(-54), kg: 90 }, { date: day(-3), kg: 86 }], TODAY, 8) && !B.losingOnPurpose('maintain', [{ date: day(-54), kg: 90 }, { date: day(-3), kg: 86 }], TODAY, 8) && !B.losingOnPurpose('cut', [{ date: day(-54), kg: 90 }, { date: day(-3), kg: 89.8 }], TODAY, 8) && !B.losingOnPurpose('cut', [], TODAY, 8))
 
@@ -97,7 +97,7 @@ check('the program’s order comes from the weeks as planned, not from when a ro
 console.log('One thing to change')
 const falls = n => ({ ...upper(n), ROW: [70, 12, 10, 8] }), s = (sets, o) => review(sets, o).suggestion
 { const a = s(log(falls, lower), { routines: [UPPER({ rest: '90' }), LOWER] })
-  check('1. planned rest under 2 min and the reps fall at one weight: rest 2 min', a?.title === 'Bent Over Row: rest 2 min' && /^You rest 90 s, and your last set has 4 reps fewer than the first\. Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
+  check('1. planned rest under 2 min and the reps fall at one weight: rest 2m', a?.title === 'Bent Over Row: rest 2m' && /^You rest 90 s, and your last set has 4 reps fewer than the first\. Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
   check('…it is offered, not blamed on the rest', !/too short|because|proves/i.test(a.reason)) }
 check('…never when 2 min or more is planned, or the rest is not known', [{ rest: '120' }, { rest: null }, { rest: '0' }, {}].every(o => s(log(falls, lower), { routines: [UPPER(o), LOWER] })?.change.kind !== 'rest'))
 check('…or the reps hold, or the last two sessions were at two weights', s(base, { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest' && s(log(n => ({ ...upper(n), ROW: [n === 7 ? 72.5 : 70, 12, 10, 8] }), lower), { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest')
@@ -134,7 +134,7 @@ check('Undo puts back what Hevy said it had, only over our own value', same(C.he
 check('…never a rest that can’t be written: none, under 30 s or over 10 min', [null, 15, 900].every(before => C.hevyUndoOf(C.hevyChangeOf(REST), { changed: true, before }) === null))
 check('…and nothing when Hevy changed nothing', C.hevyUndoOf(C.hevyChangeOf(REST), { changed: false, before: 120, why: 'same' }) === null)
 check('a stored change is checked when it is read', same(C.readReviewChange({ ...REST, extra: '<b>' }), REST) && [null, 'rest', [], {}, { ...REST, kind: 'delete' }, { ...REST, exercise: ' ' }, { ...REST, exercise: 'x'.repeat(300) }, { ...REST, routine_id: 7 }, { ...REST, to: '120' }, { ...REST, to: -1 }].every(x => C.readReviewChange(x) === null))
-check('its words', same(['rest', 'move', 'set', 'easy', 'drop'].map(kind => C.changeWords({ ...REST, kind })), ['Bent Over Row, rest 2 min', 'Bent Over Row first', 'Bent Over Row, one more set', 'an easy week', 'Bent Over Row dropped']))
+check('its words', same(['rest', 'move', 'set', 'easy', 'drop'].map(kind => C.changeWords({ ...REST, kind })), ['Bent Over Row, rest 2m', 'Bent Over Row first', 'Bent Over Row, one more set', 'an easy week', 'Bent Over Row dropped']))
 
 console.log('Four weeks later')
 { const since = after => [...base, ...Array.from({ length: 4 }, (_, n) => workout('U', day(7 * n + 7), { ROW: after(n) })).flat()], at = '2027-01-26'

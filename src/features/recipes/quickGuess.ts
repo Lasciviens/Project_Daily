@@ -35,7 +35,7 @@ export const DEFAULT_GUESSES: readonly GuessPreset[] = [
   { key: 'sweet', title: 'Sweet', icon: '🍬', portion: 'a handful (about 50 g)', kcal: 220, protein: 2, carbs: 38, fat: 7, sugar: 30 },
   { key: 'soda', title: 'Soft drink', icon: '🥤', portion: '0.5 L, not sugar-free', kcal: 210, protein: 0, carbs: 53, fat: 0, sugar: 53 },
   { key: 'juice', title: 'Juice', icon: '🧃', portion: 'a glass (250 ml)', kcal: 115, protein: 2, carbs: 26, fat: 0, sugar: 22 },
-  { key: 'beer', title: 'Beer', icon: '🍺', portion: '0.5 L, 4.7%', kcal: 215, protein: 2, carbs: 18, fat: 0, sugar: 0 },
+  { key: 'beer', title: 'Beer', icon: '🍺', portion: '0.5 L, 4.7 %', kcal: 215, protein: 2, carbs: 18, fat: 0, sugar: 0 },
   { key: 'wine', title: 'Wine', icon: '🍷', portion: 'a glass (150 ml)', kcal: 125, protein: 0, carbs: 4, fat: 0, sugar: 1 },
   { key: 'latte', title: 'Latte', icon: '☕', portion: 'a coffee with milk (about 300 ml)', kcal: 130, protein: 8, carbs: 12, fat: 5, sugar: 12 },
   { key: 'small', title: 'Small snack', icon: '🥨', portion: 'a biscuit, a bun or a few crisps', kcal: 150, protein: 4, carbs: 18, fat: 7, sugar: 6 },

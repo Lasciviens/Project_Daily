@@ -4651,13 +4651,15 @@ function median(values: readonly number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
-// ── src/features/diary/happenedTimeline.ts: minutesText ──
-function minutesText(minutes: number): string {
-  const m = Math.round(minutes)
-  if (m < 60) return `${m} min`
-  const h = Math.floor(m / 60), r = m % 60
-  return r ? `${h}h ${r}m` : `${h}h`
+// ── src/shared/utils/formatDuration.ts: formatDurationMinutes ──
+function formatDurationMinutes(mins: number): string {
+  const total = Math.round(mins), h = Math.floor(total / 60), m = total % 60
+  if (h <= 0) return `${Math.max(0, m)}m`
+  return m > 0 ? `${h}h ${m}m` : `${h}h`
 }
+
+// ── src/features/diary/happenedTimeline.ts: minutesText ──
+const minutesText = formatDurationMinutes
 
 // ── src/features/diary/dayCompare.ts: DiaryHistory, COMPARE, diffWords, sleepVsUsual, clockMin, usualWorkDay, workVsUsual ──
 interface DiaryHistory {
@@ -11897,7 +11899,7 @@ const OSLO_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 const pad = (n: number) => String(n).padStart(2, '0')
 const clockOf = (minute: number) => `${pad(Math.floor(minute / 60) % 24)}:${pad(minute % 60)}`
 
-/** A duration in the Diary rows' own format ("6h 30m", "45 min": happenedTimeline's minutesText), from hours. */
+/** A duration in the Diary rows' own format ("6h 30m", "45m": happenedTimeline's minutesText), from hours. */
 const rowDur = (hours: number) => minutesText(hours * 60)
 
 const avgOf = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)

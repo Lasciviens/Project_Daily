@@ -59,7 +59,7 @@ eq(bb.map(x => [x.bookId, x.seconds, x.pages, x.sessions, x.pagesPerHour]), [['b
 const g = a.hourGrid([ev('b', '2026-10-05T07:30:00+02:00', 120)]) // Monday 07:30 Oslo
 eq(g[0][7], 120, 'weekday × hour grid, Monday first')
 
-eq(a.formatDuration(40), '40 s', 'seconds'); eq(a.formatDuration(720), '12 min', 'minutes'); eq(a.formatDuration(3900), '1 h 5 min', 'hours'); eq(a.formatDuration(7200), '2 h', 'whole hours')
+eq(a.formatDuration(40), '40s', 'seconds'); eq(a.formatDuration(720), '12m', 'minutes'); eq(a.formatDuration(3900), '1h 5m', 'hours'); eq(a.formatDuration(7200), '2h', 'whole hours')
 
 const B = (o) => ({ id: o.id, title: o.title ?? o.id, author: o.author ?? null, series: null, read_status: o.st ?? 'want', queue_order: o.q ?? null, created_at: o.c ?? '2026-01-01', last_read_at: o.lr ?? null, progress_pct: o.p ?? null, koreader_md5: null, read_seconds: null })
 eq(a.upNext([B({ id: 'x', q: 2 }), B({ id: 'y', q: 1 }), B({ id: 'z' }), B({ id: 'r', st: 'reading' })]).map(b => b.id), ['y', 'x', 'z'], 'queue: ordered first, then by added')
@@ -84,8 +84,8 @@ eq(a.weekStart('2026-10-04'), '2026-09-28', 'Sunday belongs to the week before')
 eq(a.distinctPages([ev('b', '2026-10-04T20:00:00Z', 60, 1), ev('b', '2026-10-04T21:00:00Z', 60, 1), ev('c', '2026-10-04T21:00:00Z', 60, 1)]), 2, 'distinct pages per book, summed')
 eq(a.eventsBetween([ev('b', '2026-10-04T23:30:00+02:00', 1), ev('b', '2026-10-05T00:30:00+02:00', 1)], '2026-10-05', '2026-10-05').length, 1, 'eventsBetween uses local days')
 
-eq(a.estimateFinishSeconds(25, 3600), 10800, 'eta: 25 % in 1 h → 3 h left')
-eq(a.estimateFinishSeconds(4, 3600), null, 'eta needs ≥ 5 %')
+eq(a.estimateFinishSeconds(25, 3600), 10800, 'eta: 25% in 1 h → 3 h left')
+eq(a.estimateFinishSeconds(4, 3600), null, 'eta needs ≥ 5%')
 eq(a.estimateFinishSeconds(50, 1100), null, 'eta needs ≥ 20 min')
 eq(a.estimateFinishSeconds(100, 9000), null, 'no eta when done')
 eq(a.estimateFinishSeconds(null, 9000), null, 'no eta without progress')

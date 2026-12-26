@@ -62,21 +62,21 @@ export function toStored(amount: number, unit: TimeUnit, def: Pick<SettingDef, '
   return v
 }
 
-/** 900 s → "15 min", 5400 s → "1 h 30 min", 259200 s → "3 days", 300 ms → "300 ms", 1500 ms → "1.5 s", the off value → "Off". */
+/** 900 s → "15m", 5400 s → "1h 30m", 259200 s → "3 days", 300 ms → "300ms", 1500 ms → "1.5s", the off value → "Off". */
 export function formatDuration(value: number, def: Pick<SettingDef, 'unit' | 'type' | 'off'>): string {
   if (def.off !== undefined && value === def.off) return 'Off'
   const base = baseUnit(def) ?? 's'
   const sign = value < 0 ? '−' : ''
   const ms = Math.round(Math.abs(value) * MS[base])
-  if (ms === 0) return `0 ${base === 'ms' ? 'ms' : base === 'min' ? 'min' : 's'}`
-  if (ms < 1000) return `${sign}${ms} ms`
-  if (ms < 60_000) return `${sign}${round(ms / 1000)} s`
+  if (ms === 0) return `0${base === 'ms' ? 'ms' : base === 'min' ? 'm' : 's'}`
+  if (ms < 1000) return `${sign}${ms}ms`
+  if (ms < 60_000) return `${sign}${round(ms / 1000)}s`
   const parts: string[] = []
   let rest = ms
   for (const u of ['d', 'h', 'min', 's'] as const) {
     const n = Math.floor(rest / MS[u])
     if (n > 0) {
-      parts.push(u === 'd' ? `${n} ${n === 1 ? 'day' : 'days'}` : `${n} ${u}`)
+      parts.push(u === 'd' ? `${n} ${n === 1 ? 'day' : 'days'}` : `${n}${u[0]}`)
       rest -= n * MS[u]
     }
   }

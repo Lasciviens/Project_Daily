@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx$/.test(e.name) ? [`${d}/${e.name}`] : []))
+const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []))
 const files = walk('src').map(f => [f, fs.readFileSync(path.join(root, f), 'utf8').replace(/\{?\/\*[\s\S]*?\*\/\}?/g, '').replace(/(^|\s)\/\/.*$/gm, '$1')])
 let passed = 0, failed = 0
 
@@ -56,5 +56,13 @@ job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [], {
 job('Save, Cancel, Delete: FormFooter, never stacked bars', /flex-col-reverse/, [])
 job('your rating: StarRating', />★<|text-2xl text-star/, [`${C}StarRating.tsx`])
 job('a number with − and +: Stepper', /<Minus\b/, [`${UI}Stepper.tsx`], { 'src/features/devRequests/composer/ComposerFrame.tsx': 'makes the window small' })
+
+console.log('\nOne way to write it (THEME §11)')
+const U = 'src/shared/utils/'
+job('a number: num, never the browser\'s own format', /\.toLocaleString\(|Intl\.NumberFormat/, [`${U}number.ts`])
+job('a percentage: no space before the sign', /\} %[^\w(]/, [])
+job('how long: formatDuration.ts', /\}\s?h \$\{[^}]+\}\s?m/, [`${U}formatDuration.ts`], {
+  'src/features/games/gameStats.ts': 'play time rounds down: half a minute is never a whole one',
+})
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

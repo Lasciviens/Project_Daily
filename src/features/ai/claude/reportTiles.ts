@@ -102,7 +102,7 @@ export function sleepTile(sleep: Rec | null): ReportTile | null {
   const under = num(sleep.under_6h_nights)
   return {
     key: 'sleep', label: 'Sleep', value: duration(avg), change: prev !== null ? changeOf(avg, prev, { better: 'up', against: AGAINST.health, show: duration }) : undefined,
-    hint: under ? `${under} ${under === 1 ? 'night' : 'nights'} under 6 h` : undefined,
+    hint: under ? `${under} ${under === 1 ? 'night' : 'nights'} under 6h` : undefined,
   }
 }
 

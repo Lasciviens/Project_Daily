@@ -27,7 +27,7 @@ const run = (opts = {}) => {
 console.log('7 days on a cut')
 const f = run()
 check('rows in order', f.map(x => x.key), ['calories', 'protein', 'logging', 'weekend', 'fiber', 'best', 'hardest'])
-check('calories: average / target', find(f, 'calories').value, '2,242 / 2,000 kcal')
+check('calories: average / target', find(f, 'calories').value, '2\u00a0242 / 2\u00a0000 kcal')
 check('calories over on a cut → warn, says how much and what to look at',
   [find(f, 'calories').tone, /^242 kcal a day over target; 2 of 6 days were 10%\+ over\. That slows the cut/.test(find(f, 'calories').sentence)], ['warn', true])
 check('protein: average / target', find(f, 'protein').value, '138 / 150 g')
@@ -36,19 +36,19 @@ check('protein: hits and the shortfall in shakes (30, 40, 20 → 30 g ≈ one sh
 check('logging: the gap is named by date', [find(f, 'logging').value, find(f, 'logging').sentence], ['6 of 7', 'Not logged: Mon 28.09.2026.'])
 check('logging with one gap and 6 counted (≥ 5) → neutral', find(f, 'logging').tone, 'neutral')
 check('weekend gap > 500 on a cut → warn with the weekly cost',
-  [find(f, 'weekend').value, find(f, 'weekend').tone, /about 1,300 kcal extra a week; planning one weekend meal ahead/.test(find(f, 'weekend').sentence)], ['+650 kcal', 'warn', true])
+  [find(f, 'weekend').value, find(f, 'weekend').tone, /about 1\u00a0300 kcal extra a week; planning one weekend meal ahead/.test(find(f, 'weekend').sentence)], ['+650 kcal', 'warn', true])
 check('fibre below 25 g → shown with what adds it (and why on a cut)', [find(f, 'fiber').value, find(f, 'fiber').tone, /keep you full on a cut/.test(find(f, 'fiber').sentence)], ['22 g a day', 'neutral', true])
 check('fat at 60 g ≥ 0.6 × 83 → no fat row', find(f, 'fat'), undefined)
 check('best day: the date and its numbers', [find(f, 'best').value, find(f, 'best').date, find(f, 'best').sentence],
-  ['Wed 23.09.2026', '2026-09-23', '2,050 kcal (+50) · 155 g protein — closest to both targets.'])
+  ['Wed 23.09.2026', '2026-09-23', '2\u00a0050 kcal (+50) · 155 g protein — closest to both targets.'])
 check('hardest day, with both misses signed', [find(f, 'hardest').value, find(f, 'hardest').date, find(f, 'hardest').sentence],
-  ['Sat 26.09.2026', '2026-09-26', '2,700 kcal (+700) · 110 g protein (−40) — furthest from them.'])
+  ['Sat 26.09.2026', '2026-09-26', '2\u00a0700 kcal (+700) · 110 g protein (−40) — furthest from them.'])
 check('no jargon pills: no evidence tier on any row', f.some(x => 'tier' in x), false)
 
 console.log('the switch changes every line')
 {
   const f28 = run({ period: 28 })
-  check('28 days: calories average includes the older day', find(f28, 'calories').value, '2,350 / 2,000 kcal')
+  check('28 days: calories average includes the older day', find(f28, 'calories').value, '2\u00a0350 / 2\u00a0000 kcal')
   check('28 days: protein average changes', find(f28, 'protein').value, '126 / 150 g')
   check('28 days: logging counts 7 of 28 and says the averages are rough', [find(f28, 'logging').value, find(f28, 'logging').tone, /With 7 full days the averages are a rough guide; 20 make them reliable\./.test(find(f28, 'logging').sentence)], ['7 of 28', 'warn', true])
   check('28 days: many gaps are summed up, not listed', /Not logged: 21 days, the latest Mon 28\.09\.2026\./.test(find(f28, 'logging').sentence), true)
@@ -75,7 +75,7 @@ console.log('goals and edges')
   check('a few grams short → "almost there", not a whole shake', /were 5 g short on average — almost there\.$/.test(find(nearly, 'protein').sentence), true)
   check('no weight → no fat row', find(run({ rows: rows.map(r => ({ ...r, fat_g: 30 })), weightKg: null }), 'fat'), undefined)
   const half = run({ rows: [...rows, row('2026-09-28', 700, 40)] })
-  check('a half-logged day is named and left out', /Under 1,200 kcal, so probably not fully logged and left out of the averages: Mon 28\.09\.2026\./.test(find(half, 'logging').sentence), true)
+  check('a half-logged day is named and left out', /Under 1\u00a0200 kcal, so probably not fully logged and left out of the averages: Mon 28\.09\.2026\./.test(find(half, 'logging').sentence), true)
   check('nothing logged → no findings', run({ rows: [] }).length, 0)
   const noTargets = run({ targets: { calories: 0, protein: 0 } })
   check('no targets → no calories/protein rows', [find(noTargets, 'calories'), find(noTargets, 'protein')], [undefined, undefined])

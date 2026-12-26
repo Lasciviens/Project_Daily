@@ -26,7 +26,7 @@ export interface HappenedRow {
   open:   HappenedOpen | null
   /** The part of the day it is listed under (the Diary's rule, happenedTimeline). */
   part:   DayPart
-  /** A workout or activity with its length: a block from its start ("07:05–07:57 · 52 min"), as in the Diary. */
+  /** A workout or activity with its length: a block from its start ("07:05–07:57 · 52m"), as in the Diary. */
   span:   RowSpan | null
 }
 

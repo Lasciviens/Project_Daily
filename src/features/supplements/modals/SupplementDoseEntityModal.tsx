@@ -71,7 +71,7 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
             </Button>
             {dose.status === 'due' && (
               <Button size="sm" variant="ghost" icon={<AlarmClock />} onClick={() => { onClose(); snooze.mutate({ dose }) }}>
-                Snooze 1 h
+                Snooze 1h
               </Button>
             )}
           </div>
@@ -128,7 +128,7 @@ function DueDoses({ doses, date, now, handled, onClose }: {
                     <Button size="sm" icon={<Check />} disabled={busy} onClick={() => { mark(d); take.mutate({ doses: [d] }) }} className="!px-2.5">Take</Button>
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => { mark(d); skip.mutate(d) }} className="!px-2 text-fg-muted">Skip</Button>
                     {d.status === 'due' && (
-                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Snooze ${d.title} 1 h`} onClick={() => { mark(d); snooze.mutate({ dose: d }) }}
+                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Snooze ${d.title} 1h`} onClick={() => { mark(d); snooze.mutate({ dose: d }) }}
                         className="!px-2 text-fg-muted"><AlarmClock aria-hidden className="h-4 w-4" /></Button>
                     )}
                   </>

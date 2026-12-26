@@ -24,8 +24,8 @@ check('keys and titles are unique', [new Set(keys).size, new Set(D.map(p => p.ti
 check('the protein one is about 10 g protein', D.find(p => p.key === 'protein').protein, 10)
 check('every preset has kcal > 0 and macros ≥ 0', D.every(p => p.kcal > 0 && [p.protein, p.carbs, p.fat, p.sugar].every(v => v >= 0)), true)
 // Macros never claim more energy than the kcal (alcohol carries kcal in no macro, so ≤ is the rule).
-check('4P + 4C + 9F never exceeds the kcal by more than 10 %', D.filter(p => 4 * p.protein + 4 * p.carbs + 9 * p.fat > p.kcal * 1.1).map(p => p.key), [])
-check('non-alcohol presets: macros explain the kcal within 15 %', D.filter(p => !['beer', 'wine'].includes(p.key))
+check('4P + 4C + 9F never exceeds the kcal by more than 10%', D.filter(p => 4 * p.protein + 4 * p.carbs + 9 * p.fat > p.kcal * 1.1).map(p => p.key), [])
+check('non-alcohol presets: macros explain the kcal within 15%', D.filter(p => !['beer', 'wine'].includes(p.key))
   .filter(p => Math.abs(4 * p.protein + 4 * p.carbs + 9 * p.fat - p.kcal) > p.kcal * 0.15).map(p => p.key), [])
 check('sugar is part of the carbs', D.filter(p => p.sugar > p.carbs).map(p => p.key), [])
 check('every built-in preset passes the editor\'s own check', D.map(p => Q.draftProblem({ name: p.title, icon: p.icon, portion: p.portion, kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat, sugar: p.sugar, options: [] })).filter(Boolean), [])
@@ -207,7 +207,7 @@ check('the form\'s problems in words', [
   '“Large” needs a size above 0 (1.5 = half as much again)',
   '“Giant” is at most ×10',
   '“Diet” can\'t add less than 0 kcal',
-  '“Cake” adds at most 5000 kcal',
+  '“Cake” adds at most 5\u00a0000 kcal',
   '“Shake”: protein is at most 500 g',
 ])
 check('the limits are inclusive: 30 characters, ×10, 5000 kcal, 500 g protein', prob([
