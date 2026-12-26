@@ -107,16 +107,21 @@ export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, in
   const mine = expect(write, input, tap)
   if (!mine) return write.send(input, tap)
   // A sign-out while it waited or was on its way: it belongs to the account that is gone, and is neither sent nor written down.
-  const still = () => { if (under.get(tap.id) !== mine || storedSessionUserId() !== mine.w.userId) throw new Error(SIGNED_OUT) }
+  const still = () => {
+    if (under.get(tap.id) === mine && storedSessionUserId() === mine.w.userId) return
+    mine.done()
+    throw new Error(SIGNED_OUT)
+  }
   const wait = async (tried?: true): Promise<typeof WAITING> => { still(); await keep(tried ? { ...mine.w, tried } : mine.w); mine.done({ kept: true }); retryLater(); return WAITING }
   if (!isOffline() && queued()) await sendWaiting()
   still()
   if (isOffline() || queued()) return wait()
   try {
-    const answer = await within(write.send(input, tap))
+    const answer = await within(write.send(input, mine.w))
     mine.done()
     return answer
   } catch (err) {
+    still()
     if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); return wait(isNotYet(err) ? undefined : true) }
     mine.done()
     throw err
@@ -177,6 +182,8 @@ async function run(): Promise<void> {
         tell({ unreached: false, sending: list.length - later.size, saved })
         if (client) write.after?.(client, answer, input)
       } catch (err) {
+        // Signed out while it was on its way: nothing of it is written down again, or said to the next account.
+        if (storedSessionUserId() !== w.userId || !list.some(x => x.id === w.id)) return
         if (notReached(err)) {
           if (!w.tried) await keep({ ...w, tried: true })
           // The server answers others but never this one (it takes too long, a lock): the ones behind it go, it stays for later.

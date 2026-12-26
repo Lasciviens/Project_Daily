@@ -84,6 +84,6 @@ export const keptFoodLog: KeptWrite<FoodLog, string[]> = {
   label: v => v.what,
   show: showLog,
   // Sent late, a row is made at the tap: the database takes its time of day from that (181), unless one was picked.
-  send: ({ entries }, tap) => addFoodLogEntries(entries, { ids: tapIds(tap, entries.length), ...(sentLate(tap) && { at: tap.at }) }),
+  send: ({ entries }, tap) => addFoodLogEntries(entries, { ids: tapIds(tap, entries.length), userId: tap.userId, ...(sentLate(tap) && { at: tap.at }) }),
   invalidates: ['nutrition'],
 }

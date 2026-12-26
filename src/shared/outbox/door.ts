@@ -88,7 +88,8 @@ export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, in
   const e = await ready().catch(() => null)
   if (e) return e.sendOrKeep(write, input, tap)
   const userId = signedIn()
-  try { return await write.send(input, tap) } catch (err) {
+  try { return await write.send(input, { ...tap, ...(userId && { userId }) }) } catch (err) {
+    if (signedIn() !== userId) throw new Error(SIGNED_OUT, { cause: err })
     if (!userId || !notReached(err)) throw err
     await putTap({ ...tap, name: write.name, userId, input, tried: true })
     say({ kept: state.kept + 1 })

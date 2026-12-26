@@ -66,6 +66,6 @@ export const keptQuickAdd: KeptWrite<{ title: string; store: string; noRush: boo
     user_id: '', category_id: null, notes: null, price: null, price_source: null, url: null, priority: 'medium', region: null, planned_date: null,
     ...quickAddInput(v), id: tap.id, status: 'wishlist', source_type: 'manual', created_at: tap.at, updated_at: tap.at,
   } as ShopItem),
-  send: (v, tap) => createShopItem(quickAddInput(v), { id: tap.id, ...(sentLate(tap) ? { created_at: tap.at } : {}) }),
+  send: (v, tap) => createShopItem(quickAddInput(v), { id: tap.id, user_id: tap.userId, ...(sentLate(tap) ? { created_at: tap.at } : {}) }),
   invalidates: [qk.shop.items()],
 }

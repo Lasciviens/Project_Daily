@@ -137,7 +137,7 @@ export const keptQuickAdd: KeptWrite<QuickAddTap, SaveItemAnswer | null> = {
     const item = itemOfTap(v)
     const problem = itemInputProblem(item)
     if (problem) throw new Error(problem)
-    const answer = await saveItemOnce(tap.id, item, { section: sectionForDay(v.date, v.today), today: v.today, googleConnected: v.googleConnected })
+    const answer = await saveItemOnce(tap.id, item, { section: sectionForDay(v.date, v.today), today: v.today, googleConnected: v.googleConnected }, tap.userId)
     if (!answer && v.waited) throw cantSendYet(v)
     return answer
   },

@@ -24,9 +24,10 @@ export async function fetchWaterAmounts(date: string): Promise<{ id: string; ml:
   return (data ?? []).map(r => ({ id: String(r.id), ml: r.amount_ml ?? 0 }))
 }
 
-/** `id` is the tap's own: the same one sent twice is one amount. `loggedAt`: when it was drunk, for one sent late. */
-export async function addWaterMl(id: string, date: string, amount_ml: number, loggedAt?: string): Promise<void> {
-  const { error } = await supabase.from('water_log_entries').insert({ id, date, amount_ml, ...(loggedAt && { logged_at: loggedAt }) })
+/** `id` is the tap's own: the same one sent twice is one amount. `loggedAt`: when it was drunk, for one sent late. `userId`: whose
+ *  tap it is — the database refuses it under another session. */
+export async function addWaterMl(id: string, date: string, amount_ml: number, loggedAt?: string, userId?: string): Promise<void> {
+  const { error } = await supabase.from('water_log_entries').insert({ id, date, amount_ml, ...(loggedAt && { logged_at: loggedAt }), ...(userId && { user_id: userId }) })
   const already = error?.code === '23505' && error.message.includes('water_log_entries_pkey')
   if (error && !already) throw error
 }

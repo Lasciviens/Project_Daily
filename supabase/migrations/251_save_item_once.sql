@@ -61,7 +61,7 @@ grant select, insert, update, delete on public.item_save_keys to service_role;
 
 select public.owner_lock_apply('public.item_save_keys');
 
-create or replace function public.app_save_item_once(p_key uuid, p_item jsonb)
+create or replace function public.app_save_item_once(p_key uuid, p_item jsonb, p_user uuid default null)
 returns jsonb
 language plpgsql
 security invoker
@@ -73,6 +73,10 @@ declare
 begin
   if v_user is null then
     raise exception 'app_save_item_once: not signed in' using errcode = '28000';
+  end if;
+  -- The account the tap was made in: one that waited while somebody else signed in is never theirs.
+  if p_user is not null and p_user <> v_user then
+    raise exception 'app_save_item_once: made in another account' using errcode = '42501';
   end if;
   if p_key is null then
     raise exception 'app_save_item_once: a key is needed' using errcode = '22023';
@@ -93,7 +97,7 @@ begin
   return v_answer;
 end
 $$;
-revoke all on function public.app_save_item_once(uuid, jsonb) from public, anon, service_role;
-grant execute on function public.app_save_item_once(uuid, jsonb) to authenticated;
-comment on function public.app_save_item_once(uuid, jsonb) is
-  'A new item saved once per key (251): app_save_item(p_item) and its answer kept under the caller''s key; the same key again answers the same and writes nothing. Edit the save itself in app_save_item(jsonb).';
+revoke all on function public.app_save_item_once(uuid, jsonb, uuid) from public, anon, service_role;
+grant execute on function public.app_save_item_once(uuid, jsonb, uuid) to authenticated;
+comment on function public.app_save_item_once(uuid, jsonb, uuid) is
+  'A new item saved once per key (251): app_save_item(p_item) and its answer kept under the caller''s key; the same key again answers the same and writes nothing; p_user, when given, must be the caller. Edit the save itself in app_save_item(jsonb).';

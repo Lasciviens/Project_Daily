@@ -191,6 +191,16 @@ const tap = n => ({ id: id(n), at: at(n) })
   check('…and what then fails is not written down after the device was emptied', device.size === 0 && !/kept/.test(await Promise.race([late, rest(50).then(() => 'open')])))
   server.up = true
 
+  user = ME; device.clear(); E = fresh(); await E.startOutbox(qc, writes); server.hang = true; const saidBefore = said.length
+  const crossed = E.sendOrKeep(write, { thing: 'refused', on: true }, tap(56)).then(() => 'sent', e => e.message); await rest(); user = OTHER; server.hang = false; server.release?.()
+  check('…nor is it kept or named to the next account when its answer comes', (await crossed, device.size === 0 && !said.slice(saidBefore).some(m => /refused/.test(m))))
+  check('a write that makes a new row names the account of the tap, so the database refuses it under another session',
+    /tap\.userId\)/.test(src('src/features/daily/hooks/keptWater.ts')) && /userId && \{ user_id: userId \}/.test(src('src/features/daily/api/waterApi.ts'))
+    && /userId: tap\.userId/.test(src('src/features/recipes/hooks/keptFoodLog.ts')) && /user_id: tap\?\.userId \?\? user\.id/.test(src('src/features/recipes/api/foodLogApi.ts'))
+    && /user_id: tap\.userId/.test(src('src/features/shop/keptShopWrites.ts')) && /user_id: +own\.user_id \?\? user\.id/.test(src('src/features/shop/api/shopApi.ts'))
+    && /\}, tap\.userId\)/.test(src('src/features/items/keptQuickAdd.ts')) && /p_user: userId/.test(src('src/features/items/itemApi.ts'))
+    && /within\(write\.send\(input, mine\.w\)\)/.test(src('src/shared/outbox/outbox.ts')))
+
   // One tap the server never answers, though it answers the others.
   user = ME; device.clear(); E = fresh(); await E.startOutbox(qc, writes); online = false; server.slowOne.add('stuck')
   await E.sendOrKeep(write, { thing: 'stuck', on: true }, tap(54)); await E.sendOrKeep(write, { thing: 'after it', on: true }, tap(55)); online = true

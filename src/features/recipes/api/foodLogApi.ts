@@ -49,13 +49,13 @@ export async function fetchFoodLog(date: string): Promise<FoodLogEntry[]> {
 
 /** The rows of one tap: their ids, so the same tap sent twice is stored once, and the tap's time when it is sent late —
  *  the row's created_at, which the database takes its eaten time from (181). */
-export interface LogTap { ids: readonly string[]; at?: string }
+export interface LogTap { ids: readonly string[]; at?: string; /** Whose tap it is: the database refuses it under another session. */ userId?: string }
 
 /** Logs the rows as eaten; returns the new rows' ids (what an Undo deletes). */
 export async function addFoodLogEntries(entries: FoodLogEntryInput[], tap?: LogTap): Promise<string[]> {
   if (entries.length === 0) return []
   const user = await requireUser()
-  let base = entries.map((e, i) => ({ ...e, user_id: user.id, ...(tap && { id: tap.ids[i], ...(tap.at && { created_at: tap.at }) }) }))
+  let base = entries.map((e, i) => ({ ...e, user_id: tap?.userId ?? user.id, ...(tap && { id: tap.ids[i], ...(tap.at && { created_at: tap.at }) }) }))
   const insert = (rows: object[]) => supabase.from('food_log_entries').insert(rows).select('id')
   let { data, error } = await insert(base.map(r => ({ ...r, status: 'eaten' })))
   if (error && isMissingEatenTime(error)) {

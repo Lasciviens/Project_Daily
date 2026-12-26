@@ -112,9 +112,9 @@ export async function saveItem(input: ItemInput, ctx: SaveItemContext): Promise<
 }
 
 /** A new item saved once per `key` (251, app_save_item_once): the same key again answers as the first time and writes
- *  nothing. Null = a database without 251 — nothing was written. */
-export async function saveItemOnce(key: string, input: ItemInput, ctx: SaveItemContext): Promise<SaveItemAnswer | null> {
-  const { data, error } = await supabase.rpc('app_save_item_once', { p_key: key, p_item: itemPayload(input, ctx) })
+ *  nothing. Null = a database without 251 — nothing was written. `userId`: whose tap it is — refused under another session. */
+export async function saveItemOnce(key: string, input: ItemInput, ctx: SaveItemContext, userId?: string): Promise<SaveItemAnswer | null> {
+  const { data, error } = await supabase.rpc('app_save_item_once', { p_key: key, p_item: itemPayload(input, ctx), p_user: userId ?? null })
   if (isMissingRpc(error)) return null
   if (error) throw rpcError(error)
   // A kept answer comes from a table the browser can write: a new item drops and replaces nothing, whatever it says.

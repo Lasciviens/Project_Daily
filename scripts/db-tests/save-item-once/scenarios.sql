@@ -45,9 +45,9 @@ select public.t_ok((select bool_and(has_column_privilege('authenticated', 'publi
   'it adds a key and its answer, never its date: one dated in the future would never be swept');
 select public.t_ok((select not bool_or(has_table_privilege('anon', 'public.item_save_keys', p))
                     from unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) p), 'anon has no right on it');
-select public.t_ok(has_function_privilege('authenticated', 'public.app_save_item_once(uuid, jsonb)', 'execute')
-  and not has_function_privilege('anon', 'public.app_save_item_once(uuid, jsonb)', 'execute')
-  and not has_function_privilege('service_role', 'public.app_save_item_once(uuid, jsonb)', 'execute'), 'the signed-in app may call it, nobody else');
+select public.t_ok(has_function_privilege('authenticated', 'public.app_save_item_once(uuid, jsonb, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.app_save_item_once(uuid, jsonb, uuid)', 'execute')
+  and not has_function_privilege('service_role', 'public.app_save_item_once(uuid, jsonb, uuid)', 'execute'), 'the signed-in app may call it, nobody else');
 select public.t_ok((select not prosecdef and proconfig @> array['search_path=""'] from pg_proc where proname = 'app_save_item_once'),
   'it runs as its caller, with an empty search path');
 
@@ -86,6 +86,9 @@ select public.t_ok(public.t_err(format('select public.app_save_item_once(%L, %L)
   'an item that names a ' || what || ' is refused') from (values ('taskId', 'task'), ('blockId', 'slot')) x(k, what);
 select public.t_ok(public.t_err(format('select public.app_save_item_once(%L, %L)', gen_random_uuid(), public.t_item(jsonb_build_object('scheduleBlockId', public.t_v('run') ->> 'scheduleBlockId', 'scope', 'all')))) = '22023',
   'an item that names a repeat is refused');
+select public.t_ok(public.t_err(format('select public.app_save_item_once(%L, %L, %L)', '00000000-0000-4000-8000-0000000000d1', public.t_item('{"title":"Not theirs"}'), gen_random_uuid())) = '42501'
+  and not exists (select 1 from public.tasks where title = 'Not theirs') and not exists (select 1 from public.item_save_keys where key = '00000000-0000-4000-8000-0000000000d1'),
+  'a tap made in another account is refused, and nothing is written');
 select public.t_ok(public.t_err(format('select public.app_save_item_once(null, %L)', public.t_item())) = '22023', 'no key: refused');
 select public.t_ok(public.t_err(format('select public.app_save_item_once(%L, %L)', '00000000-0000-4000-8000-0000000000b1', public.t_item('{"title":" "}'))) = 'IT001',
   'the save''s own no comes through');

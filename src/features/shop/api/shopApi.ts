@@ -61,13 +61,13 @@ export async function fetchShopItems(): Promise<ShopItem[]> {
 }
 
 /** `own`: the id (and, when it is sent later, the time) of a tap that waited on the device: sent twice, it is one row. */
-export async function createShopItem(input: CreateShopItemInput, own: { id?: string; created_at?: string } = {}): Promise<ShopItem> {
+export async function createShopItem(input: CreateShopItemInput, own: { id?: string; created_at?: string; /** Whose tap it is: the database refuses it under another session. */ user_id?: string } = {}): Promise<ShopItem> {
   const user = await requireUser()
   const { title, price, region, ...rest } = input
   const row = {
       ...rest,
       ...own,
-      user_id:      user.id,
+      user_id:      own.user_id ?? user.id,
       category_id:  input.category_id ?? null,
       title,
       notes:        input.notes ?? null,

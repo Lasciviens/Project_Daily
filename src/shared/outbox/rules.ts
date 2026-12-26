@@ -3,7 +3,14 @@
 import { NOT_RENEWED } from '../net/notRenewed'
 
 /** One tap: its own id — which is also the id of what it makes, so sending it twice makes it once — and when it was. */
-export interface Tap { id: string; at: string; /** It was on its way before: it may be stored, only its answer never came. */ tried?: true }
+export interface Tap {
+  id: string
+  at: string
+  /** It was on its way before: it may be stored, only its answer never came. */
+  tried?: true
+  /** Whose tap it is. A write that makes a new row names this account, so the database refuses it under any other session. */
+  userId?: string
+}
 
 /** A tap waiting on this device. What the device gives back is input: read by `readWaiting`, its `input` by its own write. */
 export interface Waiting extends Tap { name: string; userId: string; input: unknown }

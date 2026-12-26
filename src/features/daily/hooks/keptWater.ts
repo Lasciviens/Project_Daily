@@ -26,7 +26,7 @@ export const keptWater: KeptWrite<{ date: string; ml: number }, string> = {
   label: v => `${v.ml} ml water`,
   show: (qc, { date, ml }, tap) => patchWaterDay(qc, date, day => (day.some(a => a.id === tap.id) ? day : [...day, { id: tap.id, ml, tap: true }])),
   send: async ({ date, ml }, tap) => {
-    await addWaterMl(tap.id, date, ml, sentLate(tap) ? tap.at : undefined)
+    await addWaterMl(tap.id, date, ml, sentLate(tap) ? tap.at : undefined, tap.userId)
     return tap.id
   },
   // Stored: no longer the lighter part of the bar.
