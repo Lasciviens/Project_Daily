@@ -208,7 +208,7 @@ export function ItemForm({
           {timeLocked && !readOnly && <NoteRow>{timeLocked}</NoteRow>}
           <Locked on={!!timeLocked || readOnly}>
             <TimeSection
-              form={form} patch={patch} open={open} toggle={toggle} today={today} nextTime={nextTime} config={config}
+              form={form} patch={patch} today={today} nextTime={nextTime} config={config}
               occurrenceDate={occurrenceDate} savedKind={savedKind} savedRepeat={savedRepeat} savedZone={savedZone}
               exceptDates={exceptDates} target={target} goes={goes} own={own} endIssue={endIssue} savedSection={savedSection}
             />

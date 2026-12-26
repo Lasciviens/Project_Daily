@@ -6,7 +6,7 @@ import {
   ALERT_CHOICES, ALERT_MAX, AREA_KEYS, AREA_LABEL, NOTES_MODES, alertLabel, areaProblem, areaSwitches, readCalendarPrefs,
   type AllDayAlert, type AreaKey, type AreaSwitch, type CalendarArea, type CalendarPrefs, type NotesMode,
 } from '../../calendar/areas/calendarAreas'
-import { Time24Field } from '../../../shared/components/plan-modal/fields'
+import { TimeInput } from '../../../shared/components/TimeField'
 import { AreaSwitchDialog } from './AreaSwitchDialog'
 import { useCalendarPrefs, useSaveCalendarPrefs, useSaveShowMarks } from '../../calendar/areas/useCalendarPrefs'
 import { useICloudStatus, useSetupICloudCalendars } from '../../calendar/icloud/useICloud'
@@ -156,7 +156,7 @@ function EveryEventRow({ notes, allDayAlert, locked, open, onOpen, onChange }: {
         {allDayAlert && (
           <span className="flex items-center gap-1.5 text-meta text-fg-2">
             at
-            <Time24Field size="sm" value={allDayAlert.time} locked={locked} onChange={time => onChange({ allDayAlert: { ...allDayAlert, time } })} />
+            <TimeInput label="Alert time" className="input input-sm" value={allDayAlert.time} disabled={locked} onChange={time => onChange({ allDayAlert: { ...allDayAlert, time } })} />
           </span>
         )}
       </div>

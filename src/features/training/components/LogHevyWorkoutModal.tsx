@@ -2,9 +2,7 @@ import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
 import { Button, EmptyState, Truncate } from '../../../shared/ui'
-import { DateInput } from '../../../shared/components/DateInput'
-import { Time24Field } from '../../../shared/components/plan-modal/fields'
-import { shiftTime } from '../../../shared/components/plan-modal/planModal.config'
+import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatTime } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
@@ -142,16 +140,10 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        {/* Phone: the day beside the minutes, the time under both; wider, one row. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-x-4 gap-y-3 sm:w-fit sm:grid-cols-[10.5rem_minmax(0,18rem)_6rem]">
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-x-4 gap-y-3 sm:w-fit sm:grid-cols-[13rem_6rem]">
           <div>
-            <span className="field-label">Date</span>
-            <DateInput aria-label="Date" value={startDay} onChange={day => patch({ startLocal: `${day}T${startTime}` })} className="input w-full" />
-          </div>
-          <div className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
-            <span className="field-label">Start time</span>
-            <Time24Field value={startTime} onChange={time => patch({ startLocal: `${startDay}T${time}` })}
-              onShift={m => patch({ startLocal: `${startDay}T${shiftTime(startTime, m)}` })} />
+            <span className="field-label">Started</span>
+            <DateTimeInput label="Started" date={startDay} time={startTime} onChange={(day, time) => patch({ startLocal: `${day}T${time}` })} className="input w-full" />
           </div>
           <div>
             <label htmlFor="log-workout-duration" className="field-label">Minutes</label>

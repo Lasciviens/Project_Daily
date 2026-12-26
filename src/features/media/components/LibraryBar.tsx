@@ -4,7 +4,8 @@ import { FiltersButton, LIST_ICON, LIST_PICK, PickChevron } from '../../../share
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, SORTS_OF, type LibraryBucket, type LibrarySort } from '../libraryModel'
 import type { StatusPick } from '../libraryPlace'
-import type { MediaType } from '../types'
+import { TYPE_NOUN } from '../typePick'
+import type { TypePick } from '../types'
 import { MediaSearch } from './MediaSearch'
 import { MediaTypeSwitch } from './MediaTypeSwitch'
 
@@ -19,10 +20,10 @@ const ROOMY = 'hidden @[22rem]:block'
 
 /** What the library is narrowed by: two rows on a phone, one on a wide card. */
 export function LibraryBar({ type, onType, found, total, words, onWords, onClearWords, status, counts, onStatus, sort, onSort, picked, onFilters, onRandom, selecting, onSelect }: {
-  type: MediaType; onType: (t: MediaType) => void
+  type: TypePick; onType: (t: TypePick) => void
   /** While searching: how many titles of each type have the words. */
-  found: Record<MediaType, string> | undefined
-  /** The type's titles, whatever their status. */
+  found: Record<TypePick, string> | undefined
+  /** The picked titles, whatever their status. */
   total: number
   words: string; onWords: (words: string) => void; onClearWords: () => void
   status: StatusPick; counts: Record<LibraryBucket, number>; onStatus: (s: StatusPick) => void
@@ -34,7 +35,7 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
   /** Ticking several titles: on, and its button (off again when it is on); absent with nothing to tick. */
   selecting: boolean; onSelect: (() => void) | undefined
 }) {
-  const noun = type === 'movie' ? 'movies' : 'shows'
+  const noun = TYPE_NOUN[type]
   const statuses: FieldChoice<StatusPick>[] = [
     { value: 'all', label: 'All', count: BUCKET_ORDER.reduce((sum, b) => sum + counts[b], 0) },
     ...BUCKET_ORDER.filter(b => counts[b] > 0 || b === status).map(b => ({ value: b, label: BUCKET_LABEL[b], count: counts[b], icon: <ToneDot tone={BUCKET_TONE[b]} /> })),
@@ -44,7 +45,7 @@ export function LibraryBar({ type, onType, found, total, words, onWords, onClear
     <div className="relative z-10 flex flex-col gap-2 @[40rem]:flex-row @[40rem]:items-center">
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">
         <MediaSearch className="min-w-0 flex-1 @[40rem]:max-w-md" value={words} onChange={onWords} onClear={onClearWords} label="Search the library" placeholders={[...(total ? [`Search ${n(total)} ${noun}…`] : []), `Search ${noun}…`, 'Search…']} />
-        <MediaTypeSwitch value={type} onChange={onType} counts={found} />
+        <MediaTypeSwitch value={type} onChange={onType} counts={found} tight />
         <IconButton bordered label="Pick for me — open one of the titles shown (R)" disabled={!onRandom} onClick={onRandom} className={cx(LIST_ICON, 'disabled:opacity-50 @[40rem]:order-last')}><Dices aria-hidden /></IconButton>
       </div>
       <div className="flex min-w-0 items-center gap-2 @[40rem]:contents">

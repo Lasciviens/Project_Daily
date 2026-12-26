@@ -37,6 +37,6 @@ export function useDiscoverList(tab: DiscoverTab, type: 'movie' | 'tv', filters:
   })
 }
 
-export function useGenres(type: 'movie' | 'tv') {
-  return useQuery({ queryKey: qk.media.tmdbQuery('genres', type), queryFn: () => getGenres(type).then(r => r.genres), staleTime: STALE.day })
+export function useGenres(type: 'movie' | 'tv', enabled: boolean) {
+  return useQuery({ queryKey: qk.media.tmdbQuery('genres', type), queryFn: () => getGenres(type).then(r => r.genres), staleTime: STALE.day, enabled })
 }

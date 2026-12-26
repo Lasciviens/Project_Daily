@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  The item screen's time wheel (owner's point 2): it opens inside the list
-//  under the time tapped, as on the iPhone — hours and five-minute steps, 24 h.
+//  The date picker's time wheel (DatePanel; first the item screen's, owner's
+//  point 2), as on the iPhone — hours and five-minute steps, 24 h.
 //  A finger flicks a column (it snaps), a mouse wheel turns it, a mouse drags
 //  it, a click picks a row, and ↑ / ↓ step it. Nothing is written until the
 //  owner moves it: a saved 17:32 stays 17:32 until then.

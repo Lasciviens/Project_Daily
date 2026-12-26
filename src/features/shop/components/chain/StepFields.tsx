@@ -77,7 +77,7 @@ export function StepBuy({ s, set, paid, problems, sameDay, today, loading }: {
       <div>
         <span className="field-label">Bought on</span>
         <div className="flex flex-wrap items-center gap-2">
-          <DateInput value={s.boughtOn} onChange={boughtOn => set({ boughtOn })} max={today} aria-label="Bought on" className="input w-[10rem] tabular-nums" />
+          <DateInput optional value={s.boughtOn} onChange={boughtOn => set({ boughtOn })} max={today} aria-label="Bought on" className="input w-[10rem] tabular-nums" />
           {sameDay && sameDay !== s.boughtOn && (
             <button type="button" onClick={() => set({ boughtOn: sameDay })} className="chip tabular-nums hover:bg-surface-hover" title="Sale day · — the day it sold">
               Sale day · {formatDate(sameDay)}
@@ -114,7 +114,7 @@ export function StepLeave({ s, set, got, problems, today, loading }: {
           <div className="grid grid-cols-1 gap-3 @[30rem]:grid-cols-2">
             <div>
               <span className="field-label">On</span>
-              <DateInput value={s.leftOn} onChange={leftOn => set({ leftOn })} min={s.boughtOn || undefined} max={today} aria-label="Left on" className="input w-[10rem] tabular-nums" />
+              <DateInput optional value={s.leftOn} onChange={leftOn => set({ leftOn })} min={s.boughtOn || undefined} max={today} aria-label="Left on" className="input w-[10rem] tabular-nums" />
               <Problem problems={problems} field="leftOn" />
             </div>
             <div>

@@ -34,7 +34,7 @@ export function NeedsDecisionCard({ rows }: { rows: DecisionRow[] }) {
             ) : (
               <div className="flex shrink-0 items-center gap-2">
                 <div className="w-[9.5rem]">
-                  <DateInput value="" min={today} placeholder="Pick a day" aria-label={`Pick a day for ${task.title}`} disabled={act.busy} compact
+                  <DateInput value="" min={today} placeholder="Pick a day" aria-label={`Pick a day for ${task.title}`} disabled={act.busy}
                     onChange={d => { if (d) void act.pickDay(task, d) }} className="input input-sm h-8 w-full tabular-nums" />
                 </div>
                 <Button size="sm" icon={<Moon />} disabled={act.busy} onClick={() => void act.someday(task)}>Someday</Button>

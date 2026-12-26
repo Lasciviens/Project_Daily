@@ -222,7 +222,7 @@ function CellField({ column, value, autoFocus, onChange }: {
           {(column.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
         </Select>
       ) : column.type === 'date' ? (
-        <DateInput value={String(value)} onChange={onChange} aria-label={column.label} className="max-w-[12rem]" />
+        <DateInput optional value={String(value)} onChange={onChange} aria-label={column.label} className="max-w-[12rem]" />
       ) : (
         <input id={id} autoFocus={autoFocus} value={String(value)} onChange={e => onChange(e.target.value)}
           inputMode={column.type === 'number' || column.type === 'money' ? 'decimal' : column.type === 'link' ? 'url' : undefined}

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { DateInput } from './DateInput'
+import { DatePopover } from './DatePopover'
 import { cx } from '../ui/cx'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -10,14 +10,14 @@ import { cx } from '../ui/cx'
 //  identically everywhere.
 //
 //  Optional extras: `onToday` renders a small "Today" reset (only when not
-//  already on today — pass `isToday`), `pickerValue`/`onPick` render a
-//  DD.MM.YYYY jump-to-date input, `size` bumps touch targets for page-level
-//  headers vs compact widget headers.
+//  already on today — pass `isToday`); with `value` and `onPick` the label
+//  itself opens the app's date picker; `size` bumps touch targets for
+//  page-level headers vs compact widget headers.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function DateNav({
   label, onPrev, onNext, canGoNext = true, canGoPrev = true,
-  onToday, isToday, pickerValue, onPick, pickerMax, size = 'sm', labelClassName,
+  onToday, isToday, value, onPick, max, size = 'sm', labelClassName,
 }: {
   label: React.ReactNode
   onPrev: () => void
@@ -26,9 +26,10 @@ export function DateNav({
   canGoPrev?: boolean
   onToday?: () => void
   isToday?: boolean
-  pickerValue?: string
+  /** The day (yyyy-MM-dd) it stands on, and what picking another one does. */
+  value?: string
   onPick?: (date: string) => void
-  pickerMax?: string
+  max?: string
   size?: 'sm' | 'md'
   labelClassName?: string
 }) {
@@ -53,7 +54,12 @@ export function DateNav({
       <button type="button" onClick={onPrev} disabled={!canGoPrev} aria-label="Previous" className={btn}>
         <ChevronLeft className={icon} aria-hidden />
       </button>
-      <span className={cx(lbl, 'text-center tabular-nums')}>{label}</span>
+      {value !== undefined && onPick ? (
+        <DatePopover value={{ date: value, time: '' }} max={max} onChange={v => { if (v.date) onPick(v.date) }} title="Pick a day" className="inline-flex"
+          buttonClassName={cx(lbl, height, 'rounded-control px-1 text-center tabular-nums transition-colors hover:bg-surface-hover data-[open]:text-accent-600')}>
+          {() => label}
+        </DatePopover>
+      ) : <span className={cx(lbl, 'text-center tabular-nums')}>{label}</span>}
       <button type="button" onClick={onNext} disabled={!canGoNext} aria-label="Next" className={btn}>
         <ChevronRight className={icon} aria-hidden />
       </button>
@@ -62,18 +68,6 @@ export function DateNav({
           type="button" onClick={onToday}
           className={cx('ml-1 rounded-control px-2.5 text-meta font-semibold text-accent-600 transition-colors duration-150 hover:bg-accent-50', height)}
         >Today</button>
-      )}
-      {/* A 76px box clipped DD.MM.YYYY on phones: the app-wide iOS anti-zoom
-          rule forces text inputs to 16px on coarse pointers, which needs ~92px.
-          Widen the box — never shrink the font, that re-arms the zoom bug. */}
-      {pickerValue !== undefined && onPick && (
-        <DateInput
-          value={pickerValue}
-          max={pickerMax}
-          onChange={v => v && onPick(pickerMax && v > pickerMax ? pickerMax : v)}
-          aria-label="Jump to date"
-          className="min-h-[44px] w-[104px] rounded-input input-ground border border-transparent px-1 text-meta text-fg-muted sm:w-[84px]"
-        />
       )}
     </div>
   )

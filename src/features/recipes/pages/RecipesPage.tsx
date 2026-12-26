@@ -2,12 +2,13 @@ import { Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, UtensilsCrossed } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { formatLocalDate } from '../../../shared/utils/dateUtils'
+import { formatDate } from '../../../shared/utils/dateFormat'
+import { formatLocalDate, shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { Button, PageContainer, PageHeader, SegmentedControl, SkeletonTab, SteadySlot, type SegmentedOption } from '../../../shared/ui'
 import { FoodTodayTab } from '../components/FoodTodayTab'
-import { FoodDateNav } from '../components/FoodDateNav'
+import { DateNav } from '../../../shared/components/DateNav'
 import { FoodHeroArt } from '../components/FoodHeroArt'
 import { useDoseLink } from '../../supplements/hooks/useDoseLink'
 import { useFollowToday } from '../../../shared/hooks/useToday'
@@ -74,7 +75,11 @@ export function RecipesPage() {
           <SteadySlot className="min-w-0 flex-auto" show={tab === 'today' || tab === 'library' ? tab : 'other'} items={{
             today: (
               <div className="flex items-center gap-2">
-                <FoodDateNav value={foodDate} onChange={setFoodDate} />
+                <DateNav
+                  label={foodDate === todayStr() ? 'Today' : formatDate(foodDate)} labelClassName="input-ground min-w-[7rem] text-ui font-semibold text-fg"
+                  value={foodDate} onPick={setFoodDate} onPrev={() => setFoodDate(shiftDateStr(foodDate, -1))} onNext={() => setFoodDate(shiftDateStr(foodDate, 1))}
+                  onToday={() => setFoodDate(todayStr())} isToday={foodDate === todayStr()}
+                />
                 <div className="ml-auto shrink-0">{logButton}</div>
               </div>
             ),

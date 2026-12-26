@@ -110,7 +110,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
   const buyOn = (
     <div>
       <span className="field-label">Buy on</span>
-      <DateInput value={draft.plannedDate} onChange={v => onChange({ plannedDate: v })} aria-label="Buy on" className="input w-[10rem] tabular-nums" />
+      <DateInput optional value={draft.plannedDate} onChange={v => onChange({ plannedDate: v })} aria-label="Buy on" className="input w-[10rem] tabular-nums" />
     </div>
   )
 

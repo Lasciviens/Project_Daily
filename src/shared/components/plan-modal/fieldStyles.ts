@@ -48,12 +48,6 @@ export function chipClass(kind: 'set' | 'add' | 'value' | 'quiet' | 'remove', ex
   )
 }
 
-/** The floating panel a sheet chip opens (above the sheet, like DateInput's calendar).
- *  Headless UI caps its height at the room the anchor leaves; on a phone held
- *  sideways that is less than a month, so it scrolls. */
-export const CHIP_PANEL_CLASS =
-  'z-toast overflow-y-auto overscroll-contain rounded-menu border border-line-strong bg-surface p-2 shadow-menu [--anchor-gap:6px] [--anchor-padding:8px]'
-
 /**
  * A typed field's hints to the phone. The owner saw the iPhone put "AutoFill Contact" over the keyboard on With and the
  * Movie search (27.11.2026). iOS guesses contact fields from a field's attributes and nearby words; untested on a

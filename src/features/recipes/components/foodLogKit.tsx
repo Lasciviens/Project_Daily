@@ -1,9 +1,9 @@
 import { useState, type InputHTMLAttributes } from 'react'
-import { Listbox, ListboxButton, ListboxOptions, ListboxOption, Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
+import { Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/react'
 import { ChevronDown, Clock, Minus, Plus, Star, X } from 'lucide-react'
 import { IconButton, Truncate, cx } from '../../../shared/ui'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
-import { Time24Field } from '../../../shared/components/plan-modal/fields'
+import { TimeInput } from '../../../shared/components/TimeField'
 import { SLOT_OPTIONS, foodEmoji, sanitizeDecimal } from './foodLogUtils'
 import { MacroWarningBadge } from './MacroWarningBadge'
 import { checkMacroConsistency } from '../macroSanity'
@@ -35,23 +35,17 @@ export function FoodTimeField({ value, fallback, onChange, auto, header = false 
   auto?: boolean
   header?: boolean
 }) {
-  const picked = value ?? fallback ?? '12:00'
   return (
-    <Popover>
-      <PopoverButton
-        aria-label={value ? `Eaten at ${value}${auto ? ', the time it is logged' : ''} — change` : 'No time — pick when it was eaten'}
-        title={!value ? 'Logged before food times were kept — pick one if you know it' : auto ? 'The time it is logged — change it if you ate earlier' : 'When it was eaten'}
-        className={header
-          ? 'flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 text-body font-medium tabular-nums text-fg transition-colors hover:border-line-strong data-[open]:border-line-strong'
-          : chipClass('set')}
-      >
-        <Clock aria-hidden className={header ? 'h-4 w-4 text-fg-faint' : undefined} />{value ?? <span className="font-normal text-fg-muted">No time</span>}
-      </PopoverButton>
-      <PopoverPanel anchor={{ to: 'bottom end', gap: 6, padding: 12 }} className="menu z-toast flex flex-col gap-1.5 p-2.5">
-        <p className="px-0.5 text-meta text-fg-muted">When you ate it</p>
-        <Time24Field size="sm" value={picked} onChange={onChange} />
-      </PopoverPanel>
-    </Popover>
+    <TimeInput
+      value={value} start={fallback} onChange={onChange}
+      label={value ? `Eaten at${auto ? ' (the time it is logged)' : ''}` : 'No time — pick when it was eaten'}
+      title={!value ? 'Logged before food times were kept — pick one if you know it' : auto ? 'The time it is logged — change it if you ate earlier' : 'When it was eaten'}
+      className={header
+        ? 'flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 text-body font-medium tabular-nums text-fg transition-colors hover:border-line-strong data-[open]:border-accent-500'
+        : chipClass('set')}
+    >
+      {t => <><Clock aria-hidden className={header ? 'h-4 w-4 text-fg-faint' : undefined} />{t || <span className="font-normal text-fg-muted">No time</span>}</>}
+    </TimeInput>
   )
 }
 

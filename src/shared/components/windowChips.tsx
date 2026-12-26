@@ -8,8 +8,7 @@ import { todayStr, formatLocalDate } from '../utils/dateUtils'
 import { formatDate } from '../utils/dateFormat'
 
 // One-tap capture of a *reminder period* (never a deadline) as CONCRETE dates.
-// This is the whole capture story on a phone: DateInput has no calendar popup,
-// so typing a range costs 16 digit taps — a season chip costs one.
+// A range by hand is two date pickers; a season chip is one tap.
 //
 // Windows are Northern-hemisphere / Oslo. "This <season>" means the season we
 // are currently inside, otherwise the UPCOMING one — so tapping "This winter"
@@ -116,7 +115,7 @@ export function WindowChips({ value, onChange, className }: {
           <label className="field-label">
             From
             <DateInput
-              value={value.start ?? ''}
+              optional value={value.start ?? ''}
               onChange={v => onChange({ start: v || null, end: value.end, label: null })}
               aria-label="Period start"
               className="input mt-1 block w-full max-w-[9rem]"
@@ -125,7 +124,7 @@ export function WindowChips({ value, onChange, className }: {
           <label className="field-label">
             To
             <DateInput
-              value={value.end ?? ''}
+              optional value={value.end ?? ''}
               onChange={v => onChange({ start: value.start, end: v || null, label: null })}
               aria-label="Period end"
               className="input mt-1 block w-full max-w-[9rem]"

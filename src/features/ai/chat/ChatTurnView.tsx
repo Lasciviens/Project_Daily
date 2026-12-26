@@ -156,7 +156,7 @@ function ProposalCard({ card, onDecide, onUndo }: { card: ChatCard; onDecide: De
       {waiting && args && editable ? (
         <div className="mt-1 flex flex-col gap-1.5">
           <input value={shownTitle} onChange={e => setTitle(e.target.value.slice(0, card.tool === 'add_task' ? 200 : 120))} aria-label="Title" className="input" />
-          <DateInput compact value={shownDate} onChange={setDate} aria-label={card.tool === 'add_task' ? 'Due date' : 'Date'} placeholder={card.tool === 'add_task' ? 'No due date' : undefined} />
+          <DateInput optional={card.tool === 'add_task'} value={shownDate} onChange={setDate} aria-label={card.tool === 'add_task' ? 'Due date' : 'Date'} placeholder={card.tool === 'add_task' ? 'No due date' : undefined} />
         </div>
       ) : null}
       {args ? (

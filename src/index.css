@@ -569,6 +569,17 @@
   }
   /* A panel to read in (the bell's list, a calendar, a hint): only a breath of what lies behind it. */
   .glass-text { background-color: rgb(var(--glass-text)); }
+  /* Where a date or a time is picked (DatePopover): the glass panel, and the arrow from it to its field. */
+  .date-panel, .date-tip { backdrop-filter: blur(28px) saturate(180%); background-color: rgb(var(--glass-menu)); }
+  .date-panel {
+    @apply rounded-sheet px-3 pb-2.5 pt-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain;
+    box-shadow: var(--shadow-menu), inset 0 1px 0 rgb(var(--glass-shine)), inset 0 0 0 0.5px rgb(var(--glass-rim));
+  }
+  .date-tip {
+    position: absolute; top: 0; width: 46px; height: 12px; transform: translateX(-50%);
+    clip-path: path('M0 12 C11 12 15 1.5 20.5 0.6 C22 0 24 0 25.5 0.6 C31 1.5 35 12 46 12 Z');
+  }
+  .date-tip.is-over { top: auto; bottom: 0; transform: translateX(-50%) scaleY(-1); }
   .menu-item {
     @apply flex w-full items-center gap-2.5 min-h-[40px] px-3 rounded-row text-body font-medium text-fg-2
            text-left cursor-pointer [@media(pointer:coarse)]:min-h-[44px];

@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, KeyboardEvent } from 'react'
-import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { CalendarDays } from 'lucide-react'
 import { cx } from '../ui'
 import { formatDate } from '../utils/dateFormat'
-import { DateCalendar } from './DateCalendar'
+import { DatePopover } from './DatePopover'
 import {
   END, backspace, checkSlots, completeSlots, deleteForward, isEmptySlots, isSeparator, isoToSlots,
   pasteText, slotsFromText, slotsToText, typeDigit, typeSeparator,
@@ -30,8 +29,8 @@ interface Props {
   'aria-label'?: string
   /** Not editable (a save is running). */
   disabled?:   boolean
-  /** A row of 32 px fields: the calendar button is 32 px too (default 44). */
-  compact?:    boolean
+  /** May be empty: Reset empties it. Any other field goes back to the day it had. */
+  optional?:   boolean
   /** Takes the focus as it mounts (a fact's editor opened from a list). */
   autoFocus?:  boolean
 }
@@ -51,7 +50,7 @@ function problem(check: SlotsCheck, min?: string, max?: string): string | undefi
  * pasted. The value changes once the date is whole, real and inside min–max;
  * anything else shows red and is not saved.
  */
-export function DateInput({ value, onChange, className, placeholder, min, max, 'aria-label': ariaLabel, disabled, compact, autoFocus }: Props) {
+export function DateInput({ value, onChange, className, placeholder, min, max, 'aria-label': ariaLabel, disabled, optional, autoFocus }: Props) {
   const coarse = useCoarsePointer()
   const inputRef = useRef<HTMLInputElement>(null)
   const caretRef = useRef<number | null>(null)
@@ -163,67 +162,55 @@ export function DateInput({ value, onChange, className, placeholder, min, max, '
     finish()
   }
 
-  // Touch screens: the field itself opens the calendar (no keyboard, so no
-  // caret drawn at the sheet's pre-animation position — a real iOS bug).
-  // Mouse/keyboard: type the date, or open the calendar from the icon.
+  // Touch screens: the field itself opens the calendar (no keyboard, so no caret drawn at the sheet's pre-animation
+  // position — a real iOS bug). Mouse and keyboard: type the date, or open the calendar from its icon.
   const full = /(^|\s)w-full(\s|$)/.test(className ?? '')
-  const panel = (close: () => void) => (
-    <PopoverPanel anchor="bottom start" modal={false}
-      className="z-toast glass glass-text rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
-      <DateCalendar value={value} min={min} max={max} onPick={iso => { setSlots(isoToSlots(iso)); onChange(iso); close() }} />
-    </PopoverPanel>
-  )
+  const field = cx(/(^|\s)input/.test(className ?? '') ? className : cx('input', className), 'items-center gap-2 text-left tabular-nums', full ? 'flex w-full' : 'inline-flex min-w-fit')
+  const pick = ({ date }: { date: string }) => { setSlots(isoToSlots(date)); onChange(date) }
+  const picker = { value: { date: value, time: '' }, onChange: pick, min, max, optional, disabled }
 
   if (coarse) {
     return (
-      <Popover className={cx('relative', full ? 'block w-full' : 'inline-block')}>
-        {({ close }) => (
+      <DatePopover {...picker} label={ariaLabel ?? 'Pick a date'} className={cx('relative', full ? 'block w-full' : 'inline-block')}
+        buttonClassName={cx(field, 'data-[open]:border-accent-500')}>
+        {({ date }) => (
           <>
-            <PopoverButton aria-label={ariaLabel ?? 'Pick a date'} disabled={disabled}
-              className={cx(className, 'inline-flex items-center justify-between gap-2 text-left tabular-nums', full && 'w-full')}>
-              <span className={shown ? undefined : 'text-fg-faint'}>{shown || (placeholder ?? 'DD.MM.YYYY')}</span>
-              <CalendarDays className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
-            </PopoverButton>
-            {panel(close)}
+            <CalendarDays className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
+            <span className={date || shown ? undefined : 'text-fg-faint'}>{date ? formatDate(date) : shown || (placeholder ?? 'DD.MM.YYYY')}</span>
           </>
         )}
-      </Popover>
+      </DatePopover>
     )
   }
 
   return (
-    <Popover className={cx('relative items-center gap-1', full ? 'flex w-full' : 'inline-flex')}>
-      {({ close }) => (
-        <>
-          <input
-            ref={inputRef}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus={autoFocus}
-            spellCheck={false}
-            value={shown}
-            onKeyDown={handleKeyDown}
-            onChange={handleChange}
-            onPaste={handlePaste}
-            onCut={handleCut}
-            onDrop={handleDrop}
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            placeholder={placeholder ?? 'DD.MM.YYYY'}
-            aria-label={ariaLabel}
-            disabled={disabled}
-            aria-invalid={invalid || undefined}
-            title={invalid ? problem(check, min, max) : undefined}
-            className={cx(className, 'tabular-nums aria-[invalid=true]:border-danger', full && 'min-w-0 flex-1')}
-          />
-          <PopoverButton aria-label="Open calendar" disabled={disabled}
-            className={cx('flex w-9 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50', compact ? 'h-8' : 'h-11')}>
-            <CalendarDays className="h-4 w-4" aria-hidden />
-          </PopoverButton>
-          {panel(close)}
-        </>
-      )}
-    </Popover>
+    <DatePopover {...picker} label="Open calendar" className={cx(field, 'relative focus-within:border-accent-500 has-[[data-open]]:border-accent-500 has-[[aria-invalid=true]]:border-danger')}
+      buttonClassName="-my-2 -ml-1.5 grid h-8 w-7 shrink-0 place-items-center rounded-control text-fg-muted hover:text-fg disabled:opacity-50"
+      after={(
+        <input
+          ref={inputRef}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          autoFocus={autoFocus}
+          spellCheck={false}
+          value={shown}
+          onKeyDown={handleKeyDown}
+          onChange={handleChange}
+          onPaste={handlePaste}
+          onCut={handleCut}
+          onDrop={handleDrop}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          placeholder={placeholder ?? 'DD.MM.YYYY'}
+          aria-label={ariaLabel}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          title={invalid ? problem(check, min, max) : undefined}
+          className="w-[6.2em] min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-fg-faint"
+        />
+      )}>
+      {() => <CalendarDays className="h-4 w-4" aria-hidden />}
+    </DatePopover>
   )
 }

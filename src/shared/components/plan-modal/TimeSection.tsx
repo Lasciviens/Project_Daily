@@ -14,13 +14,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from 'react'
-import { DateCalendar } from '../DateCalendar'
 import { RecurrenceField } from './fields'
 import { AllDayBand, DayTimeline } from './DayTimeline'
 import { EndRepeatRows } from './EndRepeatRows'
-import { TimeWheel } from './TimeWheel'
 import { FieldMark } from './FieldMark'
-import { LINE, NoteRow, Panel, Pill, Row, SelectRow, ToggleRow } from './ItemRows'
+import { DatePill, LINE, NoteRow, Pill, Row, SelectRow, ToggleRow } from './ItemRows'
 import { cx, Truncate } from '../../ui'
 import { chipClass } from './fieldStyles'
 import { sectionForItem } from '../../../features/items/sheetRules'
@@ -41,9 +39,7 @@ import type { PlanModalConfig, RecurrenceMode } from './planModal.types'
 /** The kinds whose days (or Custom's rule) are set under the Repeat row; the others say it all in the row. */
 const REPEAT_EDITED: ReadonlySet<RecurrenceMode> = new Set(['weekly', 'monthly', 'custom'])
 
-export type PanelKey =
-  | 'sDate' | 'sTime' | 'eDate' | 'eTime' | 'deadline' | 'dTime' | 'window'
-  | 'repeatEnd' | 'link' | 'waiting' | 'parent'
+export type PanelKey = 'link' | 'waiting' | 'parent'
 
 const SECTION_LABEL = { inbox: 'Inbox', today: 'Today', backlog: 'Backlog' } as const
 
@@ -67,13 +63,11 @@ function zoneChoices(zone: string | null, savedZone: string | null | undefined) 
 }
 
 export function TimeSection({
-  form, patch, open, toggle, today, nextTime, config, occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates,
+  form, patch, today, nextTime, config, occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates,
   target, goes, own, endIssue, savedSection,
 }: {
   form: PlanForm
   patch: (p: Partial<PlanForm>) => void
-  open: PanelKey | null
-  toggle: (k: PanelKey | null) => void
   today: string
   nextTime: string
   config?: PlanModalConfig
@@ -116,6 +110,16 @@ export function TimeSection({
   const [heldDay, setHeldDay] = useState<Pick<PlanForm, 'date' | 'time' | 'duration' | 'googlePick'> | null>(null)
   const [heldTime, setHeldTime] = useState<Pick<PlanForm, 'duration' | 'alerts' | 'calendarTouched'> & { time: string } | null>(null)
 
+  // Starts and Ends follow every pick at once: the timeline under them shows where it lands.
+  const pickStart = (v: { date: string; time: string }) =>
+    patch({ ...(v.date !== date ? { ...withDate(v.date), ...withSpanStart(form, v.date) } : {}), ...(form.time && v.time !== form.time ? { time: v.time } : {}), badEnd: null })
+  const ends = {
+    value: { date: end?.date ?? date, time: end?.time ?? '' }, min: date, max: addDaysIso(date, form.spans ? 366 : 1),
+    onChange: (v: { date: string; time: string }) => patch(withEnd(
+      { date, time: form.time, spans: form.spans }, v.time === end?.time ? v : endOnWheel(showDate ? v.date : date, form.time ?? v.time, v.time, showDate),
+    )),
+  }
+
   // "Never" for no repeat, as Apple says it; a saved repeat can't turn into a one-off here.
   const repeatChoices = (savedKind === 'repeat' ? RECURRING_EDIT_OPTIONS : RECURRENCE_OPTIONS).map(o => (o.value === 'none' ? { ...o, label: 'Never' } : o))
   const onRepeat = (p: Partial<PlanForm>) =>
@@ -126,7 +130,6 @@ export function TimeSection({
       {allowNoDate && (
         <ToggleRow label="Date" mark={timeMark} on={!!form.date} note={filedUnder}
           onChange={on => {
-            toggle(null)
             if (on) { patch(heldDay ?? { date: today }); return }
             setHeldDay({ date: form.date, time: form.time, duration: form.duration, googlePick: form.googlePick })
             // No day: no calendar either (Google Calendar needs a day) — the default takes over.
@@ -137,99 +140,59 @@ export function TimeSection({
         <>
           <ToggleRow label="All-day" mark={clockMark} on={!form.time}
             onChange={on => {
-              toggle(null)
-              if (on && form.time) setHeldTime({ time: form.time, duration: form.duration, alerts: form.alerts, calendarTouched: form.calendarTouched })
+                if (on && form.time) setHeldTime({ time: form.time, duration: form.duration, alerts: form.alerts, calendarTouched: form.calendarTouched })
               patch(!on && heldTime ? { ...heldTime, badEnd: null } : withAllDaySwitch(form, on, target, nextTime))
             }} />
 
           <Row label="Starts" mark={form.time ? clockMark : timeMark}>
             <span className="flex shrink-0 gap-1.5">
               {showDate && (
-                <Pill wide label={`Starts on ${displayDate(date)} — change the day`} open={open === 'sDate'} onClick={() => toggle('sDate')}>
-                  {displayDate(date)}
-                </Pill>
+                <DatePill wide live label={`Starts on ${displayDate(date)} — change the day`} parts={form.time ? 'both' : 'date'} value={{ date, time: form.time ?? '' }} onChange={pickStart}
+                  extra={allowNoDate ? () => <p className="text-meta text-fg-muted">Goes to {filedUnder}</p> : undefined}>
+                  {v => displayDate(v.date)}
+                </DatePill>
               )}
               {form.time && (
-                <Pill label={`Starts at ${form.time} — change the time`} open={open === 'sTime'} onClick={() => toggle('sTime')}>{form.time}</Pill>
+                <DatePill live label={`Starts at ${form.time} — change the time`} parts={showDate ? 'both' : 'time'} first="time" value={{ date, time: form.time }} onChange={pickStart}>{v => v.time}</DatePill>
               )}
             </span>
           </Row>
-          {open === 'sDate' && showDate && (
-            <Panel label="The day it starts">
-              <div className="flex flex-col items-center gap-1">
-                <DateCalendar compact value={date} onPick={d => { patch({ ...withDate(d), badEnd: null, ...withSpanStart(form, d) }); toggle(null) }} />
-                {allowNoDate && <p className="text-meta text-fg-muted">Goes to {filedUnder}</p>}
-              </div>
-            </Panel>
-          )}
-          {open === 'sTime' && form.time && (
-            <Panel label="The time it starts">
-              <TimeWheel label="Starts" value={form.time} onChange={time => patch({ time, badEnd: null })} />
-            </Panel>
-          )}
-
           {!form.time && form.spans && showDate && (
             // An all-day iPhone event over several days (220, D9): its last day (the start day = one day).
             <Row label="Ends" mark={timeMark}>
               <span className="flex shrink-0 gap-1.5">
-                <Pill wide label={`Ends on ${displayDate(form.endDate ?? date)} — change the last day`} open={open === 'eDate'} onClick={() => toggle('eDate')}>
-                  {displayDate(form.endDate ?? date)}
-                </Pill>
+                <DatePill wide live label={`Ends on ${displayDate(form.endDate ?? date)} — change the last day`} value={{ date: form.endDate ?? date, time: '' }}
+                  min={date} max={addDaysIso(date, 366)} onChange={v => patch(withSpanEnd(form, v.date))}>
+                  {v => displayDate(v.date)}
+                </DatePill>
               </span>
             </Row>
           )}
-          {open === 'eDate' && !form.time && form.spans && showDate && (
-            <Panel label="The last day">
-              <div className="flex justify-center">
-                <DateCalendar compact value={form.endDate ?? date} min={date} max={addDaysIso(date, 366)}
-                  onPick={d => { patch(withSpanEnd(form, d)); toggle(null) }} />
-              </div>
-            </Panel>
-          )}
-
           {form.time && (
             <Row label="Ends" mark={clockMark}>
               <span className="flex shrink-0 items-center gap-1.5">
                 {end ? (
                   <>
                     {showDate ? (
-                      <Pill wide label={`Ends on ${displayDate(end.date)} — change the day`} open={open === 'eDate'} onClick={() => toggle('eDate')}
-                        bad={!!form.badEnd && form.badEnd.date !== date}>
-                        {displayDate(end.date)}
-                      </Pill>
+                      <DatePill wide live label={`Ends on ${displayDate(end.date)} — change the day`} parts="both" {...ends} bad={!!form.badEnd && form.badEnd.date !== date}>
+                        {v => displayDate(v.date)}
+                      </DatePill>
                     ) : crosses && <span className="text-meta text-fg-muted">next day</span>}
-                    <Pill label={`Ends at ${end.time} — change the time`} open={open === 'eTime'} onClick={() => toggle('eTime')} bad={!!form.badEnd}>
-                      {end.time}
-                    </Pill>
+                    {/* No day shown (a saved weekly repeat): an end at or before the start is the next day. */}
+                    <DatePill live label={`Ends at ${end.time} — change the time`} parts={showDate ? 'both' : 'time'} first="time" {...ends} bad={!!form.badEnd}
+                      extra={close => (
+                        <button type="button" onClick={() => { patch({ duration: null, badEnd: null }); close() }} className={chipClass('remove')} title="No end — doesn't block time">No end</button>
+                      )}>
+                      {v => v.time}
+                    </DatePill>
                   </>
                 ) : (
-                  <Pill label="No end: it doesn't block time — add an end" onClick={() => { patch({ duration: 60 }); toggle('eTime') }}>None</Pill>
+                  <Pill label="No end: it doesn't block time — add an end" onClick={() => patch({ duration: 60 })}>None</Pill>
                 )}
               </span>
             </Row>
           )}
           {form.badEnd && <NoteRow tone="danger">{END_PROBLEM_TEXT[form.badEnd.problem]} — nothing is saved until it's fixed.</NoteRow>}
-          {open === 'eDate' && end && showDate && (
-            <Panel label="The day it ends">
-              <div className="flex justify-center">
-                <DateCalendar compact value={end.date} min={date} max={addDaysIso(date, form.spans ? 366 : 1)}
-                  onPick={d => { patch(withEnd(form, { date: d, time: end.time })); toggle(null) }} />
-              </div>
-            </Panel>
-          )}
-          {open === 'eTime' && end && (
-            <Panel label="The time it ends">
-              {/* No day shown (a saved weekly repeat): an end at or before the start is the next day. */}
-              <TimeWheel label="Ends" value={end.time}
-                onChange={time => patch(withEnd({ date, time: form.time, spans: form.spans }, endOnWheel(showDate ? end.date : date, form.time ?? time, time, showDate)))} />
-              <div className="flex justify-center">
-                <button type="button" onClick={() => { patch({ duration: null, badEnd: null }); toggle(null) }} className={chipClass('remove')} title="No end — doesn't block time">
-                  No end
-                </button>
-              </div>
-            </Panel>
-          )}
-
           {timelineDay && (
             <div className="relative before:absolute before:left-3.5 before:right-0 before:top-0 before:h-px before:bg-line">
               {form.time ? (
@@ -274,7 +237,7 @@ export function TimeSection({
                 <EndRepeatRows
                   form={form} end={form.repeatEnd} start={date} today={today} exceptDates={exceptDates} problem={endIssue}
                   onChange={repeatEnd => patch(withCalendarField(form, 'repeatEnd', repeatEnd))}
-                  mark={<FieldMark goes={goes('repeatEnd')} />} open={open} toggle={toggle}
+                  mark={<FieldMark goes={goes('repeatEnd')} />}
                 />
               )}
             </>

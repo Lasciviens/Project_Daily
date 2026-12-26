@@ -203,15 +203,36 @@ date-fns pattern with month names. Two exceptions: chart axis ticks may drop the
 (`formatDayMonth` → `15.09`), and Health's range bar (`healthDateLabels.numericSpanLabel`,
 `21.09 – 27.09`). A calendar's month heading (`September 2026`, `formatMonthYear`) names a month,
 not a date. Typed dates use `DateInput` (DD.MM.YYYY), not a native `<input type="date">` or `datetime-local` (a "when did you watch it" style picker asks for a day, never a time).
-On touch screens `DateInput` opens a month calendar (`DateCalendar`, no keyboard — typing made iOS
-draw the caret where the sheet was before it animated in); with a mouse you type into a fixed
-`__.__.____` mask (a key writes or clears one digit and nothing shifts; `07122026`, `071226`,
-`7.12.26`, `7-12-2026`, `7/12/26` and pasted dates are taken; a two-digit year is 20yy; an
-impossible or out-of-range date shows red and isn't saved — `dateMask.ts`, `verify-date-mask`) or
-open the calendar from its icon. The calendar's heading opens a year list (opened on the shown
-year; ↑/↓, Page Up/Down, Home/End) beside a Jan–Dec grid, in the same box: a year moves the view
-at once, a month goes back to the days, the arrows step a year meanwhile and Escape returns to the
-days — ten years back is three taps, not 120 (`dateCalendarMath.ts`, `verify-date-calendar`).
+**One date picker** (owner, 26.12.2026, with a picture: "Second attachment is showing how all date selection should look
+like. Go through all dates and do exact like this"). Every date and time is picked in `DatePanel`: the month's name with a
+› (it opens the years and months), ‹ › on the right, MON–SUN, the month's own days only, the picked day a filled circle in
+the text colour, today tinted in the accent, days that can't be picked dimmed; a **Time** row with a chip (it opens the
+wheel) where the value has a time; **Reset** and a round **✓**. `DatePopover` opens it on glass under its field, with a
+small arrow to it (above the field where there is no room). A pick shows in the field at once and is the value when the
+panel closes, by ✓ or a tap beside it; Esc leaves everything as it was. Reset empties a field that may be empty
+(`optional`) and puts any other back as it was. `live` (the item screen) makes every pick the value at once, because the
+timeline follows it. What to use:
+
+| For | Use |
+|---|---|
+| a day in a form | `DateInput` (its icon on the left; `optional` when it may be empty) |
+| a day and its time, one field | `DateTimeInput` (`TimeField.tsx`) |
+| a time alone | `TimeInput` (`TimeField.tsx`) |
+| stepping through days | `DateNav`: ‹ day ›, with `value` + `onPick` the day itself opens the picker |
+| a pill on the item screen | `DatePill` (`plan-modal/ItemRows.tsx`) |
+| a sheet that asks for nothing else | `DatePanel` in the sheet itself ("When did you watch it?") |
+| several days at once | `DateCalendar selected` (a repeat's own dates) |
+
+Never a calendar, a pair of hour and minute lists or a native date field of a screen's own (`verify-date-picker`). One exception:
+the Kobo's AutoWarmth times (`kobo/ListEditors.tsx`), because KOReader counts them from −1 (the day before) to 24 and to the minute,
+which the wheel (00–23, five minutes) can't say. With a
+mouse a `DateInput` is still typed, in a fixed `__.__.____` mask (a key writes or clears one digit and nothing shifts;
+`07122026`, `071226`, `7.12.26`, `7-12-2026`, `7/12/26` and pasted dates are taken; a two-digit year is 20yy; an impossible
+or out-of-range date shows red and isn't saved — `dateMask.ts`, `verify-date-mask`); on touch the whole field opens the
+picker (typing made iOS draw the caret where the sheet was before it animated in). The years list opens on the shown year
+(↑/↓, Page Up/Down, Home/End): a year moves the view at once, a month goes back to the days, the arrows step a year
+meanwhile and Escape returns to the days — ten years back is three taps, not 120 (`dateCalendarMath.ts`,
+`verify-date-calendar`).
 A chart's month bars may name the month ("January", no year when the year is already picked); a
 date never does.
 
@@ -343,7 +364,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Explain a term | `<InfoBubble label>` (`shared/components`) — the ⓘ popover; never a hand-rolled tooltip. `<HelpTip label>` is the "?" that also opens on hover |
 | Detail on demand (W5 peek) | `<HoverPeek trigger label? panelClassName>` (`shared/components`) — a button whose panel opens on hover with a mouse (and stays while the pointer moves into it), on tap, click or Enter; Esc or a press elsewhere closes. The panel renders only while open, through Headless UI's `Portal`. A value that opens one wears a dotted underline (Food's macro totals) |
 | Contain a render crash | `<ErrorBoundary label action>` around surfaces whose data shape isn't guaranteed |
-| Dates | `DateInput`, `DateNav` (prev / next / pick), `WindowChips` (season chips) in `shared/components` |
+| Dates and times | `DateInput`, `DateTimeInput`, `TimeInput`, `DateNav` (‹ day ›, tap the day to pick), `WindowChips` (season chips) in `shared/components`: the one date picker (§3) |
 | Scrolling strips | `.scroll-x` (no scrollbar on touch, a thin one with a mouse) / `.scroll-y` (thin), `.snap-x-mandatory` + `snap-start` children. A strip of cards or pictures is a `<PagedStrip noun>` (`shared/ui/ScrollPager.tsx`, imported by its path): round ‹ › over its edges on a mouse or trackpad, visible only while there is more that way (at an end still mounted, aria-disabled, so the focus stays) — a mouse without a sideways wheel can't swipe (owner, 24.11.2026). A chip or tab row may be `.scroll-x` (its thin bar shows with a mouse). Nothing hides its bar without the buttons (`verify-scroll-pager`) |
 | Swipe a row to act (217: the notification center's archive) | `useSwipeAction(onCommit)` (`shared/hooks/useSwipeAction.ts`) on the row: touch and pen only, left past a third of the row (at most 96px) arms it — the layer behind shows the action's icon and word, tinted with its tone (`tone-soft tone-text`) once armed —, letting go there slides the row out and runs it (at once with Reduce Motion); short of it the row springs back; the click that ends a swipe is swallowed. The same action is always a visible button on the row (mouse, keyboard). Different from `useSwipeToReveal` (a delete button revealed, then tapped) |
 | A list of server notices (the notification center) | `NotificationList` (`features/notifications`): tabs Unread n · Archive (`SegmentedControl size="sm" fit`), a `Type` field list (`FieldSelect`), Read all; rows grouped by day under a `text-micro uppercase` heading (Today, Yesterday, `DD.MM.YYYY`), each with its kind's icon in a 32px `rounded-control` tile with its tone (`tone-soft tone-text`), the title (up to two lines) and its time `HH:MM` beside it, the detail under it; a film's 32×48 poster takes the icon tile's place (hidden when it fails to load); labels that don't fit a phone become icons with their tip (`@container`). On the page the day groups sit under type headings (21.12.2026): a `.row` button with a chevron, the type in `text-ui font-semibold` and a `.count-badge`, ⚙ (`IconButton size="sm"`, `Settings2`) beside it, a hairline between types; the drop-down's rows start their detail line with the type (`font-medium text-fg-2`); a film or TV notice opens (chevron) into an inset tile under its row (`NoticeMediaPanel`: `bg-surface-2 rounded-row`, its parts side by side from 36rem of its own width) |
@@ -756,7 +777,8 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   fashioned. Apple has a good glass view and when you change it slides" · "Do that on every single one that use that on the
   pic". A see-through track with a pill of glass on the chosen one. A tap lifts the pill, it stretches on its way and lands; a
   finger on it lifts it, and it can be dragged to another place (sideways only: up and down still scrolls the page). The look
-  is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own.
+  is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own. One sets the
+  pill's two colours to the accent: Media's All | Shows | Movies, after the owner's picture (26.12.2026).
 - **Tabs slide.** The highlight of a `.seg-btn`, a `.pill-tab` in a `TabTrack` or the phone's tab bar is its `::before`, behind the words of the whole row, and it
   travels to the tab that was tapped (0.3 s). A tab row with a look of its own (the week strip, the meal plan's days) takes
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
@@ -987,7 +1009,7 @@ in a calendar. It is drawn as iOS Calendar draws its event screen and renders `M
   take the room, the labels); `TapRow` is a whole-row button with the value muted and a chevron that turns
   down while its editor is open; `ToggleRow` a label and a `Switch size="sm"`; `NoteRow` a line of
   explanation or a warn / danger line. Editors open **inside the group** under their row (`Panel`, which
-  scrolls itself into view), one at a time: a month (`DateCalendar compact`), a time wheel.
+  scrolls itself into view), one at a time; a date or a time is a `DatePill`, which opens the one date picker.
   A row whose value is one of a list is a `SelectRow` (⇕ after the value): the whole row opens **the shared
   field list** under it (`FieldSelect`, below) — Category, Travel Time, Alert, Second Alert, Calendar, List,
   Time Zone, Repeat (the days, Custom and the next dates under it only for Weekly, Monthly and Custom), End
@@ -1052,15 +1074,13 @@ in a calendar. It is drawn as iOS Calendar draws its event screen and renders `M
 **Compact sheet pieces** (`plan-modal/fieldStyles.ts`, `fields.tsx`, `ItemFacts.tsx`), for a short form
 that isn't the item screen (the supplements' schedule sheet, Food's amount and meal rows): every chip,
 choice and text button from `fieldStyles.ts` has one height (32px on every pointer), `rounded-full` and
-14px icons. `chipClass('set')` holds a value (a soft fill) and opens its editor in a Headless UI `Popover`
-(`CHIP_PANEL_CLASS`: above the sheet on `z-toast`); `chipClass('add')` offers one (a hairline outline);
+14px icons. `chipClass('set')` holds a value (a soft fill) and opens its editor (a time: the date picker, `TimeInput`); `chipClass('add')` offers one (a hairline outline);
 `chipClass('value' | 'quiet' | 'remove')` are text buttons (a value with a `Menu`, "+ Notes", "No time").
 A choice that must stay a native select (Repeat, `.claude/rules/planning.md`) is drawn as a chip
 (`ChipSelect`): the select lies invisible over it, so a phone opens its own picker and the chip keeps the
 chip's text size (a visible select is 16px on touch); a chip is as wide as its choice. Opened optional rows
 are `FactRow`s (a short label beside a small `.input-sm` field), offered by `AddFact` ("+ Notes") — never a
-row of empty pills, never a dashed box. Pickers: `choiceClass(active, …, 'sm')`, `Time24Field size="sm"`,
-`DateCalendar compact`.
+row of empty pills, never a dashed box. Pickers: `choiceClass(active, …, 'sm')`; dates and times: §3's one date picker.
 
 **Headless UI pieces** (`@headlessui/react` v2) — never hand-made open/close state for these. They
 handle click-outside, Escape, focus trap, portal rendering and ARIA; anything portalled uses token

@@ -12,8 +12,9 @@ import {
 } from '../api/tmdbApi'
 
 import { yearInWords } from '../searchYear'
+import { typesOf } from '../typePick'
 import { seasonQuery } from './seasonQuery'
-import type { TMDBSearchMovie, TMDBSearchTV } from '../types'
+import type { TMDBSearchMovie, TMDBSearchTV, TypePick } from '../types'
 
 const key = qk.media.tmdbQuery
 
@@ -47,8 +48,10 @@ export function useSearchTitles(type: 'movie' | 'tv', query: string) {
 }
 
 /** How many titles TMDB found for these words, when that is known already: never a read of its own. */
-export function useKnownSearchTotal(type: 'movie' | 'tv', query: string): number | null {
-  return useQueryClient().getQueryData<InfiniteData<{ total: number }>>(key('search', type, query.trim()))?.pages[0]?.total ?? null
+export function useKnownSearchTotal(pick: TypePick, query: string): number | null {
+  const qc = useQueryClient()
+  const known = typesOf(pick).map(type => qc.getQueryData<InfiniteData<{ total: number }>>(key('search', type, query.trim()))?.pages[0]?.total)
+  return known.reduce<number | null>((sum, n) => (sum == null || n == null ? null : sum + n), 0)
 }
 
 // Discovery lists are cached for a day — refreshed only by an explicit tap.

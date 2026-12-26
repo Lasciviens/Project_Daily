@@ -103,7 +103,7 @@ export function DoneOnRow({ taskId, today, mark }: { taskId: string; today: stri
   const { min, max } = doneOnBounds(task, today)
   return (
     <Row label="Done on" mark={mark}>
-      <DateInput compact value={day} min={min} max={max} disabled={act.busy} aria-label="Done on"
+      <DateInput value={day} min={min} max={max} disabled={act.busy} aria-label="Done on"
         onChange={next => { if (next) void act.setDoneOn(task, next) }} className="input-bare w-28 text-right text-lead" />
     </Row>
   )

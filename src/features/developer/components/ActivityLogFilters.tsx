@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { RefreshCw, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
 import { Button, IconButton } from '../../../shared/ui'
-import { DateInput } from '../../../shared/components/DateInput'
+import { DateTimeInput } from '../../../shared/components/TimeField'
 import { haptic } from '../../../shared/utils/haptics'
-import { TimeChip } from '../../supplements/components/TimeChip'
 import { friendlyTable } from './activityLogMeta'
 import { Select } from '../../../shared/components/Select'
 
@@ -24,10 +23,7 @@ function WindowEnd({ label, value, startTime, onChange }: {
 }) {
   const [day, time = startTime] = value.split('T')
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <DateInput value={day} onChange={d => onChange(d ? `${d}T${time}` : '')} aria-label={label} className="input w-[10rem] tabular-nums" />
-      {day && <TimeChip label={`${label} time`} value={time} onChange={t => onChange(`${day}T${t}`)} />}
-    </span>
+    <DateTimeInput optional label={label} date={day} time={time} onChange={(d, t) => onChange(d ? `${d}T${t}` : '')} className="input w-[13rem]" />
   )
 }
 

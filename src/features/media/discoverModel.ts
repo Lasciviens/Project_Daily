@@ -204,7 +204,7 @@ export function sameFilters(a: DiscoverFilters, b: DiscoverFilters): boolean {
 }
 
 /** Filters a tab ignores, to say so instead of silently doing nothing. */
-export function ignoredFilters(tab: DiscoverTab, f: DiscoverFilters): string[] {
+export function ignoredFilters(tab: DiscoverTab, f: Pick<DiscoverFilters, 'fromYear' | 'minRating' | 'minVotes' | 'sort'>): string[] {
   const out: string[] = []
   if (tab === 'upcoming') {
     if (f.fromYear != null) out.push('year')

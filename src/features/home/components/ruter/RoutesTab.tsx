@@ -14,13 +14,12 @@ import { fmtLastUpdated, fmtTime, stopChipLine } from './transitUtils'
 import { firstRideCall, groupTripsByRoute, tripKey, tripStep } from './tripRoutes'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { toast } from '../../../../app/store'
-import { DateInput } from '../../../../shared/components/DateInput'
+import { DateTimeInput, TimeInput } from '../../../../shared/components/TimeField'
 import { todayStr as todayString } from '../../../../shared/utils/dateUtils'
 import { findPlace } from '../../transitPlaces'
 import { PlaceButtons } from './PlaceButtons'
 import { WorkTripButton } from './WorkTripButton'
 import { workDirectionOf } from '../../workTrip'
-import { Select } from '../../../../shared/components/Select'
 
 interface RoutesTabProps {
   /** False while the surrounding widget/sheet is closed: no fetching then. */
@@ -101,17 +100,6 @@ function nowTimeString(): string {
   const rounded = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), mins)
   return `${String(rounded.getHours()).padStart(2, '0')}:${String(rounded.getMinutes()).padStart(2, '0')}`
 }
-
-function timeSlots(): string[] {
-  const slots: string[] = []
-  for (let h = 0; h < 24; h++) {
-    for (const m of [0, 15, 30, 45]) {
-      slots.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
-    }
-  }
-  return slots
-}
-const TIME_SLOTS = timeSlots()
 
 function offsetISO(now: number, offsetMins: number): string {
   return new Date(now + offsetMins * 60_000).toISOString()
@@ -616,10 +604,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
 
               {draftWhen === 'arriveBy' && (
                 <div className="space-y-1">
-                  <Select aria-label="Arrive by" value={draftTime} onChange={e => setDraftTime(e.target.value)}
-                    className="select w-full">
-                    {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
-                  </Select>
+                  <TimeInput label="Arrive by" value={draftTime} onChange={setDraftTime} className="input w-full" />
                   <p className="text-micro text-fg-muted">Arrive by this time today</p>
                 </div>
               )}
@@ -636,14 +621,8 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                       </button>
                     ))}
                   </div>
-                  <div className="flex gap-2">
-                    <DateInput value={draftDate} onChange={setDraftDate} min={todayString()}
-                      className="input min-w-0 flex-1" />
-                    <Select value={draftTime} onChange={e => setDraftTime(e.target.value)} aria-label="Time"
-                      className="select min-w-0 flex-1">
-                      {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
-                    </Select>
-                  </div>
+                  <DateTimeInput label={draftMode === 'departAt' ? 'Leave at' : 'Arrive by'} date={draftDate} time={draftTime} min={todayString()} className="input w-full"
+                    onChange={(d, t) => { setDraftDate(d); setDraftTime(t) }} />
                 </div>
               )}
             </div>

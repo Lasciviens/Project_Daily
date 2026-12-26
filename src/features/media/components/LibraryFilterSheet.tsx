@@ -2,13 +2,13 @@ import { useMemo, type ReactNode } from 'react'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
 import { FilterChips, FilterSheet } from '../../../shared/components/FilterSheet'
 import { Skeleton } from '../../../shared/ui'
-import type { useWatchServices } from '../hooks/useWatchServices'
+import type { useLibraryServices } from '../hooks/useWatchServices'
 import { filterGroups, type FilterGroup } from '../libraryFilterGroups'
 import { filterCount, uncheckedCount } from '../libraryFilters'
 import type { LibraryItem } from '../libraryModel'
 import type { FilterKind, LibraryFilters } from '../libraryPlace'
 
-type Watch = ReturnType<typeof useWatchServices>
+type Watch = ReturnType<typeof useLibraryServices>
 
 const Again = ({ what, onClick }: { what: string; onClick: () => void }) => (
   <span>{what} <button type="button" onClick={onClick} className="min-h-[32px] font-semibold text-accent-600">Try again</button></span>
@@ -44,7 +44,7 @@ export function LibraryFilterSheet({ items, filters, shown, watch, onToggle, onR
       {groups.map(g => {
         const chips = { picked: filters[g.kind], onToggle: (v: string) => onToggle(g.kind, v) }
         if (g.kind === 'watch') return <WatchGroup key={g.kind} group={g} {...chips} watch={watch} unchecked={watch.byId ? uncheckedCount(items, filters) : 0} />
-        return g.choices.length > 0 && <FilterChips key={g.kind} label={g.label} options={g.choices} {...chips} />
+        return g.choices.length > 0 && <FilterChips key={g.label} label={g.label} options={g.choices} {...chips} />
       })}
     </FilterSheet>
   )

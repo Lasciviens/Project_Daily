@@ -19,6 +19,9 @@
  *   Run:  node scripts/verify-wish-windows.cjs
  */
 require('sucrase/register')
+// The date field beside the chips brings the whole app's client with it; the window math doesn't use it.
+const Module = require('module'), load = Module._load
+Module._load = function (request, ...rest) { return request === './DateInput' ? {} : load.call(this, request, ...rest) }
 
 const { seasonWindows, windowRangeLabel } = require('../src/shared/components/windowChips')
 const { resolveWishWindow, wishPeriodLabel } = require('../src/features/wishes/wishRules')

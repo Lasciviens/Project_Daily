@@ -3,8 +3,7 @@ import { AlarmClock, Check, SkipForward } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, MetaLine, SkeletonText, Truncate } from '../../../shared/ui'
-import { Time24Field } from '../../../shared/components/plan-modal/fields'
-import { shiftTime } from '../../../shared/components/plan-modal/planModal.config'
+import { TimeInput } from '../../../shared/components/TimeField'
 import { formatTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { useDosesSaving, useSkipDose, useSnoozeDose, useSupplementDoses, useTakeDoses } from '../hooks/useSupplements'
 import { doseWhen, minutesOf, type Dose, type LocalNow } from '../supplementDoses'
@@ -60,7 +59,7 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
           <div className="flex flex-col gap-1.5 group-box rounded-control p-2.5">
             <span className="text-meta text-fg-muted">Taken earlier</span>
             <div className="flex flex-wrap items-center gap-2">
-              <Time24Field size="sm" value={at} onChange={setAt} onShift={d => setAt(shiftTime(at, d))} />
+              <TimeInput label="Taken at" className="input input-sm" value={at} onChange={setAt} />
               <Button size="sm" disabled={today && minutesOf(at) > now.minutes} onClick={() => { onClose(); take.mutate({ doses: [dose], at }) }}>
                 Taken at {at}
               </Button>

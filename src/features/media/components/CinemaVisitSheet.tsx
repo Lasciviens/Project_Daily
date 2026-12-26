@@ -71,7 +71,7 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
       <div className="grid grid-cols-2 gap-3">
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Date</span>
-          <DateInput value={date} onChange={setDate} max={todayStr()} aria-label="Date of the visit" className="input" />
+          <DateInput optional value={date} onChange={setDate} max={todayStr()} aria-label="Date of the visit" className="input" />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Cinema</span>
