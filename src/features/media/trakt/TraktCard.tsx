@@ -6,6 +6,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { toast } from '../../../app/store'
 import { ConnectionCard, type Status } from '../../developer/components/ConnectionCard'
 import { takePendingTrakt } from './traktCallback'
+import { entityModal } from '../../../shared/modals'
 import { useDisconnectTrakt, useFinishTraktConnect, useStartTraktConnect, useSyncTrakt, useTraktStatus } from './useTrakt'
 import { TraktMatchList } from './TraktMatchList'
 import { TraktPreviewSheet } from './TraktPreviewSheet'
@@ -35,6 +36,12 @@ export function TraktCard() {
     else finish.mutate(pending.code)
   }, [finish])
 
+  const askDisconnect = async () => {
+    if (await entityModal.confirm({
+      title: 'Disconnect Trakt?', message: 'Your library here and your history on Trakt both stay; they stop syncing until you connect again.',
+      confirmLabel: 'Disconnect', destructive: true,
+    })) disconnect.mutate()
+  }
   const s = status.data
   const state: Status = status.isLoading || finish.isPending ? 'unknown' : s?.connected ? 'connected' : 'disconnected'
   const heldBack = s?.lastResult?.heldBack ?? 0
@@ -90,7 +97,7 @@ export function TraktCard() {
                 )}
                 <Button variant={s.needsReconnect ? 'secondary' : 'primary'} onClick={() => sync.mutate({ full: true })} loading={sync.isPending} disabled={s.syncing}>Sync now</Button>
                 <Button variant="secondary" onClick={() => setPreviewOpen(true)}>Preview import</Button>
-                <Button variant="secondary" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>Disconnect</Button>
+                <Button variant="secondary" onClick={() => { void askDisconnect() }} disabled={disconnect.isPending}>Disconnect</Button>
               </>
             ) : (
               <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending || status.isLoading || finish.isPending}>Connect Trakt</Button>

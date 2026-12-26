@@ -33,7 +33,7 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
                   </p>
                 </div>
                 {d.status === 'queued' && (
-                  <TakeOffButton label={`Cancel ${displayTitle(d)}`} onClick={() => void confirmDelete({ title: `Take “${displayTitle(d)}” out of the Kobo inbox?`, message: 'The file is deleted before the Kobo fetches it.', confirmLabel: 'Take out', remove: () => cancel.mutateAsync(d), done: 'Removed from the Kobo inbox' })} />
+                  <TakeOffButton label={`Cancel ${displayTitle(d)}`} onClick={() => void confirmDelete({ title: `Remove “${displayTitle(d)}” from the Kobo inbox?`, message: 'The file is deleted before the Kobo fetches it.', confirmLabel: 'Remove', remove: () => cancel.mutateAsync(d), done: 'Removed from the Kobo inbox' })} />
                 )}
                 {done && (
                   <TakeOffButton label={`Remove ${displayTitle(d)} from the list`} onClick={() => void confirmDelete({ title: `Remove “${displayTitle(d)}” from the list?`, confirmLabel: 'Remove', remove: () => remove.mutateAsync(d.id), done: 'Removed from the list' })} />

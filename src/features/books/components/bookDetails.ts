@@ -16,12 +16,13 @@ const whole = (v: string, min: number, max: number): number | null => {
   return v.trim() && Number.isInteger(n) && n >= min && n <= max ? n : null
 }
 
-/** Why a typed year or page count cannot be saved, or null. */
-export function detailsProblem(d: DetailsDraft): string | null {
-  if (d.published_year.trim() && whole(d.published_year, 1000, 2100) === null) return 'Year must be a whole year, like 2019.'
-  if (d.page_count.trim() && whole(d.page_count, 1, 100000) === null) return 'Pages must be a whole number.'
+/** The field whose typed value cannot be saved, or null. */
+export function detailsBad(d: DetailsDraft): 'published_year' | 'page_count' | null {
+  if (d.published_year.trim() && whole(d.published_year, 1000, 2100) === null) return 'published_year'
+  if (d.page_count.trim() && whole(d.page_count, 1, 100000) === null) return 'page_count'
   return null
 }
+export const DETAILS_PROBLEM = { published_year: 'Year must be a whole year, like 2019', page_count: 'Pages must be a whole number' }
 
 /**
  * The details as a patch (empty = cleared). The description is sent only when
@@ -40,3 +41,8 @@ export function detailsPatch(d: DetailsDraft, original: DetailsDraft): BookPatch
   else { const p = whole(d.page_count, 1, 100000); if (p !== null) patch.page_count = p }
   return patch
 }
+
+/** A cover picked in the popup and not saved yet: a picture from the device, or a typed link. */
+export type NewCover = { file: File; preview: string } | { link: string }
+export const isCoverLink = (url: string) => /^https:\/\/\S+$/i.test(url.trim())
+export const coverLinkBad = (c: NewCover | null) => !!c && 'link' in c && !!c.link.trim() && !isCoverLink(c.link)

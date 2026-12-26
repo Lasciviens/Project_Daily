@@ -30,3 +30,6 @@ export function wishPeriodLabel(
 ): string | null {
   return w.period_label ?? windowRangeLabel(w.period_start, w.period_end)
 }
+
+/** A typed link that is not a web address (one stored before this rule may stay). */
+export const linkBad = (url: string, stored: string | null) => !!url.trim() && url.trim() !== (stored ?? '') && !/^https?:\/\/\S+$/i.test(url.trim())

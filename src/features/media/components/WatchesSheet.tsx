@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MenuItem, MenuItems } from '@headlessui/react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
@@ -31,14 +31,22 @@ function WatchDateEditor({ start, target, saveLabel, onSave, onCancel }: {
   const [day, setDay] = useState(known ? localDay(known) : todayStr())
   const [unknown, setUnknown] = useState(!!start && !known)
   const valid = unknown || day.length === 10
+  const save = () => { if (valid) onSave(unknown ? (target === 'movie' ? null : EPOCH) : middayIso(day)) }
+  const last = useRef(save)
+  useEffect(() => { last.current = save })
+  // Enter saves the row, Escape closes only it. A date is written out by the field's own Enter first; a wrong one waits.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const field = e.target as HTMLElement
+    if (e.key === 'Escape') { e.preventDefault(); onCancel() }
+    else if (e.key === 'Enter' && field.tagName === 'INPUT') { e.preventDefault(); setTimeout(() => { if (field.getAttribute('aria-invalid') !== 'true') last.current() }) }
+  }
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-row bg-surface-2 px-2 py-1">
+    <div data-own-enter="" onKeyDown={onKeyDown} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-row bg-surface-2 px-2 py-1">
       {!unknown && <DateInput value={day} max={todayStr()} onChange={setDay} aria-label="Watched on" className="input w-[8rem] tabular-nums" />}
       <SwitchLine dense on={unknown} onChange={setUnknown} label="Unknown" tip="Unknown date — watched, but not when" className="whitespace-nowrap" />
       <span className="ml-auto flex items-center gap-1">
         <IconButton label="Cancel" onClick={onCancel}><X /></IconButton>
-        <Button size="sm" variant="primary" icon={<Check />} disabled={!valid} aria-label={saveLabel} title={saveLabel} className="px-2.5"
-          onClick={() => onSave(unknown ? (target === 'movie' ? null : EPOCH) : middayIso(day))} />
+        <Button size="sm" variant="primary" icon={<Check />} disabled={!valid} aria-label={saveLabel} title={saveLabel} className="px-2.5" onClick={save} />
       </span>
     </div>
   )
@@ -102,6 +110,7 @@ export function WatchesSheet({ title, target, watches, editable, traktWaits = fa
               <RowMenu label={`More for watch ${i + 1}`} className="-mr-1 shrink-0">{() => (
                 <MenuItems anchor="bottom end" className="menu w-44 [--anchor-gap:4px]">
                   <MenuItem disabled={busy}><button type="button" onClick={() => setEditing(w.id)} className="menu-item data-[disabled]:opacity-40"><Pencil aria-hidden className="h-4 w-4" />Change date</button></MenuItem>
+                  <div className="menu-sep" />
                   <MenuItem disabled={busy}><button type="button" onClick={() => { void onRemove(w) }} className="menu-item is-danger data-[disabled]:opacity-40"><Trash2 aria-hidden className="h-4 w-4" />Delete</button></MenuItem>
                 </MenuItems>
               )}</RowMenu>

@@ -87,7 +87,7 @@ function Body({ p }: { p: TraktPreview }) {
         <Row tone="warn" label="Dropped here, not on Trakt (sent)" count={p.dropped.push.length} items={p.dropped.push} />
       </Section>
       <Section title="Also coming over">
-        <Row tone="success" label="Favorites (marked on titles in your library; yours sent to Trakt)" count={p.favorites.matched} />
+        <Row tone="success" label="Favourites (marked on titles in your library; yours sent to Trakt)" count={p.favorites.matched} />
         <Row tone="success" label="Half-watched, not in your library (added as Watching)" count={p.playback.watching.length} items={p.playback.watching} />
         <Row tone="neutral" label="Half-watched, nothing to add (shown live in Continue watching)" count={p.playback.live} />
         <Row tone="danger" label="No TMDB match — picked by hand later" count={p.unmatched.length} items={p.unmatched} />

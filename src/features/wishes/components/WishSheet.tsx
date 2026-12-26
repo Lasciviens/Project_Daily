@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter } from '../../../shared/ui'
-import { useUpdateWish } from '../hooks/useWishes'
+import { useDeleteWish, useUpdateWish } from '../hooks/useWishes'
+import { linkBad } from '../wishRules'
 import { WishForm, type WishDraft } from './WishForm'
 import type { WishItem } from '../types'
 
@@ -26,11 +27,18 @@ function draftOf(w: WishItem): WishDraft {
 // never overwrite what is being typed.
 export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const update = useUpdateWish()
+  const remove = useDeleteWish()
   const [draft, setDraft] = useState<WishDraft>(() => draftOf(wish))
+  const dirty = useDirty(draft)
+  const busy = update.isPending || remove.busy
+  const close = useGuardedClose(dirty && !busy, onClose)
+  const missing = !draft.title.trim() ? 'title' : linkBad(draft.url, wish.url) ? 'url' : null
+  const problem = useFormProblem(missing === 'title' ? 'Give it a name' : missing ? 'Use a link that starts with https://' : null)
 
   function save() {
+    if (!problem.check()) return
+    if (!dirty) { onClose(); return }
     const title = draft.title.trim()
-    if (!title) return
     update.mutate(
       {
         id: wish.id,
@@ -52,19 +60,25 @@ export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => vo
     )
   }
 
+  async function del() {
+    const result = await remove.run([wish.id], { title: `Delete “${wish.title}”?`, done: 'Wish deleted' })
+    if (result === 'deleted' || result === 'gone') onClose()
+  }
+
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={save}
       title="Edit wish"
       size="md"
-      dismissible={!update.isPending}
+      dismissible={!busy}
       footer={
-        <FormFooter onCancel={onClose} busy={update.isPending}>
-          <Button variant="primary" onClick={save} loading={update.isPending} disabled={!draft.title.trim()}>Save</Button>
+        <FormFooter onCancel={close} onDelete={() => { void del() }} busy={busy} problem={problem.shown}>
+          <Button variant="primary" onClick={save} loading={update.isPending}>Save</Button>
         </FormFooter>
       }
     >
-      <WishForm draft={draft} onChange={patch => setDraft(d => ({ ...d, ...patch }))} />
+      <WishForm draft={draft} onChange={patch => setDraft(d => ({ ...d, ...patch }))} missing={problem.shown ? missing : null} />
     </ModalShell>
   )
 }

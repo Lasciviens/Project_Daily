@@ -45,7 +45,7 @@ export function TraktListPanel({ listId, onOpen }: { listId: number; onOpen: Ope
           <button type="button" aria-label={`Remove ${r.title} from this list`}
             onClick={() => {
               const item = { type: r.type === 'tv' ? 'show' as const : 'movie' as const, tmdb: r.tmdbId }
-              void removeItems(listId, [item], { title: `Remove “${r.title}” from this list?`, done: `Removed ${r.title}` })
+              void removeItems(listId, [item], { title: `Remove “${r.title}” from this list?`, done: `${r.title} removed from the list` })
             }}
             className="-m-2 grid h-11 w-11 place-items-center">
             <span className="grid h-7 w-7 place-items-center rounded-full bg-scrim/60 text-white hover:bg-scrim/80"><X aria-hidden className="h-3.5 w-3.5" /></span>

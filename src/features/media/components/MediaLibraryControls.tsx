@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useUnsaved } from '../../../shared/query/useUnsaved'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
-import { SkipForward, Trash2, CheckCircle2, Heart, Repeat } from 'lucide-react'
+import { SkipForward, CheckCircle2, Heart, Repeat, X } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { useAsked } from '../../../shared/hooks/useAsked'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
@@ -36,7 +36,7 @@ import { AddToListMenu } from './AddToListMenu'
 import { QueueButton } from './QueueButton'
 import { ReleaseReminderButton } from './ReleaseReminderButton'
 import { BookmarkToggle } from './BookmarkToggle'
-import { TRAKT_NOTE_MAX } from '../trakt/traktNotes'
+import { TitleNote } from './TitleNote'
 import type { TMDBMovieFull, TMDBTVFull, UserMovieEntry, UserTVEntry, MediaStatus } from '../types'
 
 // No manual "Upcoming" status: "coming soon" is derived from the release date
@@ -114,6 +114,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const bell = <ReleaseReminderButton type={isMovie ? 'movie' : 'tv'} tmdbId={detail.id} title={isMovie ? movie!.title : tv!.name} posterPath={detail.poster_path ?? null} tmdbDate={(isMovie ? movie!.release_date : tv!.first_air_date) || null} />
   const bookmark = movie && <BookmarkToggle look="button" film={{ tmdbId: movie.id, title: movie.title, posterPath: movie.poster_path ?? null, releaseDate: movie.release_date || null, status: movie.status }} />
   const statuses = isMovie ? MOVIE_STATUSES : TV_STATUSES
+  const name = isMovie ? movie!.title : tv!.name
 
   const addMovie    = useAddMovie()
   const addTV       = useAddTV()
@@ -164,20 +165,6 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
   const [spreadFor, setSpreadFor] = useState<{ tvEntryId: string; startedAt: string | null } | null>(null)
   // The last aired day (TMDB's last_air_date is the latest aired episode).
   const lastAired = tv?.last_air_date ?? null
-
-  // Private note (also the title's Trakt note), saved on blur; re-seeded when a
-  // different entry is shown, or when the stored note changed (a Trakt sync)
-  // while nothing new was typed here — so a stale field never saves an old
-  // note over one that just came in (adjust-state-during-render, not an effect).
-  const storedNote = userEntry?.personal_note ?? ''
-  const [note, setNote] = useState(storedNote)
-  const [noteSeen, setNoteSeen] = useState(storedNote)
-  const [noteFor, setNoteFor] = useState(entryId)
-  if (entryId !== noteFor || (storedNote !== noteSeen && (note === noteSeen || note.trim() === storedNote.trim()))) {
-    setNoteFor(entryId)
-    setNote(storedNote)
-    setNoteSeen(storedNote)
-  }
 
   const late = useUnsaved<{ id: string }>(['update_movie', 'update_tv'], v => v?.id === userEntry?.id) && 'is-unsaved'
   const patchEntry = (patch: EntryPatch): Promise<unknown> => {
@@ -236,7 +223,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       return true
     }, {
       loading: completed && !isMovie ? 'Adding and marking every aired episode…' : 'Adding to library…',
-      success: `Added to library · ${statuses.find(s => s.value === selectedStatus)?.label ?? selectedStatus}`,
+      success: `${name} added to the library · ${statuses.find(s => s.value === selectedStatus)?.label ?? selectedStatus}`,
     })
     showAsked(selectedStatus, adding)
     await adding
@@ -254,10 +241,10 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       return
     }
     const question = {
-      title: `Remove "${isMovie ? movie!.title : tv!.name}" from your library?`,
+      title: `Remove “${name}” from your library?`,
       message: 'With Trakt connected, its watch history, rating and watchlist entry are removed there too. Undo puts the title back here and its watches on Trakt again, each as a new play at its own date.',
       confirmLabel: 'Remove',
-      done: 'Removed from library',
+      done: `${name} removed from the library`,
     }
     const result = isMovie ? await removeMovie.run([entryId], question) : await removeTV.run([entryId], question)
     if (result === 'deleted' || result === 'gone') onRemoved?.()
@@ -344,11 +331,6 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
       })}
     />
   ) : null
-
-  function saveNote() {
-    if (note.trim() === (userEntry?.personal_note ?? '')) return
-    void withProgress(() => patchEntry({ personal_note: note.trim() || null }), { loading: 'Saving note…', success: 'Note saved' })
-  }
 
   // Records a real watched-episode row; the next episode comes from
   // useNextEpisode (season rollover), never `current_episode + 1`.
@@ -455,7 +437,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
             aria-pressed={!!userEntry.is_favorite}
             data-pop=""
             disabled={watchesBusy}
-            title={userEntry.is_favorite ? 'Remove from favorites' : 'Add to favorites (synced with Trakt)'}
+            title={userEntry.is_favorite ? 'Remove from favourites' : 'Add to favourites (synced with Trakt)'}
             onClick={() => { haptic('light'); void patchEntry({ is_favorite: !userEntry.is_favorite }).catch(() => { /* the hook says why; the heart goes back */ }) }}
             className="-my-2 grid min-h-[44px] min-w-[44px] place-items-center rounded-control text-fg-muted hover:text-danger aria-pressed:text-danger"
           >
@@ -469,24 +451,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         /></div>
       </div>
 
-      <div>
-        <label htmlFor="media-note" className="field-label">Your note</label>
-        <textarea
-          id="media-note"
-          value={note}
-          onChange={e => setNote(e.target.value)}
-          onBlur={saveNote}
-          placeholder="Private note"
-          rows={2}
-          className="input min-h-[56px] w-full resize-y py-2"
-        />
-        {/* The note is also the title's Trakt note; Trakt's limit is 500 characters (traktNotes.ts). */}
-        {note.trim().length > TRAKT_NOTE_MAX && (
-          <p className="mt-1 text-micro text-fg-muted">
-            Trakt keeps notes up to {TRAKT_NOTE_MAX} characters: it gets the first {TRAKT_NOTE_MAX - 1} and “…”, the whole note stays here.
-          </p>
-        )}
-      </div>
+      <TitleNote key={entryId} stored={userEntry.personal_note ?? ''}
+        onSave={personal_note => withProgress(() => patchEntry({ personal_note }).then(() => true), { loading: 'Saving note…', success: 'Note saved' })} />
 
       <div className="flex flex-wrap gap-1 sm:gap-2">
         {isMovie && <PlanThisButton entryId={entryId} title={movie!.title} runtimeMinutes={movie!.runtime} />}
@@ -509,8 +475,8 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         {bell}
         <AddToListMenu items={[{ type: isMovie ? 'movie' : 'show', tmdb: detail.id, title: isMovie ? movie!.title : tv!.name }]} />
         {/* Icon-only on phones so the row fits one line at 393px. */}
-        <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-danger max-sm:px-2.5" onClick={handleRemove}
-          aria-label="Remove from library" disabled={removeMovie.busy || removeTV.busy}>
+        <Button size="sm" variant="ghost" icon={<X />} className="text-danger max-sm:px-2.5" onClick={handleRemove}
+          aria-label="Remove from the library" disabled={removeMovie.busy || removeTV.busy}>
           <span className="max-sm:sr-only">Remove</span>
         </Button>
       </div>

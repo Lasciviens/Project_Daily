@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter, SegmentedControl } from '../../../shared/ui'
 import { useCreateTraktList } from '../trakt/useListChanges'
 import type { ListItemRef } from '../trakt/traktApi'
@@ -30,20 +30,24 @@ export function NewListDialog({ items, onClose, onCreated, auto = false, traktCo
   const create = useCreateTraktList()
   // "Queue" is the Queue's own name: only "+ Queue" puts a title there (it asks about a watched film first, 207).
   const queueName = isQueueName(name)
+  const manual = mode === 'manual'
+  const close = useGuardedClose(useDirty(name.trim()) && !create.isPending, onClose)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : queueName ? QUEUE_NAME_TAKEN : null)
   const submit = async () => {
-    if (!name.trim() || queueName) return
+    if (!problem.check()) return
     try { await create.mutateAsync({ name: name.trim(), items }); onClose(); onCreated?.() } catch { /* toasted */ }
   }
-  const manual = mode === 'manual'
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={manual ? () => { void submit() } : undefined}
+      dismissible={!create.isPending}
       size={manual ? 'xs' : 'sm'}
       layer="confirm"
       title="New list"
       subtitle={manual ? 'A private list on your Trakt account — you add the titles.' : traktConnected ? 'A private list on your Trakt account, filled with every film from one source on TMDB — new ones are added later.' : 'Every film from one source on TMDB. It is saved here and goes onto Trakt once Trakt is connected.'}
-      footer={manual ? <FormFooter onCancel={onClose}>
-        <Button variant="primary" onClick={() => { void submit() }} loading={create.isPending} disabled={!name.trim() || queueName}>Add</Button>
+      footer={manual ? <FormFooter onCancel={close} busy={create.isPending} problem={problem.shown}>
+        <Button variant="primary" onClick={() => { void submit() }} loading={create.isPending}>Add</Button>
       </FormFooter> : undefined}
     >
       <div className="flex flex-col gap-3">
@@ -60,12 +64,10 @@ export function NewListDialog({ items, onClose, onCreated, auto = false, traktCo
               value={name}
               maxLength={100}
               onChange={e => setName(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') void submit() }}
               className="input w-full"
               placeholder="e.g. Marvel, Comfort shows"
-              aria-describedby={queueName ? 'new-list-queue' : undefined}
+              aria-invalid={!!problem.shown || undefined}
             />
-            {queueName && <p id="new-list-queue" data-tone="warn" className="tone-text mt-1 text-meta">{QUEUE_NAME_TAKEN}</p>}
           </div>
         ) : (
           <AutoListPicker onCreated={(k, id) => { onAutoCreated?.(k, id); onClose() }} />

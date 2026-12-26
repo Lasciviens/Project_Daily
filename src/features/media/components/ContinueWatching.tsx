@@ -85,7 +85,7 @@ export function ContinueWatching({ posters, onOpenDetail }: { posters: Map<strin
         {items.map(i => (
           <Tile key={i.id} item={i} posters={posters} inLibrary={!!entry(i)}
             onOpen={() => onOpenDetail(i.tmdb!, i.type === 'movie' ? 'movie' : 'tv', sequence)}
-            onRemove={() => void confirmDelete({ title: `Remove “${i.title}” from Continue watching?`, message: 'Its paused spot is deleted on Trakt.', confirmLabel: 'Remove', remove: () => remove.mutateAsync(i.id), done: 'Removed from Continue watching' })} />
+            onRemove={() => void confirmDelete({ title: `Remove “${i.title}” from Continue watching?`, message: 'Its paused spot is deleted on Trakt.', confirmLabel: 'Remove', remove: () => remove.mutateAsync(i.id), done: `${i.title} removed from Continue watching` })} />
         ))}
       </PagedStrip>
     </section>

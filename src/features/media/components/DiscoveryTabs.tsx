@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useScrollEdges } from '../../../shared/hooks/useScrollEdges'
 import { ChevronRight } from 'lucide-react'
-import { EmptyLine, IconButton, RefreshButton, SegmentedControl, ShowMore } from '../../../shared/ui'
+import { Button, EmptyLine, IconButton, RefreshButton, SegmentedControl, ShowMore } from '../../../shared/ui'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { FiltersButton, SortPick, type SortChoice } from '../../../shared/components/ListBar'
 import { useDiscoverTitles } from '../hooks/useDiscoverTitles'
@@ -9,7 +9,7 @@ import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { useMediaPrefs } from '../mediaPrefsStore'
 import { libraryKey } from '../listModel'
 import { ignoredFilters, isTrending, type DiscoverSort, type DiscoverTab } from '../discoverModel'
-import { NO_PICKS, pickCount, tabsOf, type DiscoverPicks } from '../discoverPicks'
+import { NO_PICKS, clearedPicks, pickCount, tabsOf, type DiscoverPicks } from '../discoverPicks'
 import { kindMark } from '../typePick'
 import { DiscoverFilterSheet, ServicesPicker, SkeletonGrid } from './DiscoverFilters'
 import type { OpenMediaDetail, TypePick } from '../types'
@@ -129,7 +129,9 @@ export function DiscoveryTabs({ type, onOpenDetail }: Props) {
           {list.missing.map(t => <TypeMissing key={t} type={t} onRetry={list.retry} />)}
           {items.length === 0 ? (
             lookingFurther || list.isFetchingNextPage ? <SkeletonGrid count={6} />
-              : <EmptyLine>{list.hasNextPage ? `Nothing in the first ${list.looked} titles matches — try More, or loosen the filters.` : 'Nothing matches — loosen the filters.'}</EmptyLine>
+              : <EmptyLine action={count > 0 && <Button size="sm" tip="Clear every filter" onClick={() => changeFilters({ ...clearedPicks(filters, type), sort: filters.sort })}>Clear</Button>}>
+                  {list.hasNextPage ? `No titles match in the first ${list.looked}` : 'No titles match'}
+                </EmptyLine>
           ) : (
           <ul className={DISCOVER_GRID}>
             {items.map(item => {

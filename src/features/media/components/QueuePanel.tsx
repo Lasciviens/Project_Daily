@@ -41,7 +41,7 @@ export function QueuePanel({ onOpen }: { onOpen: OpenMediaDetail }) {
     void removeItems(list.id, refs, { title, done })
   }
   const finished = items.filter(i => libOf(i)?.bucket === 'completed')
-  const removeOne = (i: TraktListItem) => remove([i], `Take “${i.title}” out of the Queue?`, `Took “${i.title}” out of the Queue`)
+  const removeOne = (i: TraktListItem) => remove([i], `Remove “${i.title}” from the Queue?`, `${i.title} removed from the Queue`)
   // The library's own entry (found by its TMDB id) is the plan's link; a title not in the library plans without one.
   const plan = (i: TraktListItem) => {
     const e = i.tmdb ? entries.get(libraryKey(typeOf(i), i.tmdb)) : undefined
@@ -62,7 +62,7 @@ export function QueuePanel({ onOpen }: { onOpen: OpenMediaDetail }) {
           <span className="hidden [@media(pointer:coarse)]:inline">Hold a row, then drag</span> · saved on Trakt
         </span>
         {finished.length > 0 && (
-          <button type="button" className="min-h-[44px] font-semibold text-accent-600" onClick={() => remove(finished, `Take ${finished.length} watched out of the Queue?`, `Took ${finished.length} watched out of the Queue`)}>
+          <button type="button" className="min-h-[44px] font-semibold text-accent-600" onClick={() => remove(finished, `Remove ${finished.length} watched from the Queue?`, `${finished.length} watched removed from the Queue`)}>
             Remove {finished.length} watched
           </button>
         )}

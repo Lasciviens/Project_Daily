@@ -113,7 +113,7 @@ ok(F.livePicks(films, pick({ watch: ['Netflix'] })), pick({ watch: ['Netflix'] }
   ok(of(pick({}), 'decades'), ['2020s 1', '2010s 2', '1990s 1'], 'the years run back')
   ok(of(pick({}), 'length'), ['< 1h 30m 1', '1h 30m–2h 2', '> 2h 1'], 'films have films\' lengths')
   ok(of(pick({}), 'length', shows), ['< 30m 1', '30–50m 1', '> 50m 1'], 'shows have episodes\'')
-  ok([of(pick({}), 'marks'), of(pick({}), 'marks', shows)], [['Favorites 1', 'Cinema 1'], []], 'nothing is offered that the type has none of')
+  ok([of(pick({}), 'marks'), of(pick({}), 'marks', shows)], [['Favourites 1', 'Cinema 1'], []], 'nothing is offered that the type has none of')
   ok(of(pick({ genres: ['War'] }), 'genres').at(-1), 'War 0', 'a pick stays offered at 0, so it can be taken off')
   // Every count is what the pick then leaves.
   for (const base of [pick({}), pick({ genres: ['Drama'] }), pick({ own: ['none', '9-10'], languages: ['no'] })]) for (const group of filterGroups(films, base)) for (const c of group.choices) {
