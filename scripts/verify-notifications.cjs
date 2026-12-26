@@ -177,8 +177,8 @@ check('the bell\'s drop-down, the page and Shop → Needs a look render the one 
     /fetchNotices\(\{ limit: SHOP_LIMIT, tab: 'unread', kinds: SHOP_NOTICE_KINDS \}\)/.test(read('src/features/notifications/hooks/useNotifications.ts')),
     JSON.stringify(K.SHOP_NOTICE_KINDS), ['src/features/shop/api/noticesApi.ts', 'src/features/shop/hooks/useShopNotices.ts'].some(p => fs.existsSync(path.join(root, p)))],
   [true, true, true, true, true, '["shop_bought_draft"]', false])
-check('the bell sits next to the avatar in the top bar and the phone header',
-  ['src/app/shell/AppTopBar.tsx', 'src/app/shell/MobileHeader.tsx'].map(p => /<NotificationBell look="(bar|header)" \/>\n\s+<SettingsMenu \/>/.test(read(p))), [true, true])
+check('the bell sits next to the avatar in the top bar and the phone header (there it ends the glass group of icons)',
+  ['src/app/shell/AppTopBar.tsx', 'src/app/shell/MobileHeader.tsx'].map(p => /<NotificationBell look="(bar|header)" \/>\n\s+(<\/div>\n\s+)?<SettingsMenu \/>/.test(read(p))), [true, true])
 check('/notifications is a page of the registry and a lazy page', [/path: '\/notifications'/.test(read('src/app/navigation.ts')), /NotificationsPage = lazyPage\(/.test(read('src/app/pages.ts')),
   /path="\/notifications"/.test(read('src/app/router.tsx'))], [true, true, true])
 check('the center (217): the tabs Unread | Archive, the type filter (the shared FieldSelect), Read all, See all and ⚙ in the drop-down\'s first line, day groups, More',

@@ -10,6 +10,7 @@ import {
 } from '../routineForm'
 import { ExerciseSearch, SetRow } from './RoutineFormParts'
 import type { HevyRoutine, HevyExerciseTemplate } from '../types.hevy'
+import { Select } from '../../../shared/components/Select'
 
 // ─── Shared modal body ────────────────────────────────────────────────────────
 
@@ -139,7 +140,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
           {folders.length > 0 && (
             <div className="sm:w-44">
               <label htmlFor="routine-folder" className="field-label">Folder</label>
-              <select
+              <Select
                 id="routine-folder"
                 value={form.folder_id}
                 onChange={e => setFolderId(e.target.value)}
@@ -149,7 +150,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                 {folders.map(f => (
                   <option key={f.id} value={String(f.id)}>{f.title}</option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>

@@ -3,6 +3,7 @@ import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useRecipes } from '../hooks/useRecipes'
 import { portionWordOptions, presetWord } from '../foodAmount'
 import { cx } from '../../../shared/ui'
+import { Select } from '../../../shared/components/Select'
 
 const OTHER = '__other__'
 
@@ -52,7 +53,7 @@ export function PortionWordSelect({ value, onChange, ariaLabel, noneLabel, empty
     )
   }
   return (
-    <select
+    <Select
       value={shown} aria-label={ariaLabel} className={cx('select', className)}
       onChange={e => {
         if (e.target.value === OTHER) { setDraft(''); return }
@@ -62,6 +63,6 @@ export function PortionWordSelect({ value, onChange, ariaLabel, noneLabel, empty
       {noneLabel != null && <option value="">{noneLabel}</option>}
       {words.map(w => <option key={w} value={w}>{w}</option>)}
       <option value={OTHER}>Other…</option>
-    </select>
+    </Select>
   )
 }

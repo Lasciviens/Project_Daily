@@ -13,6 +13,7 @@ import { formatPlaytime } from '../api/playtimeFormat'
 import { useLibraryGames } from '../hooks/useGames'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
+import { Select } from '../../../shared/components/Select'
 
 // Steam integration — read-only proxy through the `steam-api` edge function
 // (personal Web API key + SteamID64 in Vault). Everything about the user is a
@@ -228,10 +229,10 @@ export function SteamTab() {
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
               className="min-h-[44px] px-3 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400 max-w-xs flex-1" />
-            <select value={sort} onChange={e => setSort(e.target.value as SortKey)}
+            <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
               className="min-h-[44px] px-2 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400">
               {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
-            </select>
+            </Select>
             {/* Only offered once something is actually hidden: a toggle that
                 would change nothing is noise. */}
             {hiddenCount > 0 && (

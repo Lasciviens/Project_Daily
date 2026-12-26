@@ -12,6 +12,7 @@ import {
 import { AREA_LABEL, KIND_LABEL, STATUS_LABEL, STATUS_ORDER, TEMPLATES, nextSortOrder } from '../projectModel'
 import { KIND_ICON } from '../projectIcons'
 import type { PhaseStatus, Project, ProjectArea, ProjectKind, ProjectPhase, ProjectStatus } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 const AREA_OPTIONS = (['personal', 'work'] as const).map(value => ({ value, label: AREA_LABEL[value] }))
 
@@ -164,15 +165,15 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
         <div className="grid grid-cols-1 gap-3 min-[416px]:grid-cols-2">
           <div>
             <label htmlFor="pd-status" className="field-label">Status</label>
-            <select id="pd-status" value={status} onChange={e => setStatus(e.target.value as ProjectStatus)} className="select">
+            <Select id="pd-status" value={status} onChange={e => setStatus(e.target.value as ProjectStatus)} className="select">
               {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor="pd-kind" className="field-label">Kind</label>
-            <select id="pd-kind" value={kind} onChange={e => setKind(e.target.value as ProjectKind)} className="select">
+            <Select id="pd-kind" value={kind} onChange={e => setKind(e.target.value as ProjectKind)} className="select">
               {TEMPLATES.map(t => <option key={t.kind} value={t.kind}>{KIND_LABEL[t.kind]}</option>)}
-            </select>
+            </Select>
           </div>
           <div>
             <span className="field-label">Started</span>

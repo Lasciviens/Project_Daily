@@ -4,6 +4,7 @@ import { useAddSuggestedCategories } from '../hooks/useAddSuggestedCategories'
 import { SUGGESTED, isSuggested, type CategoryPick } from '../shopModel'
 import { pickWithMade, suggestedSubs, suggestedTops } from '../shopTaxonomy'
 import type { ShopCategory } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 const byName = (a: ShopCategory, b: ShopCategory) => a.name.localeCompare(b.name, 'nb')
 /** The Suggested group's first line: never a value — it asks (below) before anything is made. */
@@ -54,7 +55,7 @@ export function CategoryPicker({ categories, value, onChange, newValue, sub, cla
   const select = cx('select disabled:opacity-50', className)
   return (
     <>
-      <select value={value.topId} aria-label="Category" className={select}
+      <Select value={value.topId} aria-label="Category" className={select}
         onChange={e => { if (e.target.value === ADD_ALL) setAsking(true); else onChange({ topId: e.target.value, subId: '' }) }}>
         <option value="">No category</option>
         {tops.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -65,8 +66,8 @@ export function CategoryPicker({ categories, value, onChange, newValue, sub, cla
           </optgroup>
         )}
         {newValue && <option value={newValue}>+ New category…</option>}
-      </select>
-      {sub ?? <select value={value.subId} aria-label="Subcategory" disabled={!top && !suggestedTop} className={select}
+      </Select>
+      {sub ?? <Select value={value.subId} aria-label="Subcategory" disabled={!top && !suggestedTop} className={select}
         onChange={e => onChange({ topId: value.topId, subId: e.target.value })}>
         <option value="">{top || suggestedTop ? 'No subcategory' : 'Subcategory'}</option>
         {subs.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -76,7 +77,7 @@ export function CategoryPicker({ categories, value, onChange, newValue, sub, cla
           </optgroup>
         )}
         {newValue && top && <option value={newValue}>+ New subcategory…</option>}
-      </select>}
+      </Select>}
       {asking && allCount > 0 && (
         <div className="col-span-full flex items-center gap-2">
           <span className="mr-auto min-w-0 text-meta text-fg-2">Add all {allCount} suggested categories?</span>

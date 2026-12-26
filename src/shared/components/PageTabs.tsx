@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useViewTap } from '../hooks/useViewTap'
 import { cx } from '../ui/cx'
+import { TabTrack } from './TabTrack'
 
 /**
  * A page's own tabs as pills in its header (Training, Books, Settings, Developer). The tap lights its pill at once and
@@ -23,7 +24,7 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange, follo
     if (follow) lit.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   }, [follow, tap.shown])
   return (
-    <div role="tablist" aria-label={label} data-coming={tap.coming || undefined} className={cx('scroll-x flex', tight ? 'justify-between md:justify-start md:gap-1' : 'gap-1', className)}>
+    <TabTrack role="tablist" aria-label={label} data-coming={tap.coming || undefined} className={cx(tight && 'max-md:justify-between', className)}>
       {tabs.map(t => (
         <button
           key={t.id}
@@ -32,11 +33,11 @@ export function PageTabs<T extends string>({ label, tabs, value, onChange, follo
           aria-selected={tap.shown === t.id}
           ref={tap.shown === t.id ? lit : undefined}
           onClick={() => tap.pick(t.id)}
-          className={cx('pill-tab shrink-0', tight && 'max-md:px-2.5')}
+          className={cx('pill-tab shrink-0', tight && 'max-md:!px-2')}
         >
           {t.label}
         </button>
       ))}
-    </div>
+    </TabTrack>
   )
 }

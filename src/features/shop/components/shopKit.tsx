@@ -106,7 +106,7 @@ export function Peek({ detail, children, className }: { detail: string; children
         className={cx('rounded-sm text-left underline decoration-line-strong decoration-dotted underline-offset-2 hover:decoration-fg-faint', className)}>
         {children}
       </PopoverButton>
-      <PopoverPanel anchor="bottom" className="z-popover rounded-menu border border-line-strong bg-surface px-2.5 py-1.5 text-meta tabular-nums text-fg-2 shadow-menu [--anchor-gap:4px]">
+      <PopoverPanel anchor="bottom" className="z-popover glass rounded-menu px-2.5 py-1.5 text-meta tabular-nums text-fg-2 [--anchor-gap:4px]">
         {detail}
       </PopoverPanel>
     </Popover>

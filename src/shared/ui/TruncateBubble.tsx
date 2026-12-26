@@ -3,7 +3,7 @@ import { Portal } from '@headlessui/react'
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react'
 import { bubbleZIndex } from './truncateRules'
 
-const BUBBLE = 'z-popover max-w-[min(20rem,85vw)] whitespace-pre-line break-words rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-meta font-medium text-fg shadow-menu select-text motion-pop-in'
+const BUBBLE = 'z-popover max-w-[min(20rem,85vw)] whitespace-pre-line break-words glass rounded-control px-2.5 py-1.5 text-meta font-medium text-fg select-text motion-pop-in'
 
 interface TruncateBubbleProps {
   reference: HTMLElement

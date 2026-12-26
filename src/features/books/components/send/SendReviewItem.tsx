@@ -7,6 +7,7 @@ import type { OpenedFile } from '../../epub/epubFile'
 import type { Book } from '../../types'
 import { SuggestInput, TagInput } from '../SuggestInput'
 import { megabytes } from '../bookFormat'
+import { Select } from '../../../../shared/components/Select'
 
 const MISSING_LABEL = { title: 'Title', author: 'Author', language: 'Language' } as const
 
@@ -77,12 +78,12 @@ export function SendReviewItem({ opened, draft, onChange, onSend, onRemove, know
           <div className="grid gap-3 @container sm:grid-cols-2">
             <div className={cx('flex flex-col gap-1', field('author'))}><span className="field-label">Author</span>
               <SuggestInput label="Author" value={draft.author} values={known.author} placeholder="Start typing — your library suggests names" onChange={v => onChange({ author: v })} /></div>
-            <label className={cx('flex flex-col gap-1', field('language'), missing.includes('language') && '[&_select]:border-warn')}><span className="field-label">Language</span>
-              <select className="input min-h-[44px]" value={lang} onChange={e => onChange({ language: e.target.value })}>
+            <label className={cx('flex flex-col gap-1', field('language'), missing.includes('language') && '[&_.select]:border-warn')}><span className="field-label">Language</span>
+              <Select className="input min-h-[44px]" value={lang} onChange={e => onChange({ language: e.target.value })}>
                 <option value="">Not set</option>
                 {lang && !LANGUAGES.some(l => l.code === lang) && <option value={lang}>{lang}</option>}
                 {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-              </select></label>
+              </Select></label>
             <div className="flex flex-col gap-1"><span className="field-label">Collection (series)</span>
               <SuggestInput label="Collection" value={draft.series} values={known.collection} placeholder="e.g. Harry Potter" onChange={v => onChange({ series: v })} /></div>
             <label className="flex flex-col gap-1"><span className="field-label">Number in collection</span>
@@ -95,10 +96,10 @@ export function SendReviewItem({ opened, draft, onChange, onSend, onRemove, know
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <label className="flex min-h-[44px] items-center gap-2 text-body text-fg">
               <span>Mark as</span>
-              <select className="input min-h-[40px] w-auto" value={draft.status} onChange={e => onChange({ status: e.target.value as SendDraft['status'] })}>
+              <Select className="input min-h-[40px] w-auto" value={draft.status} onChange={e => onChange({ status: e.target.value as SendDraft['status'] })}>
                 <option value="want">Want to read</option>
                 <option value="reading">Reading</option>
-              </select>
+              </Select>
             </label>
             {opened.epub ? (
               <label className="flex min-h-[44px] items-center gap-2 text-body text-fg">

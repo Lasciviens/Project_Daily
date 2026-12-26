@@ -4,6 +4,7 @@ import { Button, cx } from '../../../shared/ui'
 import { filtersActive, NO_FILTERS, SORT_LABEL, type ShopSort, type WishlistFilters } from '../shopModel'
 import { SortSelect } from './shopKit'
 import type { ShopCategory } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 /**
  * Search, sort and the three filters, and `fold` (fold all categories). On a
@@ -49,7 +50,7 @@ export function ShopFilters({ filters, onChange, sort, onSort, categories, colla
       {collapsible && fold}
       {showSelects && (
         <div className={collapsible ? 'grid w-full grid-cols-2 gap-2' : 'contents'}>
-          <select value={filters.category} onChange={e => set({ category: e.target.value })} aria-label="Category" className={select}>
+          <Select value={filters.category} onChange={e => set({ category: e.target.value })} aria-label="Category" className={select}>
             <option value="all">All categories</option>
             {tops.map(t => [
               <option key={t.id} value={t.id}>{t.name}</option>,
@@ -57,19 +58,19 @@ export function ShopFilters({ filters, onChange, sort, onSort, categories, colla
                 .map(c => <option key={c.id} value={c.id}>{`${t.name} › ${c.name}`}</option>),
             ])}
             <option value="none">No category</option>
-          </select>
-          <select value={filters.region} onChange={e => set({ region: e.target.value as WishlistFilters['region'] })} aria-label="Where to buy" className={select}>
+          </Select>
+          <Select value={filters.region} onChange={e => set({ region: e.target.value as WishlistFilters['region'] })} aria-label="Where to buy" className={select}>
             <option value="all">Anywhere</option>
             <option value="NO">🇳🇴 Norway</option>
             <option value="TR">🇹🇷 Turkey</option>
             <option value="none">No country set</option>
-          </select>
-          <select value={filters.priority} onChange={e => set({ priority: e.target.value as WishlistFilters['priority'] })} aria-label="Priority" className={select}>
+          </Select>
+          <Select value={filters.priority} onChange={e => set({ priority: e.target.value as WishlistFilters['priority'] })} aria-label="Priority" className={select}>
             <option value="all">Any priority</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
-          </select>
+          </Select>
         </div>
       )}
       {filtersActive(filters) && (

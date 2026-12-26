@@ -4,6 +4,7 @@ import { useShopStores } from '../hooks/useShopStores'
 import { useShopItems } from '../hooks/useShop'
 import { storeNames } from '../shopModel'
 import type { ShopStoreKind } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 /** A choice chip (a radio), picked or not: the one look for every Shop choice row (how it left, 2 / 5 years, online / in a shop). */
 export function ChoiceChip({ on, onClick, children, tip }: { on: boolean; onClick: () => void; children: ReactNode; /** The full words of a short chip (title, accessible name, long press). */ tip?: string }) {
@@ -66,7 +67,7 @@ export function StoreNameField({ value, onChange, kinds = SHOPS, label, placehol
   const selectValue = match ? match.id : other ? OTHER : ''
   return (
     <div className={cx('flex min-w-0 flex-col gap-2', className)}>
-      <select id={id} value={selectValue} aria-label={label} disabled={isLoading} className="select min-w-0"
+      <Select id={id} value={selectValue} aria-label={label} disabled={isLoading} className="select min-w-0"
         onChange={e => {
           const v = e.target.value
           if (v === OTHER) { setOtherMode(true); if (match) onChange(''); return }
@@ -76,7 +77,7 @@ export function StoreNameField({ value, onChange, kinds = SHOPS, label, placehol
         <option value="">{placeholder ?? 'Pick a store'}</option>
         {pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         <option value={OTHER}>Somewhere else…</option>
-      </select>
+      </Select>
       {other && (
         <>
           <input value={value} onChange={e => onChange(e.target.value)} list={`${id}-used`} placeholder="Its name" aria-label={`${label} name`} className="input min-w-0" />

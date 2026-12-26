@@ -76,7 +76,7 @@ export function TrainingPage() {
       <PageHeader title="Training" art={<TrainingHeroArt />}>
         <div className="flex items-center gap-2">
           <PageTabs label="Training sections" follow tight tabs={TRAINING_TABS} value={tab} onChange={goTo}
-            className="min-w-0 max-md:-mx-3 max-md:grow max-md:px-1.5" />
+            className="min-w-0 max-md:grow" />
           {/* A tab's own views follow the tabs. */}
           {!phone && <SteadySlot className="shrink-0" show={viewsShown} items={views} />}
           {!phone && <div className="ml-auto shrink-0"><HevySyncButton /></div>}

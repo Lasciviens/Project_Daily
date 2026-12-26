@@ -16,6 +16,7 @@ import {
 import { editableWatches, watchFor } from '../watches'
 import type { WatchPickAnswer } from './WatchPickSheet'
 import { SpreadMonthStrip } from './SpreadMonthStrip'
+import { Select } from '../../../shared/components/Select'
 
 const STYLES: { value: SpreadStyle; label: string; hint: string }[] = [
   { value: 'steady', label: 'Steady', hint: 'A little, regularly' },
@@ -294,9 +295,9 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
                     <NumberBox value={maxPerDay} min={1} max={50} onChange={setMaxPerDay} aria="Most episodes a day" />
                   </Field>
                   <Field label="Evenings from">
-                    <select value={startTime} onChange={e => setStartTime(e.target.value)} className="select h-11 w-full tabular-nums" aria-label="Evenings start at">
+                    <Select value={startTime} onChange={e => setStartTime(e.target.value)} className="select h-11 w-full tabular-nums" aria-label="Evenings start at">
                       {TIMES.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    </Select>
                   </Field>
                   <Field label="Episode, min">
                     <NumberBox value={runtime} min={5} max={240} onChange={setRuntime} aria="Episode length in minutes" />
@@ -363,9 +364,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function EpisodeSelect({ episodes, value, onChange, aria }: { episodes: SpreadEpisode[]; value: string; onChange: (k: string) => void; aria: string }) {
   return (
-    <select value={value} onChange={e => onChange(e.target.value)} aria-label={aria} className="select h-11 w-auto min-w-[7rem] tabular-nums">
+    <Select value={value} onChange={e => onChange(e.target.value)} aria-label={aria} className="select h-11 w-auto min-w-[7rem] tabular-nums">
       {episodes.map(e => <option key={key(e.season, e.episode)} value={key(e.season, e.episode)}>{label(e.season, e.episode)}</option>)}
-    </select>
+    </Select>
   )
 }
 

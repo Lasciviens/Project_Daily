@@ -7,6 +7,7 @@ import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { LIST_FILTERS, LIST_FILTER_LABEL, filterList, listCounts, withLibrary, type ListFilter, type ListRow, type ListSort, type ListTitle } from '../listModel'
 import type { OpenMediaDetail } from '../types'
 import { POSTER_GRID, PosterTile } from './PosterTile'
+import { Select } from '../../../shared/components/Select'
 
 const SORT_LABEL: Record<ListSort, string> = { order: 'List order', release: 'Release date', title: 'Title', rt: 'Rotten Tomatoes (library titles)' }
 
@@ -77,9 +78,9 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
         {sorts.length > 1 && (
           <label className="ml-auto flex items-center gap-2 text-meta text-fg-muted">
             Sort
-            <select className="input w-auto" value={sort} onChange={e => setSort(e.target.value as ListSort)}>
+            <Select className="input w-auto" value={sort} onChange={e => setSort(e.target.value as ListSort)}>
               {sorts.map(s => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
-            </select>
+            </Select>
           </label>
         )}
       </div>

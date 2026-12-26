@@ -11,6 +11,7 @@ import { useBlocks, useCreateEntry, useDeleteEntry, useEntries, useUpdateEntry }
 import { decide, nextSortOrder, parseCell, rowTitle, tableSettings } from '../projectModel'
 import { ProseText } from '../components/ProseText'
 import type { EntryFields, EntryState, ProjectBlock, ProjectEntry, TableColumn } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 /** `project-entry`: add an entry to a block, or open one by id (a page opens to read; Edit turns it into the form). */
 export function ProjectEntryEntityModal({ request, onClose }: EntityModalProps<'project-entry'>) {
@@ -219,10 +220,10 @@ function CellField({ column, value, autoFocus, onChange }: {
         ? <span className="field-label">{column.label}</span>
         : <label htmlFor={id} className="field-label">{column.label}</label>}
       {column.type === 'status' ? (
-        <select id={id} value={String(value)} onChange={e => onChange(e.target.value)} className="select max-w-md">
+        <Select id={id} value={String(value)} onChange={e => onChange(e.target.value)} className="select max-w-md">
           <option value="">—</option>
           {(column.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
-        </select>
+        </Select>
       ) : column.type === 'date' ? (
         <DateInput value={String(value)} onChange={onChange} aria-label={column.label} className="max-w-[12rem]" />
       ) : (

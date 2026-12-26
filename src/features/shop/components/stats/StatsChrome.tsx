@@ -1,14 +1,15 @@
 import { Skeleton } from '../../../../shared/ui'
+import { TabTrack } from '../../../../shared/components/TabTrack'
 
 /** All time, then each year with money moving (newest first) — scopes net spend, money in and out, and stores. */
 export function PeriodPicker({ years, value, onChange }: { years: string[]; value: string | null; onChange: (year: string | null) => void }) {
   return (
-    <div role="tablist" aria-label="Period" className="scroll-x -mx-1 flex gap-1 px-1 pb-1">
+    <TabTrack role="tablist" aria-label="Period">
       <button type="button" role="tab" aria-selected={value == null} onClick={() => onChange(null)} className="pill-tab press-feedback shrink-0">All time</button>
       {years.map(y => (
         <button key={y} type="button" role="tab" aria-selected={value === y} onClick={() => onChange(y)} className="pill-tab press-feedback shrink-0 tabular-nums">{y}</button>
       ))}
-    </div>
+    </TabTrack>
   )
 }
 

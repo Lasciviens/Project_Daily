@@ -18,7 +18,7 @@ export function InfoBubble({ children, label }: { children: ReactNode; label?: s
       </PopoverButton>
       <PopoverPanel
         anchor="bottom start"
-        className="z-popover w-72 max-w-[85vw] rounded-menu border border-line-strong bg-surface p-3 text-meta leading-relaxed text-fg-2 shadow-menu [--anchor-gap:4px]"
+        className="z-popover w-72 max-w-[85vw] glass rounded-menu p-3 text-meta leading-relaxed text-fg-2 [--anchor-gap:4px]"
       >
         {children}
       </PopoverPanel>

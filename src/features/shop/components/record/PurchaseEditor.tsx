@@ -9,6 +9,7 @@ import { RecordCosts } from './RecordCosts'
 import { NOTE_MAX, OTHER_STORE, withReceiptOnForm, type PurchaseForm, type PurchaseView } from './purchaseDraft'
 import type { ReceiptFill, ReceiptRead } from '../../../ai/claude/featureRules'
 import type { ShopItem, ShopStore } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 /**
  * The one body's Purchase editor (every mode where a thing is yours): online or in a shop, where, the day, Arrived, the return
@@ -77,12 +78,12 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
           <ChoiceChip on={f.channel === 'in_store'} onClick={() => set({ channel: 'in_store' })} tip="In store — bought in a shop">In store</ChoiceChip>
         </div>
         {dayAndStore && (
-          <select value={v.storeId} onChange={e => set({ storePick: e.target.value })} aria-label="Store" disabled={storesLoading}
+          <Select value={v.storeId} onChange={e => set({ storePick: e.target.value })} aria-label="Store" disabled={storesLoading}
             className="select input-sm w-auto min-w-0 max-w-[14rem] flex-1">
             <option value="">Which store?</option>
             {v.pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             <option value={OTHER_STORE}>Somewhere else…</option>
-          </select>
+          </Select>
         )}
       </div>
       {dayAndStore && v.storeId === OTHER_STORE && (

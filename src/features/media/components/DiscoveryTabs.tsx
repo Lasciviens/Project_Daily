@@ -13,6 +13,7 @@ import { DISCOVER_GRID, PosterTile } from './PosterTile'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 // Up to 6 steps (240 titles) fetched by themselves while too few match.
 const AUTO_STEPS = 6
@@ -70,7 +71,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
   return (
     <section className="@container">
       <div className="mb-3 flex items-center gap-2">
-        <div ref={tabsRef} role="tablist" aria-label="Discover" className="scroll-x flex min-w-0 flex-1 gap-1">
+        <TabTrack ref={tabsRef} role="tablist" aria-label="Discover">
           {tabs.map(t => {
             const on = t.key === 'today' ? isTrending(current) : current === t.key
             return (
@@ -79,7 +80,7 @@ export function DiscoveryTabs({ mediaType, onOpenDetail }: Props) {
               </button>
             )
           })}
-        </div>
+        </TabTrack>
         {edges.right && (
           <IconButton label="More lists" onClick={() => tabsRef.current?.scrollBy({ left: tabsRef.current.clientWidth * 0.7, behavior: 'smooth' })}>
             <ChevronRight />

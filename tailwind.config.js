@@ -68,12 +68,12 @@ export default {
         kpi:   ['26px', { lineHeight: '30px' }],   // big numbers
       },
       borderRadius: {
-        control: '10px',  // buttons, selects, icon buttons, nav items, status pills
-        input:   '11px',
-        row:     '12px',  // list rows, sheet rows
-        menu:    '14px',
-        card:    '18px',  // panels and cards
-        sheet:   '22px',  // phone bottom sheets (top corners)
+        control: '14px',  // buttons, selects, icon buttons, nav items, status pills
+        input:   '14px',
+        row:     '16px',  // list rows, sheet rows
+        menu:    '24px',
+        card:    '26px',  // panels and cards
+        sheet:   '34px',  // phone bottom sheets (top corners)
       },
       boxShadow: {
         card:         'var(--shadow-card)',

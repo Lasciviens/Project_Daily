@@ -9,6 +9,7 @@ import { RULE_EXCLUSIONS, RULE_KINDS, rulePatchProblem, type StoreRulePatch } fr
 import { EXCLUSION_LABEL, RULE_KIND_LABEL, monthDayOf, monthDayWords } from '../../storeWords'
 import { claimedBy, unchecked } from '../../storeRules'
 import type { ShopRuleAgainst, ShopRuleExclusion, ShopRulePayout, ShopStore, ShopStoreRule, ShopStoreRuleFacts, ShopStoreRuleKind } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 const FACT_KEYS: (keyof ShopStoreRuleFacts)[] = ['kind', 'label', 'days', 'member_tier', 'window_from', 'window_to', 'return_until', 'exclusions', 'payout',
   'against', 'against_stores', 'words', 'source_url', 'read_on', 'off']
@@ -107,9 +108,9 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {!rule && (
           <Row label="Kind" htmlFor="rule-kind">
-            <select id="rule-kind" value={kind} onChange={e => setKind(e.target.value as ShopStoreRuleKind)} className="select input-sm w-auto">
+            <Select id="rule-kind" value={kind} onChange={e => setKind(e.target.value as ShopStoreRuleKind)} className="select input-sm w-auto">
               {RULE_KINDS.map(k => <option key={k} value={k}>{RULE_KIND_LABEL[k]}</option>)}
-            </select>
+            </Select>
           </Row>
         )}
         <Row label="Name" htmlFor="rule-label">
@@ -153,10 +154,10 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {kind === 'price_protection' && (
           <Row label="Against" htmlFor="rule-against">
-            <select id="rule-against" value={against} onChange={e => setAgainst(e.target.value as ShopRuleAgainst)} className="select input-sm w-auto">
+            <Select id="rule-against" value={against} onChange={e => setAgainst(e.target.value as ShopRuleAgainst)} className="select input-sm w-auto">
               <option value="own">Its own price</option>
               <option value="any">Any shop's price</option>
-            </select>
+            </Select>
           </Row>
         )}
         <Row label="Members" htmlFor="rule-tier">
@@ -167,11 +168,11 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         </Row>
         {kind !== 'open_purchase' && kind !== 'return' && kind !== 'seasonal_return' ? (
           <Row label="Paid as" htmlFor="rule-payout">
-            <select id="rule-payout" value={payout} onChange={e => setPayout(e.target.value as ShopRulePayout | '')} className="select input-sm w-auto">
+            <Select id="rule-payout" value={payout} onChange={e => setPayout(e.target.value as ShopRulePayout | '')} className="select input-sm w-auto">
               <option value="">Not said</option>
               <option value="money">Money</option>
               <option value="gift_card">A gift card</option>
-            </select>
+            </Select>
           </Row>
         ) : null}
         <div>

@@ -8,10 +8,8 @@ interface UIState {
   // Training → Coach asks the panel for a coach chat: `n` counts the asks, so the panel starts one each time.
   aiRequest:       { mode: 'coach'; n: number } | null
   isCommandBarOpen:boolean
-  // Global chrome scroll cues (mobile hide-on-scroll header + scroll-depth
-  // shadow), driven by <main>'s scroll.
+  // The phone header hides on scroll-down, driven by <main>'s scroll.
   chromeHidden:    boolean
-  chromeScrolled:  boolean
   toggleDevRequests: () => void
   closeDevRequests:  () => void
   toggleAI:      () => void
@@ -25,7 +23,7 @@ interface UIState {
 }
 
 // Last observed scrollTop — module-scoped (not reactive state; only the derived
-// hidden/scrolled booleans need to trigger re-renders).
+// boolean needs to trigger re-renders).
 let lastChromeY = 0
 
 export const useUIStore = create<UIState>((set) => ({
@@ -34,7 +32,6 @@ export const useUIStore = create<UIState>((set) => ({
   aiRequest:        null,
   isCommandBarOpen: false,
   chromeHidden:     false,
-  chromeScrolled:   false,
   toggleDevRequests: () => set(s => ({ isDevRequestsOpen: !s.isDevRequestsOpen, isAIOpen: false })),
   closeDevRequests:  () => set({ isDevRequestsOpen: false }),
   toggleAI:      () => set(s => ({ isAIOpen: !s.isAIOpen, isDevRequestsOpen: false })),
@@ -46,16 +43,14 @@ export const useUIStore = create<UIState>((set) => ({
   reportScroll: (y) => set(s => {
     const last = lastChromeY
     lastChromeY = y
-    const scrolled = y > 8
     // Hide once past a threshold scrolling down; show on any real upward move.
     // Small dead-zone so scroll jitter can't flap the header.
     let hidden = s.chromeHidden
     if (y > last + 6 && y > 64) hidden = true
     else if (y < last - 6) hidden = false
-    if (scrolled === s.chromeScrolled && hidden === s.chromeHidden) return s
-    return { chromeScrolled: scrolled, chromeHidden: hidden }
+    return hidden === s.chromeHidden ? s : { chromeHidden: hidden }
   }),
-  resetChrome: () => { lastChromeY = 0; set({ chromeHidden: false, chromeScrolled: false }) },
+  resetChrome: () => { lastChromeY = 0; set({ chromeHidden: false }) },
 }))
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────

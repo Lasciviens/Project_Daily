@@ -17,6 +17,7 @@ import { runFootballSync } from '../hooks/footballSync'
 import { useFollow, useFollows, useFootballAgenda, usePlannedTasks } from '../hooks/useFootball'
 import { useMinute } from '../hooks/useMinute'
 import type { FootballFollow } from '../types'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 const filterKey = (f: { kind: string; ref: string }) => `${f.kind}:${f.ref}`
 
@@ -92,14 +93,14 @@ export function FootballPage() {
           </div>
         )}
         {follows.length > 1 && (
-          <div className="scroll-x -mx-1 flex gap-1 px-1" role="group" aria-label="Show">
+          <TabTrack role="group" aria-label="Show">
             <button type="button" aria-pressed={!filter} onClick={() => pick(null)} className="pill-tab shrink-0">All</button>
             {follows.map(f => (
               <button key={f.id} type="button" aria-pressed={current?.id === f.id} onClick={() => pick(f)} className="pill-tab shrink-0 gap-2">
                 <TeamLogo src={f.logo} kind={f.kind} size={16} />{f.name}
               </button>
             ))}
-          </div>
+          </TabTrack>
         )}
       </PageHeader>
 

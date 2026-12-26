@@ -82,7 +82,7 @@ the user can pick Orange, Red, Purple, Yellow or Slate in Settings. Every preset
 `accent-50 … accent-950` scale per theme plus `--on-accent`, applied inline on `<html>` by
 `applyAccent()`. Rules:
 
-- `bg-accent-500 text-on-accent` — primary buttons, the active pill tab. (The phone tab bar is flat: its active tab is `text-accent-600` icon + label, no filled chip.)
+- `bg-accent-500 text-on-accent` — primary buttons, the active pill tab. (The phone tab bar's active tab is `text-accent-600` icon + label on the glass pill.)
 - `hover:bg-accent-600` — hover of a filled accent control. (In dark, 600 is *lighter* — intended.)
 - `bg-accent-50 text-accent-600` (or `-700`) — selected rows, active nav item, icon chips, soft badges.
 - `text-accent-600` — text links and "Clear filters"-style actions.
@@ -259,10 +259,24 @@ Siblings are spaced with `gap-*` on a flex/grid parent, not margins.
 | Card header → body | `mb-3` |
 | Row padding | `px-3`, min height 44px (40px dense lists with a mouse) |
 
-**Radii** (Tailwind names): `rounded-control` 10 (buttons, selects, nav items, icon buttons) ·
-`rounded-input` 11 · `rounded-row` 12 (list rows, sheet rows) · `rounded-menu` 14 · `rounded-card` 18
-(cards, panels, dialogs) · `rounded-sheet` 22 (phone sheet top corners) · `rounded-full` (pills, chips,
-badges, avatars, tabs). Thumbnails 6–8px.
+**Radii** (Tailwind names): `rounded-control` 14 (small boxes, nav items) · `rounded-input` 14 (fields, lists) ·
+`rounded-row` 16 (list rows, sheet rows) · `rounded-menu` 24 (menus, floating panels) · `rounded-card` 26 (cards, panels,
+dialogs) · `rounded-sheet` 34 (phone sheet top corners) · `rounded-full` (buttons, icon buttons, pills, chips, badges,
+avatars, tabs). Thumbnails 6–8px. An inner corner is rounder than nothing and tighter than what it sits in.
+
+**The Apple look** (the owner, 25.12.2026: "Continue on other parts other visual things to make more apple loook all around
+the app"; what follows is the lead's design, shown to the owner in pictures first):
+- **Glass is for what floats over the page**, never for the page's own content: the phone's tab bar and the group of icons
+  in its header, menus, lists, small panels and messages — all one class, `.glass` (`--glass*` colours; `.menu` has it built
+  in). Cards, sheets and popups stay solid. Where the device asks for less see-through or more contrast it is solid too.
+- **No thin borders in light mode** on a card, a button, a field, a chip or a box with a colour of its own: it is told apart by
+  its colour and a soft shadow; dark mode keeps a hairline. A white box on white keeps its line — it is all there is to see.
+- **A glass element that must stay put while the page slides carries its `vt-pin-*` itself** (a named element around it would
+  cut its blur off from the page).
+- **One look for a choice**: a row of pills where one is always on (a page's or a card's tabs, a filter with "All") is
+  `<TabTrack>` around `.pill-tab`s and looks and moves like the glass switch; a pill outside a track is a filter chip that
+  switches by itself (blue when on). 2–5 short choices in a form are a `SegmentedControl`.
+- **Art behind a header never shows through its controls** (`data-over-art`): their tint lies on the card's own colour.
 
 **Elevation:** `shadow-card` (resting cards) · `shadow-card-hover` (interactive card hover) ·
 `shadow-menu` (menus, popups, drawers) · `shadow-float` (small floating controls). Dark mode uses
@@ -307,7 +321,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`), the glass switch (§7 "Shared controls"); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers; an option may be `disabled` (dimmed, not pickable: say why in a line beside the control, since a disabled button shows no tip on touch — the Test bench's Thinking → Off on a model that always thinks) |
 | A page's own tabs as pills | `<PageTabs label tabs value onChange follow>` (`shared/components/PageTabs.tsx`): Training, Books, Settings, Developer; `follow` keeps the lit pill in sight on a phone |
 | Sub-views of a tab | `SegmentedControl size="sm"` at the right end of the page's tab row (own row with the page actions below `lg`), value in `?view=` — Training Log / Library |
-| Filter tabs with counts | `.pill-tab` + `.count-badge`, horizontally scrollable row (`.scroll-x`) |
+| Filter tabs with counts | `.pill-tab` + `.count-badge`, horizontally scrollable row (`.scroll-x`); one choice of several (a page's or a card's tabs): the row is `<TabTrack>` (`shared/components`) |
 | Inputs | `.input`, `.select`, `.field-label` above; focus = accent border + soft halo, no outline. `.input-sm` (with `.input`/`.select`): 32px on every pointer, for a compact sheet's rows. `.input-xs` (with `.input`): 24px on every pointer, for a field inside a glance tile's screen (the Money converter). `.input-bare`: a field whose text is the content (the Add sheet's title) — no box, an accent underline only while focused |
 | Chips / tags | `.chip`; counts `.count-badge`. `.chip` / `.tone-pill` never grow past their box (put the label in `<Truncate>`) |
 | Text that may not fit | `<Truncate lines as reveal fullText>` (`lines` 1–3, `reveal` auto\|popover\|more\|none) — cuts only when needed; adds a `title` and a mouse tooltip after 400ms. Outside a tappable element a tap, click or Enter opens a bubble (one line) or an in-place More / Less (2–3 lines); inside a tappable row only the hover tooltip. Text that fits costs one render and no listeners. The bubble (`TruncateBubble`) exists only while open and renders through Headless UI's `Portal`, so inside a popup it counts as part of the dialog; Esc and a press elsewhere close only the bubble. On `h2`–`h4` the button role goes on an inner span. `useIsTruncated` / `useTruncatedElement(ref, lines, textKey, nodeKey)` share one ResizeObserver; `node scripts/audit-text-overflow.mjs --static` lists bare `truncate` / `line-clamp` sites |
@@ -734,7 +748,7 @@ there, offline and under Reduce Motion, everything changes at once, as before (`
   pic". A see-through track with a pill of glass on the chosen one. A tap lifts the pill, it stretches on its way and lands; a
   finger on it lifts it, and it can be dragged to another place (sideways only: up and down still scrolls the page). The look
   is `.seg` and its `--seg-*` colours in `index.css`; every such switch uses it, and none draws a track of its own.
-- **Tabs slide.** The highlight of a `.seg-btn` or `.pill-tab` is its `::before`, behind the words of the whole row, and it
+- **Tabs slide.** The highlight of a `.seg-btn`, a `.pill-tab` in a `TabTrack` or the phone's tab bar is its `::before`, behind the words of the whole row, and it
   travels to the tab that was tapped (0.3 s). A tab row with a look of its own (the week strip, the meal plan's days) takes
   the class `slide-tab` and gives the chosen one no fill. It plays when exactly one tab goes off and one on
   (`aria-selected`, `aria-pressed`, `aria-checked`), so filters that switch by themselves never slide. Under the tabs in a
@@ -884,10 +898,10 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
 
 **`ModalShell`** (`src/shared/modals/ModalShell.tsx`) is the only popup chrome:
 
-- Phone: bottom sheet, 22px top radius, grab handle, **drag down to close**, max 92dvh, footer
+- Phone: bottom sheet, 34px top radius, grab handle, **drag down to close**, max 92dvh, footer
   safe-area padded. `mobile="fullscreen"` for flows that need the whole screen (camera, cook mode,
   large pickers).
-- `sm:` and up: centered dialog, 18px radius, sizes `xs` (confirm, 24rem) · `sm` 28rem · `md` 32rem
+- `sm:` and up: centered dialog, 26px radius, sizes `xs` (confirm, 24rem) · `sm` 28rem · `md` 32rem
   (default) · `lg` 42rem · `xl` 56rem.
 - Backdrop `bg-scrim/45` with a 2px blur (`/70` in dark).
 - Header: title (`text-title`) + optional subtitle + `headerActions` + a 44px close button (on phones
@@ -1074,10 +1088,9 @@ time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
   `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
-- native `<select>`: about 70 files (`grep -rl '<select' src`) — Books' Kobo settings, Developer's filters and AI
-  settings, Games, Media's filters and sheets, Projects' modals, Recipes, Settings, Shop's forms and filters,
-  Training's forms, Work's toolbar, and `plan-modal/fields.tsx`'s `ChipSelect` for the sheets outside the item
-  screen (supplements, recipes);
+- native `<select>`: done 25.12.2026. A plain list is `<Select value onChange>` with `<option>`s
+  (`shared/components/Select.tsx`), written like the browser's own; it opens the shared field list, and stays the browser's
+  own while its code isn't there (offline). Left: the invisible select over a chip (`plan-modal/fields.tsx`, `shopKit`);
 - action menus (`MenuItems`, 32 files): decide with the owner when the move is planned.
 
 Reference files: `src/shared/modals/ModalShell.tsx` + `SideDrawer.tsx`,

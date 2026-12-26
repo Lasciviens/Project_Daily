@@ -6,6 +6,7 @@ import type { ToolMode } from '../../../ai/claude/ledgerApi'
 import { chatToolModes } from '../../../ai/claude/ledgerRules'
 import type { Describe, DescribeChatTool } from '../../../ai/claude/types'
 import { TOOL_LABELS } from '../../../ai/chat/chatRules'
+import { Select } from '../../../../shared/components/Select'
 
 // Developer → AI → Settings: what Ask AI may do (a mode for each tool) and the owner's own words for it. Both are saved
 // where the browser can write, so the function treats them as input: it takes only the tools and modes it knows, never
@@ -24,10 +25,10 @@ function ToolRow({ tool, mode, onChange }: { tool: DescribeChatTool; mode: ToolM
         <p className="text-meta text-fg-faint">Used by: {tool.chats.map(c => USED_BY[c]).filter(Boolean).join(', ')}</p>
       </div>
       {tool.kind === 'write' ? (
-        <select value={mode} onChange={e => onChange(e.target.value === 'off' ? 'off' : 'ask')} aria-label={`${label}: mode`} className="select w-36 shrink-0">
+        <Select value={mode} onChange={e => onChange(e.target.value === 'off' ? 'off' : 'ask')} aria-label={`${label}: mode`} className="select w-36 shrink-0">
           <option value="ask">Ask first</option>
           <option value="off">Off</option>
-        </select>
+        </Select>
       ) : (
         <span className="flex shrink-0 items-center gap-1.5 pt-0.5 text-meta font-medium text-fg-2">
           {mode === 'off' ? 'Off' : 'On'}

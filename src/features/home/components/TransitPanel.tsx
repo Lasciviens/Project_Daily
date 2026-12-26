@@ -8,6 +8,7 @@ import { DeparturesTab } from './ruter/DeparturesTab'
 import { RoutesTab } from './ruter/RoutesTab'
 import { SettingsTab } from './ruter/SettingsTab'
 import { fmtMinsAgo } from './ruter/transitUtils'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 type Tab = 'routes' | 'departures' | 'settings'
 
@@ -34,7 +35,7 @@ export function TransitPanel({ active, initialTab = 'routes', planToStopId = nul
     <div className="min-w-0">
       {/* Tabs on the left, the location's age on the right of the same row (owner's canvas, 26.11.2026). */}
       <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <div role="tablist" aria-label="Transit views" className="flex items-center gap-1">
+        <TabTrack role="tablist" aria-label="Transit views">
           {TABS.map(t => (
             <button
               key={t.id}
@@ -58,7 +59,7 @@ export function TransitPanel({ active, initialTab = 'routes', planToStopId = nul
             <Settings aria-hidden className="h-4 w-4" />
             <span className="hidden sm:inline">Settings</span>
           </button>
-        </div>
+        </TabTrack>
         {tab === 'routes' && <LocationAge now={now} />}
       </div>
 

@@ -8,6 +8,7 @@ import {
   type ChoiceDraft, type GroupDraft, type GuessDraft, type GuessPick,
 } from '../quickGuess'
 import { DecimalInput } from './foodLogKit'
+import { Select } from '../../../shared/components/Select'
 
 const PICKS: { value: GuessPick; label: string }[] = [
   { value: 'one', label: 'Pick one (adds)' },
@@ -143,10 +144,10 @@ export function QuickGuessOptionsField({ draft, onChange }: { draft: GuessDraft;
           <div className="flex items-center gap-1.5">
             <input value={g.name} onChange={e => setGroup(gi, { ...g, name: e.target.value })} maxLength={OPTION_LIMITS.name}
               placeholder="e.g. On it" aria-label={`Option group ${gi + 1} name`} className="input input-sm min-w-0 flex-1" />
-            <select value={g.pick} onChange={e => setGroup(gi, { ...g, pick: e.target.value as GuessPick })} aria-label={`How ${g.name.trim() || `group ${gi + 1}`} is picked`}
+            <Select value={g.pick} onChange={e => setGroup(gi, { ...g, pick: e.target.value as GuessPick })} aria-label={`How ${g.name.trim() || `group ${gi + 1}`} is picked`}
               className="select input-sm w-auto shrink-0">
               {PICKS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-            </select>
+            </Select>
             <IconButton label={`Remove ${g.name.trim() || `option group ${gi + 1}`}`} onClick={() => { edit(groups.filter((_, i) => i !== gi)); setOpen(null) }}
               className="h-8 w-8 shrink-0 text-fg-faint hover:!text-danger"><X /></IconButton>
           </div>

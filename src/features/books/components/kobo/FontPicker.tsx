@@ -1,6 +1,7 @@
 import type { SettingDef } from '../../koboSettingsCatalogue'
 import { fontChoices, previewFamily, type FontReport } from '../../kobo/fontChoices'
 import { formatValue } from '../../kobo/settingsView'
+import { Select } from '../../../../shared/components/Select'
 
 /**
  * A font setting as a list of the fonts the Kobo has (its own report, else the
@@ -18,11 +19,11 @@ export function FontPicker({ def, value, fonts, onChange, disabled }: {
   const preview = previewFamily(selected?.family ?? (typeof def.absent === 'string' && def.font === 'face' ? def.absent : undefined))
   return (
     <div className="flex w-full max-w-xs flex-col gap-1 @[30rem]:w-64">
-      <select className="input min-h-[44px] w-full" value={value ?? ''} disabled={disabled} aria-label={def.label}
+      <Select className="input min-h-[44px] w-full" value={value ?? ''} disabled={disabled} aria-label={def.label}
         onChange={e => onChange(e.target.value === '' ? null : e.target.value)}>
         <option value="">Default ({formatValue(def, def.absent)})</option>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      </Select>
       {preview && def.font === 'face' && (
         <p className="text-meta text-fg-2" style={{ fontFamily: preview }} aria-hidden>The quick brown fox · Æøå · Çğış</p>
       )}

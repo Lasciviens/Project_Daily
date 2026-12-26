@@ -5,6 +5,7 @@ import { computeRepRangeDistribution } from '../progressAggregate'
 import { slugForHevyGroup, labelForSlug, MAJOR_MUSCLES } from '../muscleMap'
 import { SegmentedControl, Skeleton, useChartColors } from '../../../shared/ui'
 import { ChartCard, ChartNote } from './ChartCard'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Rep-Range Distribution — a follow-up sports-scientist review (2026-08-31)
@@ -77,7 +78,7 @@ export function RepRangeDistributionChart() {
         />
       }
     >
-      <div role="tablist" aria-label="Muscle" className="scroll-x -mx-1 flex gap-1 px-1 sm:flex-wrap">
+      <TabTrack role="tablist" aria-label="Muscle">
         {[null, ...MAJOR_MUSCLES].map(s => (
           <button
             key={s ?? 'all'} type="button" role="tab" aria-selected={muscle === s} onClick={() => setMuscle(s)}
@@ -86,7 +87,7 @@ export function RepRangeDistributionChart() {
             {s ? labelForSlug(s) : 'All muscles'}
           </button>
         ))}
-      </div>
+      </TabTrack>
 
       {totalSets === 0 ? (
         <p className="py-8 text-center text-body text-fg-muted">No working sets with a rep count logged in this window{muscle ? ` for ${labelForSlug(muscle)}` : ''}.</p>

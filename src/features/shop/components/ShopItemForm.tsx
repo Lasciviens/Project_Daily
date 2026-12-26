@@ -8,6 +8,7 @@ import type { ShopCategory, ShopCurrency, ShopDiscountReason, ShopList, ShopPrio
 import { CategoryPicker } from './CategoryPicker'
 import { MoneyEditor } from './shopEditors'
 import { StoreNameField } from './shopPickers'
+import { Select } from '../../../shared/components/Select'
 
 export const NEW_CATEGORY = '__new__'
 
@@ -124,7 +125,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
   const region = (
     <div>
       <label htmlFor={`${id}-region`} className="field-label">Buy it in</label>
-      <select id={`${id}-region`} value={draft.region}
+      <Select id={`${id}-region`} value={draft.region}
         onChange={e => {
           const r = e.target.value as ShopRegion | ''
           // A price typed before picking Turkey is most likely in lira, and back.
@@ -133,7 +134,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
         <option value="">Anywhere</option>
         <option value="NO">🇳🇴 Norway</option>
         <option value="TR">🇹🇷 Turkey</option>
-      </select>
+      </Select>
     </div>
   )
 

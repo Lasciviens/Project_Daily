@@ -4,6 +4,8 @@ import { Button, RowList } from '../../../shared/ui'
 import { useMusclePreferences, useUpsertMusclePreference, useDeleteMusclePreference } from '../hooks/useAthleteProfile'
 import { MAJOR_MUSCLES, labelForSlug } from '../muscleMap'
 import type { AthleteMusclePreference, MusclePreference } from '../types.athlete'
+import { Select } from '../../../shared/components/Select'
+import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
 // The muscle-preferences half of AthleteProfileSheet, mirroring
 // LimitationsList's own shape exactly (every row visible, delete is a
@@ -15,28 +17,14 @@ import type { AthleteMusclePreference, MusclePreference } from '../types.athlete
 // stored state, and this is deliberately NOT called "deprioritized": "no
 // direct ab training" is not the same claim as "abs matters less".
 
-const PREF_OPTIONS: { id: MusclePreference; label: string }[] = [
+const PREF_OPTIONS: { id: MusclePreference; label: string; tip?: string }[] = [
   { id: 'priority',       label: 'Priority' },
-  { id: 'exclude_direct', label: 'Exclude direct work' },
+  { id: 'exclude_direct', label: 'Exclude', tip: 'Exclude direct work' },
 ]
 
 
 function PrefPills({ value, onChange }: { value: MusclePreference; onChange: (v: MusclePreference) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {PREF_OPTIONS.map(o => (
-        <button
-          key={o.id}
-          type="button"
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className="pill-tab bg-surface-2 px-3 text-meta"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
+  return <SegmentedControl fit size="sm" label="Preference" value={value} onChange={onChange} options={PREF_OPTIONS.map(o => ({ value: o.id, label: o.label, tip: o.tip }))} />
 }
 
 function PrefRow({ item, onDeleteRequest }: { item: AthleteMusclePreference; onDeleteRequest: () => void }) {
@@ -98,13 +86,14 @@ export function MusclePreferencesList() {
       {available.length > 0 && (
         <div className="flex flex-col gap-2 rounded-row border border-dashed border-line p-3">
           <div className="flex flex-wrap gap-2">
-            <select
+            <Select
+              aria-label="Muscle"
               value={slug}
               onChange={e => setSlug(e.target.value)}
               className="select min-w-[11rem] flex-1"
             >
               {available.map(s => <option key={s} value={s}>{labelForSlug(s)}</option>)}
-            </select>
+            </Select>
             <PrefPills value={pref} onChange={setPref} />
           </div>
           <Button className="self-start" icon={<Plus />} loading={upsert.isPending} onClick={add}>Add preference</Button>

@@ -29,7 +29,7 @@ function ToastItem({ toast }: { toast: Toast }) {
       role={toast.type === 'error' ? 'alert' : 'status'}
       data-tone={TONE[toast.type]}
       onClick={() => dismiss(toast.id)}
-      className="flex w-full min-w-[220px] cursor-pointer select-none items-center gap-2.5 rounded-row border border-line bg-surface py-2.5 pl-3 pr-3.5 text-body font-medium text-fg shadow-menu sm:w-auto sm:max-w-[360px]"
+      className="flex w-full min-w-[220px] cursor-pointer select-none items-center gap-2.5 glass rounded-menu py-2 pl-2.5 pr-4 text-body font-medium text-fg sm:w-auto sm:max-w-[360px]"
     >
       <span className="tone-soft grid h-7 w-7 shrink-0 place-items-center rounded-full">
         <Icon className={`tone-text h-4 w-4 ${toast.type === 'loading' ? 'animate-spin' : ''}`} strokeWidth={2.2} aria-hidden />

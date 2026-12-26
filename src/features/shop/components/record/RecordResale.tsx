@@ -22,6 +22,7 @@ import { HandoverChecklist } from './HandoverChecklist'
 import type { ShopRecordModel } from './useShopRecord'
 import type { ResaleCondition, ShopAdNote, ShopTradeInQuote } from '../../resaleTypes'
 import type { ShopCurrency, ShopItem, ShopPriceWatch } from '../../types'
+import { Select } from '../../../../shared/components/Select'
 
 const UpdateValuesSheet = lazyPart('shop-update-values', () => import('./UpdateValuesSheet').then(m => m.UpdateValuesSheet))
 
@@ -176,10 +177,10 @@ function EvidenceRow({ e, notes, quotes }: { e: ResaleEvidenceRow; notes: readon
 
 function ConditionSelect({ value, onChange }: { value: ResaleCondition | null; onChange: (c: ResaleCondition | null) => void }) {
   return (
-    <select value={value ?? ''} onChange={e => onChange((e.target.value || null) as ResaleCondition | null)} aria-label="Condition" className="select w-auto min-w-0">
+    <Select value={value ?? ''} onChange={e => onChange((e.target.value || null) as ResaleCondition | null)} aria-label="Condition" className="select w-auto min-w-0">
       <option value="">Condition…</option>
       {RESALE_CONDITIONS.map(c => <option key={c} value={c}>{conditionChoice(c)}</option>)}
-    </select>
+    </Select>
   )
 }
 

@@ -13,6 +13,8 @@ import type { IngredientLibraryItem } from '../types'
 import { FoodThumb } from './foodLogKit'
 import { MacroLine } from './MacroLine'
 import { MacroWarningBadge } from './MacroWarningBadge'
+import { Select } from '../../../shared/components/Select'
+import { TabTrack } from '../../../shared/components/TabTrack'
 
 const SOURCE_LABEL: Record<string, string> = {
   openfoodfacts: 'Open Food Facts', kassalapp: 'Kassalapp', dsld: 'NIH DSLD', matvaretabellen: 'Matvaretabellen',
@@ -59,13 +61,13 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {(presentGroups.ordered.length > 0 || presentGroups.hasOther) && (
-        <div role="tablist" aria-label="Food group" className="scroll-x -mx-1 flex gap-1.5 px-1">
+        <TabTrack role="tablist" aria-label="Food group">
           <button type="button" role="tab" aria-selected={group === null} className="pill-tab shrink-0" onClick={() => pickGroup(null)}>All</button>
           {presentGroups.ordered.map(g => (
             <button key={g} type="button" role="tab" aria-selected={group === g} className="pill-tab shrink-0" onClick={() => pickGroup(g)}>{g}</button>
           ))}
           {presentGroups.hasOther && <button type="button" role="tab" aria-selected={group === '__other'} className="pill-tab shrink-0" onClick={() => pickGroup('__other')}>Other</button>}
-        </div>
+        </TabTrack>
       )}
       <div className="scroll-x -mx-1 flex gap-1.5 px-1" aria-label="Show only">
         {FOOD_FLAGS.map(f => (
@@ -83,9 +85,9 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
             <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
             <input value={query} onChange={e => { setLimit(PAGE); setQuery(e.target.value) }} placeholder="Search" className="input pl-8" />
           </label>
-          <select aria-label="Sort foods" className="input w-auto max-w-[9.5rem] @[30rem]:max-w-none" value={sort} onChange={e => setSort(e.target.value as FoodSort)}>
+          <Select aria-label="Sort foods" className="input w-auto max-w-[9.5rem] @[30rem]:max-w-none" value={sort} onChange={e => setSort(e.target.value as FoodSort)}>
             {FOOD_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          </Select>
         </header>
         {isLoading ? (
           <div className="p-4"><SkeletonText lines={5} /></div>

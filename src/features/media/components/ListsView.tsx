@@ -12,6 +12,7 @@ import { FollowingPanel } from './FollowingPanel'
 import { PendingListDetail, TraktListDetail } from './ListDetail'
 import { FOLLOW_KIND_LABEL as KIND_LABEL } from '../api/followsApi'
 import { findQueueList } from '../queue/queueModel'
+import { Select } from '../../../shared/components/Select'
 
 type Pick = { src: 'trakt'; id: number } | { src: 'pending'; id: string }
 
@@ -80,12 +81,12 @@ export function ListsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail }) {
           {loading ? <Skeleton className="h-11 min-w-0 flex-1" />
             : traktLists.length === 0 && pending.length === 0 ? <p className="min-w-0 flex-1 px-1 text-body text-fg-muted">No lists yet</p>
             : (
-              <select aria-label="List" className="input min-w-0 flex-1"
+              <Select aria-label="List" className="input min-w-0 flex-1"
                 value={current ? `${current.src}:${current.id}` : ''}
                 onChange={e => { const [src, id] = e.target.value.split(/:(.*)/s); setPicked(src === 'trakt' ? { src: 'trakt', id: Number(id) } : { src: 'pending', id }) }}>
                 {traktLists.map(l => <option key={l.id} value={`trakt:${l.id}`}>{railLabel(l.name, !!ruleFor(l.id))} ({l.itemCount})</option>)}
                 {pending.map(f => <option key={f.id} value={`pending:${f.id}`}>✦ {f.name} · not on Trakt yet</option>)}
-              </select>
+              </Select>
             )}
           <Button size="sm" variant="ghost" icon={<ListPlus />} onClick={() => setNaming(true)}>New list</Button>
           {!connected && !statusLoading && <p className="w-full text-meta text-fg-muted">Lists live on Trakt. <Link to="/settings?tab=subscriptions" className="font-semibold text-accent-600">Connect Trakt</Link></p>}

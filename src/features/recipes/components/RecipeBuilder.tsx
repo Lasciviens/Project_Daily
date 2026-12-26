@@ -17,6 +17,7 @@ import { sanitizeDecimal } from './foodLogUtils'
 import { FoodSearchField } from './FoodSearchField'
 import { NewFoodForm, type NewFoodSeed } from './NewFoodForm'
 import type { FoodCategory, IngredientDraft, IngredientLibraryItem } from '../types'
+import { Select } from '../../../shared/components/Select'
 
 /** What the builder hands to the full recipe form ("All fields"). */
 export interface RecipeDraft {
@@ -162,11 +163,11 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
       <div className="flex items-center gap-2 pt-3">
         <input ref={nameRef} value={name} onChange={e => setName(e.target.value)} placeholder="Recipe name" aria-label="Recipe name"
           autoFocus className="input min-w-0 flex-1" />
-        <select value={category} onChange={e => setCategory(e.target.value as FoodCategory | '')} aria-label="Category"
+        <Select value={category} onChange={e => setCategory(e.target.value as FoodCategory | '')} aria-label="Category"
           className={cx('select w-auto shrink-0 capitalize', !category && 'text-fg-muted')}>
           <option value="">Category</option>
           {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        </Select>
       </div>
 
       <FoodSearchField query={query} onQuery={setQuery} library={library} stickyClassName="!pt-1"
