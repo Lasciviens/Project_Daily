@@ -15,10 +15,10 @@ import type { EvidenceLevel, ExerciseProgressResult } from '../progress-engine/t
 export type DateWindow = 'all' | '4w' | '8w' | '12w'
 // 'all' is the whole loaded history — 6 months, never "all time".
 export const DATE_WINDOWS: { id: DateWindow; label: string }[] = [
-  { id: 'all', label: 'Last 6 months' },
-  { id: '4w', label: 'Last 4 weeks' },
-  { id: '8w', label: 'Last 8 weeks' },
-  { id: '12w', label: 'Last 12 weeks' },
+  { id: 'all', label: '6 months' },
+  { id: '4w', label: '4 weeks' },
+  { id: '8w', label: '8 weeks' },
+  { id: '12w', label: '12 weeks' },
 ]
 const WINDOW_WEEKS: Record<Exclude<DateWindow, 'all'>, number> = { '4w': 4, '8w': 8, '12w': 12 }
 
@@ -45,9 +45,11 @@ export interface DecisionFilterData {
   today: string
 }
 
-export function filtersActive(f: DecisionFilters): boolean {
-  return f.query.trim() !== '' || f.evidence !== 'any' || f.window !== 'all' || f.muscle !== 'any' || f.routineId !== 'any'
+export function filtersPicked(f: DecisionFilters): number {
+  return [f.query.trim() !== '', f.evidence !== 'any', f.window !== 'all', f.muscle !== 'any', f.routineId !== 'any'].filter(Boolean).length
 }
+
+export const filtersActive = (f: DecisionFilters): boolean => filtersPicked(f) > 0
 
 /** 'primary' when `slug` is the exercise's primary muscle, 'secondary' when
  *  it is one of its secondaries (templateMuscleCredit already dropped a

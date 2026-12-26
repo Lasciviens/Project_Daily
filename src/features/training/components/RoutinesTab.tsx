@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
-import { CalendarPlus, ChevronDown, ClipboardList, FolderPlus, Pencil, Plus } from 'lucide-react'
-import { Button, Card, EmptyState, IconButton, RowList, Skeleton, TonePill } from '../../../shared/ui'
+import { CalendarPlus, ClipboardList, FolderPlus, Pencil, Plus } from 'lucide-react'
+import { Button, Card, EmptyLine, EmptyState, FoldArrow, IconButton, RowList, ShowAll, Skeleton, TonePill } from '../../../shared/ui'
 import { SET_TYPE_META } from '../setTypeMeta'
 import { formatSet } from '../setFormat'
 import { usePlanThis } from '../../items/usePlanThis'
@@ -32,8 +32,8 @@ function ExerciseNotes({ notes }: { notes: string }) {
         onClick={() => setOpen(v => !v)}
         className="-ml-1 inline-flex min-h-[44px] items-center gap-1 px-1 text-meta font-medium text-fg-muted"
       >
-        <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
         {open ? 'Hide notes' : 'Notes'}
+        <FoldArrow open={open} />
       </button>
       {open && <p className="whitespace-pre-line text-meta italic text-fg-muted">{notes}</p>}
     </div>
@@ -74,7 +74,7 @@ function RoutineCard({ routine, typeById, onEdit }: { routine: HevyRoutine; type
           <Button size="sm" icon={<CalendarPlus />} onClick={() => { void plan({ kind: 'training', routine }) }}>Plan</Button>
           <IconButton label="Edit routine" onClick={() => onEdit(routine)}><Pencil /></IconButton>
           <IconButton label={expanded ? 'Collapse' : 'Expand'} onClick={() => setExpanded(o => !o)}>
-            <ChevronDown className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            <FoldArrow open={expanded} />
           </IconButton>
         </div>
       </div>
@@ -82,7 +82,7 @@ function RoutineCard({ routine, typeById, onEdit }: { routine: HevyRoutine; type
       {expanded && (
         <div className="flex flex-col gap-2 border-t border-line px-3 py-3">
           {exerciseCount === 0 ? (
-            <p className="text-meta italic text-fg-muted">No exercises</p>
+            <EmptyLine>No exercises.</EmptyLine>
           ) : (
             <>
               {(routine.exercises ?? [])
@@ -103,14 +103,7 @@ function RoutineCard({ routine, typeById, onEdit }: { routine: HevyRoutine; type
                   </div>
                 ))}
               {exerciseCount > EXERCISES_PREVIEW && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllExercises(o => !o)}
-                  className="flex min-h-[44px] items-center gap-1 text-left text-meta font-semibold text-accent-600"
-                >
-                  <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${showAllExercises ? 'rotate-180' : ''}`} />
-                  {showAllExercises ? 'Show less' : `All · ${exerciseCount}`}
-                </button>
+                <ShowAll open={showAllExercises} onToggle={() => setShowAllExercises(o => !o)} total={exerciseCount} what="exercises" className="self-start" />
               )}
             </>
           )}

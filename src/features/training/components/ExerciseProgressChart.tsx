@@ -4,7 +4,7 @@ import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { metricKindForExerciseType } from '../progressAggregate'
 import { buildCanonicalSessions } from '../progress-engine'
 import { fmtTrainingDate as formatDate } from '../dateFormat'
-import { Skeleton } from '../../../shared/ui'
+import { Skeleton, EmptyLine } from '../../../shared/ui'
 import { ChartCard, ChartNote } from './ChartCard'
 import { ExerciseTrendChart } from '../progress/ExerciseTrendChart'
 
@@ -74,9 +74,9 @@ export function ExerciseProgressChart() {
       </Combobox>
 
       {!selected ? (
-        <p className="py-8 text-center text-body text-fg-muted">Pick an exercise above to see its progression.</p>
+        <EmptyLine>Pick an exercise above to see its progression.</EmptyLine>
       ) : sessions.length === 0 ? (
-        <p className="py-8 text-center text-body text-fg-muted">No working sets for {selected.title} in the last 6 months.</p>
+        <EmptyLine>No working sets for {selected.title} in the last 6 months.</EmptyLine>
       ) : (
         <>
           <p className="text-body font-semibold text-fg">{selected.title}</p>

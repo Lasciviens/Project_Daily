@@ -1,18 +1,19 @@
 import { resultKey, resultTitle, sessionsOfResult } from '../exercisePlans'
 import { useMemo, useState } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useProgressDataContext } from './progressDataContext'
 import { formatSetTargets } from '../progress-engine/format'
 import type { ExerciseProgressResult, CanonicalExerciseSession, ProgressMetricKind } from '../progress-engine/types'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { Card, CardHeader, EmptyState, SegmentedControl, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Card, CardHeader, EmptyLine, FoldArrow, SegmentedControl, TonePill, Truncate, cx } from '../../../shared/ui'
+import { FiltersButton } from '../../../shared/components/ListBar'
+import { FilterSheet } from '../../../shared/components/FilterSheet'
 import { DecisionDetail } from './decisionParts'
 import { ACTION_TONE } from '../plan/actionTone'
 import {
   NEXT_ACTION_GROUPS, firstGroup, groupCounts, nextActionGroup, routinesInNextOrder, rowPill, sortByNextSession, type NextActionGroup,
 } from './decisionTabs'
 import {
-  NO_FILTERS, applyDecisionFilters, effectiveFilters, filtersActive, muscleOptions, muscleRoleFor, routineOptions,
+  NO_FILTERS, applyDecisionFilters, effectiveFilters, filtersActive, filtersPicked, muscleOptions, muscleRoleFor, routineOptions,
   type DecisionFilters, type MuscleRoleInExercise,
 } from './decisionFilters'
 import { DecisionFilterBar } from './DecisionFilterBar'
@@ -22,7 +23,7 @@ import { useTrainingWeek } from '../hooks/useTrainingWeek'
 // Group control (Add weight · Almost · Add reps · Check, with counts — every exercise is in exactly one), each row the
 // exercise, its pill and its next target, sorted by the next session's order. A row opens the explanation, the
 // evidence pills, the recent sessions and the chart (DecisionDetail). Search, muscle, routine, evidence and window sit
-// behind one Filters disclosure. Nothing here decides anything: the engine's result (progress-engine/), grouped and
+// in one filter sheet. Nothing here decides anything: the engine's result (progress-engine/), grouped and
 // filtered by pure functions (decisionTabs.ts, decisionFilters.ts).
 
 /** The next session's target in the same words as Today's card (sessionPlan: formatSetTargets, else the headline). */
@@ -55,7 +56,6 @@ function ExerciseRow({ result, sessions, metricKind, title, muscleRole, groupLab
     <li className="border-b border-line py-1.5 last:border-0">
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} title={`${title}: why, the evidence, recent sessions and the chart`}
         className="flex w-full items-start gap-2 text-left">
-        <ChevronDown aria-hidden className={`mt-1 h-4 w-4 shrink-0 text-fg-muted transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <Truncate className="min-w-0 text-body font-semibold text-fg">{title}</Truncate>
@@ -64,6 +64,7 @@ function ExerciseRow({ result, sessions, metricKind, title, muscleRole, groupLab
           </span>
           <span className="block text-meta tabular-nums text-fg-2">{target ? <>Next: {target}</> : <span className="text-fg-muted">No target yet — open for why</span>}</span>
         </span>
+        <FoldArrow open={open} className="mt-1" />
       </button>
       {open && <DecisionDetail result={result} sessions={sessions} metricKind={metricKind} title={title} />}
     </li>
@@ -96,7 +97,7 @@ export function ExerciseList() {
 
   if (isLoading || needsCurrentProgram) return null
   if (decisions.length === 0) {
-    return <Card><EmptyState title="No current-program exercises logged yet" className="py-6" /></Card>
+    return <Card><EmptyLine>No current-program exercises logged yet.</EmptyLine></Card>
   }
 
   const anyFilter = filtersActive(filters)
@@ -113,7 +114,7 @@ export function ExerciseList() {
   return (
     <Card className="@container flex flex-col gap-2">
       <CardHeader
-        variant="label" className="!mb-0" wrap
+        className="!mb-0"
         title={<span className="inline-flex items-center gap-1.5">Exercises by next step
           <InfoBubble label="How the list is grouped">
             Every exercise of your current program, in one group: what its next session asks for — the same pill as its card on
@@ -121,18 +122,12 @@ export function ExerciseList() {
             how sure the read is, its recent sessions and its chart.
           </InfoBubble>
         </span>}
-        action={(
-          <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)} title="Filters: search, muscle, routine, evidence and window"
-            className={cx('btn-ghost btn-sm gap-1.5 text-meta', anyFilter && '!text-accent-600')}>
-            <SlidersHorizontal aria-hidden className="h-4 w-4" />Filters{anyFilter ? ' · on' : ''}
-          </button>
-        )}
+        action={<FiltersButton picked={filtersPicked(filters)} label="Filters: search, muscle, routine, evidence and window" onClick={() => setShowFilters(true)} />}
       />
       {showFilters && (
-        <DecisionFilterBar
-          filters={filters} onChange={p => setPicked(f => ({ ...f, ...p }))} onClear={() => setPicked(NO_FILTERS)} active={anyFilter}
-          muscles={muscles} routines={routines} shown={filtered.length} total={decisions.length}
-        />
+        <FilterSheet shown={filtered.length} picked={anyFilter} resetTip="Reset: clear every filter" onReset={() => setPicked(NO_FILTERS)} onClose={() => setShowFilters(false)}>
+          <DecisionFilterBar filters={filters} onChange={p => setPicked(f => ({ ...f, ...p }))} muscles={muscles} routines={routines} />
+        </FilterSheet>
       )}
       {/* Four groups in one row; below 22rem of the card's own width two rows of two, so no group is ever cut off or
           scrolled out of sight (a 360px phone, big counts). */}
@@ -147,7 +142,7 @@ export function ExerciseList() {
       </div>
       <p className="text-meta text-fg-muted">{meaning}</p>
       {shown.length === 0 ? (
-        <p className="py-3 text-center text-body text-fg-muted">{anyFilter ? 'No exercises in this group match the filters.' : 'No exercises in this group right now.'}</p>
+        <EmptyLine>{anyFilter ? 'No exercises in this group match the filters.' : 'No exercises in this group right now.'}</EmptyLine>
       ) : (
         <ul className="flex flex-col">
           {shown.map(d => (

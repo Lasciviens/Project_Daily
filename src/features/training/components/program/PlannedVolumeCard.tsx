@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, ChevronDown } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import { Card, CardHeader, TonePill } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { MusclePreferencesList } from '../MusclePreferencesList'
@@ -7,6 +7,7 @@ import { MUSCLE_STATUS_TONE, RECOMMENDED_RANGE, type MuscleRead } from '../../pl
 import { VOLUME_BANDS } from '../../plan/volumeBands'
 import type { Tone } from '../../../../shared/ui'
 import { SourceNote } from './SourceNote'
+import { FoldRow } from '../FoldRow'
 
 // Scale for the bars: 30 sets (S18's "very high" starts above it), or the
 // biggest planned figure if higher.
@@ -79,10 +80,7 @@ export function PlannedVolumeCard({ muscles, passes }: { muscles: MuscleRead[]; 
         </ul>
       )}
       <div className="mt-2 border-t border-line pt-2">
-        <button type="button" aria-expanded={prefsOpen} onClick={() => setPrefsOpen(v => !v)} className="btn-ghost btn-sm -ml-2 gap-1 px-2 text-meta">
-          <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${prefsOpen ? 'rotate-180' : ''}`} />
-          Muscle preferences
-        </button>
+        <FoldRow open={prefsOpen} onClick={() => setPrefsOpen(v => !v)}>Muscle preferences</FoldRow>
         {prefsOpen && <div className="mt-2"><MusclePreferencesList /></div>}
       </div>
     </Card>

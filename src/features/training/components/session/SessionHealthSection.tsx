@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Watch } from 'lucide-react'
-import { cx } from '../../../../shared/ui'
+import { Watch } from 'lucide-react'
+import { FoldArrow } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import type { HealthWorkoutSummary } from '../../../health/api/healthApi'
 import { WorkoutHealthStats } from '../log/WorkoutHealthStats'
@@ -43,7 +43,7 @@ export function SessionHealthSection({ match, isLoading, isError }: {
       >
         <Watch aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />
         <span className="flex-1 text-body font-semibold text-fg">Heart rate &amp; energy</span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform duration-150', open && 'rotate-180')} />
+        <FoldArrow open={open} />
       </button>
       {open && <div className="border-t border-line p-3"><WorkoutHealthStats match={match} explainer={info} /></div>}
     </section>

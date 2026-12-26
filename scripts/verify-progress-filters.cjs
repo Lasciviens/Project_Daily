@@ -195,7 +195,7 @@ console.log('\n6 · filtersActive / NO_FILTERS')
   check('6: a blank search is not a filter', !filtersActive({ ...NO_FILTERS, query: '   ' }))
   check('6: each filter on its own counts as active',
     ['query', 'evidence', 'window', 'muscle', 'routineId'].every(k => filtersActive({ ...NO_FILTERS, [k]: { query: 'x', evidence: 'strong', window: '4w', muscle: 'chest', routineId: 'upperA' }[k] })))
-  check('6: the default window is the whole loaded history (6 months)', NO_FILTERS.window === 'all' && DATE_WINDOWS.find(w => w.id === 'all').label === 'Last 6 months')
+  check('6: the default window is the whole loaded history (6 months)', NO_FILTERS.window === 'all' && DATE_WINDOWS.find(w => w.id === 'all').label === '6 months')
 }
 
 console.log(`\n${failed === 0 ? '✅ ALL PASS' : '❌ FAILURES'} — ${passed} passed, ${failed} failed\n`)

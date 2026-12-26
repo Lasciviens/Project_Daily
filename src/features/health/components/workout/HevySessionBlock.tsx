@@ -8,6 +8,7 @@ import type { HealthWorkoutSummary } from '../../api/healthApi'
 import { isTrainingSessionRequest, trainingSessionRequest, useLinkIsBack, useMatchedHevyWorkout } from '../../hooks/useWorkoutLinks'
 import { workoutRates } from '../../workoutStats'
 import { fmtDuration } from '../healthFormat'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { WorkoutStat } from './WorkoutStat'
 
 // The Hevy session logged at the same time as this Apple workout: what was
@@ -49,7 +50,7 @@ export function HevySessionBlock({ workout, request, onClose }: {
     return (
       <section>
         {heading}
-        <p className="text-meta text-fg-muted">{isError ? 'Hevy sessions couldn’t be loaded.' : 'No Hevy session matches this workout.'}</p>
+        {isError ? <FailedRead what="Hevy sessions" /> : <p className="text-meta text-fg-muted">No Hevy session matches this workout.</p>}
       </section>
     )
   }
@@ -95,7 +96,7 @@ export function HevySessionBlock({ workout, request, onClose }: {
           )}
         </>
       ) : (
-        <p className="text-meta text-fg-muted">{detail.isError ? 'The sets couldn’t be loaded.' : 'No sets were logged.'}</p>
+        detail.isError ? <FailedRead what="the sets" /> : <p className="text-meta text-fg-muted">No sets were logged.</p>
       )}
     </section>
   )

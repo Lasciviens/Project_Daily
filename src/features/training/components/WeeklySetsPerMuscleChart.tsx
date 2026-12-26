@@ -121,7 +121,7 @@ export function WeeklySetsPerMuscleChart() {
 
   return (
     <Card className="@container flex flex-col gap-3">
-      <CardHeader variant="label" title="Weekly sets per muscle" className="!mb-0" />
+      <CardHeader title="Weekly sets per muscle" className="!mb-0" />
 
       {/* Tiles by the card's own width (it sits in a chart column, not the
           viewport): five across only when a tile keeps room for its name. */}

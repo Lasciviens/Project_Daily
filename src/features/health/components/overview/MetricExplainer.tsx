@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { TonePill, ToneDot, cx } from '../../../../shared/ui'
 import {
   BENCHMARKS, BETTER_LABEL, aimFor, betterFor,
@@ -8,6 +7,7 @@ import {
 import { HEALTH_DISCLAIMER } from '../../benchmarks/healthGuidance'
 import { referenceLadder } from '../../benchmarks/referenceLadder'
 import { AimLine } from './AimLine'
+import { FoldRow } from '../../../training/components/FoldRow'
 
 // The science block of a detail sheet: the metric in plain words, which way
 // is better and what to aim for, then where the value sits, the whole
@@ -49,11 +49,7 @@ export function SourceList({ sources }: { sources: Source[] }) {
   if (!sources.length) return null
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        className="btn-ghost btn-sm -ml-2 gap-1 px-2 text-meta">
-        <ChevronDown aria-hidden className={cx('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
-        Sources ({sources.length})
-      </button>
+      <FoldRow open={open} onClick={() => setOpen(o => !o)}>Sources <span className="count-badge">{sources.length}</span></FoldRow>
       {open && (
         <ul className="mt-1 flex flex-col gap-1.5">
           {sources.map(s => (

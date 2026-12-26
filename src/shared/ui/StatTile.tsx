@@ -16,6 +16,8 @@ interface StatTileProps {
   /** Unit or qualifier after the number ("kcal", "/ 8"). */
   unit?: ReactNode
   hint?: ReactNode
+  /** The hint wraps instead of being cut: where it says what the number is made of. */
+  wrapHint?: boolean
   /** The change against something (the weekly report's "↗ +55 %"), on the number's line after its unit. */
   change?: ReactNode
   /** A recessed, compact tile inside a card (surface-2, no border or shadow, a smaller number): never a card in a card. */
@@ -38,7 +40,7 @@ function CountedFigure({ value, ready }: { value: number; ready: boolean }) {
 }
 
 /** A KPI: eyebrow label, big tabular number, one line of context. */
-export function StatTile({ label, value, unit, hint, change, inset = false, icon, tone, onClick, className, ready = true }: StatTileProps) {
+export function StatTile({ label, value, unit, hint, wrapHint = false, change, inset = false, icon, tone, onClick, className, ready = true }: StatTileProps) {
   const figure = typeof value === 'number' && Number.isInteger(value) ? <CountedFigure value={value} ready={ready} /> : value
   const body = (
     <>
@@ -51,7 +53,9 @@ export function StatTile({ label, value, unit, hint, change, inset = false, icon
         {unit != null && <span className="text-meta font-medium text-fg-muted">{unit}</span>}
         {change != null && <span className="ml-0.5 min-w-0">{change}</span>}
       </span>
-      {hint != null && <Truncate className="mt-0.5 text-meta text-fg-muted">{hint}</Truncate>}
+      {hint != null && (wrapHint
+        ? <span className="mt-0.5 text-meta text-fg-muted">{hint}</span>
+        : <Truncate className="mt-0.5 text-meta text-fg-muted">{hint}</Truncate>)}
     </>
   )
   const base = cx('flex min-w-0 flex-col', inset ? 'p-3' : 'p-4', className)

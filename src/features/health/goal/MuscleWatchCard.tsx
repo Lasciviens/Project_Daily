@@ -6,6 +6,7 @@ import type { EvidenceTier, MuscleWatch } from './muscleWatch'
 import { MUSCLE_WATCH_LEVEL as LEVEL_COPY } from './goalCopy'
 import { MUSCLE_WATCH_HREF, useMuscleWatch } from './useMuscleWatch'
 import { GoalBlock, Cites } from './GoalBlock'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 const TIER_LABEL: Record<EvidenceTier, string> = { measured: 'Measured', evidence: 'Evidence', heuristic: 'Heuristic' }
 const CONFIDENCE_LABEL = { low: 'Low confidence', medium: 'Medium confidence', high: 'High confidence' } as const
@@ -26,7 +27,7 @@ export function MuscleWatchCard({ card = true }: { card?: boolean }) {
         <Cites keys={['looney2024', 'garthe2011', 'helms2014prep', 'morton2018']} />
       </>}>
       {isLoading && !watch && <SkeletonText lines={3} />}
-      {!isLoading && !watch && <p className="text-body text-fg-muted">Couldn&apos;t read the scale, diary or training data.</p>}
+      {!isLoading && !watch && <FailedRead what="the scale, diary or training data" />}
       {watch && <MuscleWatchBody watch={watch} />}
     </GoalBlock>
   )

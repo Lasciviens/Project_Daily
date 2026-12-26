@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Flame } from 'lucide-react'
-import { TonePill, type Tone } from '../../../shared/ui'
+import { Check, Flame } from 'lucide-react'
+import { ShowAll, TonePill, type Tone } from '../../../shared/ui'
+import { FoldRow } from '../components/FoldRow'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import {
   actionLabel, evidenceLabel, scopeLabel, recentTrendLabel, recentTrendMeaning, currentLoadProgressLabel,
@@ -49,15 +50,6 @@ function DetailTile({ label, info, note, children }: { label: string; info?: Rea
       <div className="mt-0.5 text-body font-semibold text-fg">{children}</div>
       {note != null && <p className="mt-0.5 text-meta text-fg-muted">{note}</p>}
     </div>
-  )
-}
-
-export function DisclosureButton({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-expanded={open} onClick={onClick} className="btn-ghost btn-sm gap-1 px-2 text-meta">
-      <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
-      {children}
-    </button>
   )
 }
 
@@ -221,9 +213,7 @@ export function DecisionDetail({ result, sessions, metricKind, title }: { result
 
       {olderSessions.length > 0 && (
         <div>
-          <DisclosureButton open={showAllSessions} onClick={() => setShowAllSessions(v => !v)}>
-            {showAllSessions ? 'Hide older sessions' : `Show all sessions (${olderSessions.length} more)`}
-          </DisclosureButton>
+          <ShowAll open={showAllSessions} onToggle={() => setShowAllSessions(v => !v)} total={sessions.length} what="sessions" />
           {showAllSessions && (
             <ul className="mt-1.5 flex flex-col gap-1.5">
               {olderSessions.map(s => (
@@ -238,9 +228,9 @@ export function DecisionDetail({ result, sessions, metricKind, title }: { result
       )}
 
       <div>
-        <DisclosureButton open={showChart} onClick={() => setShowChart(v => !v)}>
+        <FoldRow open={showChart} onClick={() => setShowChart(v => !v)}>
           {showChart ? 'Hide progress chart' : 'Show progress chart'}
-        </DisclosureButton>
+        </FoldRow>
         {showChart && <div className="mt-2"><ExerciseTrendChart sessions={sessions} metricKind={metricKind} /></div>}
       </div>
 

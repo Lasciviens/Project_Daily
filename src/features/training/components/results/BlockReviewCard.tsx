@@ -1,6 +1,6 @@
 import { Suspense, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Pencil } from 'lucide-react'
-import { Button, Card, KeepRoom, Skeleton, TonePill, Truncate, cx, type Tone } from '../../../../shared/ui'
+import { Check, Pencil } from 'lucide-react'
+import { Button, Card, KeepRoom, Skeleton, TonePill, Truncate, cx, type Tone, ShowAll } from '../../../../shared/ui'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useTodayStr } from '../../../../shared/hooks/useToday'
@@ -56,11 +56,11 @@ function Rows({ rows }: { rows: readonly ReviewRow[] }) {
       <ul className="mt-2 empty:hidden">{shown.map(r => <Row key={r.key} r={r} />)}</ul>
       {folded.length > 0 && (
         <div className={cx('border-t border-line pt-1.5', shown.length === 0 && 'mt-2')}>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="btn-ghost btn-sm -ml-3.5 gap-1.5 text-meta" title={`${what}: show each one and why`}>
-            <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
-            {shown.length === 0 ? what : `${folded.length} more: ${kinds.length === 1 ? kinds[0].label : what}`}
-          </button>
-          {open && <ul className="mt-1">{folded.map(r => <Row key={r.key} r={r} />)}</ul>}
+          {open && <ul>{folded.map(r => <Row key={r.key} r={r} />)}</ul>}
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <span className="text-meta text-fg-muted">{shown.length === 0 ? what : `${folded.length} more: ${kinds.length === 1 ? kinds[0].label : what}`}</span>
+            <ShowAll open={open} onToggle={() => setOpen(v => !v)} total={rows.length} what={`exercises and why: ${what}`} />
+          </div>
         </div>
       )}
     </>

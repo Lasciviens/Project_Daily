@@ -1,4 +1,4 @@
-import { useChartColors } from '../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../shared/ui'
 import { fillDays } from '../healthWindowStats'
 import { useHealthHourly } from '../hooks/useHealthExport'
 import { useMetricWindow } from '../hooks/useHealthWindow'
@@ -52,7 +52,7 @@ export function StepsSection({ range }: { range: HealthRange }) {
       </div>
 
       {noData
-        ? <p className="py-6 text-center text-meta text-fg-muted">No steps recorded {isDay ? 'on this day' : 'in this window'}.</p>
+        ? <EmptyLine>No steps recorded {isDay ? 'on this day' : 'in this window'}.</EmptyLine>
         : (
           <HealthTrendChart
             data={chartData}
