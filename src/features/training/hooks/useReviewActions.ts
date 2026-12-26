@@ -1,9 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { toast } from '../../../app/store'
 import { qk } from '../../../shared/query'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { changeHevyRoutine } from '../api/hevyApi'
-import { removeReview, saveReview, saveReviewOutcome, type NewReview } from '../api/trainingReviewsApi'
+import { removeReview, saveReview, saveReviewOutcome, type LastReview, type NewReview } from '../api/trainingReviewsApi'
 import { NOT_CHANGED, changeWords, hevyChangeOf, hevyUndoOf, type RoutineChange } from '../plan/reviewChange'
 import type { ReviewOutcome, StoredReview } from '../plan/blockReview'
 
@@ -20,6 +21,7 @@ function savedWords({ review, inHevy }: Saved): string {
  *  Hevy says no or can't be reached, nothing is. The toast's Undo takes both back, and leaves what was edited in Hevy
  *  since as it is. */
 export function useCloseReview() {
+  const qc = useQueryClient()
   const undo = useMutationWithFeedback<{ left: boolean }, Saved>({
     action:         'undo_training_review',
     loadingMessage: v => (v.back ? 'Putting the old plan back…' : undefined),
@@ -56,16 +58,24 @@ export function useCloseReview() {
       }
     },
     invalidates: (_d, v) => (v.decision === 'accepted' ? ['training'] : [qk.training.lastReview()]),
-    onSuccess: saved => { toast.undo(savedWords(saved), () => undo.mutate(saved)) },
+    onSuccess: saved => {
+      // The row the write answered with: the card is gone at once, not after the next read.
+      qc.setQueryData<LastReview>(qk.training.lastReview(), { ready: true, last: saved.review })
+      toast.undo(savedWords(saved), () => undo.mutate(saved))
+    },
   })
 }
 
 /** Closes the look back four weeks later, with what it said. */
 export function useCloseCheck() {
+  const qc = useQueryClient()
   return useMutationWithFeedback<void, { id: string; outcome: ReviewOutcome }>({
     action:         'close_review_check',
     successMessage: 'Noted',
     mutationFn:     v => saveReviewOutcome(v.id, v.outcome),
     invalidates:    [qk.training.lastReview()],
+    onSuccess: (_d, v) => {
+      qc.setQueryData<LastReview>(qk.training.lastReview(), old => (old?.last?.id === v.id ? { ...old, last: { ...old.last, outcome: v.outcome } } : old))
+    },
   })
 }

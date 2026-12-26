@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Pencil } from 'lucide-react'
 import { Button, Card, KeepRoom, Skeleton, TonePill, Truncate, cx, type Tone } from '../../../../shared/ui'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
@@ -40,23 +40,27 @@ function Row({ r }: { r: ReviewRow }) {
   )
 }
 
+/** This many before the fold, so the suggestion stays in sight. */
+const SHOWN = 5
+
 /** Change and Drop? first; the rest stands behind one tap. */
 function Rows({ rows }: { rows: readonly ReviewRow[] }) {
   const [open, setOpen] = useState(false)
-  const act = [...rows.filter(r => r.word === 'change'), ...rows.filter(r => r.word === 'drop')]
-  const rest = rows.filter(r => r.word === 'keep' || r.word === 'early')
-  const keep = rest.filter(r => r.word === 'keep').length, early = rest.length - keep
-  const what = [keep > 0 && `${keep} keep`, early > 0 && `${early} too early`].filter(Boolean).join(', ')
+  const of = (w: ReviewWord) => rows.filter(r => r.word === w)
+  const act = [...of('change'), ...of('drop')], shown = act.slice(0, SHOWN)
+  const folded = [...act.slice(SHOWN), ...rows.filter(r => !act.includes(r))]
+  const kinds = (['change', 'drop', 'keep', 'early'] as const).map(w => ({ n: folded.filter(r => r.word === w).length, label: WORD[w].label.toLowerCase() })).filter(k => k.n > 0)
+  const what = kinds.map(k => `${k.n} ${k.label}`).join(', ')
   return (
     <>
-      <ul className="mt-2 empty:hidden">{act.map(r => <Row key={r.key} r={r} />)}</ul>
-      {rest.length > 0 && (
-        <div className={cx('border-t border-line pt-1.5', act.length === 0 && 'mt-2')}>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="btn-ghost btn-sm -ml-2 gap-1.5 text-meta" title={`${what}: show each one and why`}>
+      <ul className="mt-2 empty:hidden">{shown.map(r => <Row key={r.key} r={r} />)}</ul>
+      {folded.length > 0 && (
+        <div className={cx('border-t border-line pt-1.5', shown.length === 0 && 'mt-2')}>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="btn-ghost btn-sm -ml-3.5 gap-1.5 text-meta" title={`${what}: show each one and why`}>
             <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
-            {act.length > 0 && early === 0 ? `${keep} more: keep` : what.charAt(0).toUpperCase() + what.slice(1)}
+            {shown.length === 0 ? what : `${folded.length} more: ${kinds.length === 1 ? kinds[0].label : what}`}
           </button>
-          {open && <ul className="mt-1">{rest.map(r => <Row key={r.key} r={r} />)}</ul>}
+          {open && <ul className="mt-1">{folded.map(r => <Row key={r.key} r={r} />)}</ul>}
         </div>
       )}
     </>
@@ -78,8 +82,8 @@ function Summary({ view }: { view: BlockReviewView }) {
       </p>
       <h2 className="text-title font-semibold tabular-nums text-fg">{tally.done} of {tally.planned} sessions{tally.skipped > 0 && <span className="ml-2 text-meta font-normal text-fg-muted">{tally.skipped} skipped</span>}</h2>
       <p className="text-meta tabular-nums text-fg-muted">
-        <span className="whitespace-nowrap">{formatDate(window.from)} – {formatDate(window.to)} ·</span>{' '}
-        <span className="whitespace-nowrap">{fair ? 'enough to judge the plan' : 'too few to judge it'}</span>
+        <span className="whitespace-nowrap">{formatDate(window.from)} – {formatDate(window.to)}{fair && ' ·'}</span>
+        {fair && <> <span className="whitespace-nowrap">enough to judge the plan</span></>}
       </p>
       {fair && <Rows rows={view.rows} />}
       {fair && view.muscles && <p className="mt-1.5 border-t border-line pt-2 text-meta text-fg-muted">{view.muscles}</p>}
@@ -149,7 +153,7 @@ function BlockReviewCard({ last, room }: { last: StoredReview | null; room: stri
     <ErrorBoundary label="Review" action="training_block_review">
       <KeepRoom ids={room} loading={isLoading && !isError} remember={!isError} skeleton={ROOM} className="@container">
         {isError ? <Card><FailedRead what="your planned sessions and workouts" /></Card> : view && (
-          <div className="grid max-w-[69rem] grid-cols-1 items-start gap-3 @[48rem]:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="grid max-w-[69rem] grid-cols-1 items-start gap-3 @[48rem]:gap-4 @[48rem]:grid-cols-[minmax(0,1fr)_24rem]">
             <Summary view={view} />
             <Answer view={view} />
           </div>
@@ -188,12 +192,15 @@ export function BlockReviewTop() {
   )
 }
 
-function lineOf(stage: ReviewStage): string | null {
-  if (stage.kind === 'soon') return `First review after ${FIRST_REVIEW_WEEKS} weeks with sessions. ${stage.weeks} so far.`
-  if (stage.kind === 'wait') return `Next review ${formatDate(stage.next)}`
-  if (stage.kind !== 'trying') return null
-  const now = `Trying since ${formatDate(stage.review.day)}: ${changeWords(stage.change)}.`
-  return stage.sessions == null ? `${now} Check on ${formatDate(stage.checkOn)}.` : `${now} Too early to tell: ${stage.sessions} ${stage.sessions === 1 ? 'session' : 'sessions'} since.`
+/** The quiet line, in its sentences: a phone breaks it between them. */
+function lineOf(stage: ReviewStage): string[] {
+  if (stage.kind === 'soon') return [`First review after ${FIRST_REVIEW_WEEKS} weeks with sessions.`, `${stage.weeks} so far.`]
+  if (stage.kind === 'wait') return [`Next review ${formatDate(stage.next)}`]
+  if (stage.kind !== 'trying') return []
+  return [
+    `Trying since ${formatDate(stage.review.day)}: ${changeWords(stage.change)}.`,
+    stage.sessions == null ? `Check on ${formatDate(stage.checkOn)}.` : `Too early to tell: ${stage.sessions} ${stage.sessions === 1 ? 'session' : 'sessions'} since.`,
+  ]
 }
 
 /** The end of Results on every other day: one quiet line, and the review itself when it is asked for early. */
@@ -202,12 +209,12 @@ export function BlockReviewLine() {
   // Closing the review makes a new one the last: it folds by itself.
   const [openAfter, setOpenAfter] = useState<string | null>(null)
   const open = last != null && openAfter === last.id
-  const line = useMemo(() => (stage ? lineOf(stage) : null), [stage])
+  const line = stage ? lineOf(stage) : []
   return (
     <KeepRoom ids="training:reviewLine" loading={isLoading} remember={!isError} first="none" className="flex flex-col gap-3">
-      {line && (
-        <p className="flex flex-wrap items-center gap-x-1 text-meta text-fg-muted">
-          <span>{line}</span>
+      {line.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-1 text-meta tabular-nums text-fg-muted">
+          {line.map(x => <span key={x}>{x}</span>)}
           {stage?.kind === 'wait' && last && (
             <button type="button" aria-expanded={open} onClick={() => setOpenAfter(open ? null : last.id)} className="btn-ghost btn-sm text-meta" title={open ? 'Hide the review' : 'See now: the review, before its day'}>
               {open ? 'Hide' : 'See now'}

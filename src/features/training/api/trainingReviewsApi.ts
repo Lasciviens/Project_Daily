@@ -21,7 +21,10 @@ type Row = Omit<StoredReview, 'day' | 'change'> & { change: unknown; created_at:
 /** `change` is checked where it comes in: anything but its own shape reads as none. */
 const toReview = ({ created_at, change, ...r }: Row): StoredReview => ({ ...r, change: readReviewChange(change), day: localDayOf(created_at) ?? r.to_date })
 
-export async function fetchLastReview(): Promise<{ ready: boolean; last: StoredReview | null }> {
+/** The newest review. `ready`: the table is there. */
+export interface LastReview { ready: boolean; last: StoredReview | null }
+
+export async function fetchLastReview(): Promise<LastReview> {
   const { data, error } = await supabase.from('training_reviews').select(COLUMNS).order('created_at', { ascending: false }).limit(1)
   if (error) {
     if (isMissingTable(error)) return { ready: false, last: null }

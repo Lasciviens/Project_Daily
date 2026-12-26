@@ -291,7 +291,7 @@ function rowOf(lift: Lift, i: ReviewInput, template: TemplateInfo | undefined): 
   if (r.trend.currentLoadProgress === 'ACCUMULATING') return row('keep', t.moved ?? `${now}, reps going up`)
   if (t.arrow === 'flat') {
     if (i.losing) return row('keep', 'Holding while you lose weight')
-    return row('change', `${t.moved ?? now}, no clear change`)
+    return row('change', `${now}, no clear change`)
   }
   return row('early', `No clear change yet: ${plural(cycle.length, 'session')} at ${now}`)
 }
