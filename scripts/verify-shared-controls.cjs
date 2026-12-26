@@ -175,8 +175,9 @@ console.log('\n7. Steps, finish, copy, what came in')
   global.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null }, setItem(k, v) { this.d[k] = v } }
   const M = require('../src/shared/ui/arrivedMemory.ts')
   check('a first look is no news, another value is, the same one is not', M.seeNow('weight', '80.4') === false && M.seeNow('weight', '80.1') === true && M.seeNow('weight', '80.1') === false && !/80/.test(JSON.stringify(global.localStorage.d).replace(/\d{6,}/g, '')))
-  const off = code('src/shared/components/OfflineBanner.tsx')
-  check('offline says how many changes wait, and back online what became of them', /m\.state\.isPaused/.test(off) && /Keep the app open/.test(off) && /Back online — saving/.test(off) && /held\.includes\(m\.mutationId\)/.test(off) && /e === 'success'/.test(off))
+  // The words are shared/outbox/rules.lineOf's (verify-outbox reads each of them).
+  const off = code('src/shared/components/OfflineBanner.tsx') + code('src/shared/outbox/rules.ts')
+  check('offline says how many changes wait, and back online what became of them', /m\.state\.isPaused/.test(off) && /Keep the app open/.test(off) && /'Back online — '/.test(off) && /saving \$\{changes\(s\.sending\)\}/.test(off) && /lineOf\(\{/.test(off) && /held\.includes\(m\.mutationId\)/.test(off) && /e === 'success'/.test(off))
 }
 
 {

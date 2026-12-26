@@ -165,7 +165,8 @@ check('Undo of a removed watch ticks again at the tick\'s own time; none when ke
     && removedWatchAt([{ ...tick, now: { title: 'Dune', status: 'completed', watchLeft: true } }]) === null
     && removedWatchAt([{ ...tick, now: { title: null, status: null } }]) === null
 })())
-const todos = read('src/features/todo/hooks/useTodos.ts')
+// The hooks, and since the outbox (26.12.2026) the tick itself and what follows a write.
+const todos = ['useTodos', 'keptTaskWrites', 'taskSends'].map(f => read(`src/features/todo/hooks/${f}.ts`)).join('\n')
 const effects = read('src/features/todo/hooks/taskEffects.ts')
 check('one helper for the tick, the reopen and the cancel: it reads a movie or episode plan\'s effect and sends its watch to Trakt soon',
   /t\.movie_entry_id \|\| t\.tv_entry_id\)/.test(effects)
@@ -177,7 +178,7 @@ check('one helper for the tick, the reopen and the cancel: it reads a movie or e
 check('the toggle, the cancel and the Undo refresh the task graph and Media (no media key in taskGraph)',
   (todos.match(/invalidates: \['taskGraph', 'media'\]/g) || []).length === 3
   && !/taskGraph: \[[^\]]*qk\.media/.test(read('src/shared/query/invalidate.ts')))
-check('the toggle reports through them (a late tick: the same words, with its day — onSuccess)', /successMessage: \(r, \{ isDone \}\) => \(isDone \? \(r\.lateDay \? undefined : doneMessage\(r\.outcomes\)\) : untick\.message\(r\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\)/.test(todos)
+check('the toggle reports through them (a late tick: the same words, with its day — onStored)', /success: \(r, \{ isDone \}\) => \(isDone \? \(r\.lateDay \? undefined : doneMessage\(r\.outcomes\)\) : untick\.message\(r\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\)/.test(todos)
   && /reopenMessage\(r\.outcomes, lead\)/.test(todos))
 
 console.log(`\nverify-plan-this: ${passed} passed, ${failed} failed`)

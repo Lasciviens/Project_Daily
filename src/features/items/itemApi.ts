@@ -5,7 +5,7 @@
 // revert): a missing RPC answers the named NOT_MIGRATED error. Remove the
 // fallbacks once 155 has been live for a while.
 import { supabase } from '../../integrations/supabase/client'
-import type { ConvertPreview, ConvertResult, ItemInput } from './itemTypes'
+import type { ConvertPreview, ConvertResult, ItemInput, SavedItem } from './itemTypes'
 
 export const ITEMS_NOT_MIGRATED = 'Saving items needs migration 155 — migration 155 not applied yet.'
 /** A save with a link (app_save_item's p_link) on a database without 210. Remove once 210 has been live a while. */
@@ -72,6 +72,12 @@ export function saveAnswerOf(raw: unknown): SaveItemAnswer {
   }
 }
 
+/** The saved item as the save's callers know it. */
+export const savedItemOf = (a: SaveItemAnswer): SavedItem => ({
+  taskId: a.taskId, blockId: a.blockId, scheduleBlockId: a.scheduleBlockId,
+  created: a.created, occurrenceDate: a.occurrence ? a.occurrenceDate : null,
+})
+
 export interface SaveItemContext { section: string | null; today: string; googleConnected: boolean }
 
 /** What app_save_item receives — also what a save that wraps it passes on (163's app_football_plan). */
@@ -103,6 +109,16 @@ export async function saveItem(input: ItemInput, ctx: SaveItemContext): Promise<
   const { data, error } = await supabase.rpc('app_save_item', input.link ? { p_item, p_link: input.link } : { p_item })
   if (error) throw input.link && isMissingRpc(error) ? new Error(TASK_LINKS_NOT_MIGRATED) : rpcError(error)
   return saveAnswerOf(data)
+}
+
+/** A new item saved once per `key` (251, app_save_item_once): the same key again answers as the first time and writes
+ *  nothing. Null = a database without 251 — nothing was written. */
+export async function saveItemOnce(key: string, input: ItemInput, ctx: SaveItemContext): Promise<SaveItemAnswer | null> {
+  const { data, error } = await supabase.rpc('app_save_item_once', { p_key: key, p_item: itemPayload(input, ctx) })
+  if (isMissingRpc(error)) return null
+  if (error) throw rpcError(error)
+  // A kept answer comes from a table the browser can write: a new item drops and replaces nothing, whatever it says.
+  return { ...saveAnswerOf(data), blockToDrop: null, replacedTaskId: null, replacedScheduleBlockId: null, replacedEventId: null }
 }
 
 /** What the owner wrote in earlier items' details (215) with each one's place: Games' On, the names, the cinemas

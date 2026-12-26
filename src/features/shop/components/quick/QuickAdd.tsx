@@ -4,7 +4,10 @@ import { Card, IconButton, SwitchLine, Spinner } from '../../../../shared/ui'
 import { AddLine } from '../../../../shared/components/AddLine'
 import { toast } from '../../../../app/store'
 import { BarcodeScanner } from '../../../recipes/components/BarcodeScanner'
-import { useCreateShopItem, useScanAdd } from '../../hooks/useShop'
+import { useKeptWrite } from '../../../../shared/outbox'
+import { qk } from '../../../../shared/query'
+import { useScanAdd } from '../../hooks/useShop'
+import { keptQuickAdd } from '../../keptShopWrites'
 import { scanEan, scanMatch } from '../../groceryModel'
 import { quickAddInput } from '../../shopModel'
 import { useScanLookup } from '../../hooks/useGrocery'
@@ -24,7 +27,8 @@ const QuickAiSheet = lazyPart('shop-quick-ai', () => import('./QuickAiSheet').th
  */
 export function QuickAdd({ stores }: { stores: readonly string[] }) {
   const id = useId()
-  const { mutate: addRow, isPending } = useCreateShopItem()
+  // Never lost (shared/outbox): typed without a connection it stands in the list and is stored later.
+  const { mutate: addRow, isPending } = useKeptWrite(keptQuickAdd, { root: qk.shop.items(), waiting: v => `${v.title.trim()} added` })
   const batch = useAddBatchToQuickList()
   const lookUp = useScanLookup()
   const { add: addScanned } = useScanAdd()
@@ -39,13 +43,19 @@ export function QuickAdd({ stores }: { stores: readonly string[] }) {
   function submit() {
     // "milk, bread, eggs" that code splits cleanly is three rows: the batch add (duplicates skipped and named, one Undo). No AI, no sheet; anything else is one row, as ever.
     const split = quickListSplit(title)
+    if (split && navigator.onLine === false) {
+      // The batch asks the database what is on the list already: without a connection each is a row of its own, kept like any other.
+      for (const i of quickReviewInputs(quickReviewRows(split), store, noRush)) addRow({ title: i.title, store: i.platform ?? '', noRush })
+      setTitle(''); setNoRush(false); input.current?.focus()
+      return
+    }
     if (split) {
       batch.mutate({ inputs: quickReviewInputs(quickReviewRows(split), store, noRush), what: 'from your text' }, {
         onSuccess: () => { setTitle(''); setNoRush(false); input.current?.focus() },
       })
       return
     }
-    addRow({ input: quickAddInput({ title, store, noRush }), quiet: true }, {
+    addRow({ title, store, noRush }, {
       onSuccess: () => { setTitle(''); setNoRush(false); input.current?.focus() },
     })
   }

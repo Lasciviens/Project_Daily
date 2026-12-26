@@ -2,15 +2,14 @@ import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
 import { holdTick, releaseTick, useTickedNow, useTickHold } from '../../../shared/hooks/useTickHold'
+import { toast } from '../../../app/store'
+import { useKeptWrite } from '../../../shared/outbox'
+import { keptShopTick, tickedRows } from '../keptShopWrites'
 import { quickDue, quickFromWishlist } from '../shopModel'
 import { fetchQuickRows, type ShopQuickRow } from '../api/shopApi'
-import { buyNow, useUpdateShopItem } from './useShop'
 import type { ShopItem } from '../types'
 
 // What only the quick list and Daily's Shopping card need: no part of the Shop page's first download.
-
-/** Rows ticked here, as they were when tapped. */
-const tickedRows = new Map<string, ShopQuickRow>()
 
 /**
  * For placing only: rows ticked a moment ago (`held`, useTickHold) stand where they were, open — also once a read no
@@ -58,15 +57,27 @@ export function useQuickToPickUp(date: string) {
  * Undo); without, it is picked up quietly.
  */
 export function useShopTick(item: ShopQuickRow, onDetails?: (id: string) => void) {
-  // The hold ends after the lists have the row open again: ended first, the row would be nowhere for a moment.
-  const update = useUpdateShopItem(() => setTimeout(() => releaseTick(item.id)))
+  const qc = useQueryClient()
   const done = useTickedNow(item.id)
+  // The hold ends after the lists have the row open again: ended first, the row would be nowhere for a moment.
+  const release = () => { setTimeout(() => releaseTick(item.id)) }
+  // Never lost (shared/outbox): ticked in a shop without a connection, it is bought then, not when it is sent.
+  const tick = useKeptWrite(keptShopTick, {
+    root: qk.shop.items(),
+    waiting: v => (onDetails && v.bought ? `Bought · ${v.title}` : undefined),
+    onStored: (_row, v) => {
+      if (!onDetails || !v.bought) return
+      // Taken back meanwhile: nothing to say.
+      if (qc.isMutating({ mutationKey: [keptShopTick.name], predicate: m => (m.state.variables as { id: string } | undefined)?.id === v.id }) > 1) return
+      toast.doneWith(`Bought · ${v.title}`, { label: 'Add details', onClick: () => onDetails(v.id) }, () => { tick.mutate({ ...v, bought: false }); release() })
+    },
+    onRefused: v => { if (v.bought) release() },
+  })
   const onToggle = () => {
-    if (done) { update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true, row: item }); return }
-    tickedRows.set(item.id, item)
-    holdTick(item.id)
-    if (onDetails) buyNow(update, item, onDetails)
-    else update.mutate({ id: item.id, patch: { status: 'bought' }, quiet: true })
+    const v = { id: item.id, title: item.title, bought: !done }
+    if (v.bought) { tickedRows.set(item.id, item); holdTick(item.id) }
+    tick.mutate(v)
+    if (!v.bought) release()
   }
-  return { checked: done, justDone: done, saving: update.isPending, onToggle }
+  return { checked: done, justDone: done, saving: tick.isPending, onToggle }
 }

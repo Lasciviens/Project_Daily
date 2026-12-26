@@ -120,7 +120,7 @@ a flag and `[]` for an array, plus the column defaults listed in `seed.cjs`'s `D
 (today `shop_items`: a quick-list row is open, as the database makes it); other column
 defaults, database triggers, RLS and writes made through an RPC are **not** simulated —
 except the RPCs answered in `rpc.cjs` (Needs a look's states, Shop's sale and delete with
-their Undo).
+their Undo, a quick add's `app_save_item_once`).
 
 ## The data (`seed.cjs`)
 

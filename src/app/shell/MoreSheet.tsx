@@ -5,7 +5,7 @@ import { MORE_ENTRIES, isActive } from '../navigation'
 import { useNavClick } from './useNavClick'
 import { ModalShell } from '../../shared/modals'
 import { ThemeSwitch, AccentSwatches, NotificationsControl, DisplaySizeSwitch } from '../../shared/components/SettingsMenu'
-import { signOut } from '../../security/supabaseClient'
+import { askSignOut } from '../askSignOut'
 import { cx } from '../../shared/ui'
 
 /** Grouped as in the iPhone's Settings: white groups on the grey sheet, each row with its icon on a colour of its own. */
@@ -58,7 +58,7 @@ export function MoreSheet({ open, onClose }: { open: boolean; onClose: () => voi
         <SheetLink to="/settings?tab=subscriptions" icon={Plug} tint={1} label="Subscriptions" navigate={navigate} onClose={onClose} />
       </section>
       <div className={GROUP}>
-        <button type="button" onClick={() => signOut()} className={cx(ROW, 'text-danger active:bg-surface-hover [@media(hover:hover)]:hover:bg-surface-hover')}>
+        <button type="button" onClick={() => { void askSignOut() }} className={cx(ROW, 'text-danger active:bg-surface-hover [@media(hover:hover)]:hover:bg-surface-hover')}>
           <RowIcon icon={LogOut} tint={4} />
           <span className="flex-1 text-left">Sign out</span>
         </button>

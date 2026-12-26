@@ -862,8 +862,12 @@ The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; 
 - **Confirm at the finger.** `<CopyButton text label>` (in a page's first download: `CopyLater`): its icon becomes a ✓, no
   message; `next` adds one only when there is something to do with it ("paste it on FINN"). A heart, star or bookmark has
   `data-pop` and `aria-pressed`: its icon swells as it fills, and its hook is `silent`. A message stays where Undo lives in it.
-- **Back online.** `OfflineBanner`: offline it says how many changes wait and to keep the app open; back, the same pill turns
-  green, says what is being sent, and leaves.
+- **Back online.** `OfflineBanner`, its words in `shared/outbox/rules.lineOf`: offline it says how many changes are kept on the device
+  ("Keep the app open" only for one that is not), and so does a line that is dead though the browser calls it online; back, the same
+  pill turns green, says "saving 2 changes", then "2 changes saved", and leaves.
+- **A daily tap is never lost** (26.12.2026, `docs/platform-shell.md`): a new one that can be sent twice and count once is a `KeptWrite`
+  with `useKeptWrite` (`shared/outbox`), listed in `src/app/keptWrites.ts`. Its `mutateAsync` may answer `WAITING`: there is no answer of
+  the database then, so nothing that needs one (an Undo by id) is offered.
 - **Steps have a direction.** `data-step-view={date}` on what a day, week, month or page stepper changes: the new content
   comes in from the side it lies on, 14px. With something else that can change before a colon (`week:2026-12-21`), only a
   step within the same one moves.

@@ -263,7 +263,7 @@ function lostCreateSection() {
 function browserWiringSection() {
   console.log('\n8 · The app')
   const api = read('src/features/todo/api/googleTasksApi.ts')
-  const todos = read('src/features/todo/hooks/useTodos.ts')
+  const todos = read('src/features/todo/hooks/useTodos.ts') + read('src/features/todo/hooks/taskSends.ts')
   const hooks = read('src/features/todo/hooks/useGoogleTasksSync.ts')
   const sync = read('src/features/todo/api/googleTasksSync.ts')
   const outbox = read('src/features/todo/api/googleTasksOutbox.ts')

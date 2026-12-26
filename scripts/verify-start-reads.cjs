@@ -157,7 +157,7 @@ check('…asked with the facts of that moment (the stored session, whose answers
 check('startReads is called in that one place', (opened.match(/startReads\(/g) ?? []).length === 1)
 check('a reads module that fails to load leaves the page to read for itself', /\.catch\(\(\) => undefined\)/.test(opened))
 const client = code(src('src/app/queryClient.ts'))
-check('the gate is the device copy\'s own promise', /export const answersRestored: Promise<void> = startQueryPersistence\(queryClient\)\.then\(/.test(client))
+check('the gate is the device copy\'s own promise, then what waits on the device', /export const answersRestored: Promise<void> = startQueryPersistence\(queryClient\)\s*(?:\/\/[^\n]*\s*)?\.then\(\(\) => startOutbox\(queryClient, KEPT_WRITES\)\)\s*\.then\(/.test(client))
 const providers = code(src('src/app/providers.tsx'))
 check('the hooks wait behind the same gate, on the same client',
   /import \{ answersAreIn, answersRestored, queryClient \} from '\.\/queryClient'/.test(providers)

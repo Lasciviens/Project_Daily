@@ -2,6 +2,7 @@ import { toast, useCalendarStore } from '../app/store'
 import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMemory'
 import { forgetWeather } from '../features/home/api/weatherMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
+import { forgetOutbox } from '../shared/outbox/door'
 import { forgetKeptAnswers } from '../shared/query/persist'
 import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
 import { clearAppIconBadge, forbidPushBadge } from '../shared/push/appBadge'
@@ -85,6 +86,9 @@ export async function clearAccountState(): Promise<void> {
   // Started first (memory is emptied at once), awaited last: the reload after a sign-out must not cut the delete short.
   let answersGone: Promise<void> = Promise.resolve()
   try { answersGone = forgetKeptAnswers() } catch { /* */ }
+  // The taps that waited for a connection (shared/outbox): this account's words. The sign-out's own button asked first (askSignOut).
+  let tapsGone: Promise<void> = Promise.resolve()
+  try { tapsGone = forgetOutbox() } catch { /* */ }
   // The weather's last answers, by position (where the phone was), and any forecast read still under way.
   try { forgetWeather() } catch { /* */ }
   // The Google token; the write also drops a Google calendar list an older version kept (store.ts → partialize).
@@ -134,4 +138,5 @@ export async function clearAccountState(): Promise<void> {
     }
   } catch { /* */ }
   try { await answersGone } catch { /* */ }
+  try { await tapsGone } catch { /* */ }
 }

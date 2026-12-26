@@ -1,5 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
+import { NOT_RENEWED } from '../../shared/net/notRenewed'
 import { renewPatiently } from '../../shared/net/renewal'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
@@ -30,8 +31,7 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
   }
 }
 
-/** Said when a call needs the sign-in and it could not be renewed. */
-export const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
+export { NOT_RENEWED }
 
 interface StoredSession { refresh_token?: unknown; expires_at?: unknown }
 /** The sign-in this browser holds, as supabase-js stored it. */

@@ -1,0 +1,75 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import type { InvalidationGroup } from '../query/invalidate'
+import type { Tap } from './rules'
+import { mayHoldTaps } from './store'
+
+// The way into the outbox (outbox.ts says what it is). Only this small part is in the app's first download; the engine comes
+// when something waits on the device, with the first tap, or once the page is quiet — the installed app has it on the device.
+
+export interface KeptWrite<V extends object, A = unknown> {
+  /** Its name in the list and in the log: a mutation's `action`. */
+  name: string
+  /** The input as this write knows it, or null — nothing else is ever sent. */
+  read(raw: unknown): V | null
+  /** The thing it is about, in a word or two: "Milk", "300 ml water". */
+  label(v: V): string
+  /** Puts it in the cached answers; the same twice shows it once. */
+  show(qc: QueryClient, v: V, tap: Tap): void
+  /** Sends it. The same twice counts once. */
+  send(v: V, tap: Tap): Promise<A>
+  /** What follows a stored write whoever sent it: Google Tasks, Apple Calendar, Trakt. */
+  after?(qc: QueryClient, answer: A, v: V): void
+  invalidates: readonly (InvalidationGroup | QueryKey)[]
+}
+export type AnyWrite = KeptWrite<object>
+/** Every kept write by its name, loaded when one is needed: a start with nothing waiting loads none of them. */
+export type KeptWrites = Readonly<Record<string, () => Promise<AnyWrite>>>
+
+/** What a kept mutation answers while it waits: there is no answer of the database yet. */
+export const WAITING = Symbol('waiting')
+
+export interface OutboxState { kept: number; loose: number; sending: number; saved: number; unreached: boolean }
+
+let state: OutboxState = { kept: 0, loose: 0, sending: 0, saved: 0, unreached: false }
+const watchers = new Set<() => void>()
+export const outboxState = (): OutboxState => state
+export const watchOutbox = (w: () => void): (() => void) => { watchers.add(w); return () => { watchers.delete(w) } }
+/** The engine's own: what the line over the page says changes with it. */
+export function say(next: Partial<OutboxState>): void {
+  const now = { ...state, ...next }
+  if ((Object.keys(now) as (keyof OutboxState)[]).every(k => now[k] === state[k])) return
+  state = now
+  watchers.forEach(w => w())
+}
+
+type Engine = typeof import('./outbox')
+let begin: () => Promise<Engine> = () => import('./outbox')
+let engine: Promise<Engine> | null = null
+/** One engine, started before it is used; a failed download is asked for again. */
+const ready = (): Promise<Engine> => (engine ??= begin().catch((e: unknown) => { engine = null; throw e }))
+
+/** The start never waits longer than this for what the device holds. */
+const TAKE_IN_MS = 500
+
+/**
+ * Starts the outbox: called once, after the kept answers are in and before the app's reads open, so a page draws with what
+ * waits already done.
+ */
+export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<void> {
+  begin = () => import('./outbox').then(async e => { await e.startOutbox(qc, writes); return e })
+  if (mayHoldTaps()) await Promise.race([ready().catch(() => undefined), new Promise(resolve => { setTimeout(resolve, TAKE_IN_MS) })])
+  else setTimeout(() => { void ready().catch(() => undefined) }, 4000)
+}
+
+/** One tap of a kept write (outbox.ts → sendOrKeep). Without the engine — its download failed — it goes out as any save. */
+export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
+  const e = await ready().catch(() => null)
+  return e ? e.sendOrKeep(write, input, tap) : write.send(input, tap)
+}
+
+/** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */
+export const takeTapBack = (id: string): Promise<boolean> => ready().then(e => e.takeTapBack(id), () => false)
+/** Before a sign-out: one more try. Answers how many are still waiting. */
+export const settleOutbox = (): Promise<number> => (engine || mayHoldTaps() ? ready().then(e => e.settleOutbox(), () => 0) : Promise.resolve(0))
+/** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. */
+export const forgetOutbox = async (): Promise<void> => { if (engine || mayHoldTaps()) await ready().then(e => e.forgetOutbox()) }

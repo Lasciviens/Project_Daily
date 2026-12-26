@@ -6,12 +6,9 @@ import { DayStrip } from '../../../shared/components/DayStrip'
 import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { usePrefetchWeek } from '../hooks/usePrefetchWeek'
 import { DayAgenda } from '../../daily/components/DayAgenda'
-import { useSaveItem } from '../../items/useItems'
 import { parseQuickAdd } from '../../items/quickAdd'
-import { itemFromQuickAdd } from '../../items/sheetRules'
-import { useItemCalendarApp } from '../../calendar/areas/useItemCalendarApp'
+import { useQuickAdd } from '../../items/useQuickAdd'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
-import { useCalendarStore } from '../../../app/store'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { LOOK, TIGHT } from '../../../shared/look'
 
@@ -41,29 +38,27 @@ function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void 
 
 /**
  * Quick add for the picked day: reads "Gym 17:30 1h every Mon Wed Fri" like the Add sheet's title (quickAdd.ts),
- * says what it read and saves through the one item save.
+ * says what it read and adds a Personal item (useQuickAdd).
  */
 function HomeQuickAdd({ day }: { day: string }) {
-  // Quick add makes a Personal item (itemFromQuickAdd): the result line names that area's calendar.
-  const calendarApp = useItemCalendarApp({ domain: 'personal' })
-  const save = useSaveItem({ calendarApp })
-  const googleConnected = !!useCalendarStore(s => s.accessToken)
+  const quick = useQuickAdd('personal')
   const [title, setTitle] = useState('')
   const [keepText, setKeepText] = useState(false)
   const parse = keepText ? null : parseQuickAdd(title, day)
 
   function add() {
-    // With no Google connection here, a timed item in an area on Apple Calendar still goes there (03.11.2026).
-    const input = itemFromQuickAdd(title, parse, day, googleConnected, calendarApp === 'apple')
-    if (!input) return
-    // The hook says the result (and any error); the new row appears via invalidation. The line empties once it is
-    // saved; a refused one keeps its words, and so does one typed meanwhile.
-    save.mutate(input, { onSuccess: () => { setTitle(now => (now === title ? '' : now)); setKeepText(false) } })
+    // The hook says the result (and any error). The line empties once it is saved, or kept to be sent later; a refused
+    // one keeps its words, and so does one typed meanwhile.
+    void quick.add(title, parse, day).then(added => {
+      if (!added) return
+      setTitle(now => (now === title ? '' : now))
+      setKeepText(false)
+    })
   }
 
   return (
     <AddLine
-      value={title} onChange={t => { setTitle(t); if (!t.trim()) setKeepText(false) }} onAdd={add} busy={save.isPending} disabled={!(parse ? parse.title : title).trim()}
+      value={title} onChange={t => { setTitle(t); if (!t.trim()) setKeepText(false) }} onAdd={add} busy={quick.busy} disabled={!(parse ? parse.title : title).trim()}
       label="New item" placeholder={day === todayStr() ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
       className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5"
     >
