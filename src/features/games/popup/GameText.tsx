@@ -23,7 +23,7 @@ export function GameText({ text, label }: { text: string; /** A small heading ov
           // At the end of the last line, over it: the line fades out under the word.
           <button
             type="button" onClick={() => setOpen(true)} aria-expanded={false} title="More — the whole text"
-            className="absolute bottom-0 right-0 bg-gradient-to-r from-transparent via-surface via-40% to-surface pl-12 text-ui font-semibold leading-[1.5] text-accent-600 after:absolute after:-inset-y-3 after:left-6 after:-right-2 after:content-['']"
+            className="absolute bottom-0 right-0 fade-pane pl-12 text-ui font-semibold leading-[1.5] text-accent-600 after:absolute after:-inset-y-3 after:left-6 after:-right-2 after:content-['']"
           >
             More
           </button>

@@ -53,11 +53,11 @@ export function SideDrawer({
         transition
         style={phone ? { height: phoneHeight, ...phoneStyle } : undefined}
         className={cx(
-          'fixed flex flex-col overflow-hidden border-transparent bg-surface shadow-menu dark:border-line',
+          'panel-pane fixed flex flex-col overflow-hidden',
           'transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[leave]:duration-200 data-[leave]:ease-in',
           phone
-            ? 'inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] rounded-t-sheet border-x border-t data-[closed]:translate-y-full'
-            : cx('inset-y-2 right-2 max-w-[calc(100vw-3rem)] rounded-card border pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] data-[closed]:translate-x-full', widthClassName),
+            ? 'inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] rounded-t-sheet data-[closed]:translate-y-full'
+            : cx('inset-y-2 right-2 max-w-[calc(100vw-3rem)] rounded-card pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] data-[closed]:translate-x-full', widthClassName),
         )}
       >
         {phone && (

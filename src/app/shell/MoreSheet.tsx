@@ -9,7 +9,7 @@ import { signOut } from '../../security/supabaseClient'
 import { cx } from '../../shared/ui'
 
 /** Grouped as in the iPhone's Settings: white groups on the grey sheet, each row with its icon on a colour of its own. */
-const GROUP = 'flex shrink-0 flex-col divide-y divide-line overflow-hidden rounded-card bg-surface dark:border dark:border-line'
+const GROUP = 'flex shrink-0 flex-col divide-y divide-line overflow-hidden rounded-card bg-surface-2'
 const ROW = 'flex min-h-[44px] w-full items-center gap-3 px-3 text-lead font-medium transition-colors duration-100'
 const TINT: Record<string, 1 | 2 | 3 | 4 | 5 | 6> = { wishes: 3, shop: 1, health: 4, football: 5, books: 2, games: 2, work: 1, projects: 3 }
 const ROW_IDLE = 'text-fg-2 active:bg-surface-hover [@media(hover:hover)]:hover:bg-surface-hover'
@@ -26,7 +26,7 @@ export function MoreSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const navigate = useNavigate()
 
   return (
-    <ModalShell open={open} onClose={onClose} title="More" size="sm" grouped bodyClassName="flex flex-col gap-4 px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
+    <ModalShell open={open} onClose={onClose} title="More" size="sm" bodyClassName="flex flex-col gap-4 px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
       <nav aria-label="More pages" className={GROUP}>
         {MORE_ENTRIES.map(entry => {
           const active = isActive(entry, pathname)

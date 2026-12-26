@@ -8,7 +8,7 @@ import type { Tone } from '../../../shared/ui'
  */
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <div className="h-full overflow-y-auto bg-canvas">
+    <div className="page-ground h-full overflow-y-auto">
       <div className="flex min-h-full items-center justify-center px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(2rem+env(safe-area-inset-top))]">
         <div className="w-full max-w-sm">
           <div className="mb-6 flex flex-col items-center text-center">

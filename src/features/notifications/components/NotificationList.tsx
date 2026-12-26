@@ -506,7 +506,7 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
           {unread ? <Archive /> : <Inbox />}{doses ? 'Archive all' : unread ? 'Archive' : 'Unread'}
         </span>
       )}
-      <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-surface')}>
+      <div {...swipe.rowProps} className={cx('relative flex min-w-0 items-center gap-1', swipe.dx < 0 && 'bg-pane-solid')}>
         <button type="button" onClick={openThing} aria-expanded={delivery || doses || media ? open : undefined} title={type ?? undefined}
           className={cx('row row-interactive min-w-0 flex-1 items-start gap-2.5 py-2 text-left', shop && 'px-2')}>
           {/* A film's or show's poster takes the icon's place, so every row's text starts at the same line. */}

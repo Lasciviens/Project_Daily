@@ -22,7 +22,7 @@
 
 ## 1. Principles
 
-1. **Calm, cool, precise.** Cool slate surfaces, one blue accent, hairline borders, soft long shadows.
+1. **Calm, cool, precise.** Cool slate surfaces, one blue accent, panes of glass instead of borders, soft long shadows.
    Colour is information, not decoration: the accent marks *what you can act on / what is selected*,
    tones mark *status*. Everything else is neutral.
 2. **Tokens, never literals.** A component never writes a hex, `rgb()`, `amber-*`, `gray-*`, `red-500`
@@ -51,7 +51,7 @@ All tokens are RGB triplets (`--ink-900: 15 23 42`) so Tailwind's `/alpha` modif
 | Semantic class | Legacy alias | Light | Dark | Use |
 |---|---|---|---|---|
 | `bg-canvas` | — | `#F3F5F9` | `#06090F` | Page background behind everything |
-| `bg-surface` | `bg-cream-50` | `#FFFFFF` | `#0D121C` | Cards, panels, menus, sheets, sidebar |
+| `bg-surface` | `bg-cream-50` | `#FFFFFF` | `#0D121C` | A box on the page itself. Inside a card or a popup it is the pane's own colour (see-through, §4) |
 | `bg-surface-2` | `bg-cream-100` | `#F3F5F9` | `#141B27` | Recessed fills: inputs, selects, secondary buttons, badges, thumbnails |
 | `bg-surface-hover` | `bg-cream-200` | `#EEF2F8` | `#171F2D` | Hover / press tint of rows and buttons |
 | `bg-scrim` | `bg-ink-950` | `#020617` | same | Always-dark: modal backdrop, text shade over photos |
@@ -61,12 +61,12 @@ All tokens are RGB triplets (`--ink-900: 15 23 42`) so Tailwind's `/alpha` modif
 
 | Semantic | Legacy | Light | Dark | Use |
 |---|---|---|---|---|
-| `border-line` | `border-ink-200` | `#E3E7EE` | `#1F2735` | The 1px hairline: cards, inputs, dividers |
+| `border-line` | `border-ink-200` | `#E3E7EE` | `#1F2735` | The 1px hairline: dividers, chips |
 | `border-line-strong` | `border-ink-300` | `#CFD6E1` | `#303A4B` | Floating surfaces, hovered selects, scrollbar thumbs |
 | `text-fg` | `text-ink-900` | `#0F172A` | `#EEF2F7` | Headings, primary values |
 | `text-fg-2` | `text-ink-700` | `#334155` | `#C6CEDB` | Body text, nav labels, menu items |
-| `text-fg-muted` | `text-ink-500` | `#6B7280` | `#8A94A6` | Meta, subtitles, section labels |
-| `text-fg-faint` | `text-ink-400` | `#949CAA` | `#697385` | Placeholders, chevrons, decoration only — never essential text |
+| `text-fg-muted` | `text-ink-500` | `#6B7280` | `#9AA4B6` | Meta, subtitles, section labels |
+| `text-fg-faint` | `text-ink-400` | `#949CAA` | `#808A9D` | Placeholders, chevrons, decoration only — never essential text |
 
 The legacy names (`cream-*`, `ink-*`, `canvas`) are kept because thousands of existing classes use
 them; they resolve to the same variables. **New code uses the semantic names.** Never use
@@ -287,16 +287,27 @@ avatars, tabs). Thumbnails 6–8px. An inner corner is rounder than nothing and 
 
 **The Apple look** (the owner, 25.12.2026: "Continue on other parts other visual things to make more apple loook all around
 the app"; what follows is the lead's design, shown to the owner in pictures first):
-- **Glass is for what floats over the page**, never for the page's own content: the phone's tab bar and the group of icons
+- **What floats over the page is blurred glass**: the phone's tab bar and the group of icons
   in its header, menus, lists, small panels and messages — all one class, `.glass` (`--glass*` colours; `.menu` has it built
-  in). Cards, sheets and popups stay solid. Where the device asks for less see-through or more contrast it is solid too.
+  in). Where the device asks for less see-through or more contrast it is solid too.
   Bars are the clearest (`--glass`), menus and lists thicker (`--glass-menu`), and a panel to read in (the bell's list, a
   calendar, a hint, a message) lets only a breath through (`.glass-text`): colours behind it never sit under its words.
-- **No thin borders in light mode** on a card, a button, a field, a chip or a box with a colour of its own: it is told apart by
-  its colour and a soft shadow; dark mode keeps a hairline.
+- **Every card and popup is a pane of glass** (owner, 26.12.2026: "Make framrs more modern", then "B · Glass" out of three
+  pictures; the details are the lead's): lit from above, a line of light along its top edge, a hair of an edge around it, no
+  grey outline, in both themes. `.card` / `.card-interactive` have it, `.panel-pane` is the same for a popup or a drawer
+  (`ModalShell`, `SideDrawer`), all from the `--pane-*` / `--panel-*` values in `index.css`.
+  - A card is see-through but **never blurred**: a blur per card makes a phone's scrolling heavy. The colour behind it is the
+    page's (`.page-ground` on the shell: the accent, violet and teal glowing softly over the canvas); it stands still, so
+    never put it on what scrolls. A popup lets nothing through.
+  - `bg-surface`, `bg-surface-2` and `bg-surface-hover` take their ground from where they stand (`--box*`): on the page as
+    before, inside a pane see-through and a light tint. What sticks, floats or is lifted over other content is solid by itself
+    (`sticky`, `absolute`, `fixed`, `shadow-menu` beside `bg-surface`); where the code can't say so, use `.bg-pane-solid` (a
+    row that slides over its action). These are values, never background rules: a hover, a tone or a chosen colour must win.
+  - Text on a pane keeps 4.5 : 1. After a change to the panes or the glows measure it on real screens, top left most of all.
+- **No thin borders** on a button, a field, a chip or a box with a colour of its own: it is told apart by its colour.
 - **A box inside a card or a popup is `.group-box`**, as the iPhone's grouped lists: a soft tint instead of a line around it;
-  on the page itself, and in another box, it is white. A list of places or settings (the phone's More) is white groups on a
-  `grouped` sheet, each row with its icon on a colour (`.tint-tile`).
+  in another box it tints once more. A list of places or settings (the phone's More) is such groups on a sheet, each row
+  with its icon on a colour (`.tint-tile`). The item screen's groups are `.group-pane`: solid, they hide the mark behind them.
 - **A yes/no is a switch, ticking things in a list is a round tick**: `<SwitchLine>`, or a checkbox (its look is one rule in
   `index.css`).
 - **Words on a tint are `text-fg-2` or darker** (an unselected tab, a count in a pill): `text-fg-muted` there is under 4.5 : 1.
@@ -718,7 +729,7 @@ app's own colours, never a photo. One shared way, so every page behaves the same
 Cards keep their own width caps; a page uses a wide screen by ADDING columns, never by stretching
 cards. Pages use `PageBoard` (`src/shared/ui/PageBoard.tsx`, rules in `pageBoardRules.ts`).
 
-- Page wrapper: `PageContainer` (`px-4 sm:px-6 lg:px-8`, left-aligned, `@container/page`). Default cap `max-w-[135rem]` = the widest board; beyond it the page stays left-aligned. `narrow` for forms, `full` only for a page with its own full-width layout. Page background `bg-canvas`, cards `bg-surface`.
+- Page wrapper: `PageContainer` (`px-4 sm:px-6 lg:px-8`, left-aligned, `@container/page`). Default cap `max-w-[135rem]` = the widest board; beyond it the page stays left-aligned. `narrow` for forms, `full` only for a page with its own full-width layout. Page background `bg-canvas`, cards `.card`.
 - **W1 · Container-relative, not viewport.** Anything placed by PageBoard sizes its inner grids and rings on its own width (`@container` + `@[..rem]:`) or the page's (`@[61rem]/page:`), never viewport `sm:/lg:` — a 24rem side track at 2450 is narrower than a phone-landscape viewport.
 - **W2 · Column flow.** Collections flow into content-width columns: `grid-cols-[repeat(auto-fill,minmax(MIN,MAX))]` + `justify-start`; caps: picture tiles `10rem` and up (`1fr`, §6.3 — under 2 × 10rem a tile, never a card's width), dense rows `15–18rem`, cards `19–22rem`, large cards `24–28rem`; a single content row never exceeds **40rem**. In a wide track use `minmax(MIN,1fr)` (a fixed maximum makes auto-fill count columns by the maximum and leaves a column's worth empty). A grid that gains columns by steps declares its base track (`grid-cols-1`) — an implicit `auto` track grows to a long title's min-content and a card's `overflow-hidden` hides it from the audit. Items of varying height (phases, library groups) never use a row grid: deal them into column stacks by index (`dealByIndex` in `projectBoard.ts`, `PhaseColumns`) or wrap content-sized blocks. Alphabetical multi-column lists use CSS `columns-*` with `break-inside-avoid` rows so the order reads down each column. (Exception: `TodaySummary` uses explicit column steps — positional stability outranks column flow there.)
 - **W3 · Controls are content-sized.** Text/search inputs `≤ max-w-md`; info banners `w-fit`; a one-line control is never full-width.
@@ -983,8 +994,6 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
   hero drags — a game);
   no title → pass `ariaLabel`. Body padding defaults to `p-4 sm:p-5` (`bodyClassName` overrides).
   Sticky footer for actions: `FormFooter` (§5, One look per job). A lone button that closes a sheet ("Show 12") is `block`.
-- `grouped` — the sheet is the canvas (`bg-canvas`) and its body holds surface groups: the item screen's
-  grouped rows (below).
 - `compact` — a lighter chrome for a form sheet (the item screen): a `text-lead` title with no hairline
   under it, a 36px close button, tighter body and footer padding (the footer keeps its hairline). Its
   actions are `size="sm"` and content-sized on every width: the one primary on the right, Cancel as a
@@ -1036,8 +1045,8 @@ Save and next. A row that is not a record (the quick list's errand) keeps its sm
 
 **The item screen** (one item, `shared/components/plan-modal/`; owner, 10.11.2026 — step 1 of
 `docs/features/item-screen-plan.md`) is the pattern for a create/edit screen of something that also lives
-in a calendar. It is drawn as iOS Calendar draws its event screen and renders `ModalShell compact grouped`
-(the sheet is the canvas, its groups are surface cards). Top down:
+in a calendar. It is drawn as iOS Calendar draws its event screen and renders `ModalShell compact`
+(its groups are solid panes, `.group-pane`). Top down:
 
 - **The heading** says what it is — "New Item" / "Edit Item" — with **Add** (the one primary) beside it for
   a new one. An edit has no Save: it saves by itself, and the heading's second line (one line, always

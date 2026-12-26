@@ -21,7 +21,7 @@ export function AppSidebar({ rail, collapsible = false }: { rail: boolean; colla
     <aside
       id="app-sidebar"
       className={cx(
-        'vt-pin-sidebar flex h-full shrink-0 flex-col border-r border-line bg-surface',
+        'vt-pin-sidebar flex h-full shrink-0 flex-col border-r border-line/60 side-pane',
         'pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]',
         'transition-[width] duration-200 ease-out motion-reduce:transition-none',
         rail ? 'w-[calc(68px+env(safe-area-inset-left))]' : 'w-[calc(var(--app-sidebar-w)+env(safe-area-inset-left))]',
