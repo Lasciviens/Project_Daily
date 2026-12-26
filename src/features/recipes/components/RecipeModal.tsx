@@ -378,7 +378,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
           <div className="flex flex-col gap-1.5">
             {ingredients.map((row, i) => (
               <div key={i} className="flex flex-col gap-1">
-                <div {...ownEnter(addRow)} className="flex items-center gap-1.5">
+                <div {...ownEnter(addRow, undefined, true)} className="flex items-center gap-1.5">
                   <DecimalInput value={row.quantity} onValue={v => setRow(i, { quantity: v })} placeholder="Qty" aria-label="Quantity" autoFocus={i === focusRow}
                     className="input w-14 px-2 text-center tabular-nums" />
                   <input value={row.unit ?? ''} onChange={e => setRow(i, { unit: e.target.value })} placeholder="Unit" aria-label="Unit"

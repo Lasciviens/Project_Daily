@@ -6,7 +6,7 @@ import { buildStravaOAuthUrl } from '../api/stravaApi'
 import { Button, IconButton, Skeleton, Truncate, Spinner } from '../../../shared/ui'
 import { toast } from '../../../app/store'
 import { STRAVA_CALLBACK_KEYS, STRAVA_ORANGE, parseStravaCallback, takeStravaState } from '../stravaMeta'
-import { askDisconnect } from '../../developer/askDisconnect'
+import { askDisconnect } from '../../../shared/modals/askDisconnect'
 import { StravaLogo } from './StravaIcons'
 
 export function StravaWidget() {
@@ -72,7 +72,7 @@ export function StravaWidget() {
   }
 
   async function handleDisconnect() {
-    if (await askDisconnect('Strava', 'The app stops importing and forgets its sign-in, also at Strava; the activities already here stay. To go on later you sign in again.')) disconnect.mutate()
+    if (await askDisconnect('Strava', 'The app stops importing, forgets its sign-in and asks Strava to forget it too; the activities already here stay. To go on later you sign in again.')) disconnect.mutate()
   }
 
   return (

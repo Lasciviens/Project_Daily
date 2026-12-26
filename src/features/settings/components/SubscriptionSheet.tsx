@@ -65,7 +65,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
 
   async function handleDelete() {
     if (!sub) return
-    const result = await remove.run([sub.id], { title: 'Delete this subscription?', message: sub.name ?? undefined, done: 'Subscription deleted' })
+    const result = await remove.run([sub.id], { title: sub.name ? `Delete “${sub.name}”?` : 'Delete this subscription?', done: 'Subscription deleted' })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 

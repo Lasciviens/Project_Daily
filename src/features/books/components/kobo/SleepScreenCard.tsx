@@ -121,7 +121,7 @@ function SleepImages({ purpose }: { purpose: 'pick' | 'random' | 'fallback' }) {
                   : <span className="block aspect-[3/4] w-full bg-surface-2" />}
               </button>
               <IconButton label={`Delete ${img.filename}`} className="absolute right-0 top-0 bg-surface/80"
-                onClick={() => void confirmDelete({ title: 'Delete this image?', message: 'It is removed from the Kobo at its next sync.', remove: () => remove.mutateAsync(img), done: 'Image deleted' })}><Trash2 /></IconButton>
+                onClick={() => void confirmDelete({ title: `Delete “${img.filename}”?`, message: 'It is removed from the Kobo at its next sync.', remove: () => remove.mutateAsync(img), done: 'Image deleted' })}><Trash2 /></IconButton>
             </li>
           ))}
         </RowList>

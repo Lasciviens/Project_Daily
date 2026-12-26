@@ -5,7 +5,7 @@ import { Button, MetaLine, ToneDot, TonePill, Truncate } from '../../../shared/u
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate, formatDateTime, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
-import { askDisconnect } from '../../developer/askDisconnect'
+import { askDisconnect } from '../../../shared/modals/askDisconnect'
 import { ConnectionCard } from '../../developer/components/ConnectionCard'
 import { useImportList } from '../imports/useImport'
 import { FreshSignInNote } from './FreshSignInNote'

@@ -1211,7 +1211,8 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **⋯** starts with Edit, then the thing's own steps, a line, then Delete, red and last. The words alone: "Edit", "Delete".
 - **Tapping a row** opens the thing.
 - **The question** names it: `Delete “X”?` with Delete; off a list `Remove “X” from Y?` with Remove; an account
-  `Disconnect X?` with Disconnect. Without an Undo it adds "This can't be undone."
+  `Disconnect X?` with Disconnect (`askDisconnect`, shared/modals: it says what stops, what stays and what is lost). A thing
+  without a name (a watch, a cinema visit) stays `Delete this …?`. Without an Undo it adds "This can't be undone."
 - **Undo** follows every delete, every taking off a list, every log and copy, every move and skip that code can take back.
 - **Loading** is grey shapes of the rows, never "Loading…" in place of a list.
 - **A search or filter with no match** says so and offers **Clear**; the filter sheet's own button is Reset.

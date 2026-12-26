@@ -73,7 +73,7 @@ export function LimitationsList() {
   const [note, setNote] = useState('')
 
   function confirmDelete(item: AthleteLimitation) {
-    void del.run([item.id], { title: 'Delete this limitation?', message: movementPatternLabel(item.movement_pattern), done: 'Limitation deleted' })
+    void del.run([item.id], { title: `Delete the limitation “${movementPatternLabel(item.movement_pattern)}”?`, done: 'Limitation deleted' })
   }
 
   function add() {
