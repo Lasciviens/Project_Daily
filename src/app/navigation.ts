@@ -1,6 +1,6 @@
 import {
   Home, CalendarDays, UtensilsCrossed, ShoppingBag, Clapperboard, Dumbbell, HeartPulse, Star, Gamepad2,
-  Briefcase, FolderKanban, Code2, Settings, BookOpen, Trophy, Bell, Target, type LucideIcon,
+  Briefcase, FolderKanban, Code2, Settings, BookOpen, Trophy, Bell, Cake, Target, type LucideIcon,
 } from 'lucide-react'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -62,6 +62,8 @@ export const NAV: NavEntry[] = [
   // Wishes leads the More sheet on purpose: a wish list that has to be hunted
   // for is dead in three weeks, and the 5 primary slots are taken.
   { id: 'wishes', label: 'Wishes', path: '/wishes', icon: Star, group: 'life', more: true, moreFirst: true, keywords: ['places', 'ideas', 'season'] },
+  // Important dates: a short label, as the phone's header cut the two words.
+  { id: 'dates', label: 'Dates', path: '/dates', icon: Cake, group: 'life', more: true, keywords: ['important dates', 'birthday', 'birthdays', 'anniversary', 'countdown', 'reminder', 'gift', 'name day'] },
   { id: 'goals', label: 'Goals', path: '/goals', icon: Target, group: 'life', more: true, keywords: ['year', 'targets', 'on track', 'resolutions'] },
   { id: 'media', label: 'Media', path: '/media', icon: Clapperboard, group: 'play', tab: 3, keywords: ['movies', 'tv', 'series', 'watch'] },
   { id: 'football', label: 'Football', path: '/football', icon: Trophy, group: 'play', more: true, keywords: ['soccer', 'matches', 'fixtures', 'results', 'table', 'standings', 'galatasaray', 'champions league'] },

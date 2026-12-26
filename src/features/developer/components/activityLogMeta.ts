@@ -15,7 +15,7 @@ const TABLE_LABEL: Record<string, string> = {
   movie_cinema_visits: 'Cinema visit', media_release_reminders: 'Release reminder',
   user_transit_stops: 'Transit stop', user_transit_routes: 'Transit route',
   work_notes: 'Work note', work_weekly_goals: 'Weekly goal', work_pinned_links: 'Pinned link',
-  dev_requests: 'Dev request', wish_items: 'Wish', goals: 'Goal', service_subscriptions: 'Subscription',
+  dev_requests: 'Dev request', wish_items: 'Wish', important_dates: 'Important date', goals: 'Goal', service_subscriptions: 'Subscription',
   food_log_entries: 'Diary entry', food_favorites: 'Favourite food', food_recent_hidden: 'Hidden recent food',
   day_targets: 'Day target', day_target_profiles: 'Day target profile',
   athlete_profile: 'Athlete profile', athlete_limitations: 'Training limitation',

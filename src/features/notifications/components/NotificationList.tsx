@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Archive, Bell, CalendarClock, CalendarPlus, CheckCheck, ChevronDown, Clapperboard, FileText, FileWarning, Film, Inbox, KeyRound,
-  CalendarRange, CalendarX2, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, Repeat, Settings2, ShieldAlert, ShoppingBag, SlidersHorizontal, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
+  Cake, CalendarRange, CalendarX2, MonitorDown, MonitorPlay, NotebookPen, Pill, Play, Plug, RefreshCw, Repeat, Settings2, ShieldAlert, ShoppingBag, SlidersHorizontal, Sparkles, Star, Sunrise, Ticket, Tv, Undo2,
 } from 'lucide-react'
 import { Rolling, Button, Card, FoldArrow, IconButton, KeepRoom, RowList, ShowMore, SegmentedControl, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { FieldSelect, type FieldChoice } from '../../../shared/components/FieldSelect'
@@ -103,6 +103,11 @@ const KIND_ICON: Record<NoticeKind, ReactNode> = {
   icloud_series_new: <Repeat />,
   icloud_held: <ShieldAlert />,
   icloud_import_changed: <CalendarX2 />,
+  subscription_renews: <RefreshCw />,
+  // Shop's own icons for the two (lookIcon).
+  return_ends: <Undo2 />,
+  warranty_ends: <ShieldAlert />,
+  important_date: <Cake />,
 }
 const KIND_TONE = Object.fromEntries(NOTICE_KINDS.map(k => [k.kind, k.tone])) as Record<NoticeKind, NoticeTone>
 /** Each kind's type, named on the drop-down's rows (the page heads each type instead). */
@@ -481,6 +486,11 @@ function NoticeRow({ n, doses = null, today, mode, onDone, readOnly = false, inG
     if (delivery) { setOpen(o => !o); return }
     onDone?.()
     if (n.kind === 'shop_bought_draft' && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
+    // 254: a deadline's thing, a subscription and an important date open their own popup (a push lands on their page,
+    // which opens the same one: useNoticeThingLanding).
+    else if ((n.kind === 'return_ends' || n.kind === 'warranty_ends') && n.link_id && n.subject) modal.open({ kind: 'shop-item', id: n.link_id, section: 'purchase' })
+    else if (n.kind === 'subscription_renews' && n.link_id && n.subject) modal.open({ kind: 'subscription', id: n.link_id })
+    else if (n.kind === 'important_date' && n.link_id && n.subject) modal.open({ kind: 'important-date', id: n.link_id })
     else navigate(noticeRoute(n))
   }
   // A film or TV row's list went away (the page or drop-down left, another tab or type): one whose panel was opened is

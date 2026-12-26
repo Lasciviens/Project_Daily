@@ -225,7 +225,7 @@ for (const s of [1, 2, 3, 4]) {
 check('Tasks: groups read left to right by time from step 2', [2, 3, 4].every(s => eq(groupsAt(s), ['overdue', 'openNow', 'today', 'upcoming', 'noDate', 'done'])))
 
 // The switcher is Today · Month · Tasks · Diary (owner, 23.11.2026: "“Yesterday” “Tomorrow” “Week” Remove those.").
-// Daily's view lives only in its own state (no URL or saved tab opens one), so nothing else can open them.
+// The open view is in the address since 26.12.2026 (the owner answered "Yes, stay there"; verify-open-tab.cjs).
 {
   const fs = require('fs'), path = require('path')
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^\s*\/\/.*$/gm, '')
@@ -236,12 +236,12 @@ check('Tasks: groups read left to right by time from step 2', [2, 3, 4].every(s 
   check('no Yesterday / Tomorrow / Week view left in Personal (modes, periods, the week board, the week card)',
     !/'yesterday'|'tomorrow'|'week'/.test(daily) && !/WeekWidget|WEEK_BOARD|WeekPicker/.test(daily) && D.WEEK_BOARD === undefined
       && !fs.existsSync(path.join(__dirname, '../src/features/daily/components/WeekWidget.tsx')))
-  check('Personal opens a view only from its own state: no ?tab= / ?mode= / saved tab to fall back from (a ?date= opens that day\'s Today view)',
-    !/searchParams\.get\('(?:tab|mode)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily))
-  // One link opens a view (Phase 3, the day story's notice): ?date=D&view=diary → that day's Diary; any other value is the day view.
+  check('Personal keeps its view in the address alone: no ?tab= / ?mode= and nothing saved on the device to fall back from (a ?date= opens that day\'s Today view)',
+    !/searchParams\.get\('(?:tab|mode)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily) && !/setMode|useState<Mode>/.test(daily))
+  // ?date=D&view=diary (Phase 3, the day story's notice) → that day's Diary; ?view= opens the switcher's own views, any other value the day view.
   const linkFn = /function modeFromLink\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(daily)
-  check('?view= opens only the Diary (the day story\'s notice link): one reader, diary or the day view, never Month or Tasks',
-    (daily.match(/searchParams\.get\('view'\)/g) ?? []).length === 1 && !!linkFn && /view === 'diary' \? 'diary' : 'day'/.test(linkFn[1]) && !/'month'|'tasks'/.test(linkFn[1]))
+  check('?view= opens Month, Tasks or the Diary, one reader; any other value the day view',
+    (daily.match(/modeFromLink\(/g) ?? []).length === 2 && !!linkFn && /view === 'month' \|\| view === 'tasks' \|\| view === 'diary' \? view : 'day'/.test(linkFn[1]))
   check('the Month card has no Google calendar choice any more (Google Calendar went, 25.11.2026)',
     !/CalendarFilter/.test(src('src/features/daily/components/MonthWidget.tsx')) && !fs.existsSync(path.join(__dirname, '../src/features/calendar/components/CalendarFilter.tsx')))
 }

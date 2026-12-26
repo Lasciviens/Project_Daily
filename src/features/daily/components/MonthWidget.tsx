@@ -16,6 +16,7 @@ import {
   MONTH_KIND, MONTH_KINDS, dayAccessibleName, dayLines, dayMarks, landedKinds, lineFit, monthLineRoom, shownSlots, wrapName, type MonthKind, type MonthLine, type MonthSlotLine,
 } from '../monthLines'
 import { monthRoomKey } from '../dailyBoards'
+import { holidayShort } from '../../shop/norwayHolidays'
 
 interface Props {
   /** The kinds hidden on this device and the checkbox's toggle (useMonthKinds — kept by the page, so the picked
@@ -171,7 +172,9 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
             const selected  = highlightDate ? isSameDay(day, highlightDate) : false
             const clickable = !!onDayClick && inMonth
             const slots     = monthSlots.get(formatLocalDate(day)) ?? []
-            const name      = dayAccessibleName(formatWeekdayDate(day, 'long'), slots)
+            // A public holiday: its number red, as on a Norwegian calendar, and its name beside it where there is room.
+            const holiday   = holidayShort(formatLocalDate(day))
+            const name      = dayAccessibleName([formatWeekdayDate(day, 'long'), holiday].filter(Boolean).join(' · '), slots)
 
             return (
               <button
@@ -192,13 +195,15 @@ export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }
                     : 'cursor-default border-transparent opacity-50',
                 )}
               >
-                <span className={cx(
-                  dayCircle({ chosen: selected, today: current }, 'h-7 min-w-[1.75rem] font-semibold'),
-                  withLines ? 'self-start' : 'self-center',
-                  big ? 'text-ui' : 'text-body',
-                  !selected && !current && (inMonth ? 'text-fg' : 'text-fg-faint'),
-                )}>
-                  {day.getDate()}
+                <span data-tone={holiday ? 'danger' : undefined} className={cx('flex min-w-0 items-center gap-1', withLines ? 'self-start' : 'self-center')}>
+                  <span className={cx(
+                    dayCircle({ chosen: selected, today: current }, 'h-7 min-w-[1.75rem] shrink-0 font-semibold'),
+                    big ? 'text-ui' : 'text-body',
+                    !selected && !current && (holiday ? 'tone-text' : inMonth ? 'text-fg' : 'text-fg-faint'),
+                  )}>
+                    {day.getDate()}
+                  </span>
+                  {withLines && inMonth && holiday && <Truncate lines={2} className="tone-text min-w-0 text-left text-micro font-medium leading-3">{holiday}</Truncate>}
                 </span>
                 {inMonth && hidden.length < MONTH_KINDS.length && (withLines
                   ? <DayLines slots={slots} room={lineRoom} charsPerLine={charsPerLine} />

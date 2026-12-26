@@ -242,6 +242,8 @@ export const qk = {
   mediaTitleServices: () => ['media-title-state', 'services'] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
+  /** Birthdays, anniversaries and other yearly days (important_dates, 254): one read for every surface. */
+  dates: { all: ['important-dates'] as const },
   /** A year's goals with their figures (goals_progress, migration 255). */
   goals: { all: ['goals'] as const, year: (year: number) => ['goals', year] as const },
   books: {
@@ -511,6 +513,10 @@ export const qk = {
   connections: {
     all: ['connections'] as const,
     watch: () => ['connections', 'watch'] as const,
+  },
+  /** "Search everything" (253's app_search), one per search. Never kept on the device (persistRules.NEVER_KEPT): what the owner looked for. */
+  search: {
+    everything: (query: string, today: string) => ['app-search', query, today] as const,
   },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {

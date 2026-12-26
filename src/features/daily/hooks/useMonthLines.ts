@@ -4,6 +4,8 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
 import { useWatchesBetween, watchesBetweenQuery } from '../../media/hooks/useWatchesBetween'
 import { shopCostsSpentQuery, shopItemsSpentQuery, useShopSpentBetween } from '../../shop/hooks/useShopMoney'
 import { moneyCtx } from '../../shop/ownModel'
+import { datesOn } from '../../dates/dateRules'
+import { useImportantDates } from '../../dates/hooks/useImportantDates'
 import { moneyEvents } from '../../shop/statsModel'
 import { hevyWorkoutsRangeQuery, useHevyWorkoutsRange } from '../../training/hooks/useHevyWorkouts'
 import { stravaActivitiesQuery, useStravaActivities } from '../../training/hooks/useStravaActivities'
@@ -34,6 +36,10 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
   const qc = useQueryClient()
   const today = useTodayStr()
   const on = (k: MonthKind) => !hidden.includes(k)
+
+  // Important dates (254): one short list, the days worked out from it.
+  const dates = useImportantDates({ enabled: on('dates') })
+  const { data: dateRows } = dates
 
   // Training: Training's month calendar's own reads and rules (dayDataFor → dayMarkOf).
   const workouts = useHevyWorkoutsRange(from, to, { enabled: on('training') })
@@ -99,12 +105,13 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
   }, [money.data, from, to])
 
   const factsOf = useCallback((day: string): Omit<MonthDayFacts, 'tasks'> => ({
+    dates:    dateRows && { on: datesOn(dateRows, day), day },
     training: training.get(day)?.things,
     plans:    planTitles.get(day),
     media:    watched.get(day),
     money:    spent.sums.get(day),
     moneyNames: spent.byDay.get(day)?.map(moneyName),
-  }), [training, planTitles, watched, spent])
+  }), [dateRows, training, planTitles, watched, spent])
 
   /** The picked day's What happened (monthHappened.happenedRows): the kinds shown, from the same reads. */
   const happenedOn = useCallback((day: string): HappenedInput => ({
@@ -116,6 +123,7 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
 
   // A failed read is named, never read as "nothing" (THEME §5); Try again reads the failed ones again.
   const failed: MonthKind[] = []
+  if (on('dates') && dates.isError) failed.push('dates')
   if (on('training') && (workouts.isError || activities.isError || plans.isError)) failed.push('training')
   if (on('plans') && slots.isError) failed.push('plans')
   if (on('media') && media.failed) failed.push('media')
@@ -126,6 +134,7 @@ export function useMonthLines(from: string, to: string, hidden: readonly MonthKi
 
   // Each kind has answered (or failed) for THIS month: its line may show (monthLines.landedKinds).
   const answered: Record<Exclude<MonthKind, 'tasks'>, boolean> = {
+    dates:    !!dateRows || dates.isError,
     training: (!!workoutsIn || workouts.isError) && (!!activitiesIn || activities.isError) && (!plans.isLoading || plans.isError),
     plans:    slots.data !== undefined || slots.isError,
     media:    !media.loading || media.failed,

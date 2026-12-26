@@ -4,9 +4,10 @@ import { Button, FormFooter, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useDeleteSubscription, useSaveSubscription } from '../hooks/useSubscriptions'
 import {
-  BILLING_CYCLES, KNOWN_SERVICES, normalizeCurrency, priceFromText, serviceKey, SUBSCRIPTION_CURRENCIES,
+  BILLING_CYCLES, KNOWN_SERVICES, formatDay, nextRenewalDay, normalizeCurrency, priceFromText, serviceKey, SUBSCRIPTION_CURRENCIES,
   type BillingCycle, type Requirement, type ServiceSubscription, type SubscriptionInput,
 } from '../subscriptionRules'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 import { Select } from '../../../shared/components/Select'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
@@ -42,6 +43,9 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
   // and saving it never changes the currency behind the user's back.
   const currencyOptions: string[] = (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(form.currency)
     ? [...SUBSCRIPTION_CURRENCIES] : [...SUBSCRIPTION_CURRENCIES, form.currency]
+  // The stored day stays as typed; its notice counts to the next one the cycle gives (254).
+  const today = useTodayStr()
+  const next = form.active ? nextRenewalDay(form.renews_on, form.billing_cycle, today) : null
   const busy = save.isPending || remove.busy
   const dirty = useDirty([form, priceText])
   const close = useGuardedClose(dirty && !busy, onClose)
@@ -122,6 +126,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
         <div>
           <span className="field-label">Renews on</span>
           <DateInput optional value={form.renews_on ?? ''} onChange={v => set('renews_on', v || null)} aria-label="Renews on" className="input w-[10rem] tabular-nums" />
+          {next && next !== form.renews_on && <p className="mt-1 text-meta tabular-nums text-fg-muted">Next one {formatDay(next)}</p>}
         </div>
         <div>
           <p className="field-label">Does the integration need it?</p>

@@ -218,6 +218,13 @@ console.log('\n10 · NOK → TRY: one rate line, a move only when it matters; no
   check('exactly 1% counts', nokTryComment(1) !== null && nokTryComment(-1) !== null)
   check('unknown change → just the rate', sec(buildDailyBrief({ hour: 9, nokTry: { rate: 5, changePct: NaN } }), 'money').lines.length === 1)
   check('no rate → no section', !sec(buildDailyBrief({ hour: 9, nokTry: { rate: 0, changePct: 0 } }), 'money'))
+  // 254: a public holiday and the important dates, on the day and the day before.
+  const dates = (extra) => buildDailyBrief({ hour: 9, tasks: { open: [], doneToday: 0 }, ...extra }).sections.find(s => s.id === 'dates')?.lines.map(l => [l.text, l.href ?? null]) ?? null
+  check('dates: none on an ordinary day', dates({}) === null && dates({ holiday: null, dates: { today: [], tomorrow: [] } }) === null)
+  check('dates: the holiday first, then today\'s and tomorrow\'s, each opening the page', JSON.stringify(dates({ holiday: 'Tomorrow is Christmas Day, most shops are closed', dates: { today: ['Kari turns 36'], tomorrow: ['Our wedding · 12 years'] } }))
+    === JSON.stringify([['Tomorrow is Christmas Day, most shops are closed', null], ['Today: Kari turns 36', '/dates'], ['Tomorrow: Our wedding · 12 years', '/dates']]))
+  check('dates: two by name, the rest as a number', dates({ dates: { today: ['A', 'B', 'C', 'D'], tomorrow: [] } })?.[0][0] === 'Today: A, B +2 more')
+  check('dates lead the brief', buildDailyBrief({ hour: 9, tasks: { open: [], doneToday: 0 }, dates: { today: ['A'], tomorrow: [] } }).sections[0].id === 'dates')
   check('wishes input is ignored', !buildDailyBrief({ hour: 9, wishes: [{ label: 'Winter', count: 3 }] }).sections.some(s => s.id === 'wishes'))
 }
 

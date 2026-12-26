@@ -3,7 +3,7 @@
 // without loading the lines' code.
 
 /** The kinds, in the order their lines stand in every day. */
-export const MONTH_KINDS = ['tasks', 'training', 'plans', 'media', 'money'] as const
+export const MONTH_KINDS = ['dates', 'tasks', 'training', 'plans', 'media', 'money'] as const
 export type MonthKind = typeof MONTH_KINDS[number]
 
 // Stored as the HIDDEN kinds, so a kind added later shows by default.

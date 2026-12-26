@@ -7,7 +7,7 @@ import { LoginPage } from '../features/auth/pages/LoginPage'
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage'
 import {
   HomePage, DailyPage, ShopPage, RecipesPage, MediaPage, FootballPage, WorkPage, TrainingPage, HealthPage,
-  ProjectsPage, ProjectPage, WishesPage, GoalsPage, BooksPage, DeveloperPage, SettingsPage, NotificationsPage,
+  ProjectsPage, ProjectPage, WishesPage, DatesPage, GoalsPage, BooksPage, DeveloperPage, SettingsPage, NotificationsPage,
 } from './pages'
 import { DevRequestComposerHost } from '../features/devRequests/composer/DevRequestComposerHost'
 import { lazyWithReload } from '../shared/utils/lazyWithReload'
@@ -56,6 +56,7 @@ export function Router() {
           <Route path="/projects"  element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectPage />} />
           <Route path="/wishes"    element={<WishesPage />} />
+          <Route path="/dates"     element={<DatesPage />} />
           <Route path="/goals"     element={<GoalsPage />} />
           <Route path="/books"     element={<BooksPage />} />
           {/* Games renders free-form provider and scraped records: a

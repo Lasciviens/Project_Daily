@@ -20,7 +20,8 @@ export function PullToRefreshIndicator({ pullDistance, isRefreshing, isReady, re
     <div
       aria-hidden
       className={cx(
-        'fixed left-1/2 z-chrome grid h-9 w-9 place-items-center rounded-full border shadow-float',
+        // Never in the way of a tap: unseen, it lies over the header's Search button on a phone.
+        'pointer-events-none fixed left-1/2 z-chrome grid h-9 w-9 place-items-center rounded-full border shadow-float',
         'transition-[transform,background-color,color] duration-150',
         armed ? 'border-accent-500 bg-accent-500 text-on-accent' : 'glass-chrome border-line text-accent-600',
       )}
