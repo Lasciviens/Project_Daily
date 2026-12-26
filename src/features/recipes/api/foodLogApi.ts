@@ -295,6 +295,12 @@ export async function hideRecentFood(foodKey: string): Promise<void> {
   if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED_087) : error
 }
 
+/** Undo of "Remove from Recent": the preference it wrote goes again. */
+export async function showRecentFood(foodKey: string): Promise<void> {
+  const { error } = await supabase.from('food_recent_hidden').delete().eq('food_key', foodKey)
+  if (error) throw isMissingTable(error) ? new Error(NOT_MIGRATED_087) : error
+}
+
 export async function fetchFoodFavorites(): Promise<RecentFood[]> {
   const { data, error } = await supabase
     .from('food_favorites')

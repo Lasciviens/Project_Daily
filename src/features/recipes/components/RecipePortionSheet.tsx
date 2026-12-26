@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useFormProblem } from '../../../shared/modals'
 import { FormFooter, Button, MetaLine } from '../../../shared/ui'
 import { useRecipeBatch } from '../hooks/useRecipes'
 import { recipeSnapshot } from '../foodBasket'
@@ -35,22 +35,25 @@ export function RecipePortionSheet({ recipe, initial, last, busy = false, onClos
   const m = recipeSnapshot(recipe, servings)
   const word = portionWord(recipe.serving_label)
   const amount = countLabel(servings, word)
-  const ok = servings > 0
+  const problem = useFormProblem(servings > 0 ? null : 'Enter an amount')
+  const main = onLog ?? onAdd
+  const run = (go: ((servings: number) => void) | undefined) => { if (!busy && problem.check()) go?.(servings) }
 
   return (
     <ModalShell
       onClose={onClose}
+      onSubmit={() => run(main)}
       size="sm"
       title={recipe.title}
       subtitle={recipe.calories != null
         ? `${num(Math.round(recipe.calories))} kcal · ${Math.round(recipe.protein_g ?? 0)} g protein per ${word}`
         : 'No macros yet'}
       footer={
-        <FormFooter>
-          {onAdd && onLog && <Button onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
+        <FormFooter problem={problem.shown}>
+          {onAdd && onLog && <Button onClick={() => run(onAdd)}>{addLabel}</Button>}
           {onLog
-            ? <Button variant="primary" onClick={() => onLog(servings)} loading={busy} disabled={!ok}>Log {amount}</Button>
-            : onAdd && <Button variant="primary" onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
+            ? <Button variant="primary" onClick={() => run(onLog)} loading={busy}>Log {amount}</Button>
+            : onAdd && <Button variant="primary" onClick={() => run(onAdd)}>{addLabel}</Button>}
         </FormFooter>
       }
     >

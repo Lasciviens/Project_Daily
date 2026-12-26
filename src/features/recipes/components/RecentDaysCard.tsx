@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CalendarRange } from 'lucide-react'
-import { Card, CardHeader, MetaLine, SegmentedControl, ToneDot, cx } from '../../../shared/ui'
+import { Card, CardHeader, MetaLine, SegmentedControl, Skeleton, ToneDot, cx } from '../../../shared/ui'
 import { formatDateRange, formatDayMonth, formatWeekday, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { periodWord } from '../../../shared/utils/periodWord'
@@ -146,7 +146,7 @@ export function RecentDaysCard({ date, weightKg }: { date: string; weightKg: num
         action={<div className="hidden @[26rem]:block"><SegmentedControl size="sm" options={PERIODS} value={period} onChange={pickPeriod} /></div>} />
       <div className="mb-3 @[26rem]:hidden"><SegmentedControl size="sm" fullWidth options={PERIODS} value={period} onChange={pickPeriod} /></div>
       {isLoading ? (
-        <p className="text-meta text-fg-muted">Loading…</p>
+        <Skeleton className="h-40 w-full" />
       ) : s.loggedDays === 0 ? (
         <p className="text-body text-fg-muted">Nothing logged in these {n} days yet.</p>
       ) : (

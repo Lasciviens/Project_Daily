@@ -5,7 +5,7 @@ import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
-import { useAddFoodLogEntries } from '../hooks/useFoodLog'
+import { useLogWithUndo } from '../hooks/useFoodLog'
 import { useFoodUsage } from '../hooks/useFoodUsage'
 import { ingredientSnapshot, recipeSnapshot } from '../api/foodLogApi'
 import { dayMacroTargets, FAT_SHARE, type DayMacroTargets } from '../../health/goal/cutDecision'
@@ -78,7 +78,7 @@ export function FitsLeftCard({ date, goal, eaten, fatFloorG }: {
   const { data: recipes = [] } = useRecipes()
   const { data: foods = [] } = useIngredientLibrary()
   const { usage } = useFoodUsage()
-  const add = useAddFoodLogEntries()
+  const add = useLogWithUndo()
   const targets = dayMacroTargets(goal, fatFloorG)
   const left = macrosLeft(targets, eaten)
   // Plain numbers (the same as left[0] and left[1]) so the memo's inputs are primitives.
@@ -92,15 +92,16 @@ export function FitsLeftCard({ date, goal, eaten, fatFloorG }: {
   const slotName = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
 
   function log(s: FitSuggestion) {
+    const what = `${s.title} · ${s.portion}`
     if (s.kind === 'recipe') {
       const r = recipes.find(x => x.id === s.id)
       if (!r) return
-      add.mutate([{ date, meal_slot: slot, recipe_id: r.id, quantity: 1, unit: 'serving', ...recipeSnapshot(r, 1) }])
+      add.mutate({ what, entries: [{ date, meal_slot: slot, recipe_id: r.id, quantity: 1, unit: 'serving', ...recipeSnapshot(r, 1) }] })
     } else {
       const f = foods.find(x => x.id === s.id)
       if (!f) return
       const unit = f.unit?.trim().toLowerCase() === 'ml' ? 'ml' : 'g'
-      add.mutate([{ date, meal_slot: slot, library_ingredient_id: f.id, quantity: s.quantity, unit, ...ingredientSnapshot(f, s.quantity) }])
+      add.mutate({ what, entries: [{ date, meal_slot: slot, library_ingredient_id: f.id, quantity: s.quantity, unit, ...ingredientSnapshot(f, s.quantity) }] })
     }
   }
 

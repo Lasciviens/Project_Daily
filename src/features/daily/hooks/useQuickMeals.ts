@@ -1,5 +1,6 @@
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { fetchFoodLog, addFoodLogEntries } from '../../recipes/api/foodLogApi'
+import { useRemoveFoodLogEntries } from '../../recipes/hooks/useFoodLog'
 import type { FoodLogEntryInput } from '../../recipes/types'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
@@ -17,11 +18,13 @@ import { toast } from '../../../app/store'
 // An "As meal" group stays one group (a fresh shared id per source group, and its own name);
 // totals of rows with a source are recalculated from it (migration 106).
 // `slots` narrows the copy to specific slots ("same lunch as yesterday").
+// It says so with Undo, which removes exactly the rows the copy made (as the logger's own Undo).
 export function useCopyYesterdayMeals() {
+  const remove = useRemoveFoodLogEntries()
   return useMutationWithFeedback({
     action:         'copy_yesterday_meals',
-    successMessage: (copied: number) => (copied > 0 ? `Copied ${copied} item${copied === 1 ? '' : 's'} from yesterday` : undefined),
-    mutationFn: async ({ date, filledSlots, slots }: { date: string; filledSlots: Set<string>; slots?: string[] }) => {
+    silent:         'its own toast with Undo reports the result',
+    mutationFn: async ({ date, filledSlots, slots }: { date: string; filledSlots: Set<string>; slots?: string[] }): Promise<string[]> => {
       const yesterday = shiftDateStr(date, -1)
       const prev = await fetchFoodLog(yesterday)
       // A taken supplement dose's line (160) is never copied: today's dose stays
@@ -29,7 +32,7 @@ export function useCopyYesterdayMeals() {
       // reads every column, so before 160 the field is simply absent.
       const toCopy = prev.filter(e => !e.supplement_schedule_id && !filledSlots.has(e.meal_slot) && (!slots || slots.includes(e.meal_slot)))
       // Nothing to copy is not a failure — say so without an error toast.
-      if (toCopy.length === 0) { toast.warning('Nothing to copy from yesterday'); return 0 }
+      if (toCopy.length === 0) { toast.warning('Nothing to copy from yesterday'); return [] }
       const newGroup = new Map<string, string>()
       const entries: FoodLogEntryInput[] = toCopy.map(e => {
         let group: string | null = null
@@ -56,9 +59,13 @@ export function useCopyYesterdayMeals() {
           ...(group && e.meal_group_title ? { meal_group_title: e.meal_group_title } : {}),
         }
       })
-      await addFoodLogEntries(entries)
-      return entries.length
+      return addFoodLogEntries(entries)
     },
     invalidates: ['nutrition'],
+    onSuccess: ids => {
+      if (ids.length === 0) return
+      const what = `${ids.length} item${ids.length === 1 ? '' : 's'}`
+      toast.undo(`Copied ${what} from yesterday`, () => { void remove.run(ids, { ask: false, title: `Remove the ${what} copied?`, done: `The copied ${ids.length === 1 ? 'item' : `${ids.length} items`} removed` }) })
+    },
   })
 }

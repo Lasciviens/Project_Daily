@@ -7,7 +7,7 @@ import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { useNutritionCoach } from '../../daily/hooks/useNutritionCoach'
 import { CoachDecisionView } from '../../daily/components/CoachDecision'
 import { coachShort } from '../../health/goal/cutDecision'
-import { useRemoveFoodLogEntries, useRecentFoods, useAddFoodLogEntries } from '../hooks/useFoodLog'
+import { useRemoveFoodLogEntries, useRecentFoods, useLogWithUndo } from '../hooks/useFoodLog'
 import { recentToEntry } from '../api/foodLogApi'
 import { usualForSlot } from '../foodSearch'
 import { useCopyYesterdayMeals } from '../../daily/hooks/useQuickMeals'
@@ -112,7 +112,7 @@ export function FoodTodayTab({ date }: { date: string }) {
   const remove  = useRemoveFoodLogEntries()
   const copyYesterday = useCopyYesterdayMeals()
   const { data: recent = [] } = useRecentFoods()
-  const addEntries = useAddFoodLogEntries()
+  const addEntries = useLogWithUndo()
   const eatPlan = useEatPlannedEntry()
   // The meals' names (229: the night's AI, or the owner's own): a named meal lists its foods under its name.
   const mealNames = useMealNames(date, date)
@@ -268,7 +268,7 @@ export function FoodTodayTab({ date }: { date: string }) {
 
   // A dish (rows sharing a meal_group_id) as ONE row on the same columns as
   // the single rows: its name and item count, the summed amount and macros,
-  // ⋯ (DishMenu, Delete meal last); tap to expand into its items.
+  // ⋯ (DishMenu, Delete last); tap to expand into its items.
   function dishLine(group: MealGroupRow, slot: MealSlot) {
     const expanded = expandedGroups.has(group.groupId)
     const n = group.items.length
@@ -357,15 +357,16 @@ export function FoodTodayTab({ date }: { date: string }) {
 
   // An empty slot's quick actions: Log usual, Same as yesterday.
   function quickActions(slot: MealSlot, label: string) {
+    const usual = usualForSlot(recent, slot)
     return (
       <>
-        {usualForSlot(recent, slot).length > 0 && (
+        {usual.length > 0 && (
           <button type="button" disabled={addEntries.isPending}
-            onClick={() => addEntries.mutate(usualForSlot(recent, slot).map(r => recentToEntry(r, date, slot)))}
-            title={usualForSlot(recent, slot).map(r => r.title).join(', ')}
-            aria-label={`Log usual (${usualForSlot(recent, slot).length})`}
+            onClick={() => addEntries.mutate({ what: usual.length === 1 ? usual[0].title : `${usual.length} items`, entries: usual.map(r => recentToEntry(r, date, slot)) })}
+            title={usual.map(r => r.title).join(', ')}
+            aria-label={`Log usual (${usual.length})`}
             className="btn-ghost btn-sm shrink-0 !px-2.5 text-accent-600">
-            <span className="@[26rem]:hidden">Usual ({usualForSlot(recent, slot).length})</span><span className="hidden @[26rem]:inline">Log usual ({usualForSlot(recent, slot).length})</span>
+            <span className="@[26rem]:hidden">Usual ({usual.length})</span><span className="hidden @[26rem]:inline">Log usual ({usual.length})</span>
           </button>
         )}
         <button type="button" disabled={copyYesterday.isPending}

@@ -36,8 +36,8 @@ export function useCreateRecipe() {
   return useMutationWithFeedback({
     action:     'create_recipe',
     successMessage: (_: string, input: RecipeInput) => input.is_temp
-      ? `Saved "${input.title}" — log it anytime from Saved meals`
-      : `Saved "${input.title}"`,
+      ? `${input.title.trim()} added to saved meals`
+      : `${input.title.trim()} added`,
     mutationFn: (input: RecipeInput) => createRecipe(input),
     invalidates: ['recipes'],
   })

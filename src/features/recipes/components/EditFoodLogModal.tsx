@@ -1,15 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil, Star } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
-import { entityModal } from '../../../shared/modals/useEntityModal'
+import { ModalShell, entityModal, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { StatTile, FormFooter, Button, IconButton, MetaLine, Truncate, cx } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { toast } from '../../../app/store'
 import { useAddFoodFavorite, useFoodFavorites, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
 import { useRecentFoods, useRemoveFoodLogEntries, useSaveFoodEntry } from '../hooks/useFoodLog'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
@@ -158,27 +156,32 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
   }
   const last = recents.find(r => r.key === favKey)?.quantity ?? null
 
-  function editFood() {
+  const saving = save.isPending || del.busy
+  const changed = useDirty([slot, day, time, dish, amount, title, macros])
+  const close = useGuardedClose(changed && !saving, onClose)
+  const problem = useFormProblem(kind === 'custom' ? (title.trim() ? null : 'Give it a name') : amount > 0 ? null : 'Enter an amount')
+
+  async function editFood() {
     if (recipe) { entityModal.open({ kind: 'recipe', id: recipe.id }); return }
-    if (lib) { onClose(); navigate(`/recipes?food=${lib.id}`) }
+    // The food is edited on its own page: this popup closes, so it asks first when something here isn't saved.
+    if (lib && (await close()) !== false) navigate(`/recipes?food=${lib.id}`)
   }
 
   async function handleSave() {
+    if (saving || !problem.check()) return
+    if (!changed) { onClose(); return }
     const patch: FoodLogPatch = isDose ? {} : { meal_slot: slot, date: day, ...(time && time !== startTime ? { eaten_time: time } : {}) }
     let name: string
     if (kind === 'library' && lib) {
-      if (!(amount > 0)) { toast.error('Enter an amount'); return }
       // The amount is grams/ml (the per-100g math assumes it), so only g / ml
       // is stored — a free-text library unit ("stk") would stop the row's
       // totals from ever being recalculated.
       Object.assign(patch, { quantity: amount, unit: amountUnit(lib.unit), ...ingredientSnapshot(lib, amount) })
       name = lib.name
     } else if (kind === 'recipe' && recipe) {
-      if (!(amount > 0)) { toast.error('Enter an amount'); return }
       Object.assign(patch, { quantity: amount, unit: 'serving', ...recipeSnapshot(recipe, amount) })
       name = recipe.title
     } else {
-      if (!title.trim()) { toast.error('Give it a name'); return }
       Object.assign(patch, { custom_title: title.trim(), ...macros })
       name = title.trim()
     }
@@ -192,14 +195,13 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
     }
     const moved = !unmoved
     const slotWord = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
-    const done = `Saved ${name}${moved ? ` · moved to ${slotWord}${sameDay ? '' : ` on ${formatDate(day)}`}` : ''}${where}`
+    const done = `${name} saved${moved ? ` · moved to ${slotWord}${sameDay ? '' : ` on ${formatDate(day)}`}` : ''}${where}`
     try {
       await save.mutateAsync({ save: s, before: entry, done, name })
       onClose()
     } catch { /* useMutationWithFeedback already toasts */ }
   }
 
-  const saving = save.isPending || del.busy
   const sub = kind === 'library' && lib
     ? [lib.source ? (SOURCE_LABEL[lib.source] ?? 'Your food') : 'Your food',
        lib.calories != null && `${num(Math.round(lib.calories))} kcal / 100 ${amountUnit(lib.unit)}`,
@@ -210,16 +212,17 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
          proteinDensity(recipe.calories, recipe.protein_g) != null && `${proteinDensity(recipe.calories, recipe.protein_g)} g protein / 100 kcal`]
       : ['One-off line']
   const check = kind === 'custom' ? checkMacroConsistency(macros.calories, macros.protein_g, macros.carbs_g, macros.fat_g) : null
-  const left = (n: number, unit: string) => (n >= 0 ? `${n}${unit} left` : `${-n}${unit} over`)
+  const left = (n: number, unit: string) => (n >= 0 ? `${num(n)}${unit} left` : `${num(-n)}${unit} over`)
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title="Edit entry"
       size="md"
       dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose} busy={saving} deleteLabel="Delete entry"
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown} deleteLabel="Delete entry"
           onDelete={async () => { const r = await del.run([entry.id], { title: `Delete “${entry.title}”?`, done: `${entry.title} deleted` }); if (r === 'deleted' || r === 'gone') onClose() }}>
           <Button variant="primary" onClick={() => { void handleSave() }} loading={save.isPending} disabled={del.busy}>Save</Button>
         </FormFooter>
@@ -231,7 +234,7 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
           <FoodThumb name={kind === 'custom' ? title : entry.title} group={lib?.food_group} imageUrl={lib?.image_url ?? recipe?.image_url} size={44} />
           <div className="min-w-0 flex-1">
             {kind === 'custom'
-              ? <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Name" className="input input-bare text-ui font-semibold" />
+              ? <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Name" aria-invalid={!!problem.shown} className="input input-bare text-ui font-semibold" />
               : <Truncate as="p" className="text-ui font-semibold text-fg">{entry.title}</Truncate>}
             <MetaLine className="text-meta text-fg-muted tabular-nums" items={sub} />
           </div>
@@ -239,7 +242,7 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
             className={cx('h-9 w-9', isFavorite ? 'text-star' : 'text-fg-faint hover:text-star')}>
             <Star className={cx(isFavorite && 'fill-current')} />
           </IconButton>
-          {kind !== 'custom' && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={editFood} aria-label="Edit food"><span className="max-sm:hidden">Edit food</span></Button>}
+          {kind !== 'custom' && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => { void editFood() }} aria-label="Edit food"><span className="max-sm:hidden">Edit food</span></Button>}
         </div>
 
         {model ? (
