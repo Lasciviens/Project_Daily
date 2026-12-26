@@ -31,6 +31,7 @@ import {
 } from './DayAgendaRows'
 import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekSkeleton } from './DayAgendaExtras'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { DayDates } from '../../dates/components/DayDates'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DayAgenda — Daily's day as ONE list (owner, 15.10.2026: "one item"). It
@@ -281,6 +282,7 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
         </div>
       </div>
 
+      <DayDates day={day} className={phone ? 'mb-2' : 'mb-3'} />
       <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={asNextVisit}>
       {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} phone={phone} /> : failed ? (
         // A failed read must never look like an empty day, or a day without its slots.

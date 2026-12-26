@@ -21,6 +21,7 @@ import type { Task } from '../todo/types'
 import { spanDay, spanLaterDays, spanLastDay } from '../items/itemRules'
 import { MONTH_KINDS, type MonthKind } from './monthKinds'
 import { repeatState } from './dayItems'
+import { DATE_EMOJI, dateLine, type YearlyDate } from '../dates/dateRules'
 
 export { MONTH_KINDS, hiddenOf, toggleHidden, type MonthKind } from './monthKinds'
 
@@ -28,6 +29,7 @@ export { MONTH_KINDS, hiddenOf, toggleHidden, type MonthKind } from './monthKind
  *  please") and the category tint of its box (THEME §2.5 — an identity, never a status). Plans is the slate (6): the
  *  plum (3) beside Training's violet (2) read as one purple. */
 export const MONTH_KIND: Record<MonthKind, { label: string; tip: string; emoji: string; tint: 1 | 2 | 3 | 4 | 5 | 6 }> = {
+  dates:    { label: 'Dates',    emoji: '🎂', tip: 'Dates — birthdays, anniversaries and your other important dates', tint: 3 },
   tasks:    { label: 'Tasks',    emoji: '📋', tip: 'Tasks — the ones with a time: open, done, missed, skipped and cancelled on each day', tint: 1 },
   training: { label: 'Training', emoji: '🏋️', tip: 'Training — workouts done, and sessions planned, still open, missed or skipped', tint: 2 },
   plans:    { label: 'Plans',    emoji: '🗓️', tip: 'Plans — the day\'s slots', tint: 6 },
@@ -62,6 +64,13 @@ export function stripLeadEmoji(title: string): string {
 const plus = (total: number) => (total > 1 ? `+${total - 1}` : '')
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
 
+
+/** The Dates line (254): the day's first important date by name with its own emoji, "+N" for the rest; the button reads each
+ *  with its years ("Ola Nordmann turns 40"). */
+export function datesLine(dates: readonly YearlyDate[], day: string): MonthLine | null {
+  if (!dates.length) return null
+  return line(DATE_EMOJI[dates[0].kind], dates[0].name, plus(dates.length), dates.map(d => dateLine(d, day)).join(', '))
+}
 
 /** "3 open · 2 done · 1 missed · 1 skipped · 1 cancelled" — each part only when there is one; nothing on a day with
  *  none. A missed day (a repeat day that passed unticked, 156), a skipped one (Skip this day, On leave — dayItems'
@@ -359,6 +368,8 @@ export function moneyByDay(events: readonly { day: string; kind: 'bought' | 'cos
 
 /** One day's facts per kind; a kind that is not read (or has nothing) is left out. */
 export interface MonthDayFacts {
+  /** The important dates that fall on the day (dateRules.datesOn), and that day. */
+  dates?:    { on: readonly YearlyDate[]; day: string }
   tasks?:    { open: number; done: number; missed?: number; cancelled?: number; skipped?: number; names?: readonly TaskOnDay[] }
   training?: readonly TrainingThing[]
   plans?:    { titles: readonly string[] }
@@ -371,6 +382,7 @@ export interface MonthDayFacts {
 /** Every kind's line for one day (null: nothing that day). */
 export function dayLines(f: MonthDayFacts): Record<MonthKind, MonthLine | null> {
   return {
+    dates:    f.dates ? datesLine(f.dates.on, f.dates.day) : null,
     tasks:    f.tasks ? tasksLine(f.tasks, f.tasks.names) : null,
     training: f.training ? trainingLine(f.training) : null,
     plans:    f.plans ? plansLine(f.plans.titles) : null,

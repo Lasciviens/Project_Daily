@@ -206,7 +206,7 @@ export function useMorningLines() {
   return useQuery({ queryKey: qk.notifications.morningLines(), queryFn: fetchMorningLines, staleTime: STALE.default })
 }
 
-const MORNING_LINE_WORDS: Record<keyof MorningLines, string> = { tasks: 'Today’s tasks', training: 'Next training', supplements: 'Supplements' }
+const MORNING_LINE_WORDS: Record<keyof MorningLines, string> = { tasks: 'Today’s tasks', training: 'Next training', supplements: 'Supplements', holidays: 'Public holidays' }
 
 /** One morning line on or off: the switch moves at once (the cached choice is patched) and goes back if the save fails;
  *  only that line's column is written. */

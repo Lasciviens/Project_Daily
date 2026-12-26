@@ -21,6 +21,10 @@ import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { num } from '../../../shared/utils/number'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
+import { holidayLine } from '../../shop/norwayHolidays'
+import { dateLine, datesOn, type YearlyDate } from '../../dates/dateRules'
+import { useImportantDates } from '../../dates/hooks/useImportantDates'
 
 /** The hourly points still inside today (the list wraps past midnight). */
 function hoursLeftToday(hours: WeatherData['hours']) {
@@ -56,6 +60,9 @@ function weatherInput(w: WeatherData | undefined, rainSoon: string | null): Brie
     rainSoon,
   }
 }
+
+/** The important dates of a day, as the brief says them. */
+const linesOn = (rows: readonly YearlyDate[], day: string) => datesOn(rows, day).map(d => dateLine(d, day))
 
 function dayLabel(date: string): string {
   const days = differenceInCalendarDays(parseISO(date), new Date())
@@ -104,6 +111,8 @@ export function useDailyBrief(labelled: boolean): BriefState {
 
   const overview = useTodayOverview(date)
   const day = useDayTasks(date)
+  // No room is kept for it and a failed read says nothing here: most days have none (its page says it).
+  const { data: dates } = useImportantDates()
   const { data: weather, isLoading: weatherLoading, isError: weatherError } = useWeather()
   // The radar's rain line, read after Home has drawn: it joins the weather line when it lands, never holds it back.
   const { rain: rainSoon, pending: radarPending } = useWeatherExtras()
@@ -133,6 +142,8 @@ export function useDailyBrief(labelled: boolean): BriefState {
     const input: BriefInput = {
       hour,
       today: date,
+      holiday: holidayLine(date, labelled),
+      dates: dates ? { today: linesOn(dates, date), tomorrow: linesOn(dates, shiftDateStr(date, 1)) } : null,
       weather: weatherInput(weather, rainSoon),
       // The same day list as Home's tasks card and Daily (useDayTasks). A failed read stays null: no task claims.
       tasks: day.ready ? {
@@ -182,7 +193,7 @@ export function useDailyBrief(labelled: boolean): BriefState {
       nokTry: currency ? { rate: currency.primary.rate, changePct: currency.primary.changePct } : null,
     }
     return buildDailyBrief(input)
-  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
+  }, [hour, date, dates, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
 
   // Each section shows once its own reads are in, never waiting for another's; the card keeps the room of the
   // ones still on the way (DailyBrief), so a section landing late doesn't push the cards under it.

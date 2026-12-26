@@ -109,3 +109,19 @@ export function nextWorkingDay(day: string): string {
   for (let n = 0; n < 14 && !isWorkingDay(iso(ms)); n++) ms += DAY_MS
   return iso(ms)
 }
+
+/** The holiday's English name alone ("Christmas Day"), for a calendar's day and a line of text; null on any other day. */
+export function holidayShort(day: string): string | null {
+  return holidayName(day)?.replace(/ \(.*\)$/, '') ?? null
+}
+
+/** The day's line about a public holiday today or tomorrow ("Tomorrow is Christmas Day, most shops are closed"); null when
+ *  neither is one. `short`: beside a label on a phone ("Tomorrow: Christmas Day · shops closed"). */
+export function holidayLine(today: string, short = false): string | null {
+  const ms = dayMs(today)
+  if (ms === null) return null
+  const now = holidayShort(today), next = holidayShort(iso(ms + DAY_MS))
+  if (!now && !next) return null
+  if (now && next) return short ? `${now}, then ${next} · shops closed` : `Today is ${now} and tomorrow is ${next}, most shops are closed`
+  return short ? `${now ? 'Today' : 'Tomorrow'}: ${now ?? next} · shops closed` : `${now ? 'Today' : 'Tomorrow'} is ${now ?? next}, most shops are closed`
+}

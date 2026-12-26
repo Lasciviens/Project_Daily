@@ -58,6 +58,7 @@ const MORNING_LINES: readonly { key: keyof MorningLines; label: string; hint: st
   { key: 'tasks', label: 'Today’s tasks', hint: 'How many are open, and the first two.' },
   { key: 'training', label: 'Next training', hint: 'The next session, when it is within three days.' },
   { key: 'supplements', label: 'Supplements', hint: 'Today’s doses not taken yet.' },
+  { key: 'holidays', label: 'Public holidays', hint: 'On a Norwegian public holiday and the day before: most shops are closed.' },
 ]
 
 /** The morning push's own lines (217; owner, 03.12.2026: "settings decide what to be on the morning push"): today's

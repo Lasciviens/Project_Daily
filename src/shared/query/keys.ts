@@ -242,6 +242,8 @@ export const qk = {
   mediaTitleServices: () => ['media-title-state', 'services'] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
+  /** Birthdays, anniversaries and other yearly days (important_dates, 254): one read for every surface. */
+  dates: { all: ['important-dates'] as const },
   books: {
     all: ['books'] as const,
     deliveries: () => ['books', 'deliveries'] as const,

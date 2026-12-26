@@ -42,6 +42,8 @@ export const MODAL_REGISTRY: { [K in ModalKind]: Entry<K> } = {
   'health-workout': L('health-workout', () => import('../../features/health/modals/HealthWorkoutEntityModal').then(m => m.HealthWorkoutEntityModal)),
   'body-measurement': L('body-measurement', () => import('../../features/health/modals/BodyMeasurementEntityModal').then(m => m.BodyMeasurementEntityModal)),
   'wish':           L('wish', () => import('../../features/wishes/modals/WishEntityModal').then(m => m.WishEntityModal)),
+  'important-date': L('important-date', () => import('../../features/dates/modals/ImportantDateEntityModal').then(m => m.ImportantDateEntityModal)),
+  'subscription':   L('subscription', () => import('../../features/settings/modals/SubscriptionEntityModal').then(m => m.SubscriptionEntityModal)),
   'shop-item':      L('shop-item', () => import('../../features/shop/modals/ShopItemEntityModal').then(m => m.ShopItemEntityModal)),
   'shop-sell':      L('shop-sell', () => shop().then(m => m.ShopSellModal)),
   'shop-chain':     L('shop-chain', () => shop().then(m => m.ShopChainModal)),

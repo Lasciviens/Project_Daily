@@ -10,6 +10,8 @@ import { ApisTab } from '../components/ApisTab'
 import { CalendarTab } from '../components/CalendarTab'
 import { SettingsHeroArt } from '../components/SettingsHeroArt'
 import { NotificationSettingsTab } from '../../notifications/components/NotificationSettings'
+import { useNoticeThingLanding } from '../../notifications/hooks/useNoticeThingLanding'
+import { useEntityModal } from '../../../shared/modals'
 import { useNoticeKind } from '../../notifications/hooks/useNotifications'
 import { movedNoticeTab, noticeIdFromSearch } from '../../notifications/noticeLanding'
 import { PageTabs } from '../../../shared/components/PageTabs'
@@ -56,6 +58,10 @@ export function SettingsPage() {
     moved.current = landed
     setParams(p => { const n = new URLSearchParams(p); n.set('tab', 'calendar'); return n }, { replace: true })
   }, [landed, landedKind, noticeIn, params, setParams])
+
+  // A renewal's notice (254): its subscription opens over the tab.
+  const modal = useEntityModal()
+  useNoticeThingLanding('sub', id => modal.open({ kind: 'subscription', id }))
 
   function selectTab(next: Tab) {
     // Keep other params (a Strava OAuth return lands on ?tab=subscriptions&code=…), but not the card a notice landed on.

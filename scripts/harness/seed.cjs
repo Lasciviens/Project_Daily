@@ -1296,6 +1296,21 @@ function buildTables(now = new Date()) {
     notice(12, 'weekly_digest', { due_on: day(-3), dedupe_key: `weekly_digest:${day(-3)}`, created_at: at(-3, '08:00'), pushed_at: at(-3, '08:00'), read_at: at(-3, '08:00') }),
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
   )
+  // 254: important dates (today's, one tomorrow, one within the week, a 29.02, one with a long name) and one of each deadline notice.
+  const yearly = (n, name, kind, inDays, year, extra = {}) => ({ id: lid('da7e0000', n), user_id: owner, name, kind, month: Number(day(inDays).slice(5, 7)), day: Number(day(inDays).slice(8, 10)), year, remind_days: [0, 7], note: null, ...stamp(-30 + n), ...extra })
+  tables.important_dates = [
+    yearly(1, 'Kari Nordmann', 'birthday', 0, 1990), yearly(2, 'Wedding in Oslo', 'anniversary', 1, 2014), yearly(3, 'Ola Nordmann', 'birthday', 7, Number(day(7).slice(0, 4)) - 40, { note: 'Likes books about the sea' }),
+    yearly(4, 'Per Hansen', 'birthday', 19, null), yearly(5, 'Leap Day Nordmann', 'birthday', 0, 1992, { month: 2, day: 29, remind_days: [0, 3, 14] }),
+    yearly(6, 'The day the whole family moved to the house by Jernbanetorget', 'other', 48, 2009), yearly(7, 'Name day', 'other', 120, null, { remind_days: [] }),
+  ]
+  const [renewing, dated] = [tables.service_subscriptions[1], tables.important_dates[2]]
+  shopThing.return_by ??= day(3)
+  tables.notifications.push(
+    notice(40, 'subscription_renews', { link_kind: 'service_subscription', link_id: renewing.id, due_on: renewing.renews_on, dedupe_key: `subscription_renews:${renewing.id}:${renewing.renews_on}:3`, created_at: at(0, '06:42') }),
+    notice(41, 'return_ends', { link_kind: 'shop_item', link_id: shopThing.id, due_on: day(3), dedupe_key: `return_ends:${shopThing.id}:${day(3)}:3`, created_at: at(0, '06:42') }),
+    notice(42, 'warranty_ends', { link_kind: 'shop_item', link_id: shopThing.id, due_on: day(30), dedupe_key: `warranty_ends:${shopThing.id}:${day(30)}:complaint`, created_at: at(0, '06:42') }),
+    notice(43, 'important_date', { link_kind: 'important_date', link_id: dated.id, due_on: day(7), dedupe_key: `important_date:${dated.id}:${day(7)}:7`, created_at: at(0, '06:42'), pushed_at: at(0, '06:45') }),
+  )
   // 218 and 242: one media alert of each kind, each with its link row (media_title_events), all unread.
   const titleEvent = (n, kind, extra) => ({ id: lid('a0780000', n), user_id: owner, kind, title: null, poster_path: null, season: null, air_date: null, provider: null, video_key: null, ahead: null, created_at: at(0, '06:20'), seen_at: null, ...extra })
   tables.media_title_events = [

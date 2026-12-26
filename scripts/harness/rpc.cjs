@@ -318,6 +318,9 @@ const RPCS = {
     const wishName = w => w && (String(w.period_label || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || `A new period (${w.period_start})`)
     const subject = n => n.kind === 'ai_rolled_back' ? ((n.dedupe_key || '').split(':')[1] || '').replace(/_/g, ' ') || null
       : n.kind === 'wish_period_start' ? wishName(find('wish_items', n.link_id)) ?? null
+      // 254: a subscription's and an important date's name.
+      : n.kind === 'subscription_renews' ? (s => (s ? s.name || s.service : null))(find('service_subscriptions', n.link_id))
+      : n.kind === 'important_date' ? find('important_dates', n.link_id)?.name ?? null
       : TABLE[n.link_kind] ? find(TABLE[n.link_kind], n.link_id)?.title ?? null : null
     // 217's extra: a dose's time (from the dedupe key) and amount, a wish period's count.
     const extra = n => {
@@ -336,6 +339,10 @@ const RPCS = {
       if (n.kind === 'streaming_arrival') return find('media_title_events', n.link_id)?.provider ?? null
       // 242: a digital release's moment, a fixed code.
       if (n.kind === 'digital_release') return (e => (e ? (e.ahead ? 'ahead' : 'out') : null))(find('media_title_events', n.link_id))
+      // 254: what renews, which right ends, an important date's kind and years.
+      if (n.kind === 'subscription_renews') return (s => (s ? [s.plan, s.price ? `${s.price} ${s.currency}` : null].filter(Boolean).join(' · ') || null : null))(find('service_subscriptions', n.link_id))
+      if (n.kind === 'warranty_ends') return (n.dedupe_key || '').split(':')[3] || null
+      if (n.kind === 'important_date') return (d => (d ? `${d.kind}${d.year && Number(n.due_on.slice(0, 4)) > d.year ? `:${Number(n.due_on.slice(0, 4)) - d.year}` : ''}` : null))(find('important_dates', n.link_id))
       if (n.kind === 'morning_summary' || n.kind === 'weekly_digest') return store.rows('notification_deliveries').find(d => d.notice_id === n.id)?.lines?.[0] ?? null
       return null
     }
