@@ -36,7 +36,7 @@ export function WorkoutPictures({ workoutId, kinds, workoutTitle }: { workoutId:
 
   if (pictures.isError) {
     return (
-      <div className="flex min-h-20 items-center">
+      <div className="flex h-20 items-center gap-3">
         <FailedRead what="this workout’s pictures" onRetry={() => { void pictures.refetch() }} retrying={pictures.isFetching} />
       </div>
     )
