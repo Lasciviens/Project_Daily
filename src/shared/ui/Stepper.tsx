@@ -52,7 +52,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
           value={typed ?? (value === null ? '' : String(value).replace('.', ','))} placeholder={from !== undefined ? String(from) : undefined}
           onChange={e => type(e.target.value.replace(decimals ? /[^\d.,]/g : /\D/g, ''))}
           onBlur={() => setTyped(null)}
-          className={cx('input text-center tabular-nums', small && 'input-sm', unit ? (unit.length > 3 ? 'w-[6.5rem] pr-11' : 'w-24 pr-9') : 'w-16')}
+          className={cx('input text-center tabular-nums', small && 'input-sm', !unit ? 'w-16' : small ? 'w-20 pr-9' : 'w-[6.5rem] pr-11')}
         />
         {unit && <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{unit}</span>}
       </span>
