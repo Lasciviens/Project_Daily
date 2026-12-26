@@ -52,7 +52,7 @@ export function ShopReceiptModal({ request, onClose }: EntityModalProps<'shop-re
       footer={
         <div className="flex items-center gap-2">
           {queue.rows.length > 0 && <PhotoButton iconOnly accept={ACCEPT} multiple onFiles={queue.add} disabled={busy}>Another receipt</PhotoButton>}
-          <Button onClick={onClose} className="ml-auto" disabled={busy}>Close</Button>
+          <Button variant="ghost" onClick={onClose} className="ml-auto" disabled={busy}>Close</Button>
           {anyRead && flow.pending > 0 && <Button variant="primary" onClick={flow.go} disabled={busy} tip={tip}>{label} · {flow.pending}</Button>}
         </div>
       }>

@@ -1,6 +1,7 @@
 import type { RecordFact } from '../../shopSuggestions'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { TonePill } from '../../../../shared/ui'
+import { UnsavedRows } from '../unsavedRows'
 import { RecordBody, RecordFooter } from './RecordBody'
 import { useShopRecord } from './useShopRecord'
 import type { ShopItem } from '../../types'
@@ -17,7 +18,8 @@ export function ShopRecord({ item, openFact, openSection, onClose }: { item: Sho
   const r = useShopRecord(item, openFact, onClose, openSection)
   return (
     <ModalShell
-      onClose={() => { void r.close() }}
+      onClose={r.close}
+      onSubmit={r.d.dirty && !r.purchaseEditing ? () => { void r.saveAndClose() } : undefined}
       title={item.title}
       subtitle={r.subtitle}
       wrapTitle
@@ -27,7 +29,7 @@ export function ShopRecord({ item, openFact, openSection, onClose }: { item: Sho
       dismissible={!r.saving}
       footer={r.d.dirty && !r.purchaseEditing ? <RecordFooter r={r} /> : undefined}
     >
-      <RecordBody mode="open" r={r} openFact={openFact} openSection={openSection} pill="phone" />
+      <UnsavedRows.Provider value={r.hold}><RecordBody mode="open" r={r} openFact={openFact} openSection={openSection} pill="phone" /></UnsavedRows.Provider>
     </ModalShell>
   )
 }

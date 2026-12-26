@@ -170,7 +170,7 @@ export function useCreateShopCost() {
   const fill = useFillRatesNow()
   return useMutationWithFeedback({
     action:      'create_shop_cost',
-    successMessage: (row) => (row.amount < 0 ? `Added ${row.label} (money back)` : `Added ${row.label}`),
+    successMessage: (row) => (row.amount < 0 ? `${row.label} added (money back)` : `${row.label} added`),
     mutationFn:  (input: CreateShopCostInput) => createShopCost(input),
     onSuccess:   (row: ShopItemCost) => { if (row.currency !== 'NOK' && row.fx_nok == null) fill() },
     invalidates: [qk.shop.costs()],

@@ -1,9 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { CopyButton } from '../../../../shared/components/CopyButton'
 import { RotateCcw } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { useEntityModal } from '../../../../shared/modals'
-import { Button, cx } from '../../../../shared/ui'
+import { ModalShell, useEntityModal, useGuardedClose } from '../../../../shared/modals'
+import { Button, FormFooter, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useShopItem } from '../../hooks/useShop'
@@ -74,14 +73,20 @@ export function ComplaintSheet({ item: first, onClose }: { item: ShopItem; onClo
   // The record's link is the store's own page only when it is https and not a price site's (Prisjakt is told by its host).
   const storePage = storePageOf(item.url, watch?.source)
 
+  // The letter is only here (the app sends nothing): what was typed is asked about until it was copied.
+  const [copied, setCopied] = useState('')
+  const typed = (!!problem.trim() || edited != null) && copied !== letter
+  const close = useGuardedClose((typed || amount != null) && !back.isPending, onClose, 'The letter is not kept once this closes.')
+
   function gotBack() {
     if (!amount || amount <= 0) return
-    back.mutate({ item_id: item.id, kind: 'claim', amount, currency }, { onSuccess: () => setAmount(null) })
+    // As Money to claim does; a letter not copied yet stays.
+    back.mutate({ item_id: item.id, kind: 'claim', amount, currency }, { onSuccess: () => { if (typed) setAmount(null); else onClose() } })
   }
 
   return (
-    <ModalShell open onClose={onClose} title="Something's wrong" subtitle={item.title} size="md"
-      footer={<div className="flex justify-end"><Button onClick={onClose}>Close</Button></div>}>
+    <ModalShell open onClose={close} title="Something's wrong" subtitle={item.title} size="md" dismissible={!back.isPending}
+      footer={<FormFooter onCancel={close} cancelLabel="Close" busy={back.isPending} />}>
       <div className="flex flex-col gap-4">
         <section aria-label="Your rights" className="flex flex-col gap-1.5">
           {boughtDayOf(item) || item.warranty_until ? (
@@ -119,7 +124,7 @@ export function ComplaintSheet({ item: first, onClose }: { item: ShopItem; onClo
               {edited != null && (
                 <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setEdited(null)} tip="Refill — fill the letter in again">Refill</Button>
               )}
-              <CopyButton size="sm" variant="primary" text={letter}>Copy</CopyButton>
+              <CopyButton size="sm" variant="primary" text={letter} onCopied={() => setCopied(letter)}>Copy</CopyButton>
             </div>
             <textarea value={letter} onChange={e => setEdited(e.target.value)} rows={12} aria-label="The complaint letter" lang="nb"
               className={cx('input resize-y text-meta leading-relaxed', edited != null && 'border-line-strong')} />

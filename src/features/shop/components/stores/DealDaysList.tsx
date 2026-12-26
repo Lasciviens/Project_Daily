@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Pencil, Plus, Power, RotateCcw } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, MetaLine, RowList, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDealDayRows, useEditDealDay, useResetDealDay } from '../../hooks/useShopStores'
@@ -33,20 +33,27 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
   const slug = row ? row.slug : dealSlugOf(v.name) ?? ''
   const input: DealDayInput = { ...v, slug }
   const problem = !row && slug && taken.has(slug) ? 'There is a deal day with that name already' : !v.name.trim() ? 'Give it a name' : dealDayProblem(input)
+  const dirty = useDirty(v)
+  const close = useGuardedClose(dirty && !save.isPending, onClose)
+  const asked = useFormProblem(problem)
+  const submit = () => {
+    if (!asked.check()) return
+    if (row && !dirty) { onClose(); return }
+    save.mutate(input, { onSuccess: onClose })
+  }
   const num = (s: string, lo: number, hi: number) => { const n = Number(s.replace(/[^\d-]/g, '')); return Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : lo }
 
   return (
-    <ModalShell onClose={onClose} title={row ? `Edit ${row.own?.name ?? row.source?.name ?? 'deal day'}` : 'New deal day'} size="sm" compact dismissible={!save.isPending}
+    <ModalShell onClose={close} onSubmit={submit} title={row ? `Edit ${row.own?.name ?? row.source?.name ?? 'deal day'}` : 'New deal day'} size="sm" compact dismissible={!save.isPending}
       footer={
-        <FormFooter small onCancel={onClose} busy={save.isPending} note={problem && <span data-tone="warn" className="tone-text">{problem}</span>}>
-          <Button variant="primary" size="sm" disabled={!!problem} loading={save.isPending}
-            onClick={() => { if (!problem) save.mutate(input, { onSuccess: onClose }) }}>{row ? 'Save' : 'Add'}</Button>
+        <FormFooter small onCancel={close} busy={save.isPending} problem={asked.shown}>
+          <Button variant="primary" size="sm" loading={save.isPending} onClick={submit}>{row ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }>
       <div className="flex flex-col gap-2.5">
         <div>
           <label htmlFor="deal-name" className="field-label">Name</label>
-          <input id="deal-name" value={v.name} onChange={e => set({ name: e.target.value })} maxLength={80} placeholder="Payday sale" className="input input-sm max-w-xs" />
+          <input id="deal-name" autoFocus={!row} aria-invalid={(!!asked.shown && (!v.name.trim() || (!row && taken.has(slug)))) || undefined} value={v.name} onChange={e => set({ name: e.target.value })} maxLength={80} placeholder="Payday sale" className="input input-sm max-w-xs" />
         </div>
         <SegmentedControl<'fixed' | 'nth_weekday'> size="sm" value={v.rule_kind}
           onChange={k => set(k === 'fixed' ? { rule_kind: k, day: v.day ?? 1, weekday: null, nth: null } : { rule_kind: k, day: null, weekday: v.weekday ?? 4, nth: v.nth ?? 4 })}

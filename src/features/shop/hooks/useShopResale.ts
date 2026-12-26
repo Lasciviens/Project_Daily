@@ -60,7 +60,7 @@ export function useCreateAdNote() {
     mutationFn:  (input: CreateAdNoteInput) => createAdNote(input),
     onSuccess:   (n: ShopAdNote) => {
       addToCache(qc, qk.shop.adNotes(), n)
-      toast.undo(`Ad noted${n.marketplace ? ` · ${n.marketplace}` : ''}`, () => { void del.run([n.id], { title: 'Take out this noted ad?', ask: false, done: 'Noted ad taken out' }) })
+      toast.undo(`Ad noted${n.marketplace ? ` · ${n.marketplace}` : ''}`, () => { void del.run([n.id], { title: 'Delete this noted ad?', ask: false, done: 'Noted ad deleted' }) })
     },
     invalidates: [qk.shop.adNotes()],
   })

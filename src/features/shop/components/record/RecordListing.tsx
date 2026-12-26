@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { HandCoins, Pencil, Send, TrendingDown } from 'lucide-react'
+import { Ban, HandCoins, Link2, Pencil, Send, TrendingDown } from 'lucide-react'
 import { Button, CardHeader, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -13,6 +13,7 @@ import { categoryPath } from '../../shopModel'
 import { isPrice, normalizeAdUrl, twoDecimals } from '../../resaleRows'
 import { endedListingsOf, listingTag, listingWords, openListingOf, priceCuts } from '../../sellingModel'
 import { money, num } from '../shopFormat'
+import { InlineForm } from '../InlineForm'
 import { AddressLink } from './AddressLink'
 import type { ShopRecordModel } from './useShopRecord'
 import type { ShopListing } from '../../resaleTypes'
@@ -69,8 +70,8 @@ export function RecordListing({ r }: { r: ShopRecordModel }) {
           )}
           {pricing && <PriceForm listing={open} onSave={price => {
             const patch = priceChangePatch(open, price, today)
-            if (patch) set(open, patch, priceChangeWords(open, price))
-            setPricing(false)
+            if (!patch) { setPricing(false); return }
+            change.mutate({ listing: open, patch, done: priceChangeWords(open, price), today }, { onSuccess: () => setPricing(false) })
           }} onCancel={() => setPricing(false)} busy={change.isPending} />}
           {!pricing && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -81,9 +82,10 @@ export function RecordListing({ r }: { r: ShopRecordModel }) {
               <Menu as="div" className="ml-auto">
                 <MenuButton as={MoreButton} label="More for this listing" />
                 <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className="menu z-toast w-56">
-                  <MenuItem><button type="button" className="menu-item" onClick={() => setWriting(true)} title="Edit the ad">Edit ad</button></MenuItem>
-                  {!open.ad_url && <MenuItem><button type="button" className="menu-item" onClick={() => setLinking(true)} title="Ad link — add the ad's link">Ad link</button></MenuItem>}
-                  <MenuItem><button type="button" className="menu-item text-danger" onClick={() => set(open, { status: 'withdrawn', ended_on: today }, `Taken down · ${item.title}`)} title="Take it down">Take down</button></MenuItem>
+                  <MenuItem><button type="button" className="menu-item" onClick={() => setWriting(true)} title="Edit the ad"><Pencil aria-hidden className="h-4 w-4" /> Edit</button></MenuItem>
+                  {!open.ad_url && <MenuItem><button type="button" className="menu-item" onClick={() => setLinking(true)} title="Ad link — add the ad's link"><Link2 aria-hidden className="h-4 w-4" /> Ad link</button></MenuItem>}
+                  <div className="menu-sep" />
+                  <MenuItem><button type="button" className="menu-item is-danger" onClick={() => set(open, { status: 'withdrawn', ended_on: today }, `Taken down · ${item.title}`)} title="Take it down"><Ban aria-hidden className="h-4 w-4" /> Take down</button></MenuItem>
                 </MenuItems>
               </Menu>
             </div>
@@ -109,20 +111,18 @@ function PriceForm({ listing, onSave, onCancel, busy }: { listing: ShopListing; 
   const now = priceNow(listing)
   const [price, setPrice] = useState<number | null>(null)
   return (
-    <div className="flex flex-col gap-2 rounded-row bg-surface-2 p-2">
+    <InlineForm dirty={price != null} busy={busy} saveLabel="Save" saveTip="Save the asking price" onCancel={onCancel} className="rounded-row bg-surface-2 p-2"
+      problem={price == null ? 'Type the new price' : !isPrice(price) || !twoDecimals(price) ? 'A price below a billion, at most two decimals' : null}
+      onSave={() => { if (price === now) onCancel(); else if (price != null) onSave(price) }}>{asked => <>
       <div className="flex flex-wrap items-center gap-2">
-        <DecimalInput value={price} onValue={setPrice} placeholder={String(now)} aria-label="New price" className="input w-[6.5rem] tabular-nums" autoFocus />
+        <DecimalInput value={price} onValue={setPrice} placeholder={String(now)} aria-label="New price" aria-invalid={asked || undefined} className="input w-[6.5rem] tabular-nums" autoFocus />
         <span className="text-meta text-fg-muted">{listing.currency}</span>
         {priceCuts(now).map((p, i) => (
           <button key={p} type="button" onClick={() => setPrice(p)} aria-label={`${money(p, listing.currency)} (${i === 0 ? '5' : '10'}% off)`}
             className="chip min-h-[36px] px-3 tabular-nums hover:bg-surface-hover">{num(p)}</button>
         ))}
       </div>
-      <div className="flex items-center justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button size="sm" variant="primary" disabled={price == null || !isPrice(price) || !twoDecimals(price) || price === now} loading={busy} onClick={() => price != null && onSave(price)} tip="Save the asking price">Save</Button>
-      </div>
-    </div>
+    </>}</InlineForm>
   )
 }
 
@@ -131,13 +131,11 @@ function AdLinkForm({ listing, onDone }: { listing: ShopListing; onDone: () => v
   const change = useChangeListing()
   const [url, setUrl] = useState('')
   const link = url.trim() ? normalizeAdUrl(url) : null
-  const ok = link !== null
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input type="url" inputMode="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.finn.no/…" aria-label="The ad's link" className="input min-w-0 max-w-md flex-1" autoFocus />
-      <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
-      <Button size="sm" variant="primary" disabled={!ok} loading={change.isPending}
-        onClick={() => link && change.mutate({ listing, patch: { ad_url: link }, done: 'The ad\'s link saved', today: todayStr() }, { onSuccess: onDone })}>Save</Button>
-    </div>
+    <InlineForm dirty={!!url.trim()} busy={change.isPending} saveLabel="Save" onCancel={onDone}
+      problem={link ? null : url.trim() ? 'One https:// address — paste it from the address bar' : 'Paste the ad\'s link'}
+      onSave={() => { if (link) change.mutate({ listing, patch: { ad_url: link }, done: 'The ad\'s link saved', today: todayStr() }, { onSuccess: onDone }) }}>{asked => (
+      <input type="url" inputMode="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.finn.no/…" aria-label="The ad's link" aria-invalid={asked || undefined} className="input min-w-0 max-w-md" autoFocus />
+    )}</InlineForm>
   )
 }

@@ -54,7 +54,7 @@ export function usePurchaseEdit(item: ShopItem, receipt?: { fill: ReceiptFill; r
     if (!w) return
     save.mutate({ id: item.id, patch: w.patch, done: w.done, costs: w.costs }, { onSuccess: () => onDone?.() })
   }
-  return { form: used, setForm, view, stores, storesLoading, today, submit, saving: save.isPending, valid: view.valid, dirty }
+  return { form: used, setForm, view, stores, storesLoading, today, submit, saving: save.isPending, problem: view.problem, dirty }
 }
 
 export type PurchaseEditModel = ReturnType<typeof usePurchaseEdit>

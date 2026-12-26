@@ -34,6 +34,8 @@ export interface CreateSpec {
   parent?: ShopItem
   /** A wish added from a place that knows more (a title, a category, a store). */
   defaults?: WishDefaults
+  /** What `defaults` holds was typed a moment ago (the errand sheet's Wishlist switch): closing asks about it. */
+  typed?: boolean
 }
 
 /** One draft: the record's edits over the blank row, what the autofill kept, and what only a created thing has. */
@@ -136,7 +138,7 @@ export function blankState(spec: CreateSpec, categories: readonly ShopCategory[]
     }
   }
   const state: CreateState = { had: preset === 'had', general: preset === 'general', draft, facts: [], receipt: null, withOthers: false, costs: [], paidFrom: '', moneyTo: '', savedId: null, skipped: false, needSale: false, start: '' }
-  return { ...state, start: snapshot(state) }
+  return { ...state, start: spec.typed ? '' : snapshot(state) }
 }
 
 /** The row the record's facts start from: blank, but of the right kind. The draft is laid over it. */

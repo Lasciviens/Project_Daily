@@ -14,15 +14,15 @@ export function ChainNameForm({ chain, onDone }: { chain: Chain; onDone: () => v
   const [draft, setDraft] = useState(chain.name ?? '')
   const save = () => {
     const name = draft.trim().slice(0, 80) || null
-    onDone()
-    if (name !== chain.name) update.mutate({ id: chainNameHolder(chain), patch: { chain_name: name } })
+    if (name === (chain.name ?? null)) { onDone(); return }
+    update.mutate({ id: chainNameHolder(chain), patch: { chain_name: name } }, { onSuccess: onDone })
   }
   return (
     <form onSubmit={e => { e.preventDefault(); save() }} className="flex max-w-md items-center gap-1">
-      <input value={draft} onChange={e => setDraft(e.target.value)} maxLength={80} autoFocus aria-label="Chain name"
+      <input data-own-enter="" value={draft} onChange={e => setDraft(e.target.value)} maxLength={80} autoFocus aria-label="Chain name"
         placeholder="Handhelds, The phone line…" className="input min-w-0 flex-1"
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onDone() } }} />
-      <button type="submit" aria-label="Save the name" title="Save" className="icon-btn shrink-0 text-accent-600"><Check aria-hidden className="h-4 w-4" /></button>
+      <button type="submit" disabled={update.isPending} aria-label="Save the name" title="Save" className="icon-btn shrink-0 text-accent-600"><Check aria-hidden className="h-4 w-4" /></button>
       <button type="button" onClick={onDone} aria-label="Cancel" title="Cancel" className="icon-btn shrink-0 text-fg-muted"><X aria-hidden className="h-4 w-4" /></button>
     </form>
   )

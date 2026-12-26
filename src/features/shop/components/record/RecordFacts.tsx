@@ -36,7 +36,7 @@ export function RecordFacts({ item, d, state, categories, today, parents, sectio
 }) {
   const [added, setAdded] = useState<Set<string>>(new Set())
   const v = { ...item, ...d.draft } as ShopItem & RecordDraft
-  const ctx: FactCtx = { v, boughtDay: d.boughtDay, set: d.set, categories, today, parents, focus: !create, create: !!create }
+  const ctx: FactCtx = { v, boughtDay: d.boughtDay, set: d.set, categories, today, parents, focus: !create, create: !!create, wrong: d.wrong }
   const owned = state === 'mine' || state === 'gone' || (state === 'other' && item.status === 'bought')
   // A returned thing is "other", not "gone", yet it left with a sale's facts: they sit in Facts.
   const left = state === 'gone' || (state === 'other' && !!item.disposal)

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals/ModalShell'
+import { ModalShell, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button } from '../../../../shared/ui'
 import { costNote } from '../../../ai/claude/featureRules'
 import { useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
@@ -43,6 +43,8 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
   const [rows, setRows] = useState<QuickReviewRow[] | null>(null)
   /** The rows as code made them: "Check spelling with AI" starts over, so it waits until nothing was changed by hand. */
   const [base, setBase] = useState<QuickReviewRow[] | null>(null)
+  /** The rows as they came, to tell what was changed by hand. */
+  const [sorted, setSorted] = useState<QuickReviewRow[] | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [dropped, setDropped] = useState(0)
   const [said, setSaid] = useState('')
@@ -68,7 +70,8 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
     parse.mutate({ text }, {
       onSuccess: r => {
         setSource({ kind: 'ai', costUsd: r.costUsd })
-        setRows(quickReviewRows(r.items))
+        const made = quickReviewRows(r.items)
+        setRows(made); setSorted(made)
         setBase(null)
         setDropped(r.dropped)
         if (r.items.length === 0) setSaid('No items found in that text.')
@@ -80,7 +83,7 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
     if (!plan || problem) return
     if (plan.kind === 'code') {
       const made = quickReviewRows(plan.items)
-      setSource({ kind: 'code' }); setRows(made); setBase(made); setDropped(0); setSaid('')
+      setSource({ kind: 'code' }); setRows(made); setSorted(made); setBase(made); setDropped(0); setSaid('')
       return
     }
     if (plan.kind === 'ai') sortWithAi()
@@ -96,6 +99,9 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
 
   const busy = parse.isPending || add.isPending
   const costKnown = worst !== null
+  const canGo = !!plan && (plan.kind === 'code' || (plan.kind === 'ai' && costKnown))
+  // What came from the quick-add field is still there after closing; the rest is only here.
+  const close = useGuardedClose((text.trim() !== initialText.trim() || (!!rows && !!sorted && JSON.stringify(rows) !== JSON.stringify(sorted))) && !busy, onClose)
 
   const writing = rows === null
   // One line under the field: only what the button does not already say (its price is on it).
@@ -107,19 +113,18 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
     : costKnown ? null
     : describe.isError ? 'The cost could not be worked out — try again later.' : 'Working out the cost…'
   return (
-    <ModalShell open={open} onClose={onClose} title="Sort out a list" size="sm" dismissible={!busy}
+    <ModalShell open={open} onClose={close} onSubmit={rows !== null ? save : canGo ? go : undefined} title="Sort out a list" size="sm" dismissible={!busy}
       footer={
-        <FormFooter onCancel={writing ? onClose : undefined} busy={busy}>
+        <FormFooter onCancel={writing ? close : undefined} busy={busy}>
           {writing ? (
             <>
-              <Button variant="primary" icon={plan?.kind === 'ai' ? <Sparkles /> : undefined} onClick={go} loading={parse.isPending}
-                disabled={!plan || plan.kind === 'empty' || plan.kind === 'toomany' || (plan.kind === 'ai' && !costKnown)}>
+              <Button variant="primary" icon={plan?.kind === 'ai' ? <Sparkles /> : undefined} onClick={go} loading={parse.isPending} disabled={!canGo}>
                 {plan?.kind === 'code' ? 'Split' : worst !== null ? `Sort out · ${upTo(worst)}` : 'Sort out'}
               </Button>
             </>
           ) : (
             <>
-              <Button variant="ghost" onClick={() => { setRows(null); setSource(null); setBase(null) }} disabled={busy} tip="Edit the text again">Edit text</Button>
+              <Button variant="ghost" onClick={() => { setRows(null); setSorted(null); setSource(null); setBase(null) }} disabled={busy} tip="Edit the text again">Edit text</Button>
               <Button variant="primary" onClick={save} loading={add.isPending} disabled={ticked.length === 0}>
                 Add {ticked.length}
               </Button>

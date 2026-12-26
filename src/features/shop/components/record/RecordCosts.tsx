@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Button, CardHeader, RowList, Truncate, cx } from '../../../../shared/ui'
+import { Plus } from 'lucide-react'
+import { Button, CardHeader, RowList, TakeOffButton, Truncate, cx } from '../../../../shared/ui'
 import { REBATE_LABEL } from '../../complaintModel'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -10,6 +10,7 @@ import { useCreateShopCost, useDeleteShopCost } from '../../hooks/useShopMoney'
 import { add, complete, nokAt } from '../../ownModel'
 import { AmountText } from '../shopKit'
 import { money } from '../shopFormat'
+import { InlineForm } from '../InlineForm'
 import { MoneyEditor, Toggle } from '../shopEditors'
 import type { ShopCurrency, ShopItemCost } from '../../types'
 import type { DraftCost } from './createDraft'
@@ -40,16 +41,17 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
   const [back, setBack] = useState(false)
   const total = add(...costs.map(c => nokAt(c.amount, c.currency, c.fx_nok)))
 
+  const clear = () => { setOpen(false); setLabel(''); setAmount(null); setBack(false) }
   function save() {
-    if (!label.trim() || !amount) return
+    if (!amount) return
     if (!itemId) {
       // Typed while adding: a draft like the receipt's, written with the thing.
       onDrafts?.([...(drafts ?? []), { id: `t:${Date.now()}`, kind: 'fee', label: label.trim(), amount: back ? -amount : amount, currency, on: true }])
-      setOpen(false); setLabel(''); setAmount(null); setBack(false)
+      clear()
       return
     }
     create.mutate({ item_id: itemId, label: label.trim(), amount: back ? -amount : amount, currency, spent_on: day }, {
-      onSuccess: () => { setOpen(false); setLabel(''); setAmount(null); setBack(false) },
+      onSuccess: clear,
     })
   }
 
@@ -89,17 +91,16 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
                   {money(c.amount, c.currency)}
                   {c.currency !== 'NOK' && <span className="block text-fg-muted">{complete(nok) ? `≈ ${money(nok.nok)}` : 'NOK rate missing'}</span>}
                 </span>
-                <button type="button" onClick={() => void remove.run([c.id], { title: `Remove “${c.label}”?`, confirmLabel: 'Remove', done: `Removed ${c.label}` })} aria-label={`Remove ${c.label}`} className="icon-btn shrink-0 text-fg-faint hover:!text-danger">
-                  <X aria-hidden className="h-4 w-4" />
-                </button>
+                <TakeOffButton label={`Remove ${c.label}`} onClick={() => void remove.run([c.id], { title: `Remove “${c.label}”?`, confirmLabel: 'Remove', done: `${c.label} removed` })} className="shrink-0" />
               </li>
             )
           })}
         </RowList>
       )}
       {open && (
-        <div className="mt-2 flex flex-col gap-2 rounded-row bg-surface-2 p-2">
-          <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Screen repair, shipping, AppleCare…" aria-label="What for" className="input" autoFocus />
+        <InlineForm dirty={!!label.trim() || amount != null} problem={!label.trim() ? 'Say what it was for' : !amount ? 'Type the amount' : null} busy={create.isPending}
+          onSave={save} onCancel={clear} className="mt-2 rounded-row bg-surface-2 p-2">{asked => <>
+          <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Screen repair, shipping, AppleCare…" aria-label="What for" aria-invalid={(asked && !label.trim()) || undefined} className="input" autoFocus />
           <MoneyEditor label="Amount" amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {/* A draft cost takes the thing's own day when it is saved. */}
@@ -116,11 +117,7 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
               ))}
             </div>
           )}
-          <div className="flex gap-2">
-            <Button size="sm" variant="primary" onClick={save} loading={create.isPending} disabled={!label.trim() || !amount}>Add</Button>
-            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          </div>
-        </div>
+        </>}</InlineForm>
       )}
     </div>
   )

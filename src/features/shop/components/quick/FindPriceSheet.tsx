@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
-import { Button, MetaLine, Skeleton, Truncate } from '../../../../shared/ui'
+import { Button, EmptyLine, MetaLine, Skeleton, Truncate } from '../../../../shared/ui'
 import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useUpdateShopItem } from '../../hooks/useShop'
@@ -77,7 +77,7 @@ function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: Gr
     : search.isPending ? (
       <div className="flex flex-col gap-2" aria-busy>{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} rounded="rounded-row" className="h-14 w-full" />)}</div>
     )
-    : hits.length === 0 ? <p className="text-body text-fg-muted">No products found for “{q}”. Try a shorter or different name.</p>
+    : hits.length === 0 ? <EmptyLine action={<Button size="sm" tip="Clear the search" onClick={() => setQuery('')}>Clear</Button>}>No products match</EmptyLine>
     : (
       <ul className="-mx-2 flex flex-col">
         {hits.map(hit => {
@@ -105,7 +105,7 @@ function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: Gr
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <ListSearch value={query} onChange={setQuery} label="Search products" placeholder="Search products" name="find-price" slash={false} className="max-w-md" />
+        <ListSearch value={query} onChange={setQuery} label="Search products" placeholder="Search products" name="find-price" autoFocus slash={false} className="max-w-md" />
         <p className="mt-1.5 text-meta text-fg-muted">Pick the product you buy — its price is then compared across the chains.</p>
       </div>
       {item.ean && (
