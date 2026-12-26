@@ -3,7 +3,6 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Ban, CalendarCheck, CalendarClock, CalendarPlus, Check, HandCoins, ListPlus, ListX, Plus, ShieldAlert, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
 import { useEntityModal, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import type { Tone } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { toast } from '../../../../app/store'
 import { useBuyNow, useDeleteShopItems, useShopCategories, useShopItems, useUpdateShopItem } from '../../hooks/useShop'
 import { useFillRatesNow, useShopLinks, useShopMoney, useUndoSale } from '../../hooks/useShopMoney'
@@ -19,6 +18,7 @@ import { recordState } from './recordState'
 import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
 import { factProblem, patchOf, useRecordDraft, type RecordDraftApi } from './useRecordDraft'
 import type { ShopDisposal, ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /** One of the record's actions; `more` ones sit behind ⋯ where the record is narrow (a phone). */
 export interface RecordAction {
@@ -53,7 +53,7 @@ export function useShopRecord(item: ShopItem, openFact: RecordFact | undefined, 
   const modal = useEntityModal()
   const planThis = usePlanThis()
   const openPlan = useOpenPlan('shop_item', item.id).data
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: items = [] } = useShopItems()
   const { data: categories = [] } = useShopCategories()
   const { ctx, costs } = useShopMoney()

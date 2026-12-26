@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { todayStr, shiftDateStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { collapsedPoints } from '../healthAggregate'
 import { getAggregationType } from '../healthMetrics'
 import { baselineDeviation, type DayValue } from '../healthWindowStats'
@@ -12,6 +12,7 @@ import { fmtDayMonth } from './healthFormat'
 import type { MiniMetricConfig, MiniMetricWindow } from './miniMetrics'
 import { FoldArrow } from '../../../shared/ui'
 import { withUnit } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 interface Props {
   config: MiniMetricConfig
@@ -32,7 +33,7 @@ export function MetricMiniCard({ config, window, points, daily, latest, onViewDa
   // A one-day window has no trend to expand into; a longer one charts the
   // period's readings (a point-in-time metric's too).
   const canExpand = window.from !== window.to
-  const summary = miniCardSummary(getAggregationType(metric), daily, latest, window, todayStr())
+  const summary = miniCardSummary(getAggregationType(metric), daily, latest, window, useTodayStr())
   const displayUnit = latest?.unit || points.find(p => p.unit)?.unit || unit
 
   // Counts and times come from the COLLAPSED rows the total is made of — a

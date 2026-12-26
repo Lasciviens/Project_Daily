@@ -1,4 +1,3 @@
-import { isToday } from 'date-fns'
 import { TrainingBand } from './summary/TrainingBand'
 import { FoodBand } from './summary/FoodBand'
 import { WatchingCard } from './summary/WatchingCard'
@@ -10,6 +9,7 @@ import { ShopCard } from './summary/ShopCard'
 import { SectionLabel, cx } from '../../../shared/ui'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The day at a glance (owner, 26.10.2026: "a daily summary for anything I
@@ -42,7 +42,8 @@ export function TodaySummary({ date, hideLabel = false }: {
 }) {
   const dateStr = formatLocalDate(date)
   const phone = useBreakpoint() === 'phone'
-  const label = <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{isToday(date) ? 'Today at a glance' : 'At a glance'}</SectionLabel>
+  const today = useTodayStr()
+  const label = <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{formatLocalDate(date) === today ? 'Today at a glance' : 'At a glance'}</SectionLabel>
 
   if (phone) return (
     <section data-step-view={dateStr} className="@container min-w-0">

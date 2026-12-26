@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react'
 import { onlineManager, useQuery } from '@tanstack/react-query'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { useWaterDay } from '../../daily/hooks/useWater'
@@ -38,6 +37,7 @@ import { mealNamesQuery } from '../../recipes/hooks/useMealNames'
 import type { MealNameIndex } from '../../recipes/mealNames'
 import { placementsByRow } from '../dayStoryRules'
 import { withDayAi } from '../diaryAi'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const NO_NAMES: MealNameIndex = new Map()
 
@@ -58,7 +58,7 @@ export interface DiarySource { name: string; loading: boolean; failed: boolean }
  * that is shown, but never one to learn from (the kept room, the card's height) or to read ahead from.
  */
 export function useDiaryDay(day: string): { rows: DiaryRow[]; highlights: DayHighlight[]; summary: string[]; sources: DiarySource[]; waiting: UsualRead[]; answered: boolean } {
-  const today = todayStr()
+  const today = useTodayStr()
   const r = useMemo(() => diaryDayRanges(day, today), [day, today])
   const daysAgo = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${day}T12:00:00`)) / 86_400_000)
   const nut = useDayNutrition(day)

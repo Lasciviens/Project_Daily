@@ -3,7 +3,6 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Pencil, Plus, Power, RotateCcw } from 'lucide-react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, MetaLine, RowList, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDealDayRows, useEditDealDay, useResetDealDay } from '../../hooks/useShopStores'
 import { dealDayProblem, type DealDayInput } from '../../api/shopStoresApi'
 import { dealSlugOf } from '../../storeRows'
@@ -12,6 +11,7 @@ import type { ShopDealDay, ShopDealDayEdit, ShopDealDayRow } from '../../types'
 import { Select } from '../../../../shared/components/Select'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { MoreButton } from '../../../../shared/ui/RowMenu'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -98,7 +98,7 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
  * as it is; Reset takes the owner's away), turned off, or one of the owner's own.
  */
 export function DealDaysList() {
-  const today = todayStr()
+  const today = useTodayStr()
   const q = useDealDayRows()
   const edit = useEditDealDay()
   const reset = useResetDealDay()

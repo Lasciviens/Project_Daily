@@ -2,7 +2,6 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChartColumn, Plus, SearchX } from 'lucide-react'
 import { Button, EmptyState, PageBoard } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import type { ShopCategory, ShopItem } from '../../types'
 import { chainsOf } from '../../chainModel'
 import {
@@ -27,6 +26,7 @@ import { PeriodPicker, StatsSkeleton } from './StatsChrome'
 import { StatsScopeBar } from './StatsScopeBar'
 import { StatsScopeSheet } from './StatsScopeSheet'
 import { scopeOptions } from './statsScopeOptions'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /**
  * Owned → Stats for all time or one year — every part follows the period
@@ -47,7 +47,7 @@ export function ShopStatsView({ items: allItems, categories, isLoading, scope, o
   const modal = useEntityModal()
   const { ctx } = useShopMoney()
   const { data: links = [] } = useShopLinks()
-  const today = todayStr()
+  const today = useTodayStr()
   const [scopeOpen, setScopeOpen] = useState(false)
   // Chains always from every row and link (a partial list would cut them), then narrowed.
   const allChains = useMemo(() => chainsWithThings(chainsOf(allItems, links, ctx)), [allItems, links, ctx])

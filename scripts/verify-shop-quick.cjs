@@ -677,7 +677,7 @@ async function main() {
       .map(f => f.split(path.sep).join('/')).sort()
     check('the list and a row\'s sheet read the same rows through the one hook (the same cache entry, so a sheet opened from the list asks nothing); no other screen prices groceries',
       /const pricesQuery = useQuickPrices\(items, today\)/.test(view) && /const prices = useQuickPrices\(items, today, \{ reader: true \}\)/.test(lines)
-      && /const today = todayStr\(\)/.test(view) && /const today = todayStr\(\)/.test(lines)
+      && /const today = useTodayStr\(\)/.test(view) && /const today = useTodayStr\(\)/.test(lines)
       && eq(users, ['src/features/shop/components/QuickListView.tsx', 'src/features/shop/components/quick/QuickPriceLines.tsx', 'src/features/shop/hooks/useGrocery.ts']), users.join(' '))
     check('…the sheet only reads: it never asks a failed read again by opening, and an hour\'s answer is reused by both',
       /\.\.\.\(reader \? \{ retryOnMount: false \} : \{\}\)/.test(hookSrc) && /staleTime: STALE\.hour/.test(hookSrc.slice(hookSrc.indexOf('export function useGroceryPrices'), hookSrc.indexOf('export function quickPriceEans'))))

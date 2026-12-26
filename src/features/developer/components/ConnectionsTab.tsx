@@ -91,6 +91,13 @@ function GoogleCard() {
     onError: () => setError('Sign-in was cancelled or failed'),
   })
 
+  // Google's own script brings the sign-in window; without it `login` does nothing and says nothing.
+  function connect() {
+    const loaded = !!(window as { google?: { accounts?: { oauth2?: unknown } } }).google?.accounts?.oauth2
+    setError(loaded ? null : 'Google’s sign-in didn’t load. Check your connection or ad blocker, then open the app again')
+    if (loaded) login()
+  }
+
   // The server revokes the grant at Google, then forgets the token; until Google confirms, the app stays connected
   // and says so, so Disconnect can be tried again (a grant left at Google keeps its access).
   async function handleDisconnect() {
@@ -114,7 +121,7 @@ function GoogleCard() {
         {connected ? (
           <Button size="sm" icon={<Unplug />} onClick={handleDisconnect} loading={busy}>Disconnect</Button>
         ) : (
-          <Button variant="primary" onClick={() => { setError(null); login() }} loading={busy}>Connect Google</Button>
+          <Button variant="primary" onClick={connect} loading={busy}>Connect Google</Button>
         )}
         {/* Data only (no Google call), so it shows connected or not. */}
         <ConvertOldItemsButton />

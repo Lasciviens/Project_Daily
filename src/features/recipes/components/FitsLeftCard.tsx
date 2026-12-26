@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { Plus, Target } from 'lucide-react'
 import { ProgressBar, AnimatedNumber, Card, CardHeader, IconButton, Truncate, cx } from '../../../shared/ui'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useLogWithUndo } from '../hooks/useLogFood'
@@ -13,6 +12,7 @@ import { macrosLeft, suggestForRemaining, type DayMacro, type FitSuggestion, typ
 import { MACRO_COLOR } from '../macroColors'
 import { slotForNow, SLOT_OPTIONS } from './foodLogUtils'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const LABEL: Record<DayMacro, string> = { kcal: 'Kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }
 const COLOR: Record<DayMacro, string> = { kcal: MACRO_COLOR.calories, protein: MACRO_COLOR.protein, carbs: MACRO_COLOR.carbs, fat: MACRO_COLOR.fat }
@@ -88,7 +88,7 @@ export function FitsLeftCard({ date, goal, eaten, fatFloorG }: {
     () => suggestForRemaining({ recipes, foods, usage, kcalLeft, proteinLeft, limit: 1 })[0],
     [recipes, foods, usage, kcalLeft, proteinLeft],
   )
-  const slot = date === todayStr() ? slotForNow() : 'snack'
+  const slot = date === useTodayStr() ? slotForNow() : 'snack'
   const slotName = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
 
   function log(s: FitSuggestion) {

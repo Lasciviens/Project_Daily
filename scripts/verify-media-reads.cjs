@@ -58,6 +58,8 @@ Module._load = function (request, parent, isMain) {
   if (/utils\/requireUser$/.test(request)) return { requireUser: async () => ({ id: OWNER.id }) }
   if (/useDiscover\.ts$/.test(parent?.filename ?? '')) {
     if (request === '@tanstack/react-query') return { useInfiniteQuery: o => o, useQuery: o => o }
+    // The live today needs a component around it; here the day itself will do.
+    if (/hooks\/useToday$/.test(request)) return { useTodayStr: require('../src/shared/utils/dateUtils.ts').todayStr }
     if (/api\/tmdbApi$/.test(request)) return { getGenres: async () => ({ genres: [] }), fetchDiscoverPage: (_path, params) => new Promise((resolve, reject) => tmdbPages.push({ page: Number(params.page), resolve, reject })) }
   }
   return load.call(this, request, parent, isMain)

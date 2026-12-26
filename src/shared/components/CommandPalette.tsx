@@ -7,12 +7,12 @@ import { useTasksBySection } from '../../features/todo/hooks/useTodos'
 import { parseQuickAdd } from '../../features/items/quickAdd'
 import { readAsParts } from '../../features/items/sheetRules'
 import { useQuickAdd } from '../../features/items/useQuickAdd'
-import { todayStr } from '../utils/dateUtils'
 import { PRIORITY_TONE, DOMAIN_TONE } from '../../features/todo/taskTones'
 import { isTrainingTask } from '../../features/todo/taskRules'
 import type { Task } from '../../features/todo/types'
 import { useEntityModal } from '../modals'
 import { ToneDot, TonePill, Truncate } from '../ui'
+import { useTodayStr } from '../hooks/useToday'
 
 // The ⌘K palette's body (CommandBar.tsx): its own module, loaded in idle time
 // after start or when the palette first opens, so the shell's first download
@@ -53,7 +53,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   // "add …" is a quick add (step 3 of the item screen plan): read as the item screen's title reads it, added at once
   // through the one item save — or taken to the item screen.
   const quick = useQuickAdd('personal')
-  const today = todayStr()
+  const today = useTodayStr()
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 

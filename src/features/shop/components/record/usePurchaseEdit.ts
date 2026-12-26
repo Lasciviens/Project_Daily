@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useShopCategories } from '../../hooks/useShop'
 import { useLawRules, useShopStores, useStoreRules } from '../../hooks/useShopStores'
 import { useSavePurchase } from '../../hooks/usePurchase'
 import { inPlaceForm, purchaseFormOf, purchaseTouched, purchaseView, purchaseWrite, withReceiptOnForm, type PurchaseForm } from './purchaseDraft'
 import type { ReceiptFill, ReceiptRead } from '../../../ai/claude/featureRules'
 import type { ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /**
  * A saved thing's purchase facts being edited in the one body — Just bought (mode bought) and the Purchase section's editor
@@ -21,7 +21,7 @@ export function usePurchaseEdit(item: ShopItem, receipt?: { fill: ReceiptFill; r
   /** In place: the row with the record's unsaved day and store (`withDraftDayAndStore`) — the deadlines count from it. */
   seen?: ShopItem
 } = {}) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: stores = [], isLoading: storesLoading } = useShopStores()
   const { data: rules = [] } = useStoreRules()
   const { data: law = [] } = useLawRules()

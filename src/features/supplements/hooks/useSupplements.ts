@@ -21,6 +21,7 @@ import {
   type Dose, type DoseFacts, type DoseHistory, type LocalNow, type StockLeft, type SupplementSchedule, type TakenDose,
 } from '../supplementDoses'
 import { doseKey, dosesTap, keptSkip, keptTake, keptUnskip, named, showSkipped, type DosesTap, type NamedDose } from './keptDoses'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const EMPTY_FACTS: DoseFacts = { taken: [], states: [] }
 
@@ -82,7 +83,7 @@ export function useSupplementDoses(date: string) {
 
 /** "Last 28 days: 26 taken · 1 skipped · 1 missed" for one schedule. */
 export function useDoseHistory(schedule: SupplementSchedule | null | undefined): DoseHistory | null {
-  const today = todayStr()
+  const today = useTodayStr()
   const facts = useDoseFacts(shiftDateStr(today, -27), today, !!schedule)
   const now = useLocalNow(false)
   return useMemo(
@@ -101,7 +102,7 @@ export function useSupplementStock(schedules: readonly SupplementSchedule[]): Ma
       staleTime: STALE.default,
     })),
   })
-  const today = todayStr()
+  const today = useTodayStr()
   const out = new Map<string, StockLeft>()
   counted.forEach((s, i) => {
     const n = results[i]?.data

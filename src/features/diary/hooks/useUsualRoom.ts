@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { boundLayouts, rememberLayout, rememberedLayout } from '../../../shared/hooks/useLayoutMemory'
-import { todayStr } from '../../../shared/utils/dateUtils'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 import type { DayHighlight } from '../dayCompare'
 import type { DiaryRow } from '../diaryTimeline'
 import { usualLinesShown, usualRoom, type UsualRead, type UsualRoom } from '../usualRoom'
@@ -32,9 +32,10 @@ export function useUsualRoom(day: string, rows: readonly DiaryRow[], highlights:
     rememberLayout(ANY_DAY, shown)
     boundLayouts(`${ANY_DAY}:`, USUAL_DAYS_KEPT)
   }, [key, shown, landed])
+  const today = useTodayStr()
   return useMemo(() => {
     const own = rememberedLayout(key)
     const last = typeof own === 'number' ? own : rememberedLayout(ANY_DAY)
-    return usualRoom(typeof last === 'number' ? last : undefined, rows, highlights, waiting, { day, today: todayStr() })
-  }, [key, day, rows, highlights, waiting])
+    return usualRoom(typeof last === 'number' ? last : undefined, rows, highlights, waiting, { day, today })
+  }, [key, day, rows, highlights, waiting, today])
 }

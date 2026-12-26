@@ -1,11 +1,11 @@
 import { Search } from 'lucide-react'
-import { isToday } from 'date-fns'
 import { useUIStore } from '../../../app/store'
 import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { Button, EmptyLine, SectionLabel, StatTile, Truncate } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { useTodayOverview } from '../../home/hooks/useTodayOverview'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DayQuickRail — the companion to the Schedule hero on wide pages: quick
@@ -25,7 +25,7 @@ export function DayQuickRail({ date, onOpenTasks }: { date: Date; onOpenTasks?: 
   // The day's counts, "next" and planned time are the same ones Home and the
   // agenda show (useTodayOverview → taskRules + daySchedule).
   const overview = useTodayOverview(dateStr)
-  const today = isToday(date)
+  const today = formatLocalDate(date) === useTodayStr()
   // The next three, so the rail has something to say beside a tall hero.
   const nextItems = overview.upcoming.slice(0, NEXT_SHOWN)
 

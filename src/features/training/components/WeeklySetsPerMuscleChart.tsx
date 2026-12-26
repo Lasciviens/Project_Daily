@@ -2,13 +2,13 @@ import { useMemo } from 'react'
 import { Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ComposedChart, ReferenceLine, ReferenceArea } from 'recharts'
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { computeWeeklySetsPerMuscleTrend, lastCompleteWeek, mondayOf } from '../progressAggregate'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { fmtWeekRange } from '../dateFormat'
 import { buildTemplateMuscleMap, labelForSlug, contribution, MAJOR_MUSCLES } from '../muscleMap'
 import { VOLUME_HIGH_MAX, VOLUME_TARGET, volumeBandOf } from '../plan/volumeBands'
 import { Card, CardHeader, Skeleton, TonePill, Truncate, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Weekly Sets per Muscle — the sports-scientist review's top-priority "what
@@ -96,6 +96,7 @@ function MuscleSparkline({ card }: { card: MuscleCardData }) {
 
 export function WeeklySetsPerMuscleChart() {
   const { data, isLoading } = useTrainingHistory()
+  const today = useTodayStr()
 
   const templateMuscles = useMemo(() => buildTemplateMuscleMap(data?.templates ?? []), [data])
 
@@ -106,7 +107,7 @@ export function WeeklySetsPerMuscleChart() {
     // Dense, so the badge is LAST WEEK's number — a muscle last trained six
     // weeks ago reads 0/wk, not its old count — and the sparkline never joins
     // two trained weeks across a gap.
-    const last = lastCompleteWeek(todayStr())
+    const last = lastCompleteWeek(today)
     const firstDate = data.sets.reduce<string | null>((min, s) => (min == null || s.date < min ? s.date : min), null)
     if (!firstDate) return []
     const range = { fromWeek: mondayOf(firstDate), untilWeek: last }
@@ -115,7 +116,7 @@ export function WeeklySetsPerMuscleChart() {
       const latest = weekly.length > 0 ? weekly[weekly.length - 1].sets : null
       return { slug, label: labelForSlug(slug), weekly, latest }
     })
-  }, [data, templateMuscles])
+  }, [data, templateMuscles, today])
 
   if (isLoading) return <Skeleton rounded="rounded-card" className="h-40" />
 

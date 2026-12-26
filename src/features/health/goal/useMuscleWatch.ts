@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useTrainingHistory } from '../../training/hooks/useTrainingProgress'
 import { useAthleteProfile, useCurrentProgramRoutines } from '../../training/hooks/useAthleteProfile'
 import { computeLiftChanges, mainLifts } from '../../training/plan/improvement'
@@ -9,6 +9,7 @@ import { analyseComposition } from './bodyGoal'
 import { neededDays } from './energyBalance'
 import { useGoalReport } from './useGoalReport'
 import { buildMuscleWatch, type LiftTrend, type MuscleWatch, type TrainingSession } from './muscleWatch'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** Link target for every "Muscle watch" mention outside the Goal progress window. */
 export const MUSCLE_WATCH_HREF = '/health?section=goal'
@@ -31,9 +32,9 @@ export function useMuscleWatch(): { watch: MuscleWatch | null; isLoading: boolea
   const phaseStart = d.goals.settings.phaseStartDate
   const muscleGoal = d.goals.settings.goalMuscleMassKg
 
+  const today = useTodayStr()
   const watch = useMemo(() => {
     if (!report || !history) return null
-    const today = todayStr()
     const from = phaseStart && phaseStart <= shiftDateStr(today, -7) && phaseStart >= shiftDateStr(today, -MAX_WINDOW_DAYS)
       ? phaseStart : report.compFrom
 
@@ -66,7 +67,7 @@ export function useMuscleWatch(): { watch: MuscleWatch | null; isLoading: boolea
       targetSessionsPerWeek: profile?.training_days_per_week ?? null,
       muscleGoalKg: muscleGoal,
     })
-  }, [report, history, program, profile, phaseStart, muscleGoal])
+  }, [report, history, program, profile, phaseStart, muscleGoal, today])
 
   // isError: a failed read is no shape for the next visit's room (KeepRoom's remember).
   return { watch, isLoading: !watch && (d.isLoading || loadingHistory), isError: !watch && (d.isError || historyFailed) }

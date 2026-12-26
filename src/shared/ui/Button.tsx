@@ -1,5 +1,6 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { cx } from './cx'
+import { useOneTap } from './oneTap'
 import { Spinner } from './Spinner'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -28,9 +29,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** 44px button (36px `sm` on pointer devices). One primary per view. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', icon, loading, block, className, children, disabled, type = 'button', tip, ...rest },
+  { variant = 'secondary', size = 'md', icon, loading, block, className, children, disabled, type = 'button', tip, onClick, ...rest },
   ref,
 ) {
+  const counts = useOneTap()
+  // A button with work of its own to show (`loading`) takes one tap at a time.
+  const click = loading === undefined ? onClick : (e: MouseEvent<HTMLButtonElement>) => { if (counts()) onClick?.(e); else e.preventDefault() }
   const iconOnly = tip != null && (children == null || children === false) && icon != null
   const inside = (
     <>
@@ -42,6 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
+      onClick={click}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       aria-label={tip}

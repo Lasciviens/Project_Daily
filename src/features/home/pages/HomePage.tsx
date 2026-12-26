@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { PageBoard, PageContainer, cx, useBoardStep } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useGeolocation } from '../hooks/useGeolocation'
 import { DailyBrief } from '../components/DailyBrief'
 import { WeatherAlertSlot } from '../components/WeatherAlertSlot'
@@ -16,6 +15,7 @@ import { BooksHomeWidget, BooksTile } from '../components/BooksHomeWidget'
 import { RecentMediaWidget, RecentMediaTile } from '../components/RecentMediaWidget'
 import { useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { GLANCE_GROUP_GRID, GLANCE_ROW_TEMPLATE, homeBoardFor, homeBoardWidthRem, newsIsBand, newsRows, type HomeSection } from './homeBoard'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /**
  * The six glance tiles, with swipeable screens that open their detail: on a
@@ -92,7 +92,7 @@ export function HomePage() {
   // The day the week strip picked; none picked is today — worked out on every render, so an app left open past
   // midnight shows (and quick-adds to) the new day, never yesterday.
   const [picked, setPicked] = useState<string | null>(null)
-  const today = todayStr()
+  const today = useTodayStr()
   const day = picked ?? today
   const setDay = (d: string) => setPicked(d === today ? null : d)
 

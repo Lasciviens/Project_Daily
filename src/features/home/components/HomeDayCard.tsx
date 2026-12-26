@@ -11,13 +11,14 @@ import { useQuickAdd } from '../../items/useQuickAdd'
 import { ReadAsLine } from '../../items/components/ReadAsLine'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** The week of the picked day, with ‹ › to step weeks (back on this week: today). A day is picked in place: the card
  *  below shows it; only "Personal ›" leaves Home. */
 function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void }) {
   const phone = useBreakpoint() === 'phone'
-  const today = todayStr()
-  const thisMonday = startOfWeek(new Date(), { weekStartsOn: 1 })
+  const today = useTodayStr()
+  const thisMonday = startOfWeek(parseISO(today), { weekStartsOn: 1 })
   const monday = startOfWeek(parseISO(day), { weekStartsOn: 1 })
   // The shown week is read ahead, so a picked day shows at once.
   usePrefetchWeek(formatLocalDate(monday))

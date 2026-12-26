@@ -5,7 +5,6 @@ import { NeedsDecisionCard } from './NeedsDecisionCard'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { inOldPlace, taskGroups } from '../../todo/taskRules'
-import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { CheckCircle2 } from 'lucide-react'
 import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, cx, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
@@ -14,6 +13,7 @@ import { useSpanLastDays } from '../hooks/useSchedule'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { PHONE_LIST } from '../../todo/phoneRow'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Aggregated "all my tasks" view for the Daily page (dev request "Tasks":
 // tasklarımı göremiyorum artık — geçmiş/açık/ilerideki tasklarımı güzel bir UI
@@ -65,7 +65,7 @@ export function TasksPanel() {
   // stays as it is: NEVER_HIDES).
   const hidden = useHiddenImport()
   const tasks = useMemo(() => (read ?? []).filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id })), [read, hidden])
-  const today = formatLocalDate(new Date())
+  const today = useTodayStr()
 
   // The groups come from the task rules every page shares (taskRules.taskGroups).
   // An iPhone event over several days still on is today's, never overdue (220, D9).

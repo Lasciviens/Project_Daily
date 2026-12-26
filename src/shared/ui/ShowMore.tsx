@@ -20,5 +20,6 @@ export function ShowAll({ open, onToggle, total, what, className }: {
 
 /** A list that goes on in pages: "More", or "More · 40" when it is known how many are left. */
 export function ShowMore({ onMore, left, what, loading, className }: { onMore: () => void; left?: number; what: string; loading?: boolean; className?: string }) {
-  return <Button size="sm" variant="ghost" loading={loading} onClick={onMore} className={className} tip={`More — show more ${what}`}>{left ? `More · ${n(left)}` : 'More'}</Button>
+  // Every tap counts while nothing is on its way (oneTap is for saves).
+  return <Button size="sm" variant="ghost" loading={loading || undefined} onClick={onMore} className={className} tip={`More — show more ${what}`}>{left ? `More · ${n(left)}` : 'More'}</Button>
 }

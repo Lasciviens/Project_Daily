@@ -15,6 +15,7 @@ import { BooksGlanceArt } from './glanceMotifs'
 import { TileDetail } from './TileDetail'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /**
  * Reading at a glance — the same numbers as Daily's Reading cell: today's
@@ -29,7 +30,7 @@ function useReadingGlance(enabled: boolean) {
   const { data: sync } = useKoboFeedState(enabled)
   const library = useLibrary(enabled)
   const books = useMemo(() => library.data ?? [], [library.data])
-  const today = localDay(new Date())
+  const today = useTodayStr()
   const perDay = secondsByDay(events.data ?? [])
   const minutes = Math.floor((perDay.get(today) ?? 0) / 60)
   const goal = settings?.daily_minutes_goal ?? 20

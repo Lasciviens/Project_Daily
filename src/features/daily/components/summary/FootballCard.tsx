@@ -8,9 +8,9 @@ import { PagedStrip } from '../../../../shared/ui/ScrollPager'
 import { useEntityModal } from '../../../../shared/modals'
 import { ErrorBoundary } from '../../../../shared/components/ErrorBoundary'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useFavouriteTeamsGlance } from '../../../football/hooks/useFavouriteTeamsGlance'
 import { RESULTS_SHOWN, type FavouriteTeamGlance, type GlanceResult } from '../../../football/footballGlance'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // Personal's Football card (owner, 26.10.2026: "favourite team(s), with the
 // favourite selected on the Football page: how they're doing and the next
@@ -113,7 +113,7 @@ function TeamLine({ team, waiting, failed }: { team: FavouriteTeamGlance; waitin
 
 export function FootballCard({ date }: { date: string }) {
   const g = useFavouriteTeamsGlance({ day: date })
-  const today = todayStr()
+  const today = useTodayStr()
   const [pick, setPick] = useState<string | null>(null)
   const team = g.teams.find(t => t.id === pick) ?? g.teams[0] ?? null
 

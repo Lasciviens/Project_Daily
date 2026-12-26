@@ -3,10 +3,10 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { mapRowsInCache } from '../../../shared/query/cachePatch'
 import { qk, STALE } from '../../../shared/query'
-import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { fetchWishes, createWish, updateWish } from '../api/wishesApi'
 import { resolveWishWindow } from '../wishRules'
 import type { WishItem, WishStatus, CreateWishInput, UpdateWishInput } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // One query for the whole feature; every surface narrows it with `select`, so
 // mounting the page, Daily's resurfacing row and a popup costs ONE request.
@@ -17,7 +17,7 @@ export function useWishes() {
 }
 
 export function useOpenWishes() {
-  const today = formatLocalDate(new Date())
+  const today = useTodayStr()
   return useQuery({
     ...wishesQuery(),
     select: (rows: WishItem[]) => rows.filter(w =>

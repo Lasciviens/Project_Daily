@@ -16,7 +16,6 @@ import { LazyLibraryView, LazyListsView, LazyMediaStats, LazySearchResults, MEDI
 import { ContinueWatching } from '../components/ContinueWatching'
 import { libraryItems } from '../libraryModel'
 import { foundCounts, typesOf } from '../typePick'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useMovies } from '../hooks/useMovies'
 import { useTVSeries } from '../hooks/useTVSeries'
 import { useCinemaMovieIds } from '../hooks/useLibraryIndex'
@@ -27,6 +26,7 @@ import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { IMAGE_HOST } from '../../../integrations/tmdb/client'
 import { MEDIA_BOARD, type MediaSection } from '../mediaBoard'
 import type { OpenMediaDetail, TypePick } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** One empty list for a read not in yet, so nothing is worked out again for it. */
 const NONE: never[] = []
@@ -77,7 +77,8 @@ export function MediaPage() {
 
   const libraryLoading = moviesLoading || tvLoading
   const cinema = useCinemaMovieIds()
-  const itemsOf = useCallback((pick: TypePick) => typesOf(pick).flatMap(t => libraryItems(t === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, todayStr(), cinema)), [movieEntries, tvEntries, cinema])
+  const today = useTodayStr()
+  const itemsOf = useCallback((pick: TypePick) => typesOf(pick).flatMap(t => libraryItems(t === 'movie' ? 'movies' : 'tv', movieEntries, tvEntries, today, cinema)), [movieEntries, tvEntries, cinema, today])
   const items = useMemo(() => itemsOf(type), [itemsOf, type])
   // Library posters by type:tmdb, so Trakt-only tiles (Continue watching) skip a TMDB read when the title is known.
   const posters = useMemo(() => new Map<string, string | null>([

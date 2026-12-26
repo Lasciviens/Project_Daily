@@ -5,7 +5,6 @@ import { Button, FoldArrow, FormFooter, IconButton, SegmentedControl, Skeleton, 
 import { DateInput } from '../../../shared/components/DateInput'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { toast } from '../../../app/store'
 import { useAllSeasons } from '../hooks/useTMDB'
 import { useMarkEpisodeWatched, useSetEpisodeDates, useWatchedEpisodes } from '../hooks/useWatchedEpisodes'
@@ -17,6 +16,7 @@ import { editableWatches, watchFor } from '../watches'
 import type { WatchPickAnswer } from './WatchPickSheet'
 import { SpreadMonthStrip } from './SpreadMonthStrip'
 import { Select } from '../../../shared/components/Select'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const STYLES: { value: SpreadStyle; label: string; hint: string }[] = [
   { value: 'steady', label: 'Steady', hint: 'A little, regularly' },
@@ -76,7 +76,7 @@ const WORDS: Record<SpreadMode, { verb: string; button: (n: number) => string; l
  * breaks you didn't watch in. Every change replans at once (spreadWatched.ts).
  */
 export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRuntime, only, mode = 'watched', pick = 'latest', traktWaits = false, onClose, onSaved }: Props) {
-  const TODAY = todayStr()
+  const TODAY = useTodayStr()
   // A fixed set needs only its own seasons from TMDB.
   const all = useAllSeasons(tvId, only ? [...new Set(only.map(r => r.season))] : seasons)
   const { data: watched = [] } = useWatchedEpisodes(tvEntryId)

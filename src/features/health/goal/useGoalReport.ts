@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
-import { localDayOf, shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { localDayOf, shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useHealthDaily, useHealthMetricsBatch } from '../hooks/useHealthExport'
 import { useBodyweightSeries } from '../hooks/useBodyweight'
 import { useBodyCompositionReports } from '../hooks/useBodyCompositionReports'
@@ -10,6 +10,7 @@ import type { EnergyDay } from './energyBalance'
 import { compositionReadings, type AppleScalePoint, type ScaleReport } from './bodyGoal'
 import { buildGoalReport, MIN_COMPOSITION_DAYS, type GoalReport } from './goalReport'
 import { useBodyGoals, usePhase } from './useBodyGoals'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export type GoalWindow = 14 | 28 | 56
 
@@ -29,7 +30,7 @@ export function goalWindowDates(windowDays: GoalWindow, today: string): { from: 
 /** Everything the goal report needs for the last `windowDays` complete days
  *  (today is left out — its diary and energy aren't finished). */
 export function useGoalReport(windowDays: GoalWindow) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { from, to } = goalWindowDates(windowDays, today)
 
   const goals = useBodyGoals()

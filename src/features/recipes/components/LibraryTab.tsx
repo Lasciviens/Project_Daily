@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { ChefHat, Plus, SearchX } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useLogWithUndo } from '../hooks/useLogFood'
@@ -21,6 +20,7 @@ import { LibraryFoodCard } from './LibraryFoodCard'
 import { LibraryTabFilters } from './LibraryTabFilters'
 import { SLOT_OPTIONS, slotForNow } from './foodLogUtils'
 import type { FoodCategory, MealSlot } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // One column on a phone; from there as many 20rem+ columns as the width holds
 // (a card keeps its numbers on one line from 20rem).
@@ -34,7 +34,7 @@ export function LibraryTab() {
   const { data: recipes = [], isLoading } = useRecipes()
   const { data: foods = [] } = useIngredientLibrary()
   const { usage } = useFoodUsage()
-  const today = todayStr()
+  const today = useTodayStr()
   const { targets, isLoaded } = useDayTargets()
   const { data: eaten } = useDayNutrition(today)
   const modal = useEntityModal()

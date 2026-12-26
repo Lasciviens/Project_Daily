@@ -5,7 +5,6 @@ import { keysAt } from '../../../shared/ui/pageBoardRules'
 import { GOAL_BOARD } from '../healthBoards'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { formatDateRange } from '../../../shared/utils/dateFormat'
 import { goalWindowDates, useGoalReport, type GoalWindow } from './useGoalReport'
 import { usePhase } from './useBodyGoals'
@@ -24,6 +23,7 @@ import { EnergyVerdict } from './EnergyVerdict'
 import { EnergyGrid } from './EnergyGrid'
 import { MuscleWatchCard } from './MuscleWatchCard'
 import { FailedRead } from '../../../shared/components/FailedRead'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 type GoalData = ReturnType<typeof useGoalReport>
 
@@ -50,7 +50,7 @@ export function GoalReportCard() {
 
 function GoalReportMain({ win, onWin, d }: { win: `${GoalWindow}`; onWin: (w: `${GoalWindow}`) => void; d: GoalData }) {
   const phase = usePhase()
-  const today = todayStr()
+  const today = useTodayStr()
   const { from, to } = goalWindowDates(Number(win) as GoalWindow, today)
   // The side blocks sit inside this card unless the board gives them cards of their own.
   const split = keysAt(GOAL_BOARD, useBoardStep()).includes('goals')

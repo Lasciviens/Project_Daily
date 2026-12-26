@@ -16,13 +16,13 @@ import { WorkHeroArt } from '../components/WorkHeroArt'
 import WorkToolbar, { type PrioFilter, type ViewMode } from '../components/WorkToolbar'
 import { asReal, matchesSearch, sortTasks } from '../components/workMeta'
 import { closedOn, countTasks, isFocusedOpen, isOpenTask, isOverdueOn } from '../../todo/taskRules'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { STATUS_TONE } from '../../todo/taskTones'
 import type { Task, TaskPriority, TaskStatus } from '../../todo/types'
 import { railToggleFrom, workLayout, type WorkSection } from '../workBoard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** The loading copy of the counts: "N done", "N active", "N overdue" pills' widths. */
 const COUNT_ROOM = ['w-[4.5rem]', 'w-[4.75rem]', 'w-[5.5rem]']
@@ -48,7 +48,7 @@ export function WorkPage() {
   const lastDayOf = useSpanLastDays()
   // THE task actions (useTaskActions) — the same as Daily's and Home's rows.
   const act = useTaskActions()
-  const today = todayStr()
+  const today = useTodayStr()
 
   const modal = useEntityModal()
   const openNew  = useCallback(() => modal.open({ kind: 'task', defaults: { domain: 'work', section: 'today' } }), [modal])

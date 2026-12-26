@@ -3,10 +3,11 @@ import { X } from 'lucide-react'
 import { useFormProblem } from '../../../shared/modals'
 import { Button } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
-import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
+import { daysAgoStr } from '../../../shared/utils/dateUtils'
 import { estimateSleepStageProportions, manualNightKeys } from '../healthAggregate'
 import { useAddManualSleep } from '../hooks/useAddManualSleep'
 import { useSleepData } from '../hooks/useHealthExport'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Log (or correct) a night as source "Manual". The Deep/Core/REM split for
 // the entered total comes from the last 30 nights, read only while this form
@@ -19,7 +20,7 @@ export function ManualSleepForm({ initialDate, initialHours, suggestedHours = nu
   suggestedHours?: number | null
   onClose: () => void
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const [date, setDate] = useState(initialDate)
   const startHours = initialHours ?? suggestedHours
   const [hours, setHours] = useState(startHours != null ? String(Math.round(startHours * 100) / 100) : '')

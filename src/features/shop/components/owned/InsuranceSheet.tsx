@@ -4,7 +4,6 @@ import { Download, Printer } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { EmptyLine, Skeleton, Button, MetaLine, Truncate } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { toast } from '../../../../app/store'
 import { useShopCategories, useShopItems } from '../../hooks/useShop'
 import { useShopMoney } from '../../hooks/useShopMoney'
@@ -13,6 +12,7 @@ import { insuranceCsv, insuranceFileName, insuranceRows, insuranceTotals, type I
 import { complete } from '../../ownModel'
 import { AmountText } from '../shopKit'
 import { money } from '../shopFormat'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /** What a row is worth, in words: the new price now when a watch read one, else what was paid. */
 function valueWords(r: InsuranceRow): string | null {
@@ -87,7 +87,7 @@ function PrintView({ rows, today }: { rows: readonly InsuranceRow[]; today: stri
  * as a CSV file or printed.
  */
 export function InsuranceSheet({ onClose }: { onClose: () => void }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: items = [], isLoading } = useShopItems()
   const { data: categories = [] } = useShopCategories()
   const { ctx } = useShopMoney()

@@ -10,6 +10,7 @@ import { LIST_FILTERS, LIST_FILTER_LABEL, filterList, listCounts, withLibrary, t
 import { kindMark } from '../typePick'
 import type { OpenMediaDetail } from '../types'
 import { POSTER_GRID, PosterTile } from './PosterTile'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** Each order's name in the list, and the word a phone's button has room for. */
 const SORT: Record<ListSort, [name: string, word: string]> = { order: ['List order', 'List order'], release: ['Release date', 'Release'], title: ['Title', 'Title'], rt: ['Rotten Tomatoes (library titles)', 'RT'] }
@@ -53,7 +54,7 @@ export function ListGrid({ titles, loading, sorts, onOpen, corner, empty }: Prop
   const index = useLibraryIndex()
   const [filter, setFilter] = useState<ListFilter>('all')
   const [sort, setSort] = useState<ListSort>(sorts[0])
-  const today = todayStr()
+  const today = useTodayStr()
   const rows = useMemo(() => withLibrary(titles ?? [], index), [titles, index])
   const counts = useMemo(() => listCounts(rows, today), [rows, today])
   const shown = useMemo(() => filterList(rows, filter, sort, today), [rows, filter, sort, today])

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { PackagePlus, SearchX } from 'lucide-react'
 import { Button, EmptyState, PageBoard } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useRememberedFlag } from '../../../../shared/hooks/useLayoutMemory'
 import { useShopItems } from '../../hooks/useShop'
 import { useShopLinks, useShopMoney } from '../../hooks/useShopMoney'
@@ -23,6 +22,7 @@ import { useOwnedLayout } from '../../hooks/useOwnedLayout'
 import { OwnedFiltersCard } from './OwnedFilters'
 import { GoneFold, OwnedList, OwnedListSkeleton, type RowContext } from './OwnedList'
 import type { ShopCategory, ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /**
  * Owned → Things: what you have (by category, as compact rows) and what you
@@ -35,7 +35,7 @@ export function OwnedView({ items, categories, isLoading }: {
 }) {
   const modal = useEntityModal()
   const itemsQ = useShopItems()
-  const today = todayStr()
+  const today = useTodayStr()
   const { ctx } = useShopMoney()
   const { data: links = [] } = useShopLinks()
   const watches = useWatchMap()

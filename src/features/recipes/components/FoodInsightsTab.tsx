@@ -4,7 +4,7 @@ import { BarChart3, Beef, Carrot, Clock, Repeat } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { ProgressBar, Card, CardHeader, EmptyState, MetaLine, PageBoard, SegmentedControl, SkeletonText, Truncate, cx, type SegmentedOption } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { foodLogRangeQuery, useFoodLogRange } from '../hooks/useFoodLog'
 import { useRecipes } from '../hooks/useRecipes'
@@ -18,6 +18,7 @@ import type { IngredientLibraryItem, RecipeWithIngredients } from '../types'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // A bar that counts (days eaten, times logged) is neutral: a macro's colour
 // (kcal violet, fiber lime) on it would read as that macro.
@@ -54,7 +55,7 @@ const AVERAGES: { key: keyof FoodInsights['avg']; label: string; unit: string; c
 export function FoodInsightsTab() {
   const [win, setWin] = useState<Window>('30')
   const days = Number(win)
-  const today = todayStr()
+  const today = useTodayStr()
   const from = shiftDateStr(today, -(days - 1))
   const { data, isLoading, isSuccess, isError, refetch } = useFoodLogRange(from, today)
   const rows = data ?? EMPTY_ROWS

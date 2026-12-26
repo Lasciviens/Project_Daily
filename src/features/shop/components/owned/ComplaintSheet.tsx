@@ -4,7 +4,6 @@ import { RotateCcw } from 'lucide-react'
 import { ModalShell, useEntityModal, useGuardedClose } from '../../../../shared/modals'
 import { Button, FormFooter, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useShopItem } from '../../hooks/useShop'
 import { useWatchMap } from '../../hooks/useShopPrices'
 import { useMoneyBack } from '../../hooks/useMoneyBack'
@@ -18,6 +17,7 @@ import { SiteLink } from '../shopKit'
 import { money } from '../shopFormat'
 import type { Deadline } from '../../storeRules'
 import type { ShopCurrency, ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /** One numbered step: what to do, then its detail. */
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
@@ -49,7 +49,7 @@ function Why({ stored, rules, extra }: { stored: string | null | undefined; rule
  * ("Got 500 back" records a rebate: saved).
  */
 export function ComplaintSheet({ item: first, onClose }: { item: ShopItem; onClose: () => void }) {
-  const today = todayStr()
+  const today = useTodayStr()
   // The live row: a purchase day added in Just bought (opened from here) shows at once.
   const item = useShopItem(first.id).data ?? first
   const modal = useEntityModal()

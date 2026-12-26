@@ -1,6 +1,5 @@
 import { Skeleton, TonePill } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useShopItems } from '../../hooks/useShop'
 import { quickPriceEans, useQuickPrices } from '../../hooks/useGrocery'
@@ -8,6 +7,7 @@ import { KassalQuotaError } from '../../kassalQuota'
 import { cheapestStore, chainName, priceStory, priceToday, storyMark, type PriceStory } from '../../groceryModel'
 import type { ShopItem } from '../../types'
 import { FailedRead } from '../../../../shared/components/FailedRead'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 const nok = (n: number) => formatMoney(n, 'NOK')
 
@@ -39,7 +39,7 @@ function Figures({ story }: { story: PriceStory }) {
  * product, or one the list no longer prices (picked up on an earlier day).
  */
 export function QuickPriceLines({ item }: { item: ShopItem }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: items = [] } = useShopItems()
   const prices = useQuickPrices(items, today, { reader: true })
   if (!item.ean || !quickPriceEans(items, today).includes(item.ean)) return null

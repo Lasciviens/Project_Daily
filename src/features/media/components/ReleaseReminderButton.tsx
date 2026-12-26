@@ -4,11 +4,11 @@ import { Bell, BellRing } from 'lucide-react'
 import { Button } from '../../../shared/ui'
 import { usePushNotifications } from '../../../shared/hooks/usePushNotifications'
 import { formatDate } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { OFFSET_LABEL, OFFSET_SHORT, REMINDER_OFFSETS, reminderDate, reminderDateToSync, type ReminderDateSource } from '../reminders/reminderRules'
 import { useTitleStates } from '../hooks/useTitleStates'
 import { useReleaseReminder, useSaveReminder } from '../reminders/useReminders'
 import type { MediaType } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const LEAD: Record<ReminderDateSource, string> = { norway: 'In Norwegian cinemas', premiere: 'Season starts', tmdb: 'Out' }
 
@@ -25,7 +25,7 @@ export function ReleaseReminderButton({ type, tmdbId, title, posterPath, tmdbDat
   /** TMDB's main date: a film's release date, a show's first air date. */
   tmdbDate: string | null
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const states = useTitleStates(type, [tmdbId])
   // Until the daily check's dates answer, no bell: TMDB's date alone could be the wrong one to show or to save.
   const statesReady = !states.isLoading && !states.isError

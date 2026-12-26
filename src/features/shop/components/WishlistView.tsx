@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Plus, SearchX, ShoppingBag, Undo2 } from 'lucide-react'
 import { FoldArrow, Rolling, Button, EmptyState, PageBoard, RowList, Skeleton } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useTasksByIds } from '../../todo/hooks/useTodos'
 import { usePlanThis } from '../../items/usePlanThis'
@@ -28,6 +27,7 @@ import { WishTile } from './WishTile'
 import { PictureBlocks, PictureCategories, TileSkeleton } from './tileKit'
 import { WishlistSummaryLine } from './WishlistSummaryLine'
 import type { ShopCategory, ShopItem } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 
 /**
@@ -40,7 +40,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
   const modal = useEntityModal()
   const update = useUpdateShopItem()
   const remove = useDeleteShopItems()
-  const today = todayStr()
+  const today = useTodayStr()
   const [filters, setFilters] = useState<WishlistFilters>(NO_FILTERS)
   const [sort, setSort] = useState<ShopSort>('priority')
   const [showDropped, setShowDropped] = useState(false)

@@ -8,12 +8,12 @@ import { Button, FormFooter } from '../../../shared/ui'
 import { FieldLabel } from '../../../shared/components/plan-modal/fields'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTrainingPlanActions } from '../hooks/useTrainingPlanActions'
 import { useSessionFirstDay } from '../hooks/useTrainingPlans'
 import { movesPastWeek } from '../plan/sessionState'
 import { SKIP_REASON_CHIPS, SKIP_REASON_MAX, composeSkipReason, isValidSkipReason } from '../plan/skippedRoutines'
 import type { TrainingPlanRef } from '../api/trainingPlanApi'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const CHIP = 'min-h-[44px] rounded-full border px-3.5 text-body font-medium transition-colors duration-150'
 const CHIP_ON = 'border-accent-500 bg-accent-500 text-on-accent'
@@ -29,7 +29,7 @@ const whenOf = (p: TrainingPlanRef) => [formatWeekdayDate(p.info.date), p.info.s
 export function TrainingPlanMoveModal({ request, onClose }: EntityModalProps<'training-plan-move'>) {
   const { plan, toDate } = request
   const actions = useTrainingPlanActions()
-  const today = todayStr()
+  const today = useTodayStr()
   // The day asked for ("Plan it" on a picked day); else a session planned in
   // the past moves to today by default, a coming one to its own day.
   const [date, setDate] = useState(toDate ?? (plan.info.date < today ? today : plan.info.date))

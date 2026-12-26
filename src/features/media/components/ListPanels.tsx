@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { X } from 'lucide-react'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useLibraryIndex } from '../hooks/useLibraryIndex'
 import { useSmartListTitles } from '../hooks/useSmartLists'
 import { useRemoveFromTraktList } from '../trakt/useListChanges'
@@ -11,10 +10,12 @@ import type { OpenMediaDetail } from '../types'
 import { ListGrid } from './ListGrid'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { EmptyLine, ProgressBar, SwitchLine } from '../../../shared/ui'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export function ListProgress({ titles }: { titles: ListTitle[] | undefined }) {
   const index = useLibraryIndex()
-  const p = useMemo(() => watchedProgress(withLibrary(titles ?? [], index), todayStr()), [titles, index])
+  const today = useTodayStr()
+  const p = useMemo(() => watchedProgress(withLibrary(titles ?? [], index), today), [titles, index, today])
   if (!titles?.length || p.released === 0) return null
   return (
     <div className="flex items-center gap-2">

@@ -11,7 +11,7 @@ import { useEntityModal } from '../../../shared/modals'
 import { useSwipeAction } from '../../../shared/hooks/useSwipeAction'
 import { useListMotion } from '../../../shared/hooks/useListMotion'
 import { formatTime } from '../../../shared/utils/dateFormat'
-import { localDayOf, todayStr } from '../../../shared/utils/dateUtils'
+import { localDayOf } from '../../../shared/utils/dateUtils'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import {
   NOTICE_GROUPS, NOTICE_KINDS, NOTICE_SERIES_UNSUPPORTED, NOTICE_WAITS, isNoticeUuid, kindsOfGroup, noticeDetail, noticeRoute, noticeTitle, type NoticeGroup, type NoticeKind,
@@ -35,6 +35,7 @@ import { useNoticeFocus } from '../noticeFocus'
 import { NOTICE_MEDIA_KINDS, withFocused } from '../noticeMedia'
 import { useCollapsedNoticeGroups } from '../hooks/useCollapsedNoticeGroups'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // A repeating iPhone event's Accept / Decline, and a calendar's list of them, load with their first notice: the iCloud
 // import's rules and reads stay out of the Notifications page's first download (verify-bundle-budget).
@@ -218,7 +219,7 @@ function NoticeDays({ rows, tab, mode, onDone, focusId = null, scope = '' }: {
   /** The notice a push landed on: its row opens (the page only). */
   focusId?: string | null
 }) {
-  const today = todayStr()
+  const today = useTodayStr()
   // A film or TV panel's code comes as soon as a list has such a row, so opening it is instant.
   const hasMedia = rows.some(n => NOTICE_MEDIA_KINDS.has(n.kind))
   useEffect(() => { if (hasMedia) void NoticeMediaPanel.preload() }, [hasMedia])

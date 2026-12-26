@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { todayStr } from '../../../shared/utils/dateUtils'
 import { useShopItems } from './useShop'
 import { useShopWatches } from './useShopPrices'
 import { useDealDays, usePriceStats, useSignalStates } from './useShopSignals'
@@ -10,6 +9,7 @@ import { DEAL_AHEAD_DAYS, needsALook, splitLooks, type Look } from '../shopSugge
 import { useShopNotices } from '../../notifications/hooks/useNotifications'
 import { factsOf, watchedWishIds, type PriceFacts } from '../wishTile'
 import type { ShopItem } from '../types'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 const NO_COSTS: never[] = []
 
@@ -31,7 +31,7 @@ export interface NeedsALookData {
  * Any of those failing is a failed answer, never "nothing needs a look".
  */
 export function useNeedsALook(items: readonly ShopItem[], itemsLoading: boolean): NeedsALookData {
-  const today = todayStr()
+  const today = useTodayStr()
   const itemsQ = useShopItems()
   const watchQ = useShopWatches()
   const ids = useMemo(() => watchedWishIds(items), [items])

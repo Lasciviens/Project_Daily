@@ -8,6 +8,7 @@ import { useTraktCalendar } from '../trakt/useTraktExtras'
 import { showsEpisodes } from '../libraryModel'
 import { BookmarkToggle } from './BookmarkToggle'
 import { inDays, upperFirst } from '../../../shared/utils/dayWords'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 interface Props {
   movieEntries: UserMovieEntry[]
@@ -36,7 +37,7 @@ function daysUntil(date: Date): number {
 
 
 export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading = false }: Props) {
-  const today = new Date()
+  const today = useTodayStr()
 
   // Upcoming movies with future release dates. Status-filtered (real bug:
   // the comment always said "from wishlist" but nothing filtered, so
@@ -45,7 +46,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
   // completed/dropped are not.
   const RELEVANT = new Set(['wishlist', 'upcoming', 'watching'])
   const upcomingMovies: UpcomingItem[] = movieEntries
-    .filter(e => RELEVANT.has(e.status) && e.movie.release_date && new Date(e.movie.release_date + 'T00:00:00') > today)
+    .filter(e => RELEVANT.has(e.status) && !!e.movie.release_date && e.movie.release_date > today)
     .map(e => {
       const d = new Date(e.movie.release_date! + 'T00:00:00')
       return {
@@ -63,7 +64,7 @@ export function ReleaseCalendar({ movieEntries, tvEntries, onOpenDetail, loading
 
   // Upcoming TV from wishlist with future first air dates
   const upcomingTV: UpcomingItem[] = tvEntries
-    .filter(e => RELEVANT.has(e.status) && e.tv_series.first_air_date && new Date(e.tv_series.first_air_date + 'T00:00:00') > today)
+    .filter(e => RELEVANT.has(e.status) && !!e.tv_series.first_air_date && e.tv_series.first_air_date > today)
     .map(e => {
       const d = new Date(e.tv_series.first_air_date! + 'T00:00:00')
       return {

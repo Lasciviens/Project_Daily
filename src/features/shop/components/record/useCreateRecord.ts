@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import type { ReceiptFill } from '../../../ai/claude/featureRules'
 import { useCreateShopItem, useShopItems } from '../../hooks/useShop'
 import { useQuietCheck } from '../../hooks/useShopPrices'
@@ -23,6 +22,7 @@ import {
 } from './createDraft'
 import { middayIso } from '../../../media/watchedWhen'
 import type { ShopCategory, ShopCurrency, ShopItem } from '../../types'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 /** The popup's name for what is being made, until it has a name of its own. */
 const LABEL: Record<CreateSpec['preset'], string> = {
@@ -36,7 +36,7 @@ const LABEL: Record<CreateSpec['preset'], string> = {
  * Nothing is written until Save.
  */
 export function useCreateRecord({ spec, batch, onSaved, onClose, categories }: { spec: CreateSpec; batch?: CreateBatch; onSaved?: (item: ShopItem) => void; onClose: () => void; categories: ShopCategory[] }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const { data: items = [] } = useShopItems()
   const { data: stores = [], isLoading: storesLoading } = useShopStores()
   const { data: rules = [] } = useStoreRules()

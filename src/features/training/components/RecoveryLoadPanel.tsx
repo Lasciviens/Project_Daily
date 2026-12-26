@@ -6,13 +6,14 @@ import { computeSleepSummary, computeDailySeries, formatSleepHours } from '../..
 import { computeWeeklyVolumeTrend, lastCompleteWeek } from '../progressAggregate'
 import { computeWeeklySleepTrend, computeWeeklyRestingHRTrend } from '../../health/recoveryAggregate'
 import { fmtWeekRange } from '../dateFormat'
-import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
+import { daysAgoStr } from '../../../shared/utils/dateUtils'
 import { Skeleton, useChartColors } from '../../../shared/ui'
 import { useTooltipStyle } from '../../../shared/components/charts/chartKit'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
 import { num } from '../../../shared/utils/number'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Recovery vs Load — a follow-up sports-scientist review (2026-08-31) of the
@@ -66,7 +67,7 @@ export function RecoveryLoadPanel() {
   const { key: drawSleepKey, attach: drawSleepRef, series: drawSleep } = useChartDrawIn()
   const { key: drawHeartKey, attach: drawHeartRef, series: drawHeart } = useChartDrawIn()
 
-  const toStr = todayStr()
+  const toStr = useTodayStr()
   const fromStr = daysAgoStr(WINDOW_DAYS)
 
   const { data: sleepPoints = [], isLoading: loadingSleep } = useHealthMetricSeries('sleep_analysis', fromStr, toStr)

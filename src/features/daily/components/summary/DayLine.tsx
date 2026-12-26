@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
 import { MetaLine, Truncate } from '../../../../shared/ui'
-import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayTasks } from '../../../todo/hooks/useTodos'
 import { useScheduleBlocks } from '../../hooks/useSchedule'
 import { dayRowCounts, repeatDayKeys, repeatsToDoOn } from '../../dayItems'
@@ -16,6 +15,7 @@ import { useSubscriptions } from '../../../settings/hooks/useSubscriptions'
 import { dayFoodTotals } from '../../foodGlance'
 import { dayLineItems } from '../../personalGlance'
 import { mediaLine } from '../../monthLines'
+import { useTodayStr } from '../../../../shared/hooks/useToday'
 
 // The day in one line, under the date in Personal's header (owner,
 // 26.10.2026: "I should see basically a daily summary for anything I plan or
@@ -29,7 +29,7 @@ import { mediaLine } from '../../monthLines'
 /** `oneLine`: one line of whole parts (the full line in the tooltip), so a long day never makes the header taller (Personal's
  *  header keeps one size between sections — owner, 31.10.2026). */
 export function DayLine({ date, lead, oneLine = false }: { date: string; lead?: ReactNode; oneLine?: boolean }) {
-  const today = todayStr()
+  const today = useTodayStr()
   const tasks = useDayTasks(date)
   const { data: templates = [] } = useScheduleBlocks()
   const workouts = useHevyWorkoutsRange(date, date)

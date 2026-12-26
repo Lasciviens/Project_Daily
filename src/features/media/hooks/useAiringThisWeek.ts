@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { qk, STALE } from '../../../shared/query'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { getBasic } from '../api/tmdbApi'
 import { useTVSeries } from './useTVSeries'
 import { useTraktCalendar } from '../trakt/useTraktExtras'
 import { useTraktStatus } from '../trakt/useTrakt'
 import { showsEpisodes } from '../libraryModel'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 
 export interface AiringItem { key: string; tmdbId: number; title: string; poster: string | null; season: number; episode: number; episodeTitle: string | null; airDate: string }
 
@@ -30,7 +31,7 @@ export function useAiringThisWeek(enabled = true) {
   // Not before Trakt's status is known: with Trakt connected its calendar answers for all of them in one request.
   const useTmdb = enabled && !traktUnknown && !trakt?.connected
   // The local day, read on every render: the installed app stays open for days.
-  const today = todayStr()
+  const today = useTodayStr()
   const end = shiftDateStr(today, 6)
   const basics = useQueries({
     queries: following.map(e => ({
