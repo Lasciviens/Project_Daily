@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions } from '@headlessui/react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button, MetaLine, Truncate } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { toast } from '../../../app/store'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import { FoodThumb } from './foodLogKit'
 import { AmountField } from './AmountField'
@@ -86,9 +85,15 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
     if (next.kind === 'food') setAmount(library.find(l => l.id === next.id)?.serving_grams ?? 100)
   }
 
+  const busy = setEntry.isPending || remove.busy
+  const changed = useDirty([source, slot, day, amount])
+  const close = useGuardedClose(changed && !busy, onClose)
+  const problem = useFormProblem(source.kind === 'custom' && !source.title.trim() ? 'Type what you plan to eat'
+    : source.kind !== 'custom' && !(amount > 0) ? 'Enter an amount' : null)
+
   async function handleSave() {
-    if (source.kind === 'custom' && !source.title.trim()) { toast.error('Type what you plan to eat'); return }
-    if (source.kind !== 'custom' && !(amount > 0)) { toast.error('Enter an amount'); return }
+    if (busy || !problem.check()) return
+    if (!changed) { onClose(); return }
     try {
       await setEntry.mutateAsync({
         id: existing.id, date: day, meal_slot: slot,
@@ -105,21 +110,20 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
 
   async function handleRemove() {
     const what = name || 'this planned meal'
-    const result = await remove.run([existing.id], { title: `Delete “${what}” from the plan?`, done: `${what} deleted` })
+    const result = await remove.run([existing.id], { title: `Delete “${what}”?`, done: `${what} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
-  const busy = setEntry.isPending || remove.busy
-
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title="Edit planned meal"
       subtitle={formatWeekdayDate(day)}
       size="md"
       dismissible={!busy}
       footer={
-        <FormFooter onCancel={onClose} onDelete={() => { void handleRemove() }} deleteLabel="Delete from the plan" busy={busy}>
+        <FormFooter onCancel={close} problem={problem.shown} onDelete={() => { void handleRemove() }} deleteLabel="Delete from the plan" busy={busy}>
           <Button variant="primary" onClick={() => { void handleSave() }} loading={setEntry.isPending} disabled={remove.busy}>Save</Button>
         </FormFooter>
       }

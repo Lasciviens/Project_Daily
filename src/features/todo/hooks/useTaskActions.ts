@@ -97,7 +97,7 @@ export function useTaskActions() {
       }))
     }
     // A done plan's effect (a watch, a purchase draft …) is undone and said — the same helper as the untick (216).
-    return quietly(cancelTask.mutateAsync({ id: task.id, wasDone: task.status === 'done' }))
+    return quietly(cancelTask.mutateAsync({ id: task.id, was: { status: task.status, is_focused: task.is_focused, completed_at: task.completed_at } }))
   }
 
   /** Back to open: a done one is unticked, a cancelled one restored (Undo skip for a session). */
@@ -175,7 +175,7 @@ export function useTaskActions() {
       else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
-    await remove.run([task.id], { title: 'Delete this item?', message: task.title, done: 'Item deleted', afterUndo })
+    await remove.run([task.id], { title: `Delete “${task.title}”?`, done: 'Item deleted', afterUndo })
   }
 
   /** The item screen; `row` opens it at that row ("Set parent…", "Move to list…", a Waiting chip — step 3). */

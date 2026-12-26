@@ -148,9 +148,9 @@ check('the On leave reason is never logged (every write that carries a day\'s de
   && (src('src/features/items/useWorkLog.ts').match(/logPayload: false/g) || []).length >= 3
   && /action: 'save_item',[\s\S]{0,200}logPayload: false/.test(src('src/features/items/useItems.ts')))
 const modal = src('src/features/items/components/JobDayModal.tsx')
-check('the popup is a ModalShell with Home, Office and On leave; Cancel does nothing',
+check('the popup is a ModalShell with Home, Office and On leave; Cancel answers nothing (it only asks when a Why? is typed)',
   /<ModalShell/.test(modal) && /JOB_ANSWERS\.map\(value => \(\{ value, label: WORK_WHERE_LABEL\[value\], tip: JOB_ANSWER_TIP\[value\]/.test(modal)
-  && same([...J.JOB_ANSWERS], ['home', 'office', 'leave']) && /<FormFooter onCancel=\{onClose\}/.test(modal))
+  && same([...J.JOB_ANSWERS], ['home', 'office', 'leave']) && /useGuardedClose\(useDirty\(why\) && !busy, onClose\)/.test(modal) && /<FormFooter onCancel=\{close\}/.test(modal))
 check('Home / Office answer in one tap; On leave asks Why? (optional) and skips through D11\'s check like Skip this day',
   /if \(value === 'leave'\) \{ setLeave\(true\); return \}/.test(modal) && /importSend\.run\(/.test(modal)
   && /answer: 'leave', why/.test(modal) && /placeholder="Vacation, sick…"/.test(modal) && /\(optional\)/.test(modal))

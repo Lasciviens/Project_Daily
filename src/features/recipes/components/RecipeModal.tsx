@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Sparkles, X } from 'lucide-react'
 import { toast } from '../../../app/store'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
 import { useCreateRecipe, useDeleteRecipe, useUpdateRecipe } from '../hooks/useRecipes'
 import { useIngredientLibrary, useCreateIngredientLibraryItem } from '../hooks/useIngredientLibrary'
@@ -20,6 +20,8 @@ import { wholePortions } from '../foodBasket'
 import { RecipeModalFoodLink } from './RecipeModalFoodLink'
 import type { RecipeDraft } from './RecipeBuilder'
 import { Select } from '../../../shared/components/Select'
+import { ownEnter, useTellTyped } from '../../items/ownEnter'
+import { LINK_PROBLEM, linkIsBad } from '../../items/linkField'
 
 interface Props {
   /** Controlled callers pass it; the `recipe` entity modal omits it (always open). */
@@ -81,6 +83,9 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   const [parsing,      setParsing]      = useState(false)
   const [estimating,   setEstimating]   = useState(false)
   const [isTemp,       setIsTemp]       = useState(false)
+  // Enter in the last ingredient row adds the next one, and the cursor goes there.
+  const [focusRow,     setFocusRow]     = useState<number | null>(null)
+  const [foodTyped,    setFoodTyped]    = useState(false)
 
   // Prefill when the modal opens or the edited recipe changes. Adjusting state
   // during render on a prop change is React's recommended pattern over a
@@ -130,10 +135,23 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
     }
   }
 
+  // Counted from the filled-in form (never from the empty one of the first render); an added row with nothing in it is no change.
+  const changed = useDirty({
+    title, servings, servingLabel, instructions, description, macroMode, category, calories, protein, carbs, fat, fiber, sugar, sourceUrl, imageUrl, isTemp,
+    rows: ingredients.filter(i => i.name || i.quantity != null || i.unit || i.library_ingredient_id),
+  }, seed.open)
+  const fromBuilder = !recipe && !!draft && (draft.title !== '' || draft.category !== '' || draft.ingredients.length > 0)
+  const halfTyped = pasteText.trim() !== '' || urlInput.trim() !== '' || foodTyped
+  const saving = create.isPending || update.isPending
+  const close = useGuardedClose((changed || fromBuilder || halfTyped) && !saving, onClose)
+  const imageBad = linkIsBad(imageUrl, recipe?.image_url)
+  const sourceBad = linkIsBad(sourceUrl, recipe?.source_url)
+  const problem = useFormProblem(!title.trim() ? 'Give it a name' : imageBad || sourceBad ? LINK_PROBLEM : null)
+
   function setRow(idx: number, patch: Partial<IngredientDraft>) {
     setIngredients(rows => rows.map((r, i) => i === idx ? { ...r, ...patch } : r))
   }
-  function addRow()          { setIngredients(rows => [...rows, { ...EMPTY_ROW }]) }
+  function addRow()          { setFocusRow(ingredients.length); setIngredients(rows => [...rows, { ...EMPTY_ROW }]) }
   function removeRow(idx: number) { setIngredients(rows => rows.filter((_, i) => i !== idx)) }
 
   function handleLinkChange(idx: number, id: string | null) {
@@ -230,7 +248,8 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   }
 
   async function handleSave() {
-    if (!title.trim()) { toast.error('Give it a name'); return }
+    if (saving || !problem.check()) return
+    if (editMode && !changed && !halfTyped) { onClose(); return }
     const input = {
       title, description: description.trim() || null, servings: wholePortions(servings),
       serving_label: cleanServingLabel(servingLabel),
@@ -269,11 +288,10 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   async function handleDelete() {
     if (!recipe) return
     const what = recipe.is_temp ? 'saved meal' : 'recipe'
-    const result = await remove.run([recipe.id], { title: `Delete "${recipe.title}"?`, message: `Days you ate this ${what} keep their totals.`, confirmLabel: `Delete ${what}`, done: `${recipe.title} deleted` })
+    const result = await remove.run([recipe.id], { title: `Delete “${recipe.title}”?`, message: `Days you ate this ${what} keep their totals.`, done: `${recipe.title} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
-  const saving = create.isPending || update.isPending
   const warn = (text: string, check: NonNullable<ReturnType<typeof checkMacroConsistency>>) => (
     <div data-tone="warn" className="tone-text mt-2 flex items-center gap-1.5 text-meta">
       <MacroWarningBadge result={check} />
@@ -284,7 +302,8 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   return (
     <ModalShell
       open={open}
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title={editMode ? 'Edit recipe' : 'New recipe'}
       size="lg"
       dismissible={!saving}
@@ -294,10 +313,10 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
         </Button>
       }
       footer={
-        <FormFooter onCancel={onClose} busy={saving || remove.busy} deleteLabel="Delete recipe"
+        <FormFooter onCancel={close} busy={saving || remove.busy} problem={problem.shown} deleteLabel="Delete recipe"
           onDelete={editMode ? handleDelete : undefined}
           note={editMode && <SwitchLine dense on={!isTemp} onChange={on => setIsTemp(!on)} label="Show in Library" />}>
-          <Button variant="primary" onClick={handleSave} loading={saving} disabled={!title.trim()}>
+          <Button variant="primary" onClick={() => { void handleSave() }} loading={saving}>
             {editMode ? 'Save' : 'Add'}
           </Button>
         </FormFooter>
@@ -305,7 +324,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
     >
       <div className="flex flex-col gap-4">
         {pasteOpen && (
-          <div className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3">
+          <PasteBox onSave={() => { void (pasteMode === 'text' ? handleParsePaste() : handleParseUrl()) }} onFold={() => setPasteOpen(false)}>
             <SegmentedControl<'text' | 'url'>
               size="sm" value={pasteMode} onChange={setPasteMode}
               options={[{ value: 'text', label: 'Paste text' }, { value: 'url', label: 'From URL' }]}
@@ -330,11 +349,12 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
                 </div>
               </>
             )}
-          </div>
+          </PasteBox>
         )}
 
         <div className="flex items-center gap-2">
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Recipe title" aria-label="Recipe title" autoFocus className="input flex-1" />
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Recipe title" aria-label="Recipe title" autoFocus={!editMode}
+            aria-invalid={!!problem.shown && !title.trim()} className="input flex-1" />
           <Select value={category} onChange={e => setCategory(e.target.value as typeof category)} aria-label="Category"
             className="select w-auto shrink-0 capitalize">
             <option value="">Category</option>
@@ -357,8 +377,8 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
           <div className="flex flex-col gap-1.5">
             {ingredients.map((row, i) => (
               <div key={i} className="flex flex-col gap-1">
-                <div className="flex items-center gap-1.5">
-                  <DecimalInput value={row.quantity} onValue={v => setRow(i, { quantity: v })} placeholder="Qty" aria-label="Quantity"
+                <div {...ownEnter(addRow)} className="flex items-center gap-1.5">
+                  <DecimalInput value={row.quantity} onValue={v => setRow(i, { quantity: v })} placeholder="Qty" aria-label="Quantity" autoFocus={i === focusRow}
                     className="input w-14 px-2 text-center tabular-nums" />
                   <input value={row.unit ?? ''} onChange={e => setRow(i, { unit: e.target.value })} placeholder="Unit" aria-label="Unit"
                     className="input w-16 px-2" />
@@ -375,6 +395,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
                 {newIngredientRow === i && (
                   <NewIngredientInline
                     defaultName={row.name}
+                    onTyped={setFoodTyped}
                     onCancel={() => setNewIngredientRow(null)}
                     onCreate={async draft => {
                       const created = await createLibraryItem.mutateAsync(draft)
@@ -474,20 +495,29 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
             {imageUrl.trim() && (
               <img src={imageUrl} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-line object-cover" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
             )}
-            <input id="rm-image" value={imageUrl} onChange={e => setImageUrl(e.target.value)} type="url" placeholder="https://…" className="input" />
+            <input id="rm-image" value={imageUrl} onChange={e => setImageUrl(e.target.value)} type="url" placeholder="https://…"
+              aria-invalid={!!problem.shown && imageBad} className="input" />
           </div>
         </div>
 
-        <input value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="Source link (optional)" aria-label="Source link" className="input" />
+        <input value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="Source link (optional)" aria-label="Source link"
+          aria-invalid={!!problem.shown && sourceBad} className="input" />
       </div>
     </ModalShell>
   )
 }
 
+/** The "Paste recipe" part: Enter reads the link, Ctrl/Cmd+Enter the text; the recipe itself is not saved by it. */
+function PasteBox({ onSave, onFold, children }: { onSave: () => void; onFold: () => void; children: ReactNode }) {
+  return <div {...ownEnter(onSave, onFold)} className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3">{children}</div>
+}
+
 // Inline "create a new library ingredient" form — appears under an ingredient
 // row when the user picks "+ New library ingredient…" from the link select.
-function NewIngredientInline({ defaultName, onCancel, onCreate }: {
+function NewIngredientInline({ defaultName, onTyped, onCancel, onCreate }: {
   defaultName: string
+  /** Something is typed in it: closing the recipe asks first. */
+  onTyped: (typed: boolean) => void
   onCancel: () => void
   onCreate: (draft: { name: string; unit: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; fiber_g: number | null; sugar_g: number | null }) => Promise<void>
 }) {
@@ -500,9 +530,11 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
   const [fiber,    setFiber]    = useState('')
   const [sugar,    setSugar]    = useState('')
   const [saving,   setSaving]   = useState(false)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
+  useTellTyped(useDirty([name, unit, calories, protein, carbs, fat, fiber, sugar]), onTyped)
 
   async function handleCreate() {
-    if (!name.trim()) { toast.error('Give it a name'); return }
+    if (saving || !problem.check()) return
     setSaving(true)
     try {
       await onCreate({
@@ -518,10 +550,11 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
   }
 
   return (
-    <div className="ml-[3.75rem] flex flex-col gap-1.5 rounded-row border border-accent-500/25 bg-accent-50 p-2.5">
+    <div {...ownEnter(() => { void handleCreate() }, onCancel)} className="ml-[3.75rem] flex flex-col gap-1.5 rounded-row border border-accent-500/25 bg-accent-50 p-2.5">
       <p className="text-meta font-semibold text-accent-700">New food — macros per 100 {unit || 'g'}</p>
       <div className="flex gap-1.5">
-        <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" className="input flex-1 px-2" />
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus
+          aria-invalid={!!problem.shown} className="input flex-1 px-2" />
         <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="Unit" aria-label="Unit" className="input w-14 px-2 text-center" />
       </div>
       <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
@@ -547,9 +580,10 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
           </div>
         ) : null
       })()}
+      {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
       <div className="mt-0.5 flex gap-1.5">
         <Button variant="ghost" size="sm" block onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" size="sm" block onClick={handleCreate} loading={saving}>Create</Button>
+        <Button variant="primary" size="sm" block onClick={() => { void handleCreate() }} loading={saving}>Add</Button>
       </div>
     </div>
   )

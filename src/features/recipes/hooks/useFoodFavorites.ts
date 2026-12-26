@@ -2,7 +2,7 @@ import { toast } from '../../../app/store'
 import { useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
-import { addFoodFavorite, fetchFoodFavorites, hideRecentFood, removeFoodFavorite, type RecentFood } from '../api/foodLogApi'
+import { addFoodFavorite, fetchFoodFavorites, hideRecentFood, removeFoodFavorite, showRecentFood, type RecentFood } from '../api/foodLogApi'
 
 // Pinned shortcuts (migration 087) — separate from "Recent" (which is only
 // ever derived from eaten history) so a food can stay reachable even if it
@@ -56,7 +56,7 @@ export function useRemoveFoodFavorite() {
     },
     onSuccess: (_, foodKey) => {
       const food = lastRemoved?.key === foodKey ? lastRemoved : null
-      if (food) toast.undo('Removed from favourites', () => add.mutate(food))
+      if (food) toast.undo(`${food.title} removed from favourites`, () => add.mutate(food))
       else toast.success('Removed from favourites')
     },
     invalidates: [qk.foodLog.favorites()],
@@ -66,11 +66,20 @@ export function useRemoveFoodFavorite() {
 // "Remove from Recent" — a standing preference (migration 087), not a
 // one-off dismissal; persists across sessions/devices.
 export function useHideRecentFood() {
+  const show = useMutationWithFeedback({
+    action:         'show_recent_food',
+    scope:          FAVORITE_WRITES,
+    successMessage: 'Restored',
+    mutationFn:     (foodKey: string) => showRecentFood(foodKey),
+    invalidates:    [qk.foodLog.recents()],
+  })
   return useMutationWithFeedback({
     action:         'hide_recent_food',
-    successMessage: 'Removed from recent',
-    mutationFn:     (foodKey: string) => hideRecentFood(foodKey),
-    instant:        withoutFood(qk.foodLog.recents()),
+    scope:          FAVORITE_WRITES,
+    silent:         'its own toast with Undo reports the result',
+    mutationFn:     (food: Pick<RecentFood, 'key' | 'title'>) => hideRecentFood(food.key),
+    instant:        { root: qk.foodLog.recents(), patch: (qc, food) => withoutFood(qk.foodLog.recents()).patch(qc, food.key) },
+    onSuccess:      (_, food) => { toast.undo(`${food.title} removed from recent`, () => show.mutate(food.key)) },
     invalidates:    [qk.foodLog.recents()],
   })
 }

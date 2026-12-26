@@ -20,7 +20,7 @@ export function useTransitRoutes() {
   })
 
   const add = useMutationWithFeedback({
-    action: 'add_transit_route', successMessage: 'Route saved',
+    action: 'add_transit_route', successMessage: 'Route added',
     mutationFn: ({ label, from, to }: { label: string; from: StopResult; to: StopResult }) =>
       insertTransitRoute(label, from, to, routes.length),
     invalidates: INVALIDATES,
@@ -39,7 +39,7 @@ export function useTransitRoutes() {
     isLoading,
     addRoute:    (label: string, from: StopResult, to: StopResult) => add.mutateAsync({ label, from, to }),
     /** Asks, deletes, "Route deleted · Undo". */
-    removeRoute: (id: string, name: string) => remove.run([id], { title: `Delete ${name}?`, done: 'Route deleted' }),
+    removeRoute: (id: string, name: string) => remove.run([id], { title: `Delete “${name}”?`, done: 'Route deleted' }),
     updateLabel: (id: string, label: string) => rename.mutateAsync({ id, label }),
   }
 }

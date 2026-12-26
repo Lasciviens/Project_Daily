@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ListPlus, Plus } from 'lucide-react'
-import { toast } from '../../../app/store'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, RowList, cx } from '../../../shared/ui'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useAddFoodFavorite, useFoodFavorites, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
@@ -56,7 +55,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
   const [query, setQuery] = useState('')
   const [newFood, setNewFood] = useState<NewFoodSeed | null>(null)
   const [newFoodKey, setNewFoodKey] = useState(0)
-  const nameRef = useRef<HTMLInputElement>(null)
+  const [foodTyped, setFoodTyped] = useState(false)
 
   const portions = wholePortions(portionsText)
   const quick = useMemo(() => parseQuickAdd(query), [query])
@@ -90,10 +89,13 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
 
   const draft = (): RecipeDraft => ({ title: name.trim(), servings: portions, category, ingredients: basketToIngredients(basket) })
 
+  const changed = useDirty([name, category, portionsText, basket.map(it => [it.ingredient.id, it.grams])])
+  const close = useGuardedClose((changed || foodTyped) && !create.isPending, onClose)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : basket.length === 0 ? 'Add a food first'
+    : basket.some(it => !(it.grams > 0)) ? 'Enter an amount for every item' : null)
+
   async function handleSave() {
-    if (basket.length === 0) return
-    if (!name.trim()) { toast.warning('Give it a name'); nameRef.current?.focus(); return }
-    if (basket.some(it => !(it.grams > 0))) { toast.warning('Enter an amount for every item'); return }
+    if (create.isPending || !problem.check()) return
     try {
       await create.mutateAsync({
         title: name.trim(), servings: portions, macro_mode: 'from_ingredients', is_temp: false,
@@ -105,7 +107,8 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title="New recipe"
       size="lg"
       mobile="fullscreen"
@@ -145,15 +148,15 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
                 <span className="font-normal text-fg-faint"> · </span>
                 {Math.round(each.protein)} <span className="font-normal text-fg-muted">g protein{portions > 1 ? ' a portion' : ''}</span>
               </p>
-              {/* One line on a phone: protein per 100 kcal joins from `sm`. */}
-              <p className="text-meta text-fg-muted tabular-nums">
-                {basket.length > 0 ? <>
+              {/* One line on a phone: protein per 100 kcal joins from `sm`. What is missing stands here once Add was tapped. */}
+              <p role={problem.shown ? 'alert' : undefined} className={cx('text-meta tabular-nums', problem.shown ? 'font-medium text-danger' : 'text-fg-muted')}>
+                {problem.shown ? problem.shown : basket.length > 0 ? <>
                   {Math.round(each.carbs)} g carbs · {Math.round(each.fat)} g fat
                   {density != null && <span className="max-sm:hidden"> · {density} g protein / 100 kcal</span>}
                 </> : 'Add foods to see the macros'}
               </p>
             </div>
-            <Button variant="primary" onClick={handleSave} loading={create.isPending} disabled={basket.length === 0} className="shrink-0">
+            <Button variant="primary" onClick={() => { void handleSave() }} loading={create.isPending} className="shrink-0">
               Add
             </Button>
           </div>
@@ -161,8 +164,8 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
       }
     >
       <div className="flex items-center gap-2 pt-3">
-        <input ref={nameRef} value={name} onChange={e => setName(e.target.value)} placeholder="Recipe name" aria-label="Recipe name"
-          autoFocus className="input min-w-0 flex-1" />
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Recipe name" aria-label="Recipe name"
+          autoFocus aria-invalid={!!problem.shown && !name.trim()} className="input min-w-0 flex-1" />
         <Select value={category} onChange={e => setCategory(e.target.value as FoodCategory | '')} aria-label="Category"
           className={cx('select w-auto shrink-0 capitalize', !category && 'text-fg-muted')}>
           <option value="">Category</option>
@@ -171,11 +174,11 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
       </div>
 
       <FoodSearchField query={query} onQuery={setQuery} library={library} stickyClassName="!pt-1"
-        placeholder="Add a food — e.g. chicken 150g"
+        placeholder="Add a food — e.g. chicken 150g" invalid={!!problem.shown && !!name.trim() && basket.length === 0}
         onExisting={food => add(food)} onProduct={product => openNewFood({ name: product.name, product })} />
 
       {newFood && (
-        <NewFoodForm key={newFoodKey} seed={newFood} submitLabel="Add to recipe" onCancel={() => setNewFood(null)}
+        <NewFoodForm key={newFoodKey} seed={newFood} submitLabel="Add to recipe" onTyped={setFoodTyped} onCancel={() => setNewFood(null)}
           onCreated={created => { add(created); setNewFood(null) }} />
       )}
 

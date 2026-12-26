@@ -342,27 +342,51 @@ export function useSetDoneOn() {
   })
 }
 
-/** Cancel (a record kept, unlike Delete). A done plan's effect is undone as a reopen undoes it (211/216), and it says
- *  so: "Task cancelled · watch removed" (with Undo) / "· your watch kept". */
+/** What Undo of a cancel puts back: the task as it stood. */
+export type CancelledFrom = Pick<Task, 'status' | 'is_focused' | 'completed_at'>
+
+/** Cancel (a record kept, unlike Delete): "Task cancelled · Undo". A done plan's effect is undone as a reopen undoes it
+ *  (211/216), and it says so: "Task cancelled · watch removed" (Undo ticks it again) / "· your watch kept" (no Undo: a
+ *  new tick would act on the thing again). */
 export function useCancelTask() {
   const qc = useQueryClient()
   const untick = useUntickReport('Task cancelled')
+  const retick = useRetickTask()
+  const putBack = useMutationWithFeedback({
+    action: 'cancel_task_undo',
+    mutationFn: ({ id, was }: { id: string; was: CancelledFrom }) => updateTask(id, { status: was.status, ...(was.is_focused ? { is_focused: true } : {}) }).then(task => {
+      syncGoogleTasksSoon({ taskId: id })
+      drainICloudSoon()
+      return task
+    }),
+    onSuccess: task => putRowsInCache(qc, qk.tasks.all, [task]),
+    successMessage: 'Restored',
+    invalidates: ['taskGraph'],
+  })
+  /** Undo that puts it back exactly: an open task's status and focus, a done one's tick at its own time when it did nothing else. */
+  const undoOf = (r: StatusChange, was: CancelledFrom): (() => void) | null => {
+    if (was.status !== 'done') return () => putBack.mutate({ id: r.task.id, was })
+    const at = was.completed_at
+    return at && r.outcomes.length === 0 ? () => { retick.mutate({ id: r.task.id, at }) } : null
+  }
   return useMutationWithFeedback({
     action: 'cancel_task',
-    mutationFn: ({ id, wasDone }: { id: string; wasDone: boolean }) => writeStatus(id, { status: 'cancelled' }, wasDone),
+    mutationFn: ({ id, was }: { id: string; was: CancelledFrom }) => writeStatus(id, { status: 'cancelled' }, was.status === 'done'),
     onMutate: async ({ id }) => {
       await qc.cancelQueries({ queryKey: qk.tasks.all })
       const snapshot = snapshotCache(qc, qk.tasks.all)
       mapRowsInCache<Task>(qc, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: 'cancelled' }, new Date().toISOString()))
       return { snapshot }
     },
-    onSuccess: r => {
+    onSuccess: (r, { was }) => {
       putRowsInCache(qc, qk.tasks.all, [r.task])
       sendWatchesSoon(qc, r.outcomes)
-      untick.offerUndo(r)
+      if (removedWatchAt(r.outcomes)) { untick.offerUndo(r); return }
+      const undo = undoOf(r, was)
+      if (undo) toast.undo(reopenMessage(r.outcomes, 'Task cancelled'), undo)
     },
     onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
-    successMessage: r => untick.message(r),
+    successMessage: (r, { was }) => (undoOf(r, was) ? undefined : untick.message(r)),
     invalidates: ['taskGraph', 'media'],
   })
 }

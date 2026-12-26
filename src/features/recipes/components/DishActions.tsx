@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { ArrowRightLeft, BookmarkPlus, CornerUpLeft, Copy, Pencil, Trash2, Ungroup } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
-import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { Button, cx } from '../../../shared/ui'
+import { ModalShell, useDirty, useEntityModal, useFormProblem, useGuardedClose } from '../../../shared/modals'
+import { Button, FormFooter, cx } from '../../../shared/ui'
 import { MoreButton, RowMenu } from '../../../shared/ui/RowMenu'
 import { DateInput } from '../../../shared/components/DateInput'
 import { choiceClass } from '../../../shared/components/plan-modal/fieldStyles'
@@ -19,10 +18,10 @@ import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot } from '../types'
 import type { MealGroupRow } from '../../daily/api/dayNutritionApi'
 
-// A dish's ⋯ (Food point 5): Edit meal · Move to · Copy to · Save as saved
-// meal · Rename · Ungroup · Delete meal — and a diary line's ⋯
+// A dish's ⋯ (Food point 5): Edit · Move to · Copy to · Save as saved
+// meal · Rename · Ungroup · Delete — and a diary line's ⋯
 // (Edit · Move out of meal · Delete). Every move, copy and ungroup says what it did
-// with Undo; Delete meal asks, then Undo (the diary's one delete).
+// with Undo; Delete asks, then Undo (the diary's one delete).
 
 const MENU = 'menu w-[min(15rem,calc(100vw-24px))]'
 const ICON = 'h-4 w-4 shrink-0 text-fg-muted'
@@ -60,17 +59,17 @@ export function DishMenu({ group, date, slot }: { group: MealGroupRow; date: str
   return (
     <>
       <Menu>
-        <MenuButton as={MoreButton} label={`${name}: more`} />
+        <MenuButton as={MoreButton} label={`More for ${name}`} />
         <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
-          {item('Edit meal', <Pencil className={ICON} aria-hidden />, () => modal.open({ kind: 'food-log', date, slot, groupId: group.groupId }))}
+          {item('Edit', <Pencil className={ICON} aria-hidden />, () => modal.open({ kind: 'food-log', date, slot, groupId: group.groupId }))}
           {item('Move to', <ArrowRightLeft className={ICON} aria-hidden />, () => setSheet('move'))}
           {item('Copy to', <Copy className={ICON} aria-hidden />, () => setSheet('copy'))}
           {item('Save as saved meal', <BookmarkPlus className={ICON} aria-hidden />, saveAsMeal)}
           {item('Rename', <Pencil className={ICON} aria-hidden />, () => setSheet('rename'))}
           {item('Ungroup', <Ungroup className={ICON} aria-hidden />, () => ungroup.mutate({ groupId: group.groupId, name }))}
           <div className="menu-sep" />
-          {item('Delete meal', <Trash2 className="h-4 w-4 shrink-0" aria-hidden />,
-            () => void remove.run(ids, { title: `Delete “${name}”?`, message: `The whole meal: ${group.items.length} items.`, confirmLabel: 'Delete meal', done: `${name} deleted` }), true)}
+          {item('Delete', <Trash2 className="h-4 w-4 shrink-0" aria-hidden />,
+            () => void remove.run(ids, { title: `Delete “${name}”?`, message: `The whole meal: ${group.items.length} items.`, done: `${name} deleted` }), true)}
         </MenuItems>
       </Menu>
       {(sheet === 'move' || sheet === 'copy') && (
@@ -92,7 +91,10 @@ function DishPlaceSheet({ mode, group, from, onClose }: { mode: 'move' | 'copy';
   const busy = move.isPending || copy.isPending
   const days = [{ label: 'Yesterday', date: shiftDateStr(today, -1) }, { label: 'Today', date: today }, { label: 'Tomorrow', date: shiftDateStr(today, 1) }]
 
+  const problem = useFormProblem(same ? 'Pick another meal or day first' : null)
+
   async function submit() {
+    if (busy || !problem.check()) return
     const v = { groupId: group.groupId, to, name: group.title, fromDate: from.date }
     try {
       if (mode === 'move') await move.mutateAsync(v)
@@ -102,13 +104,12 @@ function DishPlaceSheet({ mode, group, from, onClose }: { mode: 'move' | 'copy';
   }
 
   return (
-    <ModalShell compact size="sm" onClose={onClose} dismissible={!busy}
+    <ModalShell compact size="sm" onClose={onClose} onSubmit={() => { void submit() }} dismissible={!busy}
       title={`${mode === 'move' ? 'Move' : 'Copy'} ${group.title}`}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button size="sm" variant="primary" onClick={() => { void submit() }} loading={busy} disabled={same}>{mode === 'move' ? 'Move' : 'Copy'}</Button>
-        </div>
+        <FormFooter small onCancel={onClose} busy={busy} problem={problem.shown}>
+          <Button size="sm" variant="primary" onClick={() => { void submit() }} loading={busy}>{mode === 'move' ? 'Move' : 'Copy'}</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-3">
@@ -139,8 +140,10 @@ function DishRenameSheet({ group, onClose }: { group: MealGroupRow; onClose: () 
   const auto = dishAutoName(group.items.map(m => splitTitleQty(m.title).name))
   const [title, setTitle] = useState(group.ownTitle ?? '')
   const unchanged = (title.trim() || null) === (group.ownTitle?.trim() || null)
+  const close = useGuardedClose(useDirty(title) && !rename.isPending, onClose)
 
   async function submit() {
+    if (rename.isPending) return
     if (unchanged) { onClose(); return }
     try {
       await rename.mutateAsync({ groupId: group.groupId, title: title.trim() || null, shown: auto })
@@ -149,20 +152,17 @@ function DishRenameSheet({ group, onClose }: { group: MealGroupRow; onClose: () 
   }
 
   return (
-    <ModalShell compact size="sm" onClose={onClose} dismissible={!rename.isPending} title="Rename meal"
+    <ModalShell compact size="sm" onClose={close} onSubmit={() => { void submit() }} dismissible={!rename.isPending} title="Rename meal"
       footer={
-        <div className="flex items-center justify-end gap-2">
-          {group.ownTitle && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setTitle('')}>Use “{auto}”</Button>}
-          <Button size="sm" variant="ghost" onClick={onClose} disabled={rename.isPending}>Cancel</Button>
+        <FormFooter small onCancel={close} busy={rename.isPending}
+          note={group.ownTitle ? <Button size="sm" variant="ghost" onClick={() => setTitle('')}>Use “{auto}”</Button> : undefined}>
           <Button size="sm" variant="primary" onClick={() => { void submit() }} loading={rename.isPending}>Save</Button>
-        </div>
+        </FormFooter>
       }
     >
-      <form onSubmit={e => { e.preventDefault(); void submit() }}>
-        <input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} placeholder={auto} aria-label="Meal name" autoFocus
-          className="input w-full" />
-        <p className="mt-1.5 text-meta text-fg-muted">Empty: named after what is in it.</p>
-      </form>
+      <input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} placeholder={auto} aria-label="Meal name" autoFocus
+        className="input w-full" />
+      <p className="mt-1.5 text-meta text-fg-muted">Empty: named after what is in it.</p>
     </ModalShell>
   )
 }
@@ -171,7 +171,7 @@ function DishRenameSheet({ group, onClose }: { group: MealGroupRow; onClose: () 
 export function LineMenu({ name, onEdit, moveOut, onDelete }: { name: string; onEdit: () => void; moveOut?: { entryId: string; dish: string }; onDelete: () => void }) {
   const out = useMoveOutOfDish()
   return (
-    <RowMenu label={`${name}: more`}>
+    <RowMenu label={`More for ${name}`}>
       {() => (
         <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
           <MenuItem>

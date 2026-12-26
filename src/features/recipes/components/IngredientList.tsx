@@ -89,9 +89,9 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
           <div className="p-4"><SkeletonText lines={5} /></div>
         ) : shown.length === 0 ? (
           <div className="p-3">
-            <EmptyState bordered icon={narrowed ? <SearchX /> : <Apple />} title={narrowed ? 'No match' : 'No foods yet'}
-              description={narrowed ? 'Nothing matches these filters.' : 'Add your basics (chicken, rice, oats, whey…) with the form.'}
-              action={narrowed ? <Button onClick={() => { setQuery(''); setGroup(null); setFlags([]); setLimit(PAGE) }}>Clear filters</Button> : undefined} />
+            <EmptyState bordered icon={narrowed ? <SearchX /> : <Apple />} title={narrowed ? 'No foods match' : 'No foods yet'}
+              description={narrowed ? undefined : 'Add your basics (chicken, rice, oats, whey…) with the form.'}
+              action={narrowed ? <Button onClick={() => { setQuery(''); setGroup(null); setFlags([]); setLimit(PAGE) }}>Clear</Button> : undefined} />
           </div>
         ) : (
           // CSS columns, not a grid, so the order reads DOWN each column.
@@ -131,12 +131,13 @@ function FoodRow({ ing, eaten, usedIn, editing, onEdit, onDelete }: {
   const per = ing.unit?.trim().toLowerCase() === 'ml' ? '100 ml' : '100 g'
 
   return (
-    <li className={cx('flex break-inside-avoid items-start gap-3 border-b border-line py-2 pl-3 pr-1.5 text-body', editing && 'bg-accent-50')}>
+    // A tap anywhere on the row opens it in the form; the name is the keyboard's way in.
+    <li onClick={onEdit} className={cx('flex cursor-pointer break-inside-avoid items-start gap-3 border-b border-line py-2 pl-3 pr-1.5 text-body transition-colors', editing ? 'bg-accent-50' : 'hover:bg-surface-hover')}>
       <FoodThumb name={ing.name} group={ing.food_group} imageUrl={ing.image_url} size={40} className="mt-0.5" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Truncate className="font-medium text-fg">{ing.name}</Truncate>
-          <MacroWarningBadge result={check} />
+          <button type="button" onClick={e => { e.stopPropagation(); onEdit() }} aria-label={`Edit ${ing.name}`} className="min-w-0 text-left"><Truncate className="font-medium text-fg">{ing.name}</Truncate></button>
+          <span className="contents" onClick={e => e.stopPropagation()}><MacroWarningBadge result={check} /></span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="text-meta tabular-nums text-fg-2"><strong className="font-semibold text-fg">{ing.calories ?? '—'}</strong> kcal / {per}</span>
@@ -159,7 +160,7 @@ function FoodRow({ ing, eaten, usedIn, editing, onEdit, onDelete }: {
           usedIn > 0 && `in ${usedIn} recipe${usedIn === 1 ? '' : 's'}`,
         ]} />
       </div>
-      <RowMenu label={`${ing.name}: more`} className="shrink-0">
+      <RowMenu label={`More for ${ing.name}`} className="shrink-0">
         {() => (
           <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className="menu w-40">
             <MenuItem><button type="button" className="menu-item" onClick={onEdit}><Pencil aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />Edit</button></MenuItem>

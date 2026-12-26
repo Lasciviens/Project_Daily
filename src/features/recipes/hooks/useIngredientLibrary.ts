@@ -30,7 +30,7 @@ export function useCreateIngredientLibraryItem() {
 export function useUpsertExternalFood() {
   return useMutationWithFeedback({
     action:      'upsert_external_food',
-    successMessage: (item) => `${item.name} is in your foods`,
+    successMessage: (item) => `${item.name} added to your foods`,
     mutationFn:  (input: CreateIngredientLibraryItemInput) => upsertExternalFood(input),
     invalidates: [qk.ingredients.all],
   })

@@ -50,17 +50,17 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
   const meta = [dose.time, when, dose.status === 'taken' && kcal != null && kcal > 0 && `${Math.round(kcal)} kcal`]
 
   const items: { label: string; icon: typeof Circle; run: () => void; danger?: boolean }[] = []
+  items.push({ label: 'Edit schedule', icon: Pencil, run: () => actions.edit(dose) })
   if (early) items.push({ label: 'Take now', icon: Check, run: () => actions.take(dose) })
   if (state === 'due') items.push({ label: 'Snooze 1h', icon: AlarmClock, run: () => actions.snooze(dose) })
   // A narrow card has no room for the Skip button: it is always here too.
-  if (state === 'due') items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
+  if (state === 'due') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
   if (state === 'due' || state === 'missed' || early) items.push({ label: 'Taken at another time', icon: Clock, run: () => actions.takeAt(dose) })
-  if (early) items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
-  if (state === 'missed') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
-  if (state === 'skipped') items.push({ label: 'Not skipped', icon: Undo2, run: () => actions.unskip(dose) })
-  if (state === 'taken') items.push({ label: 'Not taken', icon: Undo2, run: () => actions.untake(dose), danger: true })
-  items.push({ label: 'Edit schedule', icon: Pencil, run: () => actions.edit(dose) })
+  if (early || state === 'missed') items.push({ label: 'Skip', icon: SkipForward, run: () => actions.skip(dose) })
+  if (state === 'skipped') items.push({ label: 'Undo skip', icon: Undo2, run: () => actions.unskip(dose) })
   if (dose.date >= now.date) items.push({ label: 'Pause', icon: PauseCircle, run: () => actions.pause(dose) })
+  // It takes the diary line away: red and last, as a Delete.
+  if (state === 'taken') items.push({ label: 'Not taken', icon: Undo2, run: () => actions.untake(dose), danger: true })
 
   return (
     <li className="flex items-center gap-2 py-1 pl-4 pr-2">
@@ -91,11 +91,14 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
         <MenuButton as={MoreButton} label={`More for ${dose.title} ${dose.time}`} className="shrink-0" />
         <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} className="menu z-toast min-w-[11rem]">
           {items.map(i => (
-            <MenuItem key={i.label}>
-              <button type="button" onClick={i.run} className={cx('menu-item', i.danger && 'is-danger')}>
-                <i.icon aria-hidden className="h-4 w-4 shrink-0" />{i.label}
-              </button>
-            </MenuItem>
+            <div key={i.label} className="contents">
+              {i.danger && <div className="menu-sep" role="separator" />}
+              <MenuItem>
+                <button type="button" onClick={i.run} className={cx('menu-item', i.danger && 'is-danger')}>
+                  <i.icon aria-hidden className="h-4 w-4 shrink-0" />{i.label}
+                </button>
+              </MenuItem>
+            </div>
           ))}
         </MenuItems>
       </Menu>

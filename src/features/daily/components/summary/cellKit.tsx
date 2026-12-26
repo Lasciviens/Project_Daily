@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CardHeader, Truncate, cx, type Tone } from '../../../../shared/ui'
+import { CardHeader, Skeleton, Truncate, cx, type Tone } from '../../../../shared/ui'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Shared anatomy for the glance-board cells. Every module is one card in a
@@ -62,5 +62,5 @@ export function StatNote({ children, tone, className }: { children: ReactNode; t
 
 /** What a box says while it loads or has nothing for the day. */
 export function StatEmpty({ loading, text = 'No data' }: { loading: boolean; text?: string }) {
-  return <p className="py-1 text-meta text-fg-muted">{loading ? '…' : text}</p>
+  return loading ? <span className="flex h-6 items-center"><Skeleton className="h-3 w-16" /></span> : <p className="py-1 text-meta text-fg-muted">{text}</p>
 }

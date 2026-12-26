@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals'
-import { Button, TonePill } from '../../../shared/ui'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
+import { Button, FormFooter, TonePill } from '../../../shared/ui'
 import { useDescribeGuess, useLogGuess } from '../hooks/useQuickGuess'
 import { PhotoButton } from '../../ai/claude/components/PhotoButton'
 import { usePhotoGuess } from '../../ai/claude/hooks/useAiFeatures'
@@ -13,7 +13,6 @@ import { DecimalInput } from './foodLogKit'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import { QuickGuessSheet } from './QuickGuessEditor'
 
-const FORM_ID = 'describe-guess-form'
 const MACROS = [
   { key: 'kcal', label: 'Kcal' },
   { key: 'protein', label: 'Protein' },
@@ -42,10 +41,14 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
   const [callId, setCallId] = useState<string | null>(null)
   // What the photo's AI call cost (empty after a described or remembered estimate).
   const [photoCost, setPhotoCost] = useState<number | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const slotName = SLOT_OPTIONS.find(o => o.id === slot)?.label.toLowerCase() ?? slot
-  const set = <K extends keyof GuessDraft>(k: K, v: GuessDraft[K]) => { setDraft(d => (d ? { ...d, [k]: v } : d)); setProblem(null) }
+  const set = <K extends keyof GuessDraft>(k: K, v: GuessDraft[K]) => { setDraft(d => (d ? { ...d, [k]: v } : d)) }
+
+  const busy = describe.isPending || log.isPending || photo.isPending
+  const close = useGuardedClose(useDirty([text, draft]) && !log.isPending, onClose)
+  const words = useFormProblem(text.trim() ? null : 'Say what you had first')
+  const numbers = useFormProblem(draft ? draftProblem(draft) : null)
 
   function applyEstimate(e: GuessEstimate, fallbackName: string) {
     setDraft({ ...EMPTY_DRAFT, name: e.title || fallbackName.slice(0, 60), portion: e.portion, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat, sugar: e.sugar })
@@ -55,8 +58,7 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
   }
 
   async function estimate() {
-    if (!text.trim()) { setProblem('Say what you had first'); return }
-    setProblem(null)
+    if (busy || !words.check()) return
     try {
       applyEstimate(await describe.mutateAsync(text), text.trim())
       setPhotoCost(null)
@@ -65,7 +67,6 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
 
   // "From a photo": the photo (and the words, if any) → the same draft, marked AI estimate; the photo is never kept.
   async function fromPhoto(file: File) {
-    setProblem(null)
     try {
       const e = await photo.mutateAsync({ file, text })
       applyEstimate(e, text.trim() || 'Meal')
@@ -75,8 +76,7 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
 
   function submit() {
     if (!draft) { void estimate(); return }
-    const p = draftProblem(draft)
-    if (p) { setProblem(p); return }
+    if (busy || !numbers.check()) return
     const line = { date, slot, title: draft.name.trim(), kcal: draft.kcal ?? 0, protein: draft.protein ?? 0, carbs: draft.carbs ?? 0, fat: draft.fat ?? 0, sugar: draft.sugar ?? 0 }
     log.mutate(line, {
       onSuccess: () => {
@@ -91,26 +91,25 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
     setSaving(true)
   }
 
-  const busy = describe.isPending || log.isPending || photo.isPending
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={submit}
       size="sm"
       compact
       dismissible={!log.isPending}
       title="Describe it"
       subtitle={`Logs to ${slotName} after you check it`}
       footer={
-        <div className="flex items-center gap-2">
-          {draft && <Button size="sm" className="mr-auto" onClick={saveAsPreset} disabled={busy} tip="Preset — save as a preset">Preset</Button>}
-          <Button size="sm" variant="ghost" className={draft ? '' : 'ml-auto'} onClick={onClose} disabled={log.isPending}>Cancel</Button>
-          <Button size="sm" type="submit" form={FORM_ID} variant="primary" loading={draft ? log.isPending : describe.isPending} icon={draft ? undefined : <Sparkles />}>
+        <FormFooter small onCancel={close} busy={log.isPending} problem={words.shown ?? numbers.shown}
+          note={draft && <Button size="sm" onClick={saveAsPreset} disabled={busy} tip="Preset — save as a preset">Preset</Button>}>
+          <Button size="sm" variant="primary" onClick={submit} loading={draft ? log.isPending : describe.isPending} icon={draft ? undefined : <Sparkles />}>
             {draft ? `Log ${draft.kcal ?? 0} kcal` : 'Estimate'}
           </Button>
-        </div>
+        </FormFooter>
       }
     >
-      <form id={FORM_ID} className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); submit() }}>
+      <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex items-end justify-between gap-2">
             <label htmlFor={textId} className="field-label mb-0">What did you have?</label>
@@ -124,7 +123,8 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
               </Button>
             )}
           </div>
-          <textarea id={textId} value={text} onChange={e => { setText(e.target.value); setProblem(null) }} rows={2} maxLength={500} autoFocus={!initialText}
+          <textarea id={textId} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={500} autoFocus={!initialText}
+            aria-invalid={!!words.shown}
             placeholder="e.g. two slices of pepperoni pizza and a 0.5 L cola" className="input min-h-[3.5rem] w-full resize-y py-2" />
         </div>
         {draft && (
@@ -135,7 +135,8 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
             </div>
             <label className="flex flex-col gap-1">
               <span className="field-label">Name in the diary</span>
-              <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60} className="input w-full" />
+              <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60}
+                aria-invalid={!!numbers.shown && !draft.name.trim()} className="input w-full" />
             </label>
             <div>
               <p className="field-label mb-1">{draft.portion ? `For ${draft.portion}` : 'All of it'} (kcal, then grams)</p>
@@ -159,8 +160,7 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
             )}
           </>
         )}
-        {problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
-      </form>
+      </div>
       {saving && draft && <QuickGuessSheet item={null} initial={draft} onClose={() => setSaving(false)} />}
     </ModalShell>
   )

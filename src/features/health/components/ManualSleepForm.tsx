@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
+import { useFormProblem } from '../../../shared/modals'
 import { Button } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { daysAgoStr, todayStr } from '../../../shared/utils/dateUtils'
@@ -29,16 +30,19 @@ export function ManualSleepForm({ initialDate, initialHours, suggestedHours = nu
   const stageProportions = estimateSleepStageProportions((history.data?.nights ?? []).filter(n => !manual.has(n.date)))
   const add = useAddManualSleep()
 
+  const h = parseFloat(hours)
+  const noHours = !(h > 0 && h <= 24)
+  const problem = useFormProblem(!date ? 'Pick the night' : noHours ? 'Type the hours slept, at most 24' : null)
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    const h = parseFloat(hours)
-    if (!date || !h || h <= 0 || h > 24) return
+    if (add.isPending || !problem.check()) return
     add.mutate({ date, totalHours: h, stageProportions }, { onSuccess: onClose })
   }
 
   return (
     // pr-12 keeps the fields clear of the absolutely-positioned 44px cancel button.
-    <form onSubmit={submit} className="relative flex max-w-xl flex-wrap items-end gap-2 rounded-row border border-line bg-surface-2 p-3 pr-12">
+    <form noValidate onSubmit={submit} className="relative flex max-w-xl flex-wrap items-end gap-2 rounded-row border border-line bg-surface-2 p-3 pr-12">
       <button type="button" onClick={onClose} aria-label="Cancel" className="icon-btn absolute right-1.5 top-1.5">
         <X className="h-4 w-4" aria-hidden />
       </button>
@@ -50,11 +54,12 @@ export function ManualSleepForm({ initialDate, initialHours, suggestedHours = nu
       <div className="flex flex-col">
         <label className="field-label" htmlFor="manual-sleep-hours">Hours slept</label>
         <input id="manual-sleep-hours" type="number" inputMode="decimal" step="0.25" min="0" max="24" placeholder="7.5"
-          value={hours} onChange={e => setHours(e.target.value)} className="input w-24" />
+          value={hours} onChange={e => setHours(e.target.value)} aria-invalid={!!problem.shown && noHours} className="input w-24" />
       </div>
       <Button type="submit" variant="primary" loading={add.isPending}>
         Save
       </Button>
+      {problem.shown && <p role="alert" className="basis-full text-meta font-medium text-danger">{problem.shown}</p>}
       <p className="basis-full pr-6 text-meta text-fg-muted">
         {correcting
           ? 'Overwrites your previous manual entry for this night only — Watch-synced nights are never touched.'

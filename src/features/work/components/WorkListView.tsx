@@ -8,7 +8,7 @@ import { workSteps } from './workSteps'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { closedOn, isOverdueOn } from '../../todo/taskRules'
 import { todayStr } from '../../../shared/utils/dateUtils'
-import { WaitingChip } from './WorkTaskBits'
+import { NoTasksMatch, WaitingChip } from './WorkTaskBits'
 import { TaskPills, TaskTitle } from '../../todo/components/TaskRowParts'
 import { ToDoItemHoverActions, ToDoItemMenu } from '../../todo/components/ToDoItemActions'
 import type { TaskActions } from '../../todo/hooks/useTaskActions'
@@ -58,7 +58,7 @@ export default function WorkListView({ tasks, placed, scope, focusedTaskIds, onC
 
   if (rows.length === 0) {
     return onClearFilters
-      ? <EmptyState bordered icon={<ListChecks />} title="No tasks match" description="Clear the search or priority filter to see everything." action={<Button size="sm" tip="Clear the search and the priority filter" onClick={onClearFilters}>Clear</Button>} className="max-w-xl" />
+      ? <NoTasksMatch onClear={onClearFilters} />
       : <EmptyState bordered icon={<ListChecks />} title="No work tasks" action={<Button size="sm" icon={<Plus />} onClick={onAddTask}>New task</Button>} className="max-w-xl" />
   }
 
@@ -99,8 +99,8 @@ function WorkRow({ task, focused, act, onStatusChange }: RowProps & { task: Task
           <TaskPills task={task} area={false}>{task.status === 'waiting' && task.waiting_for && <WaitingChip text={task.waiting_for} />}</TaskPills>
         </div>
         {/* On a phone, and on any touch screen, one ⋯; with a mouse from `lg`, buttons while the row is under it. */}
-        <ToDoItemMenu task={task} {...own} className="lg:[@media(hover:hover)]:hidden" />
-        {active && <ToDoItemHoverActions task={task} {...own} className="hidden lg:[@media(hover:hover)]:flex" />}
+        <ToDoItemMenu task={task} {...own} />
+        {active && <ToDoItemHoverActions task={task} {...own} />}
       </div>
       {sheet}
     </li>

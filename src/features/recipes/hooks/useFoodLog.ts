@@ -61,19 +61,9 @@ export function useFoodLogEntry(id: string | null | undefined) {
 // Every write below refreshes the whole `nutrition` group: the Daily card
 // reads under ['meal-plan','day-nutrition',date], which a food-log-only
 // invalidation would miss (the documented stale-ring bug).
-export function useAddFoodLogEntries() {
-  return useMutationWithFeedback({
-    action:         'add_food_log_entries',
-    successMessage: (_ids: string[], entries: FoodLogEntryInput[]) =>
-      entries.length > 1 ? `Logged ${entries.length} items` : `Logged to ${entries[0]?.meal_slot ?? 'diary'}`,
-    mutationFn:     (entries: FoodLogEntryInput[]) => addFoodLogEntries(entries),
-    invalidates:    ['nutrition'],
-  })
-}
-
 /**
  * THE diary delete — a row, a whole "As meal" group, a planned meal: asks,
- * removes, "Removed Kebab · Undo". Undo puts the same rows back (their totals
+ * removes, "Kebab deleted · Undo". Undo puts the same rows back (their totals
  * are computed again from their source, migration 106).
  */
 export function useRemoveFoodLogEntries() {
@@ -90,7 +80,8 @@ export function useRemoveFoodLogEntries() {
 }
 
 /**
- * Logs rows and says so with Undo: "Logged Køfte · 3 pieces to dinner · Undo"
+ * THE diary log, from every screen (the logger, a recipe, Library's +, Fits,
+ * Log usual): it says so with Undo — "Logged Køfte · 3 pieces to dinner · Undo"
  * (the logger stays open after a one-tap log, so the Undo is the way back).
  * Undo removes those rows without asking; that toast can put them back.
  */
@@ -103,7 +94,7 @@ export function useLogWithUndo() {
     invalidates: ['nutrition'],
     onSuccess:   (ids, { entries, what }) => {
       const slot = SLOT_OPTIONS.find(o => o.id === entries[0]?.meal_slot)?.label.toLowerCase() ?? 'the diary'
-      toast.undo(`Logged ${what} to ${slot}`, () => { void remove.run(ids, { ask: false, title: `Remove ${what}?`, done: `Removed ${what}` }) })
+      toast.undo(`Logged ${what} to ${slot}`, () => { void remove.run(ids, { ask: false, title: `Remove “${what}”?`, done: `${what} removed` }) })
     },
   })
 }
@@ -122,13 +113,13 @@ export function usePlanWithUndo() {
     invalidates: ['nutrition'],
     onSuccess:   (ids, { entries, what }) => {
       const slot = SLOT_OPTIONS.find(o => o.id === entries[0]?.meal_slot)?.label.toLowerCase() ?? 'the plan'
-      toast.undo(`Planned ${what} for ${slot}`, () => { void remove.run(ids, { ask: false, title: `Remove ${what}?`, done: `Removed ${what}` }) })
+      toast.undo(`Planned ${what} for ${slot}`, () => { void remove.run(ids, { ask: false, title: `Remove “${what}”?`, done: `${what} removed` }) })
     },
   })
 }
 
 /**
- * Edit entry's Save: the amount, meal, day and dish of one row — "Saved Rice
+ * Edit entry's Save: the amount, meal, day and dish of one row — "Rice saved
  * · moved to lunch · Undo" (a move to another meal or day, or into or out of
  * a dish, is undoable like the dish actions).
  */

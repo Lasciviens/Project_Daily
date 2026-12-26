@@ -5,7 +5,7 @@ import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useRecipes } from '../hooks/useRecipes'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
-import { useAddFoodLogEntries } from '../hooks/useFoodLog'
+import { useLogWithUndo } from '../hooks/useFoodLog'
 import { useFoodUsage } from '../hooks/useFoodUsage'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
@@ -15,6 +15,7 @@ import {
   type FoodHit, type RecipeFlag, type RecipeSort,
 } from '../foodLibraryModel'
 import { amountUnit } from '../foodBasket'
+import { countLabel, portionWord } from '../foodAmount'
 import { RecipeCard } from './RecipeCard'
 import { LibraryFoodCard } from './LibraryFoodCard'
 import { LibraryTabFilters } from './LibraryTabFilters'
@@ -37,7 +38,7 @@ export function LibraryTab() {
   const { targets, isLoaded } = useDayTargets()
   const { data: eaten } = useDayNutrition(today)
   const modal = useEntityModal()
-  const logFood = useAddFoodLogEntries()
+  const logFood = useLogWithUndo()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<FoodCategory | 'all'>('all')
   const [flags, setFlags] = useState<RecipeFlag[]>([])
@@ -60,16 +61,16 @@ export function LibraryTab() {
   function logRecipe(id: string) {
     const r = recipes.find(x => x.id === id)
     if (!r) return
-    logFood.mutate([{
+    logFood.mutate({ what: `${r.title} · ${countLabel(1, portionWord(r.serving_label))}`, entries: [{
       date: today, meal_slot: logSlotFor(r.category === 'supplement'),
       recipe_id: r.id, quantity: 1, unit: 'serving', ...recipeSnapshot(r, 1),
-    }])
+    }] })
   }
-  function logPortion({ food, grams }: FoodHit) {
-    logFood.mutate([{
+  function logPortion({ food, grams, portion }: FoodHit) {
+    logFood.mutate({ what: `${food.name} · ${portion}`, entries: [{
       date: today, meal_slot: logSlotFor(food.food_group === 'Supplements'),
       library_ingredient_id: food.id, quantity: grams, unit: amountUnit(food.unit), ...ingredientSnapshot(food, grams),
-    }])
+    }] })
   }
 
   if (isLoading) {
@@ -101,9 +102,9 @@ export function LibraryTab() {
       {summary && <p className="text-meta text-fg-muted">{summary}</p>}
 
       {shown.length === 0 && foodHits.length === 0 ? (
-        <EmptyState bordered icon={<SearchX />} title={flags.includes('fits') && kcalLeft != null && kcalLeft <= 0 ? 'Nothing fits — today’s calories are used' : 'Nothing matches'}
+        <EmptyState bordered icon={<SearchX />} title={flags.includes('fits') && kcalLeft != null && kcalLeft <= 0 ? 'Nothing fits — today’s calories are used' : 'No recipes match'}
           description={narrowed ? 'Try fewer filters, or make it a recipe.' : flags.includes('saved') ? 'No saved meals.' : 'Nothing here yet.'}
-          action={narrowed ? <Button onClick={clearFilters}>Clear filters</Button> : undefined} />
+          action={narrowed ? <Button onClick={clearFilters}>Clear</Button> : undefined} />
       ) : (
         <>
           {shown.length > 0 && (

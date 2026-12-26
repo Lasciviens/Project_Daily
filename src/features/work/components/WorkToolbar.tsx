@@ -43,8 +43,12 @@ export default function WorkToolbar({ view, onViewChange, search, onSearchChange
 
   const clear = () => { setQuickTitle(''); setKeepText(false) }
   function add() {
-    void quick.add(quickTitle, parse, today)
-    clear()
+    // The line empties once it is saved; a refused one keeps its words, and so does one typed meanwhile.
+    void quick.add(quickTitle, parse, today).then(saved => {
+      if (!saved) return
+      setQuickTitle(now => (now === quickTitle ? '' : now))
+      setKeepText(false)
+    })
   }
   function openScreen() {
     quick.open(quickTitle, keepText, today)

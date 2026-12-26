@@ -184,7 +184,7 @@ check('"after N days" is the start + N − 1 (a loading phase: 7 days)', F.sched
 check('problems: no name, no dose, an end before the start, a pause end before its start', [
   F.scheduleProblem({ ...fresh, title: ' ' }), F.scheduleProblem({ ...fresh, amount: '0' }),
   F.scheduleProblem({ ...fresh, ends: 'date', endDate: '2026-10-15' }), F.scheduleProblem({ ...fresh, pausedFrom: '2026-10-20', pausedUntil: '2026-10-19' })],
-  ['Name what you take.', 'Give the dose (more than 0).', 'The last day is on or after the first.', 'The pause ends on or after it starts.'])
+  ['Give it a name', 'Give the dose (more than 0).', 'The last day is on or after the first.', 'The pause ends on or after it starts.'])
 check('Weekly with no day is refused (the planner\'s own check)', F.scheduleProblem({ ...fresh, repeat: { ...fresh.repeat, recurrence: 'weekly', weeklyDays: [] } }), 'Pick at least one day.')
 const saved = S({ times: ['20:00:00', '08:00:00'], days_of_week: [1, 3, 5], ends_on: '2026-12-31', notes: 'with water', stock_amount: 500, remind_until: '21:30:00' })
 const back = F.scheduleRowFromForm(F.scheduleToForm(saved))

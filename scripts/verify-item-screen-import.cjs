@@ -292,7 +292,7 @@ console.log('\n== 8. Source checks ==')
   }
   ok(/idle=\{phone\?\.header/.test(modal), 'its heading says "Read-only · change it on the iPhone" instead of "Changes save by themselves"')
   ok(/movesToToday\(task, todayStr\(\), lastDay\) && !act\.readOnly\(task\)/.test(src('src/features/todo/hooks/useTaskRowActions.tsx')), 'no Move to today on a read-only event')
-  ok(/readOnly \? \[\{ key: 'edit'/.test(src('src/features/daily/components/DayAgendaRows.tsx')) && /mark\?\.readOnly \? null/.test(src('src/features/daily/components/DayAgendaRows.tsx')), 'the Day plan\'s slot and repeat rows offer no move or skip on a read-only event')
+  ok(/const edit: MenuEntry = \{ key: 'edit'/.test(src('src/features/daily/components/DayAgendaRows.tsx')) && /= readOnly \? \[edit\] : \[/.test(src('src/features/daily/components/DayAgendaRows.tsx')) && /mark\?\.readOnly \? null/.test(src('src/features/daily/components/DayAgendaRows.tsx')), 'the Day plan\'s slot and repeat rows offer no move or skip on a read-only event')
   ok(/!importMark && appleArea/.test(modal), 'no red dot for an iPhone event (it is never an area copy)')
   ok(!/supabase/.test(src('src/features/calendar/imports/ImportMark.tsx')), 'the mark component reads no table itself')
 }

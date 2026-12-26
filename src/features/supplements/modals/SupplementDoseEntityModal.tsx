@@ -13,7 +13,7 @@ const roundDown5 = (m: number) => m - (m % 5)
 
 /**
  * `supplement-dose`: the dose sheet a reminder's tap opens (iOS shows no
- * buttons on a web push) — Taken now · Taken at… · Skip today · Snooze 1 h.
+ * buttons on a web push) — Taken now · Taken at… · Skip · Snooze 1 h.
  * Without a schedule: every dose of the day still open, with Take all.
  */
 export function SupplementDoseEntityModal({ request, onClose }: EntityModalProps<'supplement-dose'>) {
@@ -67,7 +67,7 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" icon={<SkipForward />} onClick={() => { onClose(); skip.mutate(dose) }}>
-              {today ? 'Skip today' : 'Skip'}
+              Skip
             </Button>
             {dose.status === 'due' && (
               <Button size="sm" variant="ghost" icon={<AlarmClock />} onClick={() => { onClose(); snooze.mutate({ dose }) }}>

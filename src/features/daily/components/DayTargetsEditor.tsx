@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, FormFooter, SegmentedControl } from '../../../shared/ui'
 import { Stepper } from '../../../shared/ui/Stepper'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import {
@@ -11,6 +11,7 @@ import { dayMacroTargets } from '../../health/goal/cutDecision'
 import { useDayTargets, useDayTargetProfiles, type NutritionGoal, type DayTargets } from '../hooks/useDayTargets'
 import { useNutritionCoach } from '../hooks/useNutritionCoach'
 import { BodyTargetFields, EditorSection, StepperRow } from './goalEditorParts'
+import { BODY_FIELDS } from './goalBodyFields'
 import { GoalCoachBlock } from './GoalCoachBlock'
 import { num } from '../../../shared/utils/number'
 
@@ -43,19 +44,25 @@ const textOf = (t: DayTargets): Record<BodyTargetField, string> => ({
 })
 
 export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => void }) {
-  const { targets, update, isSaving, isLoaded, fromDevice } = useDayTargets()
+  const { targets, save: saveGoal, isSaving, isLoaded, fromDevice } = useDayTargets()
   const profiles = useDayTargetProfiles()
   const [draft, setDraft] = useState<DayTargets>(targets)
   const [bodyText, setBodyText] = useState(() => textOf(targets))
-  const [errors, setErrors] = useState<Partial<Record<BodyTargetField, string>>>({})
   // Opened before the saved goal arrived → take it once it does (unless the
   // user already started editing the placeholder).
   const [seededFromReal, setSeededFromReal] = useState(isLoaded)
   const [touched, setTouched] = useState(false)
+  const [typedEarly, setTypedEarly] = useState(false)
   if (isLoaded && !seededFromReal) {
     setSeededFromReal(true)
-    if (!touched) { setDraft(targets); setBodyText(textOf(targets)) }
+    if (!touched) { setDraft(targets); setBodyText(textOf(targets)) } else setTypedEarly(true)
   }
+  // Counted from the saved goal once it is in the form; what was typed on the placeholder before that is a change too.
+  const changed = useDirty({ draft, bodyText }, seededFromReal) || typedEarly
+  const close = useGuardedClose((changed || (touched && !seededFromReal)) && !isSaving, onClose)
+  const body = parseBodyTargets(bodyText)
+  const wrong = BODY_FIELDS.find(f => body.errors[f.key])
+  const problem = useFormProblem(wrong ? `${wrong.label}: ${body.errors[wrong.key]!.toLowerCase()}` : null)
   // Suggestions follow the phase being edited, not the one currently saved.
   const coach = useNutritionCoach({ ...targets, goal: draft.goal, calories: draft.calories, protein: draft.protein })
   const patch = (p: Partial<DayTargets>) => { setTouched(true); setDraft(d => ({ ...d, ...p })) }
@@ -79,22 +86,20 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
     })
   }
 
-  function save() {
-    const parsed = parseBodyTargets(bodyText)
-    setErrors(parsed.errors)
-    if (Object.keys(parsed.errors).length) return
-    update({ ...draft, ...parsed.values })
-    onClose()
+  async function save() {
+    if (isSaving || !isLoaded || !problem.check()) return
+    if (!changed) { onClose(); return }
+    if (await saveGoal({ ...draft, ...body.values })) onClose()
   }
 
   const footer = (
-    <FormFooter onCancel={onClose} busy={isSaving}>
-      <Button variant="primary" onClick={save} loading={isSaving} disabled={!isLoaded}>Save</Button>
+    <FormFooter onCancel={close} busy={isSaving} problem={problem.shown}>
+      <Button variant="primary" onClick={() => { void save() }} loading={isSaving} disabled={!isLoaded}>Save</Button>
     </FormFooter>
   )
 
   return (
-    <ModalShell onClose={onClose} title="Your goal" subtitle="Used by Food, Daily and Health" size="lg" footer={footer}>
+    <ModalShell onClose={close} onSubmit={() => { void save() }} dismissible={!isSaving} title="Your goal" subtitle="Used by Food, Daily and Health" size="lg" footer={footer}>
       {/* Two columns from sm: (phase + daily targets | body targets + coach);
           stacked in that order on a phone. */}
       <div className="grid gap-4 text-body sm:grid-cols-2 sm:gap-6">
@@ -135,7 +140,7 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
         <div className="flex min-w-0 flex-col gap-4 border-t border-line pt-3 sm:border-t-0 sm:pt-0">
           <EditorSection title="Body targets"
             hint={<>Same for every phase; leave empty for no target. Muscle = the scale&apos;s muscle % × weight (not lean mass).{fromDevice && ' Some are still on this device only; saving moves them to your account.'}</>}>
-            <BodyTargetFields text={bodyText} errors={errors} now={{ goalWeightKg: coach.weightKg }}
+            <BodyTargetFields text={bodyText} errors={problem.shown ? body.errors : {}} now={{ goalWeightKg: coach.weightKg }}
               onChange={(f, v) => { setTouched(true); setBodyText(t => ({ ...t, [f]: v })) }} />
           </EditorSection>
 

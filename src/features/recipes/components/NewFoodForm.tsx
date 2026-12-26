@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDirty, useFormProblem } from '../../../shared/modals'
 import { Button } from '../../../shared/ui'
 import { useCreateIngredientLibraryItem, useUpsertExternalFood } from '../hooks/useIngredientLibrary'
 import { checkMacroConsistency } from '../macroSanity'
@@ -7,6 +8,7 @@ import { FoodThumb } from './foodLogKit'
 import { FoodScoreBadges } from './FoodScoreBadges'
 import { sanitizeDecimal } from './foodLogUtils'
 import { PortionWordSelect } from './PortionWordSelect'
+import { ownEnter, useTellTyped } from '../../items/ownEnter'
 import { presetWord } from '../foodAmount'
 import type { BarcodeProduct } from '../api/openFoodFactsApi'
 import type { IngredientLibraryItem } from '../types'
@@ -22,10 +24,12 @@ const num = (s: string) => (s === '' ? null : Number(s))
  * reviewed before it's saved (deduped by its source reference). Shared by the
  * logger and the recipe builder; remount it (`key`) for a new seed.
  */
-export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to meal' }: {
+export function NewFoodForm({ seed, onCreated, onCancel, onTyped, submitLabel = 'Add to meal' }: {
   seed: NewFoodSeed
   onCreated: (item: IngredientLibraryItem) => void
   onCancel: () => void
+  /** Something is typed in it (more than it opened with): closing the popup around it asks first. */
+  onTyped?: (typed: boolean) => void
   submitLabel?: string
 }) {
   const createIngredient = useCreateIngredientLibraryItem()
@@ -39,8 +43,12 @@ export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to m
   const [servLabel, setServLabel] = useState(p?.serving_grams != null ? '1 serving' : '')
   const [servGrams, setServGrams] = useState(str(p?.serving_grams))
 
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
+  useTellTyped(useDirty([name, kcal, prot, carb, fat, fiber, sugar, servLabel, servGrams]), onTyped)
+  const saving = createIngredient.isPending || upsertExternal.isPending
+
   async function handleCreate() {
-    if (!name.trim()) return
+    if (saving || !problem.check()) return
     const input = {
       name, calories: num(kcal), protein_g: num(prot), carbs_g: num(carb),
       fat_g: num(fat), fiber_g: num(fiber), sugar_g: num(sugar),
@@ -56,14 +64,15 @@ export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to m
 
   const check = checkMacroConsistency(num(kcal), num(prot), num(carb), num(fat))
   return (
-    <div className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3.5">
+    <div {...ownEnter(() => { void handleCreate() }, onCancel)} className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3.5">
       <div className="flex items-center gap-2">
         {p?.image_url && <FoodThumb name={name} imageUrl={p.image_url} size={36} />}
         <p className="text-meta font-semibold text-accent-700">New food · per 100 g (one-time — reusable forever)</p>
       </div>
       {/* Open Food Facts' scores for the product under review: shown here only, never saved with the food. */}
       <FoodScoreBadges scores={p?.scores} />
-      <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" className="input" />
+      <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus={!p}
+        aria-invalid={!!problem.shown} className="input" />
       <div className="grid grid-cols-3 gap-1.5">
         {[
           { v: kcal, set: setKcal, ph: 'kcal' },
@@ -88,9 +97,10 @@ export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to m
         <PortionWordSelect value={presetWord(servLabel) ?? ''} onChange={w => setServLabel(w ? `1 ${w}` : '')} noneLabel="No portion" ariaLabel="Portion" />
         <input value={servGrams} onChange={e => setServGrams(sanitizeDecimal(e.target.value))} inputMode="decimal" placeholder={servLabel ? `1 ${presetWord(servLabel)} = grams` : '= grams'} aria-label="Portion grams" className="input" />
       </div>
+      {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" block onClick={handleCreate} loading={createIngredient.isPending || upsertExternal.isPending} disabled={!name.trim()}>{submitLabel}</Button>
+        <Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
+        <Button variant="primary" block onClick={() => { void handleCreate() }} loading={saving}>{submitLabel}</Button>
       </div>
     </div>
   )

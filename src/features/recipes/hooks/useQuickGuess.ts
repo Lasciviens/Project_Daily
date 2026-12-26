@@ -68,7 +68,7 @@ export function useLogGuess() {
     onSuccess: (ids, g) => {
       const slot = SLOT_OPTIONS.find(o => o.id === g.slot)?.label.toLowerCase() ?? g.slot
       toast.undo(`Logged ${g.title} · ${num(g.kcal)} kcal to ${slot}`, () => {
-        void remove.run(ids, { ask: false, title: `Remove “${g.title}”?`, done: `Removed ${g.title}` })
+        void remove.run(ids, { ask: false, title: `Remove “${g.title}”?`, done: `${g.title} removed` })
       })
     },
   })
@@ -80,7 +80,7 @@ export function useSaveQuickGuess() {
   const learn = useReportAiSave()
   return useMutationWithFeedback({
     action: 'save_quick_guess',
-    successMessage: (item: QuickGuessItem, v: { id?: string }) => (v.id ? `Saved ${item.name}` : `Added ${item.name}`),
+    successMessage: (item: QuickGuessItem, v: { id?: string }) => (v.id ? `${item.name} saved` : `${item.name} added`),
     mutationFn: ({ id, input }: { id?: string; input: QuickGuessInput }) => (id ? updateQuickGuessItem(id, input) : createQuickGuessItem(input)),
     onSuccess: (item, v) => {
       // Suggested options kept or changed: the saved groups go with the call that suggested them (Developer → AI → Learned).
@@ -93,7 +93,6 @@ export function useSaveQuickGuess() {
   })
 }
 
-/** Writes new places; the list moves at once (it shows the order, so no toast). */
 /**
  * The presets in a new order (a drag, ↑ ↓, Alt+↑/↓): shown at once; moves
  * during a save wait and only the newest order is sent (the shared useOrderSave).
@@ -101,7 +100,7 @@ export function useSaveQuickGuess() {
 export function useMoveQuickGuess() {
   return useOrderSave<QuickGuessItem[], QuickGuessItem[]>({
     action: 'reorder_quick_guess',
-    silent: 'the list shows the new order',
+    successMessage: 'Quick guess order saved',
     queryKey: qk.quickGuess.list(),
     show: (rows, order) => {
       const place = new Map(order.map((r, i) => [r.id, i]))

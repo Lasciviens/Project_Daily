@@ -189,7 +189,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
       if (!(e instanceof DuplicateStopError)) return
       const proceed = await modal.confirm({
         title: 'Update the saved stop?',
-        message: `You already have this saved as "${e.existing.label ?? e.existing.stop_name}". Update it with this direction and label instead?`,
+        message: `You already have this saved as “${e.existing.label ?? e.existing.stop_name}”. Update it with this direction and label instead?`,
         confirmLabel: 'Update stop',
       })
       if (!proceed) return

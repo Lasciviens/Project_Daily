@@ -40,8 +40,8 @@ export default function WeeklyGoalsWidget() {
   const [newTitle, setNewTitle] = useState('')
 
   function handleCreate() {
-    createGoal.mutate({ weekStart, title: newTitle.trim() })
-    setNewTitle('')
+    // The line empties once it is saved; a refused one keeps its words, and so does one typed meanwhile.
+    createGoal.mutate({ weekStart, title: newTitle.trim() }, { onSuccess: () => setNewTitle(now => (now === newTitle ? '' : now)) })
   }
 
   function toggle(id: string, done: boolean) {
@@ -64,7 +64,7 @@ export default function WeeklyGoalsWidget() {
                 <Struck done={goal.done} now={ticked.has(goal.id)}>{goal.title}</Struck>
               </span>
             </label>
-            <DeleteButton label={`Delete goal ${goal.title}`} onClick={() => void deleteGoal.run([goal.id], { title: 'Delete this goal?', message: goal.title, done: 'Goal deleted' })}
+            <DeleteButton label={`Delete goal ${goal.title}`} onClick={() => void deleteGoal.run([goal.id], { title: `Delete “${goal.title}”?`, done: 'Goal deleted' })}
               className="focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100" />
           </li>
         ))}

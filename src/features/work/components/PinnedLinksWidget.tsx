@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Button, RowList } from '../../../shared/ui'
+import { useFormProblem } from '../../../shared/modals'
+import { LINK_PROBLEM, linkIsBad } from '../../items/linkField'
+import { ownEnter } from '../../items/ownEnter'
 import { usePinnedLinks, useCreatePinnedLink, useDeletePinnedLink } from '../hooks/useWork'
 
 const MAX_LINKS = 10
-
-function isValidUrl(url: string): boolean {
-  return url.startsWith('http://') || url.startsWith('https://')
-}
 
 // Rendered inside WorkSidebar's rail card (no chrome of its own).
 export default function PinnedLinksWidget() {
@@ -18,26 +17,20 @@ export default function PinnedLinksWidget() {
   const [showAdd, setShowAdd] = useState(false)
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
-  const [urlError, setUrlError] = useState('')
+  const noTitle = !title.trim()
+  const badUrl = !url.trim() || linkIsBad(url, null)
+  const problem = useFormProblem(noTitle ? 'Give it a name' : badUrl ? LINK_PROBLEM : null)
 
   function resetForm() {
     setTitle('')
     setUrl('')
-    setUrlError('')
     setShowAdd(false)
   }
 
   async function handleAdd() {
-    const trimTitle = title.trim()
-    const trimUrl = url.trim()
-    if (!trimTitle || !trimUrl) { resetForm(); return }
-    if (!isValidUrl(trimUrl)) {
-      setUrlError('URL must start with http:// or https://')
-      return
-    }
-    setUrlError('')
+    if (createLink.isPending || !problem.check()) return
     try {
-      await createLink.mutateAsync({ title: trimTitle, url: trimUrl })
+      await createLink.mutateAsync({ title: title.trim(), url: url.trim() })
       resetForm()
     } catch { /* toasted by the hook; keep the form so nothing typed is lost */ }
   }
@@ -60,7 +53,7 @@ export default function PinnedLinksWidget() {
             </a>
             <button
               type="button"
-              onClick={() => void deleteLink.run([link.id], { title: 'Delete this link?', message: link.title, done: 'Link deleted' })}
+              onClick={() => void deleteLink.run([link.id], { title: `Delete “${link.title}”?`, done: 'Link deleted' })}
               aria-label={`Delete ${link.title}`} title={`Delete ${link.title}`}
               className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full text-fg-faint transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-danger focus-visible:opacity-100 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
             >
@@ -71,12 +64,12 @@ export default function PinnedLinksWidget() {
       </RowList>
 
       {showAdd ? (
-        <div className="flex flex-col gap-2">
+        <div {...ownEnter(() => { void handleAdd() }, resetForm)} className="flex flex-col gap-2">
           <input
             type="text"
             value={title}
             onChange={e => setTitle(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Escape') resetForm() }}
+            aria-invalid={!!problem.shown && noTitle}
             placeholder="Title (e.g. Jira)"
             aria-label="Link title"
             className="input"
@@ -86,21 +79,17 @@ export default function PinnedLinksWidget() {
             <input
               type="url"
               value={url}
-              onChange={e => { setUrl(e.target.value); setUrlError('') }}
-              onKeyDown={e => {
-                if (e.key === 'Enter') void handleAdd()
-                if (e.key === 'Escape') resetForm()
-              }}
+              onChange={e => setUrl(e.target.value)}
               placeholder="https://…"
               aria-label="Link URL"
-              aria-invalid={urlError ? true : undefined}
-              className={urlError ? 'input border-danger' : 'input'}
+              aria-invalid={!!problem.shown && badUrl}
+              className="input"
             />
-            {urlError && <span className="px-1 text-meta text-danger">{urlError}</span>}
+            {problem.shown && <span role="alert" className="px-1 text-meta font-medium text-danger">{problem.shown}</span>}
           </div>
           <div className="flex gap-2">
             <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAdd()} loading={createLink.isPending}>Add link</Button>
-            <Button variant="ghost" size="sm" onClick={resetForm}>Cancel</Button>
+            <Button variant="ghost" size="sm" onClick={resetForm} disabled={createLink.isPending}>Cancel</Button>
           </div>
         </div>
       ) : canAdd ? (
