@@ -78,12 +78,14 @@ export function rollCells(was: string, now: string): RollCell[] | null {
   if (was === now || !/\d/.test(was) || !/\d/.test(now)) return null
   const n = Math.max(was.length, now.length)
   const a = was.padStart(n, ' '), b = now.padStart(n, ' ')
-  const cells = Array.from({ length: n }, (_, i) => ({ was: a[i].trim() ? a[i] : '', now: b[i].trim() ? b[i] : b[i] === ' ' && i >= n - now.length ? '\u00a0' : '', rolls: a[i] !== b[i] }))
+  // A space inside the number (its thousands, trim() eats that one too) keeps its place; the padding before it has none.
+  const cell = (c: string, inside: boolean) => (c.trim() ? c : inside ? '\u00a0' : '')
+  const cells = Array.from({ length: n }, (_, i) => ({ was: cell(a[i], i >= n - was.length), now: cell(b[i], i >= n - now.length), rolls: a[i] !== b[i] }))
   return cells
 }
 
 /** Up when it grew, down when it shrank. */
 export function rollsUp(was: string, now: string): boolean {
-  const num = (s: string) => Number(s.replace(/[^\d.-]/g, '')) || 0
+  const num = (s: string) => Number(s.replace(/−/g, '-').replace(/[^\d.-]/g, '')) || 0
   return num(now) >= num(was)
 }
