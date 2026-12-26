@@ -54,6 +54,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/work/pages/WorkPage.tsx': 470,
   'src/features/books/pages/BooksPage.tsx': 430,
   'src/features/wishes/pages/WishesPage.tsx': 410,
+  'src/features/dates/pages/DatesPage.tsx': 400,
   'src/features/notifications/pages/NotificationsPage.tsx': 410,
   'src/features/football/pages/FootballPage.tsx': 410,
   'src/features/projects/pages/ProjectsPage.tsx': 400,

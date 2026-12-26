@@ -115,6 +115,23 @@ export function renewalState(renewsOn: string | null, today: string): { state: R
   return { state: 'ok', days }
 }
 
+/** The renewal on or after `from`: the stored day while it is ahead, else the next one its cycle gives, counted from the
+ *  stored day each time (31.01 monthly: 28.02, then 31.03). Null for one paid once or free. The row keeps its stored day:
+ *  this is what a renewal's notice counts to (254's subscription_next_renewal; verify-db-dates-deadlines compares the two). */
+export function nextRenewalDay(renewsOn: string | null, cycle: BillingCycle, from: string): string | null {
+  if (!renewsOn || cycle === 'once' || cycle === 'free') return null
+  const left = daysBetween(from, renewsOn)
+  if (left >= 0) return renewsOn
+  const [y, m, d] = [+renewsOn.slice(0, 4), +renewsOn.slice(5, 7), +renewsOn.slice(8, 10)]
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  if (cycle === 'weekly') return iso(Date.UTC(y, m - 1, d + 7 * Math.ceil(-left / 7)))
+  const step = cycle === 'yearly' ? 12 : 1
+  const n = Math.floor(((+from.slice(0, 4) - y) * 12 + +from.slice(5, 7) - m) / step)
+  // The day N months on, or that month's last day.
+  const on = (months: number) => iso(Date.UTC(y, m - 1 + months, Math.min(d, new Date(Date.UTC(y, m + months, 0)).getUTCDate())))
+  return on(n * step) >= from ? on(n * step) : on((n + 1) * step)
+}
+
 /** The earliest renewal on or after today among active subscriptions. */
 export function nextRenewal(subs: readonly ServiceSubscription[], today: string): ServiceSubscription | null {
   let best: ServiceSubscription | null = null

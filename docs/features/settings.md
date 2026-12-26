@@ -147,6 +147,8 @@ or months), an optional Last 4, the end day shown before the save, Save and Clea
 and 1 days before the end and when Anthropic rejects the key; the key itself is never read. Details:
 `docs/features/notifications.md`.
 
+**A renewal's warning** (254, 26.12.2026, `docs/features/dates.md`): a notice 3 days before a subscription renews, 14 days before too for a yearly one. It opens the subscription's popup (`subscription`, by id; a push through `?tab=subscriptions&sub=<uuid>`), which says "Next one 27.01.2027" under **Renews on** once the stored day has passed; the stored day itself stays as typed.
+
 ## Open question: Connections vs Subscriptions (owner, 13.10.2026)
 
 The owner said Settings → Subscriptions should hold only what they subscribe to ("Google is not a subscription, it's an integration") and wants to decide the split in a later session. Proposal from 13.10.2026, not built:

@@ -77,8 +77,9 @@ async function insertFoodLog(userId: string, row: AnyRecord) {
 //  decides what to say. The same data always produces the same brief, and a
 //  section with nothing worth saying is left out rather than padded.
 //
-//  What it covers, in reading order: tasks · schedule · training · weather ·
-//  food · watch · money. Wishes were dropped on the owner's call (they have
+//  What it covers, in reading order: dates (a public holiday or an important
+//  date, on the day and the day before) · tasks · schedule · training ·
+//  weather · food · watch · money. Wishes were dropped on the owner's call (they have
 //  their own page and a Daily row); EUR/USD lives in the Currency widget only.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -95,14 +96,14 @@ interface BriefLine {
   media?: BriefMediaRef
 }
 
-type BriefSectionId = 'day' | 'tasks' | 'schedule' | 'training' | 'nutrition' | 'watch' | 'money'
+type BriefSectionId = 'dates' | 'day' | 'tasks' | 'schedule' | 'training' | 'nutrition' | 'watch' | 'money'
 
 /** The sections in reading order — `day` is the weather. */
-const BRIEF_SECTION_ORDER: readonly BriefSectionId[] = ['tasks', 'schedule', 'training', 'day', 'nutrition', 'watch', 'money']
+const BRIEF_SECTION_ORDER: readonly BriefSectionId[] = ['dates', 'tasks', 'schedule', 'training', 'day', 'nutrition', 'watch', 'money']
 
 /** Each section's label (also on a section whose read failed). */
 const BRIEF_SECTION_TITLE: Record<BriefSectionId, string> = {
-  tasks: 'Tasks', schedule: 'Schedule', training: 'Training', day: 'Weather', nutrition: 'Food', watch: 'Watch', money: 'NOK → TRY',
+  dates: 'Dates', tasks: 'Tasks', schedule: 'Schedule', training: 'Training', day: 'Weather', nutrition: 'Food', watch: 'Watch', money: 'NOK → TRY',
 }
 
 interface BriefSection {
@@ -167,6 +168,10 @@ interface BriefInput {
   hour: number
   /** Local date, yyyy-MM-dd — air dates and the daily wishlist pick read it. */
   today?: string
+  /** A public holiday today or tomorrow, ready to read (norwayHolidays.holidayLine); null on an ordinary day. */
+  holiday?: string | null
+  /** The important dates (254) of today and tomorrow, each ready to read ("Ola Nordmann turns 40", dateRules.dateLine). */
+  dates?: { today: readonly string[]; tomorrow: readonly string[] } | null
   weather?: BriefWeather | null
   tasks?: { open: BriefTask[]; doneToday: number } | null
   /** Reads that failed (not ones still on the way): the headline names them rather than "Nothing to report yet". */
@@ -348,6 +353,22 @@ function daySection(i: BriefInput): BriefSection | null {
     lines.push({ text: `Tomorrow ${deg(t.minC)} to ${deg(t.maxC)}, ${t.label.toLowerCase()}${wetT}.` })
   }
   return { id: 'day', title: BRIEF_SECTION_TITLE.day, lines }
+}
+
+// ── Dates ────────────────────────────────────────────────────────────────────
+
+/** The most important dates named on one line; the rest is a number. */
+const DATES_NAMED = 2
+
+function datesSection(i: BriefInput): BriefSection | null {
+  const lines: BriefLine[] = []
+  if (i.holiday) lines.push({ text: i.holiday })
+  for (const [when, names] of [['Today', i.dates?.today ?? []], ['Tomorrow', i.dates?.tomorrow ?? []]] as const) {
+    if (!names.length) continue
+    const more = names.length - DATES_NAMED
+    lines.push({ text: `${when}: ${names.slice(0, DATES_NAMED).join(', ')}${more > 0 ? ` +${more} more` : ''}`, tone: when === 'Today' ? 'info' : undefined, href: '/dates' })
+  }
+  return lines.length ? { id: 'dates', title: BRIEF_SECTION_TITLE.dates, lines } : null
 }
 
 // ── Tasks / schedule / training / food ──────────────────────────────────────
@@ -544,7 +565,7 @@ function headlineFor(i: BriefInput, sections: BriefSection[]): BriefLine {
 
 function buildDailyBrief(input: BriefInput): DailyBrief {
   const sections = [
-    tasksSection(input), scheduleSection(input), trainingSection(input), daySection(input),
+    datesSection(input), tasksSection(input), scheduleSection(input), trainingSection(input), daySection(input),
     nutritionSection(input), watchSection(input), moneySection(input),
   ].filter((s): s is BriefSection => !!s && s.lines.length > 0)
   const temp = input.weather ? `, ${deg(input.weather.tempC)}` : ''
@@ -553,6 +574,224 @@ function buildDailyBrief(input: BriefInput): DailyBrief {
 
 /* eslint-enable @typescript-eslint/no-unused-vars */
 // </brief-shared>
+
+// <dates-shared>
+// GENERATED from src/features/shop/norwayHolidays.ts and src/features/dates/dateRules.ts by scripts/sync-dates-shared.mjs.
+// Do not edit here — edit the source and re-run the script.
+/* eslint-disable @typescript-eslint/no-unused-vars -- the function uses only part of these modules (linted in src/) */
+// src/features/shop/norwayHolidays.ts
+const norwayHolidays = (() => {
+  // Norway's public holidays (helligdager and the two høytidsdager, 1 and 17 May), computed — never a list of dates:
+  // Easter by the anonymous Gregorian algorithm (Meeus/Jones/Butcher), the days that hang on it, and the fixed days.
+  // A working day is Monday–Friday and no holiday; a legal deadline that falls on a Saturday, a Sunday or a holiday
+  // moves to the next working day (shop_law_rules.to_workday, migration 191). Days are calendar days (yyyy-mm-dd)
+  // on Oslo's calendar: no clock or zone takes part. Pure — scripts/verify-shop-stores.cjs checks 2026–2030.
+
+  interface NorwayHoliday {
+    /** yyyy-mm-dd */
+    day: string
+    /** English first, the Norwegian name after it. */
+    name: string
+  }
+
+  const DAY_MS = 86_400_000
+  const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+  /** A real yyyy-mm-dd day as UTC midnight in ms, or null. */
+  function dayMs(day: string): number | null {
+    const m = DAY_RE.exec(day)
+    if (!m) return null
+    const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    return iso(ms) === day ? ms : null
+  }
+
+  /** Easter Sunday of a Gregorian year (1583–9999), else null. 2026: 05.04.2026. */
+  function easterSunday(year: number): string | null {
+    if (!Number.isInteger(year) || year < 1583 || year > 9999) return null
+    const a = year % 19
+    const b = Math.floor(year / 100)
+    const c = year % 100
+    const d = Math.floor(b / 4)
+    const e = b % 4
+    const f = Math.floor((b + 8) / 25)
+    const g = Math.floor((b - f + 1) / 3)
+    const h = (19 * a + b - d - g + 15) % 30
+    const i = Math.floor(c / 4)
+    const k = c % 4
+    const l = (32 + 2 * e + 2 * i - h - k) % 7
+    const m = Math.floor((a + 11 * h + 22 * l) / 451)
+    const month = Math.floor((h + l - 7 * m + 114) / 31)
+    const day = ((h + l - 7 * m + 114) % 31) + 1
+    return iso(Date.UTC(year, month - 1, day))
+  }
+
+  /** The days that hang on Easter: days after Easter Sunday. */
+  const FROM_EASTER: ReadonlyArray<[number, string]> = [
+    [-3, 'Maundy Thursday (skjærtorsdag)'],
+    [-2, 'Good Friday (langfredag)'],
+    [0, 'Easter Sunday (første påskedag)'],
+    [1, 'Easter Monday (andre påskedag)'],
+    [39, 'Ascension Day (Kristi himmelfartsdag)'],
+    [49, 'Whit Sunday (første pinsedag)'],
+    [50, 'Whit Monday (andre pinsedag)'],
+  ]
+
+  /** The fixed days: month, day. */
+  const FIXED: ReadonlyArray<[number, number, string]> = [
+    [1, 1, 'New Year\'s Day (første nyttårsdag)'],
+    [5, 1, 'Labour Day (arbeidernes dag)'],
+    [5, 17, 'Constitution Day (grunnlovsdag)'],
+    [12, 25, 'Christmas Day (første juledag)'],
+    [12, 26, 'Boxing Day (andre juledag)'],
+  ]
+
+  /** Norway's public holidays of a year, in day order ([] outside 1583–9999). */
+  function norwayHolidays(year: number): NorwayHoliday[] {
+    const easter = easterSunday(year)
+    if (!easter) return []
+    const e = dayMs(easter) as number
+    const out: NorwayHoliday[] = [
+      ...FROM_EASTER.map(([n, name]) => ({ day: iso(e + n * DAY_MS), name })),
+      ...FIXED.map(([month, day, name]) => ({ day: iso(Date.UTC(year, month - 1, day)), name })),
+    ]
+    return out.sort((x, y) => x.day.localeCompare(y.day))
+  }
+
+  // Each year's days are worked out once (a deadline asks day after day).
+  const byYear = new Map<number, ReadonlyMap<string, string>>()
+  function holidaysOf(year: number): ReadonlyMap<string, string> {
+    let map = byYear.get(year)
+    if (!map) {
+      if (byYear.size >= 200) byYear.clear()
+      map = new Map(norwayHolidays(year).map(h => [h.day, h.name]))
+      byYear.set(year, map)
+    }
+    return map
+  }
+
+  /** The holiday's name when `day` is one of Norway's public holidays, else null (also for a day that is no day). */
+  function holidayName(day: string): string | null {
+    if (dayMs(day) === null) return null
+    return holidaysOf(Number(day.slice(0, 4))).get(day) ?? null
+  }
+
+  /** Monday–Friday and no public holiday. False for a day that is no day. */
+  function isWorkingDay(day: string): boolean {
+    const ms = dayMs(day)
+    if (ms === null) return false
+    const weekday = new Date(ms).getUTCDay()
+    return weekday !== 0 && weekday !== 6 && holidayName(day) === null
+  }
+
+  /** `day` itself when it is a working day, else the next one (Easter: Thursday 02.04.2026 → Tuesday 07.04.2026). */
+  function nextWorkingDay(day: string): string {
+    let ms = dayMs(day)
+    if (ms === null) throw new Error(`Not a day: ${day}`)
+    // A week has five working days and no run of holidays and weekends is longer than five days.
+    for (let n = 0; n < 14 && !isWorkingDay(iso(ms)); n++) ms += DAY_MS
+    return iso(ms)
+  }
+
+  /** The holiday's English name alone ("Christmas Day"), for a calendar's day and a line of text; null on any other day. */
+  function holidayShort(day: string): string | null {
+    return holidayName(day)?.replace(/ \(.*\)$/, '') ?? null
+  }
+
+  /** The day's line about a public holiday today or tomorrow ("Tomorrow is Christmas Day, most shops are closed"); null when
+   *  neither is one. `short`: beside a label on a phone ("Tomorrow: Christmas Day · shops closed"). */
+  function holidayLine(today: string, short = false): string | null {
+    const ms = dayMs(today)
+    if (ms === null) return null
+    const now = holidayShort(today), next = holidayShort(iso(ms + DAY_MS))
+    if (!now && !next) return null
+    if (now && next) return short ? `${now}, then ${next} · shops closed` : `Today is ${now} and tomorrow is ${next}, most shops are closed`
+    return short ? `${now ? 'Today' : 'Tomorrow'}: ${now ?? next} · shops closed` : `${now ? 'Today' : 'Tomorrow'} is ${now ?? next}, most shops are closed`
+  }
+  return { holidayLine }
+})()
+// src/features/dates/dateRules.ts
+const dateRules = (() => {
+  // Important dates (254, docs/features/dates.md): a birthday, an anniversary or another day that comes back every year. A row
+  // holds the day and the month, and the year only when known; the next one, the days left and the age are worked out here.
+  // Days are calendar days (yyyy-mm-dd): no clock or zone takes part. Pure and import-free: scripts/sync-dates-shared.mjs
+  // copies it into the phone gateway, and important_date_on / important_date_next are the database's own copies of the two
+  // day rules (scripts/verify-db-dates-deadlines.mjs compares them; scripts/verify-dates.cjs runs this file).
+
+  type DateKind = 'birthday' | 'anniversary' | 'other'
+
+  /** What the rules read of a row. */
+  interface YearlyDate { name: string; kind: DateKind; month: number; day: number; year: number | null }
+
+  /** Its emoji on a day (content, as the month's other lines have theirs). */
+  const DATE_EMOJI: Readonly<Record<DateKind, string>> = { birthday: '🎂', anniversary: '💍', other: '⭐' }
+
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+  const leap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+  /** Whether a day, a month and (when given) a year make a real day; 29.02 is one without a year, or with a leap year. */
+  function isRealDay(day: number, month: number, year: number | null): boolean {
+    if (!Number.isInteger(day) || !Number.isInteger(month) || month < 1 || month > 12 || day < 1 || day > DAYS_IN[month - 1]) return false
+    return year === null || (Number.isInteger(year) && (month !== 2 || day !== 29 || leap(year)))
+  }
+
+  /** The day it falls on in a year: itself, and a 29.02 on 28.02 in a year without one. */
+  function dayInYear(year: number, d: Pick<YearlyDate, 'month' | 'day'>): string {
+    const day = d.month === 2 && d.day === 29 && !leap(year) ? 28 : d.day
+    return `${pad(year, 4)}-${pad(d.month)}-${pad(day)}`
+  }
+
+  /** Its next one, on or after `from`. */
+  function nextDay(d: Pick<YearlyDate, 'month' | 'day'>, from: string): string {
+    const year = Number(from.slice(0, 4))
+    const here = dayInYear(year, d)
+    return here >= from ? here : dayInYear(year + 1, d)
+  }
+
+  /** Whole days from one day to another. */
+  const daysBetween = (from: string, to: string): number =>
+    Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
+
+  /** How many years it is on that day; null without a year, and for the first time itself. */
+  function yearsOn(d: Pick<YearlyDate, 'year'>, day: string): number | null {
+    const years = d.year === null ? 0 : Number(day.slice(0, 4)) - d.year
+    return years > 0 ? years : null
+  }
+
+  /** "Turns 40", "12 years" (one: "1 year"); null without a year. */
+  function yearsWords(d: Pick<YearlyDate, 'kind' | 'year'>, day: string): string | null {
+    const years = yearsOn(d, day)
+    if (years === null) return null
+    return d.kind === 'birthday' ? `Turns ${years}` : `${years} year${years === 1 ? '' : 's'}`
+  }
+
+  /** A birthday by name: "Ola Nordmann’s birthday"; a name that says it already stays as typed. */
+  const birthdayName = (name: string): string => (/birthday/i.test(name) ? name : `${name}’s birthday`)
+
+  /** What the day is, in one line: "Ola Nordmann turns 40", "Ola Nordmann’s birthday", "Our wedding · 12 years". */
+  function dateLine(d: YearlyDate, day: string): string {
+    const name = d.name.trim()
+    const years = yearsOn(d, day)
+    if (d.kind === 'birthday') return years !== null && !/birthday/i.test(name) ? `${name} turns ${years}` : birthdayName(name)
+    return years !== null ? `${name} · ${yearsWords(d, day)}` : name
+  }
+
+  /** The rows that fall on a day, in name order. */
+  function datesOn<T extends YearlyDate>(rows: readonly T[], day: string): T[] {
+    return rows.filter(d => dayInYear(Number(day.slice(0, 4)), d) === day).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** Every row with its next day and the days left, the nearest first. */
+  function comingUp<T extends YearlyDate>(rows: readonly T[], today: string): { row: T; day: string; left: number }[] {
+    return rows
+      .map(row => { const day = nextDay(row, today); return { row, day, left: daysBetween(today, day) } })
+      .sort((a, b) => a.left - b.left || a.row.name.localeCompare(b.row.name))
+  }
+  return { dateLine, datesOn }
+})()
+/* eslint-enable @typescript-eslint/no-unused-vars */
+// </dates-shared>
 
 // Latency design (iOS Shortcuts "Get Contents of URL" times out at ~25s):
 // - every AI action is ONE model call with no tools: the context (today's
@@ -659,7 +898,14 @@ async function buildPhoneBrief(userId: string): Promise<string> {
   const clock = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date())
   const part = (t: string) => Number(clock.find(p => p.type === t)?.value ?? 0)
   const hour = part('hour') + part('minute') / 60
-  const input: BriefInput = { hour, today }
+  // A public holiday and the important dates (254) of today and tomorrow, as Home's brief. Before 254 there is no table.
+  const input: BriefInput = { hour, today, holiday: norwayHolidays.holidayLine(today) }
+  try {
+    const { data, error } = await supabase.from('important_dates').select('name, kind, month, day, year').eq('user_id', userId).limit(1000)
+    if (error) throw error
+    const on = (day: string) => dateRules.datesOn((data ?? []) as Parameters<typeof dateRules.datesOn>[0], day).map(d => dateRules.dateLine(d, day))
+    input.dates = { today: on(today), tomorrow: on(dateFromToday(1)) }
+  } catch { /* dates left out */ }
   const failedReads: ('tasks' | 'schedule')[] = []
   // Tasks: the same three reads as Home's day list (fetchTasksForDay) and the same rules (taskRules.ts: isOpenTask, closedDay,
   // onDay, isOverdueOn), so the phone and Home agree on what is overdue and what is done today (owner-critic, 22.11.2026).

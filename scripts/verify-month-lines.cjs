@@ -28,12 +28,12 @@ const ok = (cond, name) => eq(!!cond, true, name)
 const known = nok => ({ nok, missing: 0, pending: 0 })
 
 console.log('The kinds')
-eq(M.MONTH_KINDS, ['tasks', 'training', 'plans', 'media', 'money'], 'five kinds, in the order their lines stand')
-eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].label), ['Tasks', 'Training', 'Plans', 'Media', 'Money'], 'each checkbox is one word')
+eq(M.MONTH_KINDS, ['dates', 'tasks', 'training', 'plans', 'media', 'money'], 'six kinds, in the order their lines stand')
+eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].label), ['Dates', 'Tasks', 'Training', 'Plans', 'Media', 'Money'], 'each checkbox is one word')
 ok(M.MONTH_KINDS.every(k => M.MONTH_KIND[k].tip.startsWith(M.MONTH_KIND[k].label)), 'each tooltip starts with its own word (short buttons)')
-eq(new Set(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].tint)).size, 5, 'each kind its own tint')
+eq(new Set(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].tint)).size, 6, 'each kind its own tint')
 ok(M.MONTH_KIND.plans.tint === 6 && M.MONTH_KIND.training.tint === 2, "Plans is the slate, clearly apart from Training's violet (the plum read as the same purple)")
-eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].emoji), ['📋', '🏋️', '🗓️', '🎬📺', '💸'], 'each kind its emoji (owner, 11.12.2026: "small emojis please") — the key on its checkbox (Media: 🎬 a film, 📺 an episode)')
+eq(M.MONTH_KINDS.map(k => M.MONTH_KIND[k].emoji), ['🎂', '📋', '🏋️', '🗓️', '🎬📺', '💸'], 'each kind its emoji (owner, 11.12.2026: "small emojis please") — the key on its checkbox (Media: 🎬 a film, 📺 an episode)')
 
 console.log('Names, not counts (owner, 11.12.2026)')
 eq(M.stripLeadEmoji('📺 Severance S2E11'), 'Severance S2E11', 'a title that starts with an emoji (an episode plan, planThis.ts) loses it: the line has its own')
@@ -175,11 +175,11 @@ console.log('The tail is never cut (owner-critic, 11.12.2026: a cut "· Missed" 
 
 console.log('Each kind shows as it lands, under the ones above it')
 {
-  const all = { tasks: true, training: true, plans: true, media: true, money: true }
-  eq(M.landedKinds(all, []), ['tasks', 'training', 'plans', 'media', 'money'], 'every kind answered: every line')
-  eq(M.landedKinds({ ...all, training: false }, []), ['tasks'], 'Training still reading: Tasks shows; Plans, Media and Money wait under it (a line never lands above one shown)')
-  eq(M.landedKinds({ ...all, training: false }, ['training']), ['tasks', 'plans', 'media', 'money'], 'a hidden kind never holds the others back')
-  eq(M.landedKinds({ ...all, tasks: false }, []), [], 'the top kind still reading: nothing yet')
+  const all = { dates: true, tasks: true, training: true, plans: true, media: true, money: true }
+  eq(M.landedKinds(all, []), ['dates', 'tasks', 'training', 'plans', 'media', 'money'], 'every kind answered: every line')
+  eq(M.landedKinds({ ...all, training: false }, []), ['dates', 'tasks'], 'Training still reading: Dates and Tasks show; Plans, Media and Money wait under it (a line never lands above one shown)')
+  eq(M.landedKinds({ ...all, training: false }, ['training']), ['dates', 'tasks', 'plans', 'media', 'money'], 'a hidden kind never holds the others back')
+  eq(M.landedKinds({ ...all, dates: false }, []), [], 'the top kind still reading: nothing yet')
 }
 
 console.log('Tasks on a calendar day: only the ones with a time (owner, 07.12.2026)')
@@ -261,14 +261,25 @@ console.log('Training counts once')
   eq([M.onTasksLine(session, false), M.onTasksLine(routine, false)], [true, true], 'Training hidden: it counts under Tasks again')
 }
 
+console.log('Dates (254): the day\'s important dates, by name')
+{
+  const day = '2026-12-31'
+  const on = [{ name: 'Ola Nordmann', kind: 'birthday', month: 12, day: 31, year: 1986 }, { name: 'Our wedding', kind: 'anniversary', month: 12, day: 31, year: null }]
+  const l = M.dayLines({ dates: { on, day } }).dates
+  eq([l.emoji, l.text, l.said], ['🎂', 'Ola Nordmann +1', 'Ola Nordmann turns 40, Our wedding'], 'the first by name with its own emoji, "+N" for the rest; the button reads each with its years')
+  eq(M.dayLines({ dates: { on: on.slice(1), day } }).dates.text, 'Our wedding', 'one: its name')
+  eq(M.dayLines({ dates: { on: [], day } }).dates, null, 'none that day: no line')
+  eq(M.dayAccessibleName('Thursday 31.12.2026', M.shownSlots(M.dayLines({ dates: { on, day } }), [])), 'Thursday 31.12.2026 — Dates: Ola Nordmann turns 40, Our wedding', 'the day reads it aloud')
+}
+
 console.log('Hiding and showing')
 {
   const lines = M.dayLines({ tasks: { open: 1, done: 0, names: [{ title: 'Job Power', state: 'open' }] }, training: [{ kind: 'workout', title: 'Lower A' }],
     media: [{ kind: 'episode', title: 'Severance', season: 2, episode: 11, at: '2026-11-03T20:00:00Z' }, { kind: 'movie', title: 'Dune', at: '2026-11-03T22:00:00Z' }] })
   eq(Object.fromEntries(Object.entries(lines).map(([k, l]) => [k, l && `${l.emoji} ${l.text}`])),
-    { tasks: '📋 Job Power', training: '🏋️ Lower A ✓', plans: null, media: '🎬 Dune +1', money: null }, 'one line per kind, an emoji and a name; a kind not read is null')
-  eq(M.shownSlots(lines, []).map(s => s.kind), ['tasks', 'training', 'plans', 'media', 'money'], 'every kind has its slot, empty ones kept (the room never changes with the data)')
-  eq(M.shownSlots(lines, ['training', 'money']).map(s => [s.kind, s.line?.text ?? null]), [['tasks', 'Job Power'], ['plans', null], ['media', 'Dune +1']], 'a hidden kind has no slot and no line')
+    { dates: null, tasks: '📋 Job Power', training: '🏋️ Lower A ✓', plans: null, media: '🎬 Dune +1', money: null }, 'one line per kind, an emoji and a name; a kind not read is null')
+  eq(M.shownSlots(lines, []).map(s => s.kind), ['dates', 'tasks', 'training', 'plans', 'media', 'money'], 'every kind has its slot, empty ones kept (the room never changes with the data)')
+  eq(M.shownSlots(lines, ['training', 'money']).map(s => [s.kind, s.line?.text ?? null]), [['dates', null], ['tasks', 'Job Power'], ['plans', null], ['media', 'Dune +1']], 'a hidden kind has no slot and no line')
   eq(M.shownSlots(lines, [...M.MONTH_KINDS]), [], 'all hidden: no lines')
   const name = M.dayAccessibleName('Wednesday 25.11.2026', M.shownSlots(lines, ['training']))
   eq(name, 'Wednesday 25.11.2026 — Tasks: Job Power; Media: Dune, Severance S2E11', 'the button reads the date, then every name of each shown kind')

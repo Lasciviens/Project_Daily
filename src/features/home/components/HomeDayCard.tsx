@@ -5,6 +5,7 @@ import { HeadingLink } from '../../../shared/components/HeadingLink'
 import { usePrefetchWeek } from '../hooks/usePrefetchWeek'
 import { DayAgenda } from '../../daily/components/DayAgenda'
 import { QuickAddLine } from '../../items/components/QuickAddLine'
+import { holidayShort } from '../../shop/norwayHolidays'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { useTodayStr } from '../../../shared/hooks/useToday'
@@ -29,7 +30,7 @@ function WeekHeader({ day, onDay }: { day: string; onDay: (day: string) => void 
         action={<HeadingLink to={day === today ? '/daily' : `/daily?date=${day}`} tip="Open this day on Personal">Personal</HeadingLink>}
         className={phone ? '!-mb-1.5 -mt-2' : '-mt-2 mb-1'}
       />
-      <DayStrip days={Array.from({ length: 7 }, (_, i) => addDays(monday, i))} chosen={day} onPick={onDay} onWeek={changeWeek} faded={d => d < today} />
+      <DayStrip days={Array.from({ length: 7 }, (_, i) => addDays(monday, i))} chosen={day} onPick={onDay} onWeek={changeWeek} faded={d => d < today} holiday={holidayShort} />
     </div>
   )
 }

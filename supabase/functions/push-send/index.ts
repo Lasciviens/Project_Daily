@@ -170,6 +170,144 @@ function trainingCandidatesFrom(input: {
 }
 // </training-next-rule>
 
+// <dates-shared>
+// GENERATED from src/features/shop/norwayHolidays.ts by scripts/sync-dates-shared.mjs.
+// Do not edit here — edit the source and re-run the script.
+/* eslint-disable @typescript-eslint/no-unused-vars -- the function uses only part of these modules (linted in src/) */
+// src/features/shop/norwayHolidays.ts
+const norwayHolidays = (() => {
+  // Norway's public holidays (helligdager and the two høytidsdager, 1 and 17 May), computed — never a list of dates:
+  // Easter by the anonymous Gregorian algorithm (Meeus/Jones/Butcher), the days that hang on it, and the fixed days.
+  // A working day is Monday–Friday and no holiday; a legal deadline that falls on a Saturday, a Sunday or a holiday
+  // moves to the next working day (shop_law_rules.to_workday, migration 191). Days are calendar days (yyyy-mm-dd)
+  // on Oslo's calendar: no clock or zone takes part. Pure — scripts/verify-shop-stores.cjs checks 2026–2030.
+
+  interface NorwayHoliday {
+    /** yyyy-mm-dd */
+    day: string
+    /** English first, the Norwegian name after it. */
+    name: string
+  }
+
+  const DAY_MS = 86_400_000
+  const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+  /** A real yyyy-mm-dd day as UTC midnight in ms, or null. */
+  function dayMs(day: string): number | null {
+    const m = DAY_RE.exec(day)
+    if (!m) return null
+    const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    return iso(ms) === day ? ms : null
+  }
+
+  /** Easter Sunday of a Gregorian year (1583–9999), else null. 2026: 05.04.2026. */
+  function easterSunday(year: number): string | null {
+    if (!Number.isInteger(year) || year < 1583 || year > 9999) return null
+    const a = year % 19
+    const b = Math.floor(year / 100)
+    const c = year % 100
+    const d = Math.floor(b / 4)
+    const e = b % 4
+    const f = Math.floor((b + 8) / 25)
+    const g = Math.floor((b - f + 1) / 3)
+    const h = (19 * a + b - d - g + 15) % 30
+    const i = Math.floor(c / 4)
+    const k = c % 4
+    const l = (32 + 2 * e + 2 * i - h - k) % 7
+    const m = Math.floor((a + 11 * h + 22 * l) / 451)
+    const month = Math.floor((h + l - 7 * m + 114) / 31)
+    const day = ((h + l - 7 * m + 114) % 31) + 1
+    return iso(Date.UTC(year, month - 1, day))
+  }
+
+  /** The days that hang on Easter: days after Easter Sunday. */
+  const FROM_EASTER: ReadonlyArray<[number, string]> = [
+    [-3, 'Maundy Thursday (skjærtorsdag)'],
+    [-2, 'Good Friday (langfredag)'],
+    [0, 'Easter Sunday (første påskedag)'],
+    [1, 'Easter Monday (andre påskedag)'],
+    [39, 'Ascension Day (Kristi himmelfartsdag)'],
+    [49, 'Whit Sunday (første pinsedag)'],
+    [50, 'Whit Monday (andre pinsedag)'],
+  ]
+
+  /** The fixed days: month, day. */
+  const FIXED: ReadonlyArray<[number, number, string]> = [
+    [1, 1, 'New Year\'s Day (første nyttårsdag)'],
+    [5, 1, 'Labour Day (arbeidernes dag)'],
+    [5, 17, 'Constitution Day (grunnlovsdag)'],
+    [12, 25, 'Christmas Day (første juledag)'],
+    [12, 26, 'Boxing Day (andre juledag)'],
+  ]
+
+  /** Norway's public holidays of a year, in day order ([] outside 1583–9999). */
+  function norwayHolidays(year: number): NorwayHoliday[] {
+    const easter = easterSunday(year)
+    if (!easter) return []
+    const e = dayMs(easter) as number
+    const out: NorwayHoliday[] = [
+      ...FROM_EASTER.map(([n, name]) => ({ day: iso(e + n * DAY_MS), name })),
+      ...FIXED.map(([month, day, name]) => ({ day: iso(Date.UTC(year, month - 1, day)), name })),
+    ]
+    return out.sort((x, y) => x.day.localeCompare(y.day))
+  }
+
+  // Each year's days are worked out once (a deadline asks day after day).
+  const byYear = new Map<number, ReadonlyMap<string, string>>()
+  function holidaysOf(year: number): ReadonlyMap<string, string> {
+    let map = byYear.get(year)
+    if (!map) {
+      if (byYear.size >= 200) byYear.clear()
+      map = new Map(norwayHolidays(year).map(h => [h.day, h.name]))
+      byYear.set(year, map)
+    }
+    return map
+  }
+
+  /** The holiday's name when `day` is one of Norway's public holidays, else null (also for a day that is no day). */
+  function holidayName(day: string): string | null {
+    if (dayMs(day) === null) return null
+    return holidaysOf(Number(day.slice(0, 4))).get(day) ?? null
+  }
+
+  /** Monday–Friday and no public holiday. False for a day that is no day. */
+  function isWorkingDay(day: string): boolean {
+    const ms = dayMs(day)
+    if (ms === null) return false
+    const weekday = new Date(ms).getUTCDay()
+    return weekday !== 0 && weekday !== 6 && holidayName(day) === null
+  }
+
+  /** `day` itself when it is a working day, else the next one (Easter: Thursday 02.04.2026 → Tuesday 07.04.2026). */
+  function nextWorkingDay(day: string): string {
+    let ms = dayMs(day)
+    if (ms === null) throw new Error(`Not a day: ${day}`)
+    // A week has five working days and no run of holidays and weekends is longer than five days.
+    for (let n = 0; n < 14 && !isWorkingDay(iso(ms)); n++) ms += DAY_MS
+    return iso(ms)
+  }
+
+  /** The holiday's English name alone ("Christmas Day"), for a calendar's day and a line of text; null on any other day. */
+  function holidayShort(day: string): string | null {
+    return holidayName(day)?.replace(/ \(.*\)$/, '') ?? null
+  }
+
+  /** The day's line about a public holiday today or tomorrow ("Tomorrow is Christmas Day, most shops are closed"); null when
+   *  neither is one. `short`: beside a label on a phone ("Tomorrow: Christmas Day · shops closed"). */
+  function holidayLine(today: string, short = false): string | null {
+    const ms = dayMs(today)
+    if (ms === null) return null
+    const now = holidayShort(today), next = holidayShort(iso(ms + DAY_MS))
+    if (!now && !next) return null
+    if (now && next) return short ? `${now}, then ${next} · shops closed` : `Today is ${now} and tomorrow is ${next}, most shops are closed`
+    return short ? `${now ? 'Today' : 'Tomorrow'}: ${now ?? next} · shops closed` : `${now ? 'Today' : 'Tomorrow'} is ${now ?? next}, most shops are closed`
+  }
+  return { holidayLine }
+})()
+/* eslint-enable @typescript-eslint/no-unused-vars */
+// </dates-shared>
+
 // Short, notification-sized morning summary: a title and its lines (joined with " · " in the push, kept as they are in
 // the delivery record). Deterministic — no AI, so it's instant and reliable. User-scoped (service role bypasses RLS).
 // The summary lines are today's state (the Today screen shows the same); every announcement in the push is a notice
@@ -181,6 +319,9 @@ async function buildMorning(userId: string, noticeLine = '', stopLine = ''): Pro
   const today = todayUTC()
   const want = await morningLines(userId)
   const lines: string[] = stopLine ? [stopLine] : []
+  // A public holiday today or tomorrow (254, the owner's switch): the shops' day, so before the day's own lines.
+  const holiday = want.holidays ? norwayHolidays.holidayLine(osloToday()) : null
+  if (holiday) lines.push(`🇳🇴 ${holiday}`)
   if (want.tasks) {
     let tasksLine = 'no tasks planned today'
     try {
@@ -220,13 +361,14 @@ async function buildMorning(userId: string, noticeLine = '', stopLine = ''): Pro
   return { title: '🌅 Good morning', lines: lines.map(l => noticePlain(l, 300)).filter((l): l is string => !!l) }
 }
 
-/** The owner's choice of the morning push's own lines (217); missing table or row → every line, as before. */
-async function morningLines(userId: string): Promise<{ tasks: boolean; training: boolean; supplements: boolean }> {
-  const all = { tasks: true, training: true, supplements: true }
-  const { data, error } = await supabase.from('notification_morning_lines').select('tasks, training, supplements').eq('user_id', userId).maybeSingle()
+/** The owner's choice of the morning push's own lines (217, 254); missing table or row → every line, as before. */
+async function morningLines(userId: string): Promise<{ tasks: boolean; training: boolean; supplements: boolean; holidays: boolean }> {
+  const all = { tasks: true, training: true, supplements: true, holidays: true }
+  // `*`: before 254 the row has no `holidays`, and a choice already made (a line switched off) must still count.
+  const { data, error } = await supabase.from('notification_morning_lines').select('*').eq('user_id', userId).maybeSingle()
   if (error || !data) return all
   const r = data as AnyRecord
-  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false }
+  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false, holidays: r.holidays !== false }
 }
 
 // ── Supplement reminders (migration 160) ───────────────────────────────────
@@ -435,6 +577,7 @@ export type NoticeKind =
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival' | 'digital_release'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
   | 'day_story_ready' | 'connection_stopped'
+  | 'subscription_renews' | 'return_ends' | 'warranty_ends' | 'important_date'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
   | 'apple_health' | 'kobo' | 'odin' | 'shop_prices'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
@@ -451,6 +594,7 @@ const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
   digital_release: true,
   icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
   day_story_ready: true, connection_stopped: true,
+  subscription_renews: true, return_ends: true, warranty_ends: true, important_date: true,
 }
 export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 
@@ -459,7 +603,8 @@ export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
   /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release (in cinemas, or digitally), a dose's day, a
-   *  report's week, a wish's start, the day a day story tells, the day a stopped connection last worked. */
+   *  report's week, a wish's start, the day a day story tells, the day a stopped connection last worked, a renewal's, a return's or a
+   *  warranty's last day, an important date's next day. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -475,7 +620,8 @@ export interface NoticeFacts {
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
    *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes), a digital release's moment
-   *  (ahead: written before its day; out: written once it had come). */
+   *  (ahead: written before its day; out: written once it had come), what renews ("Extra · 129 NOK"), which right ends
+   *  (complaint, extra), an important date's kind and years ("birthday:40", "other"). */
   extra?: string | null
   /** A film's or show's TMDB id (the film and TV kinds: the center's panel reads the title by it, checked again there;
    *  never part of an address since 21.12.2026). */
@@ -534,6 +680,12 @@ export function noticeWhen(today: string, day: string): string {
   return `in ${left} days`
 }
 
+/** An important date's kind and its years, from the server's extra ("birthday:40", "other"); another day when it is neither. */
+function noticeYearly(extra: string | null | undefined): { kind: 'birthday' | 'anniversary' | 'other'; years: number | null } {
+  const m = /^(birthday|anniversary|other)(?::(\d{1,3}))?$/.exec(extra ?? '')
+  return { kind: (m?.[1] ?? 'other') as 'birthday' | 'anniversary' | 'other', years: m?.[2] ? Number(m[2]) : null }
+}
+
 /** A release's words (122's reminder wording): "comes out tomorrow", "in 2 weeks", "in about a month"; "is out today". */
 function releaseWords(today: string, day: string): string {
   const left = noticeDays(today, day)
@@ -573,6 +725,23 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
       const name = n.subject ?? 'A wish period'
       return left < 0 && n.due_on ? `${name} started on ${noticeDate(n.due_on)}` : `${name} starts today${n.extra ? ` — ${n.extra}` : ''}`
+    }
+    // 254: "Netflix renews in 3 days". The message leads and the thing follows where its name can be long: a phone cuts
+    // a line at its end.
+    case 'subscription_renews': {
+      const past = !!n.due_on && noticeDays(today, n.due_on) < 0
+      return `${n.subject ?? 'A subscription'} ${past ? 'renewed' : 'renews'} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
+    }
+    case 'return_ends': case 'warranty_ends': {
+      const past = !!n.due_on && noticeDays(today, n.due_on) < 0
+      const what = n.kind === 'return_ends' ? 'Return period' : n.extra === 'extra' ? 'Extra warranty' : 'Complaint right'
+      return `${what} ${past ? 'ended' : 'ends'} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}: ${n.subject ?? 'a thing no longer on the list'}`
+    }
+    // 254: "Ola Nordmann’s birthday in 7 days"; a name that says birthday itself stays as typed.
+    case 'important_date': {
+      const name = n.subject ?? 'An important date'
+      const what = n.subject && noticeYearly(n.extra).kind === 'birthday' && !/birthday/i.test(name) ? `${name}’s birthday` : name
+      return `${what} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
     }
     // The day is the center's day heading (the row holds only the day: no text).
     case 'morning_summary': return 'Morning summary'
@@ -636,6 +805,14 @@ export function noticeDetail(n: NoticeFacts): string {
     // 226: the day the story tells; the row opens that day's Diary.
     case 'day_story_ready': return n.due_on ? noticeDate(n.due_on) : 'In the Diary'
     case 'connection_stopped': return watched(n.service)?.[2] ?? 'See its card in Settings → Subscriptions'
+    // 254: the day, and what renews, or how many years it is.
+    case 'subscription_renews': return [n.due_on ? noticeDate(n.due_on) : null, n.extra].filter(Boolean).join(' · ')
+    case 'return_ends': case 'warranty_ends': return n.due_on ? `Last day ${noticeDate(n.due_on)}` : ''
+    case 'important_date': {
+      const { kind, years } = noticeYearly(n.extra)
+      const word = years === null ? null : kind === 'birthday' ? `Turns ${years}` : `${years} year${years === 1 ? '' : 's'}`
+      return [word, n.due_on ? noticeDate(n.due_on) : null].filter(Boolean).join(' · ')
+    }
     // The title says it all (its name and count): no second line.
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
@@ -682,13 +859,19 @@ export function noticeDetail(n: NoticeFacts): string {
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD: a dose's, a day story's), the
- *  weekly report's uuid, a repeating iPhone event's uuid and a watched connection's code (one of NOTICE_WATCHED's). */
+ *  weekly report's uuid, a repeating iPhone event's uuid, a deadline's or an important date's thing's uuid (254) and a
+ *  watched connection's code (one of NOTICE_WATCHED's). */
 export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind'> & { service?: NoticeService | null }): string {
   // A film or TV notice lands in the center on its own row, open (owner, 21.12.2026: "those should show more info when
   // clicked (takes me to notification center)"): its push adds notice=<id> (withNoticeId), the center opens that row.
   if (NOTICE_MEDIA_KINDS.has(n.kind)) return '/notifications'
+  const id = noticePushId(n.link_id)
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
+    // 254: the page opens the thing's popup by its id, and takes the id out of the address (useNoticeThingLanding).
+    case 'subscription_renews': return `/settings?tab=subscriptions${id ? `&sub=${id}` : ''}`
+    case 'return_ends': case 'warranty_ends': return `/shop?view=owned${id ? `&item=${id}` : ''}`
+    case 'important_date': return `/dates${id ? `?date=${id}` : ''}`
     case 'supplement_due': return n.due_on && NOTICE_DAY.test(n.due_on) ? `/recipes?dose=due&day=${n.due_on}` : '/recipes'
     case 'weekly_report_ready': return n.link_id && NOTICE_UUID.test(n.link_id) ? `/home?report=${n.link_id.toLowerCase()}` : '/home'
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'

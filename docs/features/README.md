@@ -5,6 +5,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | Feature | Route | File | Rules |
 |---|---|---|---|
 | Home (brief, glance tiles, transit, news) | `/#/home` | [home.md](home.md) | `home.md` |
+| Search everything (the search at the top, ⌘K) | every page | [search.md](search.md) | `shell.md`, `database.md` |
 | Personal (today, month, tasks, diary; glance board) | `/#/daily` | [daily.md](daily.md) | `tasks.md` |
 | Tasks — one table, one model, one action hook | — | [tasks.md](tasks.md) | `tasks.md` |
 | Repeat after done, and earlier items while a title is typed | — | [repeat-after-done.md](repeat-after-done.md) | `tasks.md` |
@@ -16,6 +17,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | AI rebuild on Claude — the plan: every use of Gemini today, the new design, the AI page, the phases | — | [ai-plan.md](ai-plan.md) | `ai.md` |
 | One delete, with Undo | — | [delete-undo.md](delete-undo.md) | `database.md`, `ui.md` |
 | Wishes | `/#/wishes` | [wishes.md](wishes.md) | `wishes.md` |
+| Dates (important dates; the deadline warnings; Norway's public holidays) | `/#/dates` | [dates.md](dates.md) | `dates.md` |
 | Food (diary, plan, recipes, foods, insights) | `/#/recipes` | [food.md](food.md) | `food.md` |
 | Supplements (schedules, doses, reminders) | `/#/recipes` (Today) | [supplements.md](supplements.md) | `food.md` |
 | Shop (wishlist, quick list, owned, money chains) | `/#/shop` | [shop.md](shop.md) | `shop.md` |

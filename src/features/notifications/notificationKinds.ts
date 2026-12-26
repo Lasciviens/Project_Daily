@@ -5,7 +5,7 @@
 //
 // The block between the markers is copied verbatim into supabase/functions/push-send/index.ts (Deno can't import it;
 // scripts/verify-notifications.cjs compares the two) — change both. The kinds and defaults are also SQL's
-// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 248;
+// (notifications_kind_check, notification_default_channel: the newest migration that defines them, 254;
 // scripts/verify-db-notification-center.mjs and verify-db-icloud-import-notices.mjs compare them).
 
 // <notification-text>
@@ -17,6 +17,7 @@ export type NoticeKind =
   | 'season_announced' | 'season_premiere' | 'title_trailer' | 'cinema_date' | 'streaming_arrival' | 'digital_release'
   | 'icloud_series_new' | 'icloud_held' | 'icloud_import_changed'
   | 'day_story_ready' | 'connection_stopped'
+  | 'subscription_renews' | 'return_ends' | 'warranty_ends' | 'important_date'
 export type NoticeService = 'psn' | 'trakt' | 'strava' | 'google' | 'icloud' | 'anthropic' | 'tmdb'
   | 'apple_health' | 'kobo' | 'odin' | 'shop_prices'
 export type NoticePush = 'push_now' | 'push_morning' | 'push_weekly'
@@ -33,6 +34,7 @@ const NOTICE_KIND_FLAGS: Record<NoticeKind, true> = {
   digital_release: true,
   icloud_series_new: true, icloud_held: true, icloud_import_changed: true,
   day_story_ready: true, connection_stopped: true,
+  subscription_renews: true, return_ends: true, warranty_ends: true, important_date: true,
 }
 export const NOTICE_KIND_NAMES = Object.keys(NOTICE_KIND_FLAGS) as NoticeKind[]
 
@@ -41,7 +43,8 @@ export interface NoticeFacts {
   kind: NoticeKind
   service: NoticeService | null
   /** The day it is about (YYYY-MM-DD): a sign-in's or key's end, a release (in cinemas, or digitally), a dose's day, a
-   *  report's week, a wish's start, the day a day story tells, the day a stopped connection last worked. */
+   *  report's week, a wish's start, the day a day story tells, the day a stopped connection last worked, a renewal's, a return's or a
+   *  warranty's last day, an important date's next day. */
   due_on: string | null
   /** The thing's name, read from its own table (a Shop thing, a film, a supplement, a wish); null when it is gone. */
   subject: string | null
@@ -57,7 +60,8 @@ export interface NoticeFacts {
   /** A short extra from server data: a dose's time and amount ("08:00 · 5 g"), a wish period's count, a season
    *  ("Season 3"), a streaming service's name, a repeat in words ("Every week on Mon"), a count of waiting repeats or
    *  of held deletes, a let-go reason code (calendar_gone, rule_unsupported, app_deletes), a digital release's moment
-   *  (ahead: written before its day; out: written once it had come). */
+   *  (ahead: written before its day; out: written once it had come), what renews ("Extra · 129 NOK"), which right ends
+   *  (complaint, extra), an important date's kind and years ("birthday:40", "other"). */
   extra?: string | null
   /** A film's or show's TMDB id (the film and TV kinds: the center's panel reads the title by it, checked again there;
    *  never part of an address since 21.12.2026). */
@@ -116,6 +120,12 @@ export function noticeWhen(today: string, day: string): string {
   return `in ${left} days`
 }
 
+/** An important date's kind and its years, from the server's extra ("birthday:40", "other"); another day when it is neither. */
+function noticeYearly(extra: string | null | undefined): { kind: 'birthday' | 'anniversary' | 'other'; years: number | null } {
+  const m = /^(birthday|anniversary|other)(?::(\d{1,3}))?$/.exec(extra ?? '')
+  return { kind: (m?.[1] ?? 'other') as 'birthday' | 'anniversary' | 'other', years: m?.[2] ? Number(m[2]) : null }
+}
+
 /** A release's words (122's reminder wording): "comes out tomorrow", "in 2 weeks", "in about a month"; "is out today". */
 function releaseWords(today: string, day: string): string {
   const left = noticeDays(today, day)
@@ -155,6 +165,23 @@ export function noticeTitle(n: NoticeFacts, today: string): string {
       const left = n.due_on ? noticeDays(today, n.due_on) : 0
       const name = n.subject ?? 'A wish period'
       return left < 0 && n.due_on ? `${name} started on ${noticeDate(n.due_on)}` : `${name} starts today${n.extra ? ` — ${n.extra}` : ''}`
+    }
+    // 254: "Netflix renews in 3 days". The message leads and the thing follows where its name can be long: a phone cuts
+    // a line at its end.
+    case 'subscription_renews': {
+      const past = !!n.due_on && noticeDays(today, n.due_on) < 0
+      return `${n.subject ?? 'A subscription'} ${past ? 'renewed' : 'renews'} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
+    }
+    case 'return_ends': case 'warranty_ends': {
+      const past = !!n.due_on && noticeDays(today, n.due_on) < 0
+      const what = n.kind === 'return_ends' ? 'Return period' : n.extra === 'extra' ? 'Extra warranty' : 'Complaint right'
+      return `${what} ${past ? 'ended' : 'ends'} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}: ${n.subject ?? 'a thing no longer on the list'}`
+    }
+    // 254: "Ola Nordmann’s birthday in 7 days"; a name that says birthday itself stays as typed.
+    case 'important_date': {
+      const name = n.subject ?? 'An important date'
+      const what = n.subject && noticeYearly(n.extra).kind === 'birthday' && !/birthday/i.test(name) ? `${name}’s birthday` : name
+      return `${what} ${n.due_on ? noticeWhen(today, n.due_on) : 'soon'}`
     }
     // The day is the center's day heading (the row holds only the day: no text).
     case 'morning_summary': return 'Morning summary'
@@ -218,6 +245,14 @@ export function noticeDetail(n: NoticeFacts): string {
     // 226: the day the story tells; the row opens that day's Diary.
     case 'day_story_ready': return n.due_on ? noticeDate(n.due_on) : 'In the Diary'
     case 'connection_stopped': return watched(n.service)?.[2] ?? 'See its card in Settings → Subscriptions'
+    // 254: the day, and what renews, or how many years it is.
+    case 'subscription_renews': return [n.due_on ? noticeDate(n.due_on) : null, n.extra].filter(Boolean).join(' · ')
+    case 'return_ends': case 'warranty_ends': return n.due_on ? `Last day ${noticeDate(n.due_on)}` : ''
+    case 'important_date': {
+      const { kind, years } = noticeYearly(n.extra)
+      const word = years === null ? null : kind === 'birthday' ? `Turns ${years}` : `${years} year${years === 1 ? '' : 's'}`
+      return [word, n.due_on ? noticeDate(n.due_on) : null].filter(Boolean).join(' · ')
+    }
     // The title says it all (its name and count): no second line.
     case 'wish_period_start': return ''
     // The push's first line as it was sent (its delivery record); none before the record was kept.
@@ -264,13 +299,19 @@ export function noticeDetail(n: NoticeFacts): string {
 
 /** The app address a notice leads to (a hash route without the '#'). Fixed per kind: never read from a row. The only
  *  parts that come from the row are typed and checked again here: a day (YYYY-MM-DD: a dose's, a day story's), the
- *  weekly report's uuid, a repeating iPhone event's uuid and a watched connection's code (one of NOTICE_WATCHED's). */
+ *  weekly report's uuid, a repeating iPhone event's uuid, a deadline's or an important date's thing's uuid (254) and a
+ *  watched connection's code (one of NOTICE_WATCHED's). */
 export function noticeRoute(n: Pick<NoticeFacts, 'kind' | 'due_on' | 'link_id' | 'link_kind'> & { service?: NoticeService | null }): string {
   // A film or TV notice lands in the center on its own row, open (owner, 21.12.2026: "those should show more info when
   // clicked (takes me to notification center)"): its push adds notice=<id> (withNoticeId), the center opens that row.
   if (NOTICE_MEDIA_KINDS.has(n.kind)) return '/notifications'
+  const id = noticePushId(n.link_id)
   switch (n.kind) {
     case 'shop_bought_draft': return '/shop'
+    // 254: the page opens the thing's popup by its id, and takes the id out of the address (useNoticeThingLanding).
+    case 'subscription_renews': return `/settings?tab=subscriptions${id ? `&sub=${id}` : ''}`
+    case 'return_ends': case 'warranty_ends': return `/shop?view=owned${id ? `&item=${id}` : ''}`
+    case 'important_date': return `/dates${id ? `?date=${id}` : ''}`
     case 'supplement_due': return n.due_on && NOTICE_DAY.test(n.due_on) ? `/recipes?dose=due&day=${n.due_on}` : '/recipes'
     case 'weekly_report_ready': return n.link_id && NOTICE_UUID.test(n.link_id) ? `/home?report=${n.link_id.toLowerCase()}` : '/home'
     case 'weekly_report_failed': return '/developer?tab=ai&view=learn&learn=batches'
@@ -402,7 +443,7 @@ export { isNoticeUuid } from './noticeUuid'
 export type NoticeChannel = 'in_app' | NoticePush
 
 /** The type filter's groups (the center's "Type" list): a few the owner thinks in, each a fixed set of kinds. */
-export type NoticeGroup = 'accounts' | 'calendar' | 'ai' | 'media' | 'food' | 'shop' | 'wishes' | 'summaries'
+export type NoticeGroup = 'accounts' | 'calendar' | 'ai' | 'media' | 'food' | 'shop' | 'dates' | 'wishes' | 'summaries'
 
 export interface NoticeKindInfo {
   kind: NoticeKind
@@ -443,6 +484,10 @@ export const NOTICE_KINDS: readonly NoticeKindInfo[] = [
   { kind: 'ai_rolled_back', label: 'AI learning rolled back', hint: 'A learned change made more corrections, so the earlier setup came back by itself.', defaultChannel: 'push_now', group: 'ai', tone: 'warn' },
   { kind: 'supplement_due', label: 'Supplement not taken', hint: 'A dose not taken at its time (Food → supplements); taking or skipping it archives the notice.', defaultChannel: 'push_now', group: 'food', tone: 'warn', waits: true },
   { kind: 'shop_bought_draft', label: 'Bought through a plan', hint: 'A ticked Shop plan marked a thing bought: check the purchase (also in Shop → Needs a look).', defaultChannel: 'in_app', group: 'shop', tone: 'info' },
+  { kind: 'important_date', label: 'Important date', hint: 'A birthday, an anniversary: on the days you chose.', defaultChannel: 'push_now', group: 'dates', tone: 'highlight' },
+  { kind: 'subscription_renews', label: 'Subscription renews', hint: '3 days before; a yearly one also 14 days before.', defaultChannel: 'push_morning', group: 'dates', tone: 'warn' },
+  { kind: 'return_ends', label: 'Return period ends', hint: '3 days before the last day, and on the day.', defaultChannel: 'push_morning', group: 'dates', tone: 'warn' },
+  { kind: 'warranty_ends', label: 'Warranty ends', hint: '30 days before a complaint right or warranty ends.', defaultChannel: 'push_morning', group: 'dates', tone: 'warn' },
   { kind: 'release_reminder', label: 'Release reminder', hint: 'A film or show you asked to be reminded about: a month, a week, a day before, or on the day.', defaultChannel: 'push_now', group: 'media', tone: 'upcoming' },
   { kind: 'follow_new_title', label: 'New film from a follow', hint: 'A director, actor, studio or series you follow has a new film.', defaultChannel: 'push_weekly', group: 'media', tone: 'upcoming' },
   { kind: 'follow_trailer', label: 'New trailer from a follow', hint: 'A new trailer for a film from something you follow.', defaultChannel: 'in_app', group: 'media', tone: 'upcoming' },
@@ -465,13 +510,15 @@ export const NOTICE_GROUPS: readonly { group: NoticeGroup; label: string }[] = [
   { group: 'media', label: 'Films & TV' },
   { group: 'food', label: 'Supplements' },
   { group: 'shop', label: 'Shop' },
+  { group: 'dates', label: 'Dates' },
   { group: 'wishes', label: 'Wishes' },
   { group: 'summaries', label: 'Summaries' },
 ]
 export const kindsOfGroup = (g: NoticeGroup): NoticeKind[] => NOTICE_KINDS.filter(k => k.group === g).map(k => k.kind)
 export const isNoticeGroup = (g: unknown): g is NoticeGroup => typeof g === 'string' && NOTICE_GROUPS.some(x => x.group === g)
 
-/** The kinds about a Shop thing: Shop → Needs a look shows them, in the bell's list (owner, 27.11.2026). */
+/** The kinds about a Shop thing: Shop → Needs a look shows them, in the bell's list (owner, 27.11.2026). Not 254's two
+ *  deadlines: Needs a look has a row of its own for each of them (return_closing, complaint_ending). */
 export const SHOP_NOTICE_KINDS: readonly NoticeKind[] = ['shop_bought_draft']
 
 export const NOTICE_KIND_SET: ReadonlySet<string> = new Set(NOTICE_KINDS.map(k => k.kind))
