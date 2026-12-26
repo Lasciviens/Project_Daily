@@ -10,7 +10,7 @@ import { formatSetTargets } from '../progress-engine/format'
 import { slugForHevyGroup } from '../muscleMap'
 import { aggregateVolume, buildTplById, volumeRowsFromSets } from '../components/muscles/muscleVolumeModel'
 import { shiftDateStr } from '../../../shared/utils/dateUtils'
-import { isWorking, weightsFor } from './hevyTargets'
+import { isWorking } from './hevyTargets'
 import { routineLoadsText, type PlanRow, type RoutineExerciseInput } from './sessionPlan'
 import { VOLUME_TARGET } from './volumeBands'
 
@@ -111,10 +111,10 @@ export function shortSession({ exercises, rows, templates, setsOfMuscle, usual }
   const count = (pick: (x: typeof list[number]) => number) => list.reduce((n, x) => n + pick(x), 0)
   const keptSets = count(x => x.keep), plannedSets = count(x => x.working.length)
   const goes = list.filter(x => x.keep > 0)
-  // The engine's sets where they fit the routine's number of them (as in Send to Hevy).
+  // The engine's sets, one for one with the routine's; another number of them would be another plan's (as in Send to Hevy).
   const targetsOf = (x: typeof list[number]) => {
     const targets = x.row.decision?.nextTargets?.nextSession.setTargets
-    return targets && targets.length >= x.keep && weightsFor(targets, x.working.length) ? targets.slice(0, x.keep) : null
+    return targets?.length === x.working.length ? targets.slice(0, x.keep) : null
   }
   if (keptSets >= plannedSets || !goes.some(targetsOf)) return null
 

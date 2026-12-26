@@ -4503,11 +4503,14 @@ async function questionOf(held: readonly Held[]): Promise<string | null> {
   return [...digest.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** A run's result as the browser gets it: the numbers and the question's mark, not the ids. */
-/** What the last import left for the next one, in its words. A sync carries it on; a finished import has none. */
-const leftByImport = (result: unknown): string | undefined =>
-  (result as { importLeft?: string } | null | undefined)?.importLeft
+/** What the last import left for the next one, in its words. A sync carries it on; a finished import has none. An import
+ *  from before 26.12.2026 holds them as `stoppedEarly` alone. */
+function leftByImport(result: unknown): string | undefined {
+  const r = result as { importLeft?: string; stoppedEarly?: string } | null | undefined
+  return r?.importLeft ?? r?.stoppedEarly
+}
 
+/** A run's result as the browser gets it: the numbers and the question's mark, not the ids. */
 function forCard(result: unknown): unknown {
   const r = result as AnyRec | null
   if (!r || !Array.isArray(r.held)) return result

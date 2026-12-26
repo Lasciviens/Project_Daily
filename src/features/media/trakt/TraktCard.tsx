@@ -38,6 +38,8 @@ export function TraktCard() {
   const s = status.data
   const state: Status = status.isLoading || finish.isPending ? 'unknown' : s?.connected ? 'connected' : 'disconnected'
   const heldBack = s?.lastResult?.heldBack ?? 0
+  // What the import left has its own note above; an error that begins with it says the rest.
+  const said = s?.lastError ?? '', left = `${s?.importLeft} · `, failure = said.startsWith(left) ? said.slice(left.length) : said
   return (
     <>
       <ConnectionCard
@@ -66,7 +68,7 @@ export function TraktCard() {
           </div>
         )}
         {s?.connected && s.lastError && !s.importStopped && (
-          <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(s.lastError)} />
+          <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(failure)} />
         )}
         {s?.connected && heldBack > 0 && (
           <Suspense fallback={null}>

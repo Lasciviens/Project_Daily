@@ -1532,6 +1532,9 @@ async function traktStopped() {
     const f = imported(r => (well ? undefined : short(r))), status = async () => (await f.call({ action: 'status' })).json
     await f.call({ action: 'import' })
     well = true
+    // As an import from before 26.12.2026 left it: the words under their old name alone.
+    delete f.tables.trakt_sync_state[0].last_result.importLeft
+    check('…also one stored under the old name', /import again/.test((await status()).importLeft ?? ''))
     await f.call({ action: 'sync' }); await f.call({ action: 'sync' })
     let s = await status()
     check('…two syncs that go well later it still says what to import again, and nothing is called a failure', s.lastError === null && s.importStopped === false && /import again/.test(s.importLeft ?? ''), s)
