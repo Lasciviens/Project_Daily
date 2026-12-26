@@ -4,7 +4,7 @@ import { ModalShell, entityModal, useDirty, useFormProblem, useGuardedClose } fr
 import { findTwinOn } from '../api/trainingPlanApi'
 import { planTwinMessage } from '../plan/planTwins'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { Button, FormFooter, cx } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { FieldLabel } from '../../../shared/components/plan-modal/fields'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
@@ -106,7 +106,7 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
   const dirty = useDirty([chip, details]) && !busy
   const close = useGuardedClose(dirty, onClose)
   const moveInstead = useGuardedClose(dirty, () => { onClose(); actions.openMove(plan) })
-  const problem = useFormProblem(valid ? null : 'A reason is required — pick one above or write at least 3 characters.')
+  const problem = useFormProblem(valid ? null : 'Pick one, or write at least 3 characters')
 
   const submit = async () => {
     if (busy || !problem.check()) return
@@ -136,6 +136,8 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
       <div className="flex flex-col gap-4">
         <div>
           <p className="field-label" id="skip-reason-label">Why are you skipping it?</p>
+          {/* Three buttons leave the footer no room for words on a phone: what is missing stands here. */}
+          {problem.shown && <p role="alert" className="mb-2 text-meta font-medium text-danger">{problem.shown}</p>}
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="skip-reason-label">
             {SKIP_REASON_CHIPS.map(c => (
               <button key={c} type="button" aria-pressed={chip === c} className={`${CHIP} ${chip === c ? CHIP_ON : CHIP_OFF}`} onClick={() => setChip(prev => (prev === c ? null : c))}>
@@ -156,12 +158,13 @@ export function TrainingPlanSkipModal({ request, onClose }: EntityModalProps<'tr
             className="input w-full py-2"
           />
         </label>
-        {/* Three buttons leave the footer no room for words on a phone: what is missing turns red here. */}
-        <p role={problem.shown ? 'alert' : undefined} className={cx('text-meta', problem.shown ? 'font-medium text-danger' : 'text-fg-muted')}>
-          {!valid
-            ? 'A reason is required — pick one above or write at least 3 characters.'
-            : 'The session shows as skipped, with your reason, and its task is cancelled. Undo brings it back.'}
-        </p>
+        {!problem.shown && (
+          <p className="text-meta text-fg-muted">
+            {!valid
+              ? 'A reason is required — pick one above or write at least 3 characters.'
+              : 'The session shows as skipped, with your reason, and its task is cancelled. Undo brings it back.'}
+          </p>
+        )}
       </div>
     </ModalShell>
   )
