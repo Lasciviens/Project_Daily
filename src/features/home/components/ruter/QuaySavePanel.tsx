@@ -3,7 +3,7 @@ import { Briefcase, Home } from 'lucide-react'
 import { quayLabel, type QuayDirectionHint } from '../../api/ruterApi'
 import { useStopDirections } from '../../hooks/useTransitQueries'
 import { useFormProblem } from '../../../../shared/modals'
-import { ownEnter } from '../../../items/ownEnter'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 import { Button, FormFooter, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 
 // ─────────────────────────────────────────────────────────────────────────────

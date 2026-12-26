@@ -4,7 +4,7 @@ import { useFormProblem } from '../../../shared/modals'
 import { Button, Truncate } from '../../../shared/ui'
 import { sanitizeDecimal } from './foodLogUtils'
 import { parseQuickAdd } from '../foodSearch'
-import { ownEnter, useTellTyped } from '../../items/ownEnter'
+import { ownEnter, useTellTyped } from '../../../shared/modals/ownEnter'
 
 export interface QuickAddValues {
   title:     string

@@ -3,7 +3,7 @@ import { AddLine } from '../../../shared/components/AddLine'
 import { Sheet } from '../../../shared/components/Sheet'
 import { confirmDelete } from '../../../shared/modals'
 import { DeleteButton, Skeleton, TonePill, Truncate } from '../../../shared/ui'
-import { ownEnter } from '../../items/ownEnter'
+import { ownEnter } from '../../../shared/modals/ownEnter'
 import {
   useGoogleTaskLists, useCreateGoogleTaskList, useRenameGoogleTaskList, useDeleteGoogleTaskList,
   type GoogleTaskListRow,

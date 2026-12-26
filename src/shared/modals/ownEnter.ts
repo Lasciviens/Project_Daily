@@ -1,5 +1,5 @@
 import { useEffect, type KeyboardEvent } from 'react'
-import { isSubmitKey, pressedIn } from '../../shared/modals/submitKey'
+import { isSubmitKey, pressedIn } from './submitKey'
 
 /**
  * A small add form inside a popup or a card (THEME §8): Enter and Ctrl/Cmd+Enter save IT, never the popup around it, and

@@ -9,7 +9,7 @@ import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTra
 import { Button, IconButton, RefreshButton, RowList, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { useFormProblem } from '../../../../shared/modals'
-import { ownEnter } from '../../../items/ownEnter'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
 import { VehicleSlot } from './VehicleSlot'

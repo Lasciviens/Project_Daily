@@ -8,7 +8,7 @@ import { litres } from '../../foodGlance'
 import { num } from '../../../../shared/utils/number'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { DoneMark } from '../../../../shared/ui/DoneMark'
-import { ownEnter } from '../../../items/ownEnter'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
 // taps + undo-last. Logs to water_log_entries (own table, never in the calorie

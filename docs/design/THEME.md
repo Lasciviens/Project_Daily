@@ -1197,9 +1197,11 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **Closing with something typed asks** "Discard your changes?" (Keep editing / Discard): ×, Cancel, outside, Escape, Back and
   the swipe down, through `useDirty` + `useGuardedClose`. Nothing typed: it just closes.
 - **Enter** in a one-line field saves, **Ctrl/Cmd+Enter** saves from anywhere: `ModalShell onSubmit`. A field whose Enter does
-  something of its own (it adds a line) stands in a `data-own-enter` box; there Escape closes the field, not the popup.
+  something of its own (it adds a line) stands in a `data-own-enter` box; there Escape closes the field, not the popup
+  (`ownEnter`, shared/modals).
 - **Save is never grey without a word.** It stays on; tapped too early, the footer says what is missing (`useFormProblem`,
-  `FormFooter problem`), the field is marked `aria-invalid` and takes the focus.
+  `FormFooter problem`), the field is marked `aria-invalid` (a red edge) and takes the focus. A link
+  that isn't one: `linkIsBad` (shared/utils/linkProblem), only once it was changed.
 - **A new thing** opens with the cursor in its first field; an existing one opens without.
 - **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
 
@@ -1325,7 +1327,7 @@ More on results (13.10.2026, owner: "after what the user does, a message by its 
   "Saved", a sheet's `withProgress`, an Undo toast) or that is not a user action (autosave while
   typing, a drag whose list shows the order, a lookup whose results are the answer). A hook used both
   alone and as a step of a bigger save takes `{ report: false }` (`useCreateTask`, `useUpdateTask`,
-  `useUpdateTimeBlock`, `useUpdateProject`, `useUpdatePhase`, `useUpdateBlock`, `useCreateShopLink`).
+  `useMoveSlot`, `useUpdateProject`, `useUpdatePhase`, `useUpdateBlock`, `useCreateShopLink`).
 - The message comes from the write's own answer and its input — never a second read. `refresh: 'wait'`
   only for a flow that reads the refreshed cache right after.
 - Rollbacks use `snapshotCache` / `restoreCache` (`cachePatch.ts`); task writes apply the database's

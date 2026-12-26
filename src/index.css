@@ -419,6 +419,9 @@
     @apply outline-none border-accent-500;
     box-shadow: 0 0 0 3px rgb(var(--accent-500) / 0.18);
   }
+  /* What is missing (useFormProblem): the field says it too, until it is filled. */
+  .input[aria-invalid='true'], .select[aria-invalid='true'] { border-color: rgb(var(--danger)); }
+  .input[aria-invalid='true']:focus, .select[aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgb(var(--danger) / 0.2); }
   textarea.input { @apply py-2 leading-relaxed; }
   .select { @apply font-medium pr-8; }
   .input, .select, .input-ground { background-color: rgb(var(--ink-500) / 0.1); }

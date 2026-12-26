@@ -118,7 +118,9 @@ export function DateInput({ value, onChange, className, placeholder, min, max, '
     else if (isSeparator(e.key)) next = typeSeparator(s, start, end)
     else if (e.key === 'Backspace') next = backspace(s, start, end)
     else if (e.key === 'Delete') next = deleteForward(s, start, end)
-    else if (e.key === 'Enter') { finish(); return }
+    // The first Enter writes the date out ("3.1" → "03.01.2027"), the next one saves the form: a save in the same press would
+    // still see the old date.
+    else if (e.key === 'Enter') { if (completeSlots(s) !== s) e.preventDefault(); finish(); return }
     else {
       if (e.key.length === 1) e.preventDefault()
       return

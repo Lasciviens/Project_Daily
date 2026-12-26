@@ -17,7 +17,7 @@ import { FoodSearchField } from './FoodSearchField'
 import { NewFoodForm, type NewFoodSeed } from './NewFoodForm'
 import { PortionWordSelect } from './PortionWordSelect'
 import { QuickAddCustom, type QuickAddValues } from './QuickAddCustom'
-import { ownEnter } from '../../items/ownEnter'
+import { ownEnter } from '../../../shared/modals/ownEnter'
 import { parseQuickAdd, rankMatches, sortForSlot } from '../foodSearch'
 import {
   basketTotals, basketToRecipeInput, isCustomItem, isRecipeItem, itemAmount, itemMacros, itemMissingAmount, itemTitle,

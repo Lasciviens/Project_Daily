@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Button, RowList } from '../../../shared/ui'
 import { useFormProblem } from '../../../shared/modals'
-import { LINK_PROBLEM, linkIsBad } from '../../items/linkField'
-import { ownEnter } from '../../items/ownEnter'
+import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
+import { ownEnter } from '../../../shared/modals/ownEnter'
 import { usePinnedLinks, useCreatePinnedLink, useDeletePinnedLink } from '../hooks/useWork'
 
 const MAX_LINKS = 10

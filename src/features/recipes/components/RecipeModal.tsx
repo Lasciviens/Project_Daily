@@ -20,8 +20,8 @@ import { wholePortions } from '../foodBasket'
 import { RecipeModalFoodLink } from './RecipeModalFoodLink'
 import type { RecipeDraft } from './RecipeBuilder'
 import { Select } from '../../../shared/components/Select'
-import { ownEnter, useTellTyped } from '../../items/ownEnter'
-import { LINK_PROBLEM, linkIsBad } from '../../items/linkField'
+import { ownEnter, useTellTyped } from '../../../shared/modals/ownEnter'
+import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
 
 interface Props {
   /** Controlled callers pass it; the `recipe` entity modal omits it (always open). */
