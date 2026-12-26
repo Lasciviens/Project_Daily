@@ -1,6 +1,6 @@
 import { confirmDelete } from '../../../shared/modals'
 import { Inbox } from 'lucide-react'
-import { Card, CardHeader, EmptyLine, RowList, SkeletonText, TakeOffButton, TonePill, Truncate } from '../../../shared/ui'
+import { Card, CardHeader, EmptyLine, RowList, TakeOffButton, TonePill, Truncate } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { displayTitle } from '../opdsFeed'
 import { useCancelDelivery, useDeleteDeliveryRow } from '../hooks/useBooks'
@@ -14,9 +14,9 @@ export function DeliveryList({ rows, loading }: { rows: BookDelivery[]; loading:
   return (
     <Card padded={false}>
       <div className="px-4 pt-4"><CardHeader title="Inbox" icon={<Inbox />} subtitle="Kept until the Kobo has it, then 24 hours" /></div>
-      {/* As tall as the empty inbox, the usual answer: a taller one moves the setup card. */}
-      {loading ? <div aria-hidden className="px-4 pb-4 pt-1"><SkeletonText lines={2} /></div> : rows.length === 0 ? (
-        <EmptyLine className="px-4 pb-4">Nothing sent yet. Books you send appear here until the Kobo has them.</EmptyLine>
+      {/* While it loads, the empty inbox's own line in grey: the usual answer, so the card under it doesn't move. */}
+      {loading || rows.length === 0 ? (
+        <EmptyLine className="px-4 pb-4"><span aria-hidden={loading || undefined} className={loading ? 'skeleton text-transparent' : undefined}>Nothing sent yet. Books you send appear here until the Kobo has them.</span></EmptyLine>
       ) : (
         <RowList as="ul" className="divide-y divide-line">
           {rows.map(d => {
