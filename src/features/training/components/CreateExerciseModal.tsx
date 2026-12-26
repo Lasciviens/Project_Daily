@@ -55,7 +55,7 @@ function CreateExerciseForm({ onClose }: { onClose: () => void }) {
         <div>
           <label htmlFor="new-exercise-title" className="field-label">Name</label>
           <input id="new-exercise-title" type="text" value={form.title} maxLength={HEVY_TITLE_MAX}
-            autoFocus aria-invalid={!!problem.shown && !form.title.trim()}
+            autoFocus data-autofocus aria-invalid={!!problem.shown && !form.title.trim()}
             onChange={e => set({ title: e.target.value })} placeholder="e.g. Cable Y Raise" className="input w-full" />
         </div>
         <div className="grid grid-cols-2 gap-3">

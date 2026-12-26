@@ -11,6 +11,7 @@ import {
   fetchShopItems, createShopItem, updateShopItem, deleteShopItems, restoreShopItems,
   type ShopQuickRow, type ShopSnapshot,
 } from '../api/shopApi'
+import { applyShopPatch } from '../keptShopWrites'
 import type { CreateShopCategoryInput, CreateShopItemInput, ShopItem, UpdateShopItemInput } from '../types'
 
 /**
@@ -138,14 +139,6 @@ export const useScanAdd = () => useQuickAddWithUndo('shop_scan_add')
 /** `row`: the row as it was before an earlier write, for an Undo that brings it back onto Daily's list. */
 type UpdateVars = { id: string; patch: UpdateShopItemInput; quiet?: boolean; row?: ShopQuickRow }
 
-/** The before-trigger's day rules, mirrored so a row lands in the right place before the server answers. */
-function applyPatch(r: ShopItem, patch: UpdateShopItemInput, now: string): ShopItem {
-  const next = { ...r, ...patch } as ShopItem
-  if (patch.status === 'bought' && r.status !== 'bought') next.bought_at = patch.bought_at ?? now
-  else if (patch.status && patch.status !== 'bought') { next.bought_at = null; next.disposal = null }
-  return next
-}
-
 /** Rows with a write on their way, each as the database has it in every cached list; and the write its next one waits for. */
 interface Writing { n: number; stored: readonly (readonly [QueryKey, ShopItem | undefined])[]; last: Promise<unknown> }
 const writing = new Map<string, Writing>()
@@ -166,10 +159,9 @@ const UPDATE = 'update_shop_item'
  * taken back), and the last one decides what the row shows; rows ticked one
  * after another don't wait, and are read again once the last is stored. A
  * status flip toasts unless `quiet` (ticking off groceries one by one would
- * bury the screen in toasts); field edits never do. `reopened`: the lists have
- * the row open again — taken back, or its write failed (useShopTick).
+ * bury the screen in toasts); field edits never do.
  */
-export function useUpdateShopItem(reopened?: () => void) {
+export function useUpdateShopItem() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action:      UPDATE,
@@ -194,8 +186,7 @@ export function useUpdateShopItem(reopened?: () => void) {
       // Daily's narrow read holds only rows to buy: a row an earlier write bought (and its refresh took out) comes back with it.
       if (row) qc.setQueryData<ShopQuickRow[]>(qk.shop.quick(), rows => (rows && !rows.some(r => r.id === id) ? [...rows, row] : rows))
       const now = new Date().toISOString()
-      mapRowsInCache<ShopItem>(qc, qk.shop.items(), new Set([id]), r => applyPatch(r, patch, now))
-      if (patch.status === 'wishlist') reopened?.()
+      mapRowsInCache<ShopItem>(qc, qk.shop.items(), new Set([id]), r => applyShopPatch(r, patch, now))
       return w
     },
     mutationFn:  ({ id, patch }: UpdateVars) => {
@@ -208,7 +199,6 @@ export function useUpdateShopItem(reopened?: () => void) {
     onError: (_e, { id }, w) => {
       if (!w || w.n > 1) return
       putBack(qc, id, w.stored)
-      reopened?.()
     },
     onSettled: (_d, _e, { id }, w) => { if (w && --w.n === 0) writing.delete(id) },
     invalidates: () => (qc.isMutating({ mutationKey: [UPDATE] }) > 1 ? [] : [qk.shop.items()]),
@@ -227,7 +217,7 @@ export function useBuyNow(onDetails?: (id: string) => void, { thenDetails = fals
   return (item: ShopQuickRow) => buyNow(update, item, onDetails, thenDetails)
 }
 
-export function buyNow(update: ReturnType<typeof useUpdateShopItem>, item: ShopQuickRow, onDetails?: (id: string) => void, thenDetails = false) {
+function buyNow(update: ReturnType<typeof useUpdateShopItem>, item: ShopQuickRow, onDetails?: (id: string) => void, thenDetails = false) {
   const open = onDetails && thenDetails ? { onSuccess: () => onDetails(item.id) } : undefined
   void update.mutateAsync({ id: item.id, patch: { status: 'bought' }, quiet: true }, open).then(() => {
     if (writing.has(item.id)) return

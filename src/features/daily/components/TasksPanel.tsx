@@ -7,11 +7,13 @@ import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { inOldPlace, taskGroups } from '../../todo/taskRules'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { CheckCircle2 } from 'lucide-react'
-import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
+import { Rolling, Card, EmptyState, PageBoard, RowList, Skeleton, ToneDot, cx, type Tone } from '../../../shared/ui'
 import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
 import { useSpanLastDays } from '../hooks/useSchedule'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { PHONE_LIST } from '../../todo/phoneRow'
 
 // Aggregated "all my tasks" view for the Daily page (dev request "Tasks":
 // tasklarımı göremiyorum artık — geçmiş/açık/ilerideki tasklarımı güzel bir UI
@@ -41,15 +43,16 @@ const EMPTY_TEXT: Record<TaskSection, string> = {
 }
 
 function Section({ title, tasks, tone }: { title: string; tasks: Task[]; tone: Tone }) {
+  const phone = useBreakpoint() === 'phone'
   if (tasks.length === 0) return null
   return (
     <section className="border-t border-line pt-3 first:border-t-0 first:pt-0">
-      <h3 className="mb-1.5 flex items-center gap-2 px-1">
+      <h3 className={cx('flex items-center gap-2', phone ? 'mb-0.5' : 'mb-1.5 px-1')}>
         <ToneDot tone={tone} />
         <span className="section-label">{title}</span>
         <span className="count-badge"><Rolling>{tasks.length}</Rolling></span>
       </h3>
-      <RowList className="flex flex-col gap-1">
+      <RowList className={phone ? cx('flex flex-col', PHONE_LIST) : 'flex flex-col gap-1'}>
         {tasks.map(t => <ToDoItem key={t.id} task={t} />)}
       </RowList>
     </section>

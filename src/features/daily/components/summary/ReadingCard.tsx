@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, Flame, Timer } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
@@ -22,7 +22,7 @@ export function ReadingCard({ date }: { date: string }) {
   const events = useReadingEvents(RECENT_READING_DAYS)
   const { data: settings } = useReadingSettings()
   const { data: sync } = useKoboFeedState()
-  const { data: books = [] } = useLibrary()
+  const { data: books = [], isLoading: booksLoading } = useLibrary()
   const modal = useEntityModal()
   const goal = settings?.daily_minutes_goal ?? 20
   const perDay = secondsByDay(events.data ?? [])
@@ -43,8 +43,10 @@ export function ReadingCard({ date }: { date: string }) {
   }, [books, events.data, current, date])
 
   return (
-    <Cell>
-      <CellHeader icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>} />
+    <Cell icon={<BookOpen />} title="Reading" action={<HeadingLink to="/books?tab=stats">Books</HeadingLink>}
+      line={events.isLoading || booksLoading ? <LineLoading /> : !events.data ? LINE_FAILED : books.length === 0 && events.data.length === 0 ? 'No books yet' : <>
+        {unknown ? 'Not synced yet' : <><Fig>{formatDurationMinutes(minutes)}</Fig> of {formatDurationMinutes(goal)}</>} · <Fig>{streak.current}</Fig> {streak.current === 1 ? 'day' : 'days'} in a row
+      </>}>
       {books.length === 0 && !events.data?.length ? (
         <Link to="/books" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           No books synced yet — set up the Kobo

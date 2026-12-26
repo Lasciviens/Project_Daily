@@ -41,7 +41,7 @@ function CreateRoutineFolderForm({ onClose }: { onClose: () => void }) {
       }
     >
       <label htmlFor="new-folder-title" className="field-label">Folder name</label>
-      <input id="new-folder-title" type="text" value={title} maxLength={HEVY_TITLE_MAX} autoFocus aria-invalid={!!problem.shown}
+      <input id="new-folder-title" type="text" value={title} maxLength={HEVY_TITLE_MAX} autoFocus data-autofocus aria-invalid={!!problem.shown}
         onChange={e => setTitle(e.target.value)} placeholder="e.g. Push Pull Legs" className="input w-full" />
     </ModalShell>
   )

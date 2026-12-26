@@ -354,7 +354,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
         )}
 
         <div className="flex items-center gap-2">
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Recipe title" aria-label="Recipe title" autoFocus={!editMode}
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Recipe title" aria-label="Recipe title" autoFocus={!editMode} data-autofocus={!editMode || undefined}
             aria-invalid={!!problem.shown && !title.trim()} className="input flex-1" />
           <Select value={category} onChange={e => setCategory(e.target.value as typeof category)} aria-label="Category"
             className="select w-auto shrink-0 capitalize">

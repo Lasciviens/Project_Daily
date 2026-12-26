@@ -1,6 +1,6 @@
 import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Cell, CellHeader } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { RowList, Struck, Tick, Truncate, cx } from '../../../../shared/ui'
 import { useTickHold } from '../../../../shared/hooks/useTickHold'
@@ -29,8 +29,8 @@ export function ShopCard({ date }: { date: string }) {
   const scope = isPending ? 'loading' : date
 
   return (
-    <Cell>
-      <CellHeader icon={<ShoppingCart />} title="Shopping" action={<HeadingLink to="/shop?view=quick">Quick list</HeadingLink>} />
+    <Cell icon={<ShoppingCart />} title="Shopping" action={<HeadingLink to="/shop?view=quick">Quick list</HeadingLink>}
+      line={quick ? (quick.length > 0 ? <><Fig>{quick.length}</Fig> to pick up</> : 'Nothing to pick up') : isPending ? <LineLoading /> : LINE_FAILED}>
 
       <RowList scope={scope}>
         <RowList as="ul" key="rows" scope={scope} className="flex flex-col">

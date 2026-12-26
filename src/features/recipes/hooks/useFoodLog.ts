@@ -6,7 +6,7 @@ import { removeRowsFromCache } from '../../../shared/query/cachePatch'
 import { rowsOf } from '../../../shared/utils/deletedRows'
 import { dropFromDays } from '../../daily/dayCache'
 import {
-  fetchFoodLog, addFoodLogEntries, fetchRecentFoods, fetchFoodLogRange,
+  fetchFoodLog, fetchRecentFoods, fetchFoodLogRange,
   fetchFoodLogEntry, saveFoodEntry, undoFoodEntrySave,
   type EntrySave, type EntryUndo, type LoggedFood,
 } from '../api/foodLogApi'
@@ -75,26 +75,6 @@ export function useRemoveFoodLogEntries() {
       const ids = new Set(rowsOf<{ id: string }>(snapshot, 'food_log_entries').map(r => r.id))
       dropFromDays(qc, ids)
       removeRowsFromCache(qc, qk.mealPlan.all, ids)
-    },
-  })
-}
-
-/**
- * THE diary log, from every screen (the logger, a recipe, Library's +, Fits,
- * Log usual): it says so with Undo — "Logged Køfte · 3 pieces to dinner · Undo"
- * (the logger stays open after a one-tap log, so the Undo is the way back).
- * Undo removes those rows without asking; that toast can put them back.
- */
-export function useLogWithUndo() {
-  const remove = useRemoveFoodLogEntries()
-  return useMutationWithFeedback({
-    action:      'log_food',
-    silent:      'its own toast with Undo reports the result',
-    mutationFn:  ({ entries }: { entries: FoodLogEntryInput[]; what: string }) => addFoodLogEntries(entries),
-    invalidates: ['nutrition'],
-    onSuccess:   (ids, { entries, what }) => {
-      const slot = SLOT_OPTIONS.find(o => o.id === entries[0]?.meal_slot)?.label.toLowerCase() ?? 'the diary'
-      toast.undo(`Logged ${what} to ${slot}`, () => { void remove.run(ids, { ask: false, title: `Remove “${what}”?`, done: `${what} removed` }) })
     },
   })
 }

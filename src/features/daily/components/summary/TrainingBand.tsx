@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { CalendarDays, Dumbbell, Flame, Plus, Target, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
@@ -114,9 +114,16 @@ export function TrainingBand({ date }: { date: string }) {
   const plannedFor = useMemo(() => (session ? plansClosedBy(session.workout.id, plans.data, date).map(plannedOnNote) : []), [session, plans.data, date])
   const more = dayView.today.sessions.length + dayView.today.openPlans.length - 1
 
+  // The phone's line: the day's session, then its week's count (the strip's own).
+  const time = open && planStartHHMM(open.plan)
+  const line = loading || plans.isLoading || weekView.isLoading ? <LineLoading />
+    : (workouts.isError && !workouts.data) || plans.isError || weekView.isError ? LINE_FAILED : <>
+      <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session ? ' done' : time ? ` ${time}` : ''}
+      {' · '}<Fig>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</Fig>{planned > 0 ? '' : week.sessions === 1 ? ' session' : ' sessions'}{monday === mondayOf(today) ? ' this week' : ' that week'}
+    </>
+
   return (
-    <Cell>
-      <CellHeader icon={<Dumbbell />} title="Training" action={<HeadingLink to="/training">Training</HeadingLink>} />
+    <Cell icon={<Dumbbell />} title="Training" action={<HeadingLink to="/training">Training</HeadingLink>} line={line}>
       {(workouts.isError || plans.isError) && <p className="text-meta text-fg-muted">Couldn't load all of your training — some numbers below may be missing.</p>}
       <div className="@container">
         <div className="grid grid-cols-2 gap-2 @[34rem]:grid-cols-3 @[62rem]:grid-cols-6">

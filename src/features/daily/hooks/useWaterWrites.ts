@@ -1,64 +1,87 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
+import { sendWaiting, takeTapBack, useKeptWrite } from '../../../shared/outbox'
 import { qk } from '../../../shared/query'
-import { addWaterMl, undoLastWaterMl } from '../api/waterApi'
+import { dueNow } from '../../../shared/query/instantWrites'
+import { removeWaterMl, undoLastWaterMl } from '../api/waterApi'
+import { keptWater, patchWaterDay } from './keptWater'
 import { amountsOf, type WaterAmount } from './useWater'
 
-const patchDay = (qc: QueryClient, date: string, fn: (day: WaterAmount[]) => WaterAmount[]) =>
-  qc.setQueryData<WaterAmount[]>(qk.water.day(date), day => (day === undefined ? day : fn(amountsOf(day))))
+// Each write puts in and takes out only its own amount, so taps in a row all count and one that fails never stays. The day
+// is read again once none of them is on its way: a read from before a write would take its tap off the screen.
+const ROOT = qk.water.all
 
-// Each write puts in and takes out only its own amount, so taps in a row all count and one that fails never stays.
-const WATER_WRITE = [...qk.water.all, 'write']
-/** Read again once none of them is on its way: a read from before a write would take its tap off the screen. */
-const whenLast = (qc: QueryClient) => () => (qc.isMutating({ mutationKey: WATER_WRITE }) > 1 ? [] : [qk.water.all])
-
-let taps = Date.now()
-const adding = new Set<Promise<void>>()
-
-export function useAddWater(date: string) {
-  const qc = useQueryClient()
-  return useMutationWithFeedback<void, number, number>({
-    action:      'add_water',
-    mutationKey: WATER_WRITE,
-    onMutate:    async ml => {
-      const tap = ++taps
-      await qc.cancelQueries({ queryKey: qk.water.all })
-      patchDay(qc, date, day => [...day, { ml, tap }])
-      return tap
-    },
-    mutationFn:  ml => {
-      const write = addWaterMl(date, ml)
-      adding.add(write)
-      return write.finally(() => adding.delete(write))
-    },
-    successMessage: (_r, ml) => `Added ${ml} ml`,
-    onSuccess:   (_r, ml, tap) => { patchDay(qc, date, day => day.map(a => (a.tap === tap ? { ml } : a))) },
-    onError:     (_e, _ml, tap) => { patchDay(qc, date, day => day.filter(a => a.tap !== tap)) },
-    invalidates: whenLast(qc),
-  })
+/** Adds, and undos of an add, on their way: an Undo waits for them. */
+const adding = new Set<Promise<unknown>>(), undoing = new Set<Promise<unknown>>()
+function follow(set: Set<Promise<unknown>>, write: Promise<unknown>): void {
+  set.add(write)
+  void write.catch(() => undefined).finally(() => set.delete(write))
 }
 
-/** Takes the last amount back. The database picks which one that is: another device's newer one is what its toast then says. */
+/** Adds an amount to the day. Never lost (shared/outbox): without a connection it waits on this device, with its own time. */
+export function useAddWater(date: string) {
+  const add = useKeptWrite(keptWater, {
+    root: ROOT,
+    success: (_id, { ml }) => `Added ${ml} ml`,
+    waiting: ({ ml }) => `Added ${ml} ml`,
+  })
+  return { mutate: (ml: number, o?: Parameters<typeof add.mutate>[1]) => follow(adding, add.mutateAsync({ date, ml }, o)) }
+}
+
+/** Takes the last amount back: one that never left this device here, a stored one in the database — which picks the last
+ *  one itself: another device's newer one is what its toast then says. */
 export function useUndoWater(date: string) {
   const qc = useQueryClient()
-  return useMutationWithFeedback<number | null, void, number | undefined>({
-    action:      'undo_water',
-    mutationKey: WATER_WRITE,
+  const same = {
+    action: 'undo_water',
+    meta: { instant: ROOT[0] },
+    successMessage: (ml: number | null) => (ml ? `Took back ${ml} ml` : 'Nothing to take back'),
+    invalidates: () => dueNow(qc, ROOT, [ROOT]),
+  }
+  const out = (id: string) => patchWaterDay(qc, date, day => (day.some(a => a.id === id) ? day.filter(a => a.id !== id) : day))
+
+  const stored = useMutationWithFeedback<number | null, { id?: string }, WaterAmount | undefined>({
+    ...same,
     // One after another: two at once would both take back the same amount.
-    scope:       { id: 'undo_water' },
-    onMutate:    async () => {
-      await qc.cancelQueries({ queryKey: qk.water.all })
+    scope: { id: 'undo_water' },
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ROOT })
       let last: WaterAmount | undefined
-      patchDay(qc, date, day => { last = day.at(-1); return day.slice(0, -1) })
-      return last?.ml
+      patchWaterDay(qc, date, day => { last = day.at(-1); return day.slice(0, -1) })
+      return last
     },
-    mutationFn:  async () => {
-      // An add still on its way is the one to take back: wait for it, and when it failed there is nothing to undo.
-      const sent = await Promise.allSettled([...adding])
-      return sent.at(-1)?.status === 'rejected' ? null : undoLastWaterMl(date)
+    mutationFn: async ({ id }) => {
+      await Promise.allSettled([...adding, ...undoing])
+      return id ? removeWaterMl(id) : undoLastWaterMl(date)
     },
-    successMessage: ml => (ml ? `Took back ${ml} ml` : 'Nothing to take back'),
-    onError:     (_e, _v, ml) => { if (ml) patchDay(qc, date, day => [...day, { ml }]) },
-    invalidates: whenLast(qc),
+    onError: (_e, _v, last) => { if (last) patchWaterDay(qc, date, day => [...day, last]) },
   })
+
+  const unstored = useMutationWithFeedback<number | null, { id: string; ml: number }>({
+    ...same,
+    networkMode: 'always',
+    onMutate: async ({ id }) => {
+      await qc.cancelQueries({ queryKey: ROOT })
+      out(id)
+    },
+    mutationFn: async ({ id, ml }) => {
+      const unsend = () => removeWaterMl(id)
+      if (await takeTapBack(id, unsend)) return ml
+      // On its way: once it is through, it is stored, or it waits here after all.
+      await Promise.allSettled([...adding])
+      await sendWaiting()
+      return await takeTapBack(id, unsend) ? ml : removeWaterMl(id)
+    },
+    onSuccess: (_ml, { id }) => out(id),
+    onError: (_e, a) => patchWaterDay(qc, date, day => (day.some(x => x.id === a.id) ? day : [...day, a])),
+  })
+
+  return {
+    mutate: () => {
+      const last = amountsOf(qc.getQueryData(qk.water.day(date))).at(-1)
+      if (last?.tap && last.id) follow(undoing, unstored.mutateAsync({ id: last.id, ml: last.ml }))
+      // Tapped without a connection it names its amount: once it is sent, the day's last can be one added since.
+      else stored.mutate(onlineManager.isOnline() ? {} : { id: last?.id })
+    },
+  }
 }

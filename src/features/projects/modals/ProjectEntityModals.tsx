@@ -61,7 +61,7 @@ function NewProjectSheet({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-4">
         <div>
           <label htmlFor="np-name" className="field-label">Name</label>
-          <input id="np-name" autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={120}
+          <input id="np-name" autoFocus data-autofocus value={name} onChange={e => setName(e.target.value)} maxLength={120}
             placeholder="Kitchen scale, Bathroom, A course…" aria-invalid={!!problem.shown} className="input max-w-md" />
         </div>
         <div>
@@ -280,7 +280,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
       <div className="flex flex-col gap-3">
         <div>
           <label htmlFor="ph-name" className="field-label">Name</label>
-          <input id="ph-name" autoFocus={!phase} value={name} onChange={e => setName(e.target.value)} maxLength={120}
+          <input id="ph-name" autoFocus={!phase} data-autofocus={!phase || undefined} value={name} onChange={e => setName(e.target.value)} maxLength={120}
             placeholder="Weighing on the bench" aria-invalid={!!problem.shown} className="input" />
         </div>
         <div>

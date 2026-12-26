@@ -9,21 +9,22 @@ import { toast, useCalendarStore } from '../../app/store'
 import { useMutationWithFeedback } from '../../shared/hooks/useMutationWithFeedback'
 import { confirmDelete } from '../../shared/modals/deleteFlow'
 import { invalidate, qk, STALE } from '../../shared/query'
+import { useKeptWrite } from '../../shared/outbox'
 import { formatDate } from '../../shared/utils/dateFormat'
 import { todayStr } from '../../shared/utils/dateUtils'
 import { logError } from '../../shared/utils/logError'
 import { ensureValidCalendarToken } from '../calendar/api/calendarTokenSync'
 import { settleItemGoogle } from '../calendar/api/itemCalendar'
 import { drainICloudSoon } from '../calendar/areas/appleAreas'
+import { keptRepeatDay, sendRepeatDay } from './keptRepeatDay'
 import { linkedTimeBlockQuery, useDeleteScheduleBlock, useDeleteTimeBlock } from '../daily/hooks/useSchedule'
 import { googleTaskListsApi } from '../todo/api/googleTasksSync'
 import { fetchTaskById } from '../todo/api/tasksApi'
 import { liveSection, sectionForDay } from '../todo/taskRules'
-import { lateTickStep, syncGoogleTasksSoon, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
-import { lateTickDay } from '../todo/taskWrites'
+import { lateTickStep, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
 import { CALENDAR_FIELDS_NOT_MIGRATED, sendsCalendarFields } from './itemCalendarFields'
 import {
-  convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem,
+  convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem, savedItemOf,
   undoConversion,
   type RepeatDayAnswer, type SaveItemAnswer, type SaveItemContext,
 } from './itemApi'
@@ -56,6 +57,20 @@ async function resolveTaskList(input: ItemInput): Promise<string | null> {
   }
 }
 
+/** What follows a stored item, whoever sent it (a quick add kept on this device too — keptQuickAdd): what an older database
+ *  left out is said, then Apple Calendar and Google Tasks, in the background. */
+export function itemSaved(qc: QueryClient, input: ItemInput, answer: SaveItemAnswer): void {
+  // Labels need migration 180: a database before it answers without them and keeps none — said, never silent.
+  if (answer.taskId && input.labels?.length && answer.labels === null) {
+    toast.warning('Saved without its labels — they need the latest database update (migration 180)')
+  }
+  // The calendar fields need migration 193: a database before it drops them without a word — said here instead.
+  // (Remove with saveAnswerOf's calendarFields once 193 has been live a while.)
+  if (sendsCalendarFields(input) && !answer.calendarFields) toast.warning(CALENDAR_FIELDS_NOT_MIGRATED)
+  // The slot the screen opened with: a one-off turned into a repeat names its old event first (appleRowsOf).
+  void settleItemGoogle(answer, input.google, input.blockId ?? null).then(() => invalidate(qc, 'taskGraph'))
+}
+
 /**
  * The item save's steps around its one RPC: the checks, the section and the
  * Google Tasks list before, Google after (in the background). `send` is
@@ -73,15 +88,7 @@ export async function saveItemVia<A extends SaveItemAnswer>(
   const section = input.section ?? (input.date ? sectionForDay(input.date, today) : input.taskId ? null : 'inbox')
   const googleTaskList = await resolveTaskList(input)
   const answer = await send({ ...input, googleTaskList }, { section, today, googleConnected: googleConnected() })
-  // Labels need migration 180: a database before it answers without them and keeps none — said, never silent.
-  if (answer?.taskId && input.labels?.length && answer.labels === null) {
-    toast.warning('Saved without its labels — they need the latest database update (migration 180)')
-  }
-  // The calendar fields need migration 193: a database before it drops them without a word — said here instead.
-  // (Remove with saveAnswerOf's calendarFields once 193 has been live a while.)
-  if (answer && sendsCalendarFields(input) && !answer.calendarFields) toast.warning(CALENDAR_FIELDS_NOT_MIGRATED)
-  // The slot the screen opened with: a one-off turned into a repeat names its old event first (appleRowsOf).
-  if (answer) void settleItemGoogle(answer, input.google, input.blockId ?? null).then(() => invalidate(qc, 'taskGraph'))
+  if (answer) itemSaved(qc, input, answer)
   return answer
 }
 
@@ -106,11 +113,7 @@ export function useSaveItem(own?: {
     // A day's details may hold the On leave reason — the owner's words — so a failed save logs its action only.
     logPayload: false,
     mutationFn: async input => {
-      const answer = (await saveItemVia(qc, input, saveItem))!
-      const saved: SavedItem = {
-        taskId: answer.taskId, blockId: answer.blockId, scheduleBlockId: answer.scheduleBlockId,
-        created: answer.created, occurrenceDate: answer.occurrence ? answer.occurrenceDate : null,
-      }
+      const saved = savedItemOf((await saveItemVia(qc, input, saveItem))!)
       return own?.after ? { ...saved, after: await own.after(input, saved).catch(() => null) } : saved
     },
     successMessage: (saved, input) => own?.describe?.(input, saved.after) ?? describeSaved(input, saved, own?.calendarApp),
@@ -157,20 +160,6 @@ export function useMoveItemToDay() {
   })
 }
 
-/** One day of a repeat, sent: the RPC, then Apple Calendar and Google Tasks follow. The one send of useRepeatDay —
- *  the job day's answer (useJobDay) uses it for the tick or skip it makes with the Where. */
-export async function sendRepeatDay(v: Pick<RepeatDayInput, 'scheduleBlockId' | 'date' | 'action'>): Promise<RepeatDayAnswer> {
-  const answer = await repeatDay(v.scheduleBlockId, v.date, v.action, todayStr())
-  // The day's change in Apple Calendar (its EXDATE, its own event) was queued by the triggers: sent shortly.
-  drainICloudSoon()
-  // A day on Google Tasks (the iPhone widget) follows now, not at the next sync.
-  if (answer.changed && answer.taskId) syncGoogleTasksSoon({ taskId: answer.taskId })
-  return answer
-}
-
-/** A repeat day's answer, with its day when a tick came late (taskWrites.lateTickDay) and its task to re-date. */
-interface RepeatDayTick extends RepeatDayAnswer { late: { day: string; task: Task } | null }
-
 /**
  * One day of ANY repeating item: done / skip (each says its result with
  * Undo: "Done for 15.10.2026 · Undo") and undo. The day becomes an item of
@@ -180,27 +169,20 @@ interface RepeatDayTick extends RepeatDayAnswer { late: { day: string; task: Tas
  * day's answer (useAnswerJobDay) dates itself and never comes here.
  */
 export function useRepeatDay() {
-  const run = sendRepeatDay
   const doneOn = useDoneOn()
   const undo = useMutationWithFeedback<RepeatDayAnswer, RepeatDayInput>({
     action: 'repeat_day_undo',
-    mutationFn: run,
+    mutationFn: v => sendRepeatDay(v),
     successMessage: (a, v) => describeRepeatDay('undo', v.date, a.missed),
     invalidates: ['taskGraph', qk.items.all],
   })
-  return useMutationWithFeedback<RepeatDayTick, RepeatDayInput>({
-    action: 'repeat_day',
-    mutationFn: async v => {
-      const a = await run(v)
-      const today = todayStr()
-      // Only a late tick reads its task back (its close time and when it was made: Done on's limits).
-      const task = v.action === 'done' && a.changed && a.taskId && v.date < today ? await fetchTaskById(a.taskId).catch(() => null) : null
-      const day = task ? lateTickDay(task, v.date, today) : null
-      return { ...a, late: task && day ? { day, task } : null }
-    },
-    // done / skip say it with their Undo (onSuccess); undo says it plainly
-    successMessage: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date, a.missed) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
-    onSuccess: (a, v) => {
+  // Never lost (shared/outbox): without a connection the day waits on this device and is sent later, with the tap's time.
+  return useKeptWrite(keptRepeatDay, {
+    root: qk.tasks.all,
+    // done / skip say it with their Undo (onStored); undo says it plainly
+    success: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date, a.missed) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
+    waiting: v => describeRepeatDay(v.action, v.date),
+    onStored: (a, v) => {
       if (v.action === 'undo' || !a.changed) return
       const undoIt = () => { void undo.mutateAsync({ ...v, action: 'undo' }).catch(() => { /* the mutation said why */ }) }
       const late = a.late
@@ -208,7 +190,6 @@ export function useRepeatDay() {
       if (late) toast.doneWith('Day done', lateTickStep(late.day, () => { void doneOn.setDoneOn(late.task, late.day) }), undoIt)
       else toast.undo(describeRepeatDay(v.action, v.date), undoIt)
     },
-    invalidates: ['taskGraph', qk.items.all],
   })
 }
 

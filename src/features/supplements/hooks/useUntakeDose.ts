@@ -3,7 +3,8 @@ import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFe
 import { entityModal } from '../../../shared/modals/useEntityModal'
 import { useRemoveFoodLogEntries } from '../../recipes/hooks/useFoodLog'
 import type { Dose } from '../supplementDoses'
-import { DOSE_WRITE, dropLines, lineOf, whenLast } from './useSupplements'
+import { lineOf } from '../doseCache'
+import { DOSE_WRITE, dropLines, whenLast } from './useSupplements'
 
 /** "Not taken" (the ⋯ menu): asks, then the dose is open again at once while the diary's own delete (with its Undo) takes
  *  its line out. */
@@ -13,7 +14,7 @@ export function useUntakeDose() {
   const title = (d: Dose) => `Remove “${d.title} ${d.time}” from the diary?`
   const untake = useMutationWithFeedback({
     action: 'untake_supplement',
-    mutationKey: DOSE_WRITE,
+    meta: DOSE_WRITE,
     silent: 'the diary delete reports the result',
     onMutate: (d: Dose) => dropLines(qc, [lineOf(d, d.entryId!, d.takenAt)]),
     mutationFn: (d: Dose) => remove.run([d.entryId!], { ask: false, title: title(d), done: `${d.title} not taken` }),

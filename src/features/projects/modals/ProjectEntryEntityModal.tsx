@@ -167,7 +167,7 @@ function EntrySheet({ block, entry, siblings, onClose }: {
             <label htmlFor="pe-title" className="field-label">
               {block.kind === 'decisions' ? (state === 'decided' ? 'Decision' : 'Question') : block.kind === 'log' ? 'What happened' : 'Title'}
             </label>
-            <input id="pe-title" autoFocus={!entry} value={title} onChange={e => setTitle(e.target.value)} maxLength={300} aria-invalid={!!problem.shown && noTitle} className="input" />
+            <input id="pe-title" autoFocus={!entry} data-autofocus={!entry || undefined} value={title} onChange={e => setTitle(e.target.value)} maxLength={300} aria-invalid={!!problem.shown && noTitle} className="input" />
           </div>
         )}
 
@@ -226,7 +226,7 @@ function CellField({ column, value, autoFocus, invalid, onChange }: {
       ) : column.type === 'date' ? (
         <DateInput optional value={String(value)} onChange={onChange} aria-label={column.label} className="max-w-[12rem]" />
       ) : (
-        <input id={id} autoFocus={autoFocus} aria-invalid={invalid} value={String(value)} onChange={e => onChange(e.target.value)}
+        <input id={id} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} aria-invalid={invalid} value={String(value)} onChange={e => onChange(e.target.value)}
           inputMode={column.type === 'number' || column.type === 'money' ? 'decimal' : column.type === 'link' ? 'url' : undefined}
           placeholder={column.type === 'link' ? 'https://…' : undefined}
           className={column.type === 'number' || column.type === 'money' ? 'input max-w-[12rem] tabular-nums' : 'input'} />

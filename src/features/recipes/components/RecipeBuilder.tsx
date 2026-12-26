@@ -166,7 +166,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
     >
       <div className="flex items-center gap-2 pt-3">
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Recipe name" aria-label="Recipe name"
-          autoFocus aria-invalid={!!problem.shown && !name.trim()} className="input min-w-0 flex-1" />
+          autoFocus data-autofocus aria-invalid={!!problem.shown && !name.trim()} className="input min-w-0 flex-1" />
         <Select value={category} onChange={e => setCategory(e.target.value as FoodCategory | '')} aria-label="Category"
           className={cx('select w-auto shrink-0 capitalize', !category && 'text-fg-muted')}>
           <option value="">Category</option>

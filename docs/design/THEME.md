@@ -65,8 +65,8 @@ All tokens are RGB triplets (`--ink-900: 15 23 42`) so Tailwind's `/alpha` modif
 | `border-line-strong` | `border-ink-300` | `#CFD6E1` | `#303A4B` | Floating surfaces, hovered selects, scrollbar thumbs |
 | `text-fg` | `text-ink-900` | `#0F172A` | `#EEF2F7` | Headings, primary values |
 | `text-fg-2` | `text-ink-700` | `#334155` | `#C6CEDB` | Body text, nav labels, menu items |
-| `text-fg-muted` | `text-ink-500` | `#6B7280` | `#9AA4B6` | Meta, subtitles, section labels |
-| `text-fg-faint` | `text-ink-400` | `#949CAA` | `#808A9D` | Placeholders, chevrons, decoration only — never essential text |
+| `text-fg-muted` | `text-ink-500` | `#5A6272` | `#9AA4B6` | Meta, subtitles, section labels |
+| `text-fg-faint` | `text-ink-400` | `#676F7E` | `#808A9D` | Placeholders and the least important words: 4.5 : 1 on a white pane. On an `svg` or an `.icon-btn` it is the lighter `--ink-icon` (`#949CAA` in light): a small arrow is a picture, not a word |
 
 The legacy names (`cream-*`, `ink-*`, `canvas`) are kept because thousands of existing classes use
 them; they resolve to the same variables. **New code uses the semantic names.** Never use
@@ -111,6 +111,11 @@ sit in a zero-specificity `:where(.tone-pill)` rule, so utilities on a pill (`hi
 `--neutral-fg` / `--star-fg`, since the dot colour is too faint for words (the light gold star is
 1.7:1 on white; `--star-fg` is ≥ 5:1 there, and the dot colour itself in dark). `accent` has no `-soft` Tailwind class —
 use `data-tone="accent"`.
+
+**A tone as a word is darker than its dot in light mode** (26.12.2026): the plain `success`, `warn` and `danger` are 2.8–3.9 : 1
+on a pane or on their own soft tint, so `.tone-text`, `.tone-pill`, `.tone-badge` and the classes `text-success` / `text-warn` /
+`text-danger` use `--success-ink` / `--warn-ink` / `--danger-ink`, at least 4.5 (dark: the tones themselves). Dots, fills, rings
+and lines keep the tone.
 
 Map a domain enum to tones **once**, next to the enum (e.g. `PRIORITY_TONE: Record<TaskPriority, Tone>`),
 and import that map everywhere. No per-component colour maps.
@@ -278,7 +283,7 @@ Siblings are spaced with `gap-*` on a flex/grid parent, not margins.
 | Gap between cards | `gap-3` phone, `sm:gap-4`, `2xl:gap-5` |
 | Gap between page sections | `gap-5` / `space-y-5` (`sm:gap-6`) |
 | Card header → body | `mb-3` |
-| Row padding | `px-3`, min height 44px (40px dense lists with a mouse) |
+| Row padding | `px-3`, min height 44px (40px dense lists with a mouse); a phone's task row: §5 "The phone's task row" |
 
 **Radii** (Tailwind names): `rounded-control` 14 (small boxes, nav items) · `rounded-input` 14 (fields, lists) ·
 `rounded-row` 16 (list rows, sheet rows) · `rounded-menu` 24 (menus, floating panels) · `rounded-card` 26 (cards, panels,
@@ -426,7 +431,8 @@ as a shorter one.
   count, whether a row was there — and the next loading copy keeps that room
   (`shared/hooks/useLayoutMemory.ts`: one localStorage entry of numbers and flags, cleared at sign-out):
   `<KeepRoom>` for a part, `useRememberedFlag` / `useRememberedCount` for a row or a count. Daily's list
-  keeps its height per day (today: else the last today's; else about an empty day's). The memory learns
+  keeps its height per day (today: else the last today's; else about an empty day's), a phone's lower rows and Home's folded
+  day each under keys of their own; a list that was opened is not the next visit's room when that starts folded. The memory learns
   only from an answered read (`ready` is `!isLoading && !isError`; KeepRoom's `remember={false}` on a
   failure): a failed read is never "nothing there" — nor is a read paused offline (the Diary learns a day
   only when its reads really answered). Its keys are the app's own and short (at most 100
@@ -484,7 +490,8 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 
 | Job | Drawn by | So |
 |---|---|---|
-| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`) | one tap on the ring is done; the other status steps stand in ⋯ |
+| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`), on a phone in its lower form (below) | one tap on the ring is done; the other status steps stand in ⋯ |
+| A card's figures at a glance, on a phone | `cellKit.Cell`'s line | icon, name, one or two key figures, ⌄; a tap opens the whole card in place |
 | Save, Cancel, Delete in a popup | `FormFooter` | a bin on the left; Cancel (ghost) and the one main button on the right; content-sized on a phone too |
 | Filters | `FiltersButton` → `FilterSheet` | an icon with the number that is on; a tap opens the sheet |
 | The order of a list | `SortPick` (`components/ListBar.tsx`) | ⇅ and the order's name |
@@ -517,6 +524,19 @@ The words for the same act (§11): a popup is titled "New X" or "Edit X"; its bu
 thing, "Remove" only takes it off a list.
 
 `verify-one-look` keeps these: no second look comes back by hand.
+
+**The phone's task row** (owner, 26.12.2026: "B both", out of pictures; `useBreakpoint() === 'phone'`, sideways too). One
+geometry for every list a task is a row of, from `todo/phoneRow.ts`:
+
+- The ring stands on the title's first line, its left edge under the heading's first letter (`PHONE_LIST`: the list reaches
+  12px into the card's 16px padding); the ⋯ ends at the card's margin. Both take less width than a 44px box (40 and 35px) and
+  are tapped over the row's whole height, 46px with one line of facts. Rows have no gap and no line between them.
+- The ring says the priority: `Tick mark={priorityMark(task)}` — the tone on the ring, its word in the ring's name and tip
+  ("Mark as done, High priority"). A colour alone never says it, and the dot beside the title goes.
+- The pills become one line of words, each in its tone, a "·" between them: `.pill-line` around the same `TonePill`s.
+- A time column in front is 54px from the heading's left edge: start, "–end" with an overlap's ⚠ beside it, the slot's colour
+  as a line; the list sets `--tick-w: 36px`.
+- Boxes stay boxes elsewhere: a board card, a popup's facts, a laptop's row keep the pills and the dot.
 
 ### Drag to reorder (every list the owner orders)
 
@@ -862,8 +882,12 @@ The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; 
 - **Confirm at the finger.** `<CopyButton text label>` (in a page's first download: `CopyLater`): its icon becomes a ✓, no
   message; `next` adds one only when there is something to do with it ("paste it on FINN"). A heart, star or bookmark has
   `data-pop` and `aria-pressed`: its icon swells as it fills, and its hook is `silent`. A message stays where Undo lives in it.
-- **Back online.** `OfflineBanner`: offline it says how many changes wait and to keep the app open; back, the same pill turns
-  green, says what is being sent, and leaves.
+- **Back online.** `OfflineBanner`, its words in `shared/outbox/rules.lineOf`: offline it says how many changes are kept on the device
+  ("Keep the app open" only for one that is not), and so does a line that is dead though the browser calls it online; back, the same
+  pill turns green, says "saving 2 changes", then "2 changes saved", and leaves.
+- **A daily tap is never lost** (26.12.2026, `docs/platform-shell.md`): a new one that can be sent twice and count once is a `KeptWrite`
+  with `useKeptWrite` (`shared/outbox`), listed in `src/app/keptWrites.ts`. Its `mutateAsync` may answer `WAITING`: there is no answer of
+  the database then, so nothing that needs one (an Undo by id) is offered.
 - **Steps have a direction.** `data-step-view={date}` on what a day, week, month or page stepper changes: the new content
   comes in from the side it lies on, 14px. With something else that can change before a colon (`week:2026-12-21`), only a
   step within the same one moves.
@@ -1212,6 +1236,9 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **Save is never grey without a word.** It stays on; tapped too early, the footer says what is missing (`useFormProblem`,
   `FormFooter problem`), the field is marked `aria-invalid` (a red edge) and takes the focus. A link
   that isn't one: `linkIsBad` (shared/utils/linkProblem), only once it was changed.
+- **A new thing starts with the cursor in its first field**, on a phone too: `autoFocus data-autofocus` on that field
+  (`ModalShell` places it; Headless UI does it only with a mouse). An existing thing opens without a cursor, and so do pickers
+  and the food logger, whose pictures a keyboard would cover. Whether the iPhone's keyboard comes up with it is up to iOS.
 - **A new thing** opens with the cursor in its first field; an existing one opens without.
 - **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
 

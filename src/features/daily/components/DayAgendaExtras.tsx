@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { ToDoItem } from '../../todo/components/ToDoItem'
 import { wishPeriodLabel } from '../../wishes/wishRules'
-import { FoldArrow, Skeleton, ToneDot, Truncate } from '../../../shared/ui'
+import { FoldArrow, Skeleton, ToneDot, Truncate, cx } from '../../../shared/ui'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { PHONE_LIST } from '../../todo/phoneRow'
 import type { Task } from '../../todo/types'
 import type { WishItem } from '../../wishes/types'
 
@@ -25,6 +27,7 @@ import type { WishItem } from '../../wishes/types'
 // The reads are DayAgenda's (useOpenWishes, useTasksByWeek), started with the day's. The list never waits for them
 // (THEME.md §5): while they load, each band keeps its room where it showed last time (the skeletons below).
 export function OpenWishesRow({ wishes }: { wishes: readonly WishItem[] }) {
+  const phone = useBreakpoint() === 'phone'
   if (wishes.length === 0) return null
 
   const labels = [...new Set(wishes.map(wishPeriodLabel).filter((l): l is string => !!l))]
@@ -37,12 +40,12 @@ export function OpenWishesRow({ wishes }: { wishes: readonly WishItem[] }) {
   return (
     <Link
       to="/wishes"
-      className="flex min-h-[44px] items-center gap-2 rounded-row border border-line bg-surface-2 px-3 text-body text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+      className={cx('flex items-center gap-2 rounded-row border border-line bg-surface-2 px-3 text-body text-fg-2 transition-colors duration-150 hover:bg-surface-hover', phone ? 'min-h-9' : 'min-h-[44px]')}
     >
       <ToneDot tone="highlight" />
       <Truncate>{lead}</Truncate>
       <span className="text-fg-faint" aria-hidden>·</span>
-      <span className="shrink-0 tabular-nums text-fg-muted">
+      <span className={cx('shrink-0 tabular-nums', phone ? 'text-fg-2' : 'text-fg-muted')}>
         {wishes.length} {wishes.length === 1 ? 'thing' : 'things'}
       </span>
       <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-fg-faint" aria-hidden />
@@ -50,22 +53,24 @@ export function OpenWishesRow({ wishes }: { wishes: readonly WishItem[] }) {
   )
 }
 
-/** The wishes row's room while the wishes load: its 44px row. */
+/** The wishes row's room while the wishes load: its row, 44px or a phone's 36. */
 export function OpenWishesRowSkeleton() {
-  return <Skeleton rounded="rounded-row" className="h-11" />
+  return <Skeleton rounded="rounded-row" className={useBreakpoint() === 'phone' ? 'h-9' : 'h-11'} />
 }
 
-/** The band's room while this week's tasks load: its rule and its folded 44px header. */
+/** The band's room while this week's tasks load: its rule and its folded header, as high as the header is. */
 export function UndatedThisWeekSkeleton() {
+  const phone = useBreakpoint() === 'phone'
   return (
     <div aria-hidden className="border-t border-line pt-1">
-      <span className="flex h-11 items-center px-1"><Skeleton className="h-3 w-40" /></span>
+      <span className={cx('flex items-center', phone ? 'h-9' : 'h-11 px-1')}><Skeleton className="h-3 w-40" /></span>
     </div>
   )
 }
 
 /** Open tasks with no date read in this week (folded; from the old WeekWidget column) — DayAgenda picks them. */
 export function UndatedThisWeek({ floating }: { floating: readonly Task[] }) {
+  const phone = useBreakpoint() === 'phone'
   const [open, setOpen] = useState(false)
   if (floating.length === 0) return null
   return (
@@ -74,15 +79,15 @@ export function UndatedThisWeek({ floating }: { floating: readonly Task[] }) {
         type="button"
         onClick={() => setOpen(s => !s)}
         aria-expanded={open}
-        className="flex min-h-[44px] w-full items-center justify-between rounded-row px-1 text-left"
+        className={cx('flex w-full items-center justify-between rounded-row text-left', phone ? 'min-h-9' : 'min-h-[44px] px-1')}
       >
         <span className="flex items-center gap-2"><span className="section-label">This week — no date</span><span className="count-badge">{floating.length}</span></span>
         <FoldArrow open={open} />
       </button>
       {open && (
-        <div className="mt-1">
+        <div className={phone ? PHONE_LIST : 'mt-1'}>
           {floating.slice(0, 6).map(t => <ToDoItem key={t.id} task={t} />)}
-          {floating.length > 6 && <p className="mt-1 px-1 text-meta text-fg-muted">+{floating.length - 6} more</p>}
+          {floating.length > 6 && <p className={cx('mt-1 text-meta text-fg-muted', phone ? 'px-3' : 'px-1')}>+{floating.length - 6} more</p>}
         </div>
       )}
     </div>

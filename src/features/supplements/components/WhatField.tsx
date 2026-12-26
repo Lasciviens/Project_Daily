@@ -67,7 +67,7 @@ export function WhatField({ title, source, foods, recipes, onChange, autoFocus, 
     <div className="min-w-0">
       <Combobox value={null as string | null} onChange={pick} onClose={() => setQuery('')} immediate={visited}>
         <ComboboxInput
-          aria-label="What you take" placeholder="What you take — Kreatin, Omega-3…" autoComplete="off" autoFocus={autoFocus} onBlur={() => setVisited(true)} aria-invalid={invalid || undefined}
+          aria-label="What you take" placeholder="What you take — Kreatin, Omega-3…" autoComplete="off" autoFocus={autoFocus} data-autofocus={autoFocus || undefined} onBlur={() => setVisited(true)} aria-invalid={invalid || undefined}
           displayValue={() => title}
           onChange={e => { setQuery(e.target.value); onChange({ title: e.target.value }) }}
           className="input-bare w-full text-title font-semibold placeholder:font-normal"

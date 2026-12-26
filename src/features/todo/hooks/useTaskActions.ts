@@ -4,6 +4,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActions'
 import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
 import { useJobDayQuestion } from '../../items/useJobDayQuestion'
+import { isUnsent, UNSENT_TEXT } from '../../items/unsentItems'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useDoneOn, useToggleTask, useUpdateTask } from './useTodos'
@@ -28,6 +29,15 @@ export function planRefForTask(task: Task): TrainingPlanRef {
  *  Google, the result says so with Undo), never by a plain status write. */
 function repeatDayOf(task: Task): { scheduleBlockId: string; date: string } | null {
   return task.schedule_block_id && task.occurrence_date ? { scheduleBlockId: task.schedule_block_id, date: task.occurrence_date } : null
+}
+
+/** An action on a task the database has; on one added here and still on its way it only says so. */
+function stored<A extends unknown[], R>(act: (task: Task, ...rest: A) => R) {
+  return (task: Task, ...rest: A): R | Promise<void> => {
+    if (!isUnsent(task.id)) return act(task, ...rest)
+    toast.info(UNSENT_TEXT)
+    return Promise.resolve()
+  }
 }
 
 /** Done by its Hevy workout: the workout would close it again, so it can't be reopened. */
@@ -77,7 +87,7 @@ export function useTaskActions() {
     if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id },
       () => { void quietly(repeatDay.mutateAsync({ ...day, action: 'done', title: task.title })) })) return Promise.resolve()
     if (day) return quietly(repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo', title: task.title }))
-    return quietly(toggle.mutateAsync({ id: task.id, isDone: done }))
+    return quietly(toggle.mutateAsync({ id: task.id, isDone: done, title: task.title }))
   }
 
   /** Cancel keeps a record (unlike Delete) — a done task too; a training
@@ -184,7 +194,8 @@ export function useTaskActions() {
   const open = (task: Task) => (isTrainingTask(task) ? modal.open({ kind: 'training-session', taskId: task.id }) : edit(task))
 
   return {
-    setDone, cancel, reopen, setStatus, toggleFocus, remove: removeTask, edit, open, moveToDay, moveToToday, setDoneOn, readOnly,
+    setDone: stored(setDone), cancel: stored(cancel), reopen: stored(reopen), setStatus: stored(setStatus), toggleFocus: stored(toggleFocus),
+    remove: stored(removeTask), edit: stored(edit), open: stored(open), moveToDay: stored(moveToDay), moveToToday: stored(moveToToday), setDoneOn, readOnly,
     /** A training session's own: Move (asks the day and time), Skip (asks why). */
     move: (task: Task) => session.openMove(planRefForTask(task)),
     skip: (task: Task) => session.openSkip(planRefForTask(task)),

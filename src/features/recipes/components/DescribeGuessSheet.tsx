@@ -1,8 +1,10 @@
 import { useId, useState } from 'react'
 import { Sparkles } from 'lucide-react'
+import { WAITING } from '../../../shared/outbox'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter, TonePill } from '../../../shared/ui'
-import { useDescribeGuess, useLogGuess } from '../hooks/useQuickGuess'
+import { useDescribeGuess } from '../hooks/useQuickGuess'
+import { useLogGuess } from '../hooks/useLogFood'
 import { PhotoButton } from '../../ai/claude/components/PhotoButton'
 import { usePhotoGuess } from '../../ai/claude/hooks/useAiFeatures'
 import { useReportAiSave } from '../../ai/claude/hooks/useReportAiSave'
@@ -79,8 +81,9 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
     if (busy || !numbers.check()) return
     const line = { date, slot, title: draft.name.trim(), kcal: draft.kcal ?? 0, protein: draft.protein ?? 0, carbs: draft.carbs ?? 0, fat: draft.fat ?? 0, sugar: draft.sugar ?? 0 }
     log.mutate(line, {
-      onSuccess: () => {
-        if (callId) learn.mutate({ callId, saved: { title: line.title, portion: draft.portion.trim() || null, calories: line.kcal, protein_g: line.protein, carbs_g: line.carbs, fat_g: line.fat, sugar_g: line.sugar } })
+      onSuccess: answer => {
+        // What the AI learns from is a stored line.
+        if (callId && answer !== WAITING) learn.mutate({ callId, saved: { title: line.title, portion: draft.portion.trim() || null, calories: line.kcal, protein_g: line.protein, carbs_g: line.carbs, fat_g: line.fat, sugar_g: line.sugar } })
         onClose()
       },
     })
@@ -123,7 +126,7 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
               </Button>
             )}
           </div>
-          <textarea id={textId} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={500} autoFocus={!initialText}
+          <textarea id={textId} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={500} autoFocus={!initialText} data-autofocus={!initialText || undefined}
             aria-invalid={!!words.shown}
             placeholder="e.g. two slices of pepperoni pizza and a 0.5 L cola" className="input min-h-[3.5rem] w-full resize-y py-2" />
         </div>

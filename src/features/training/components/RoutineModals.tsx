@@ -137,7 +137,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
               value={form.title}
               onChange={e => setTitle(e.target.value)}
               placeholder="e.g. Push Day A"
-              autoFocus={!initial}
+              autoFocus={!initial} data-autofocus={!initial || undefined}
               aria-invalid={!!problem.shown}
               className="input w-full"
             />

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Arrived } from '../../../../shared/ui/Arrived'
 import { Flame, Footprints, Heart, HeartPulse, Moon, Scale } from 'lucide-react'
-import { Cell, CellHeader, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox as Panel, StatEmpty as Empty, StatNote as Sub, StatValue as Big } from './cellKit'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { formatSleepHours as fmtHrs } from '../../../health/healthAggregate'
 import { makeWindow } from '../../../health/healthWindowStats'
@@ -42,8 +42,10 @@ export function HealthCard({ date }: { date: string }) {
   const w = weight.data
 
   return (
-    <Cell>
-      <CellHeader icon={<HeartPulse />} title="Health" action={<HeadingLink to={`/health?date=${date}&period=day`}>Health</HeadingLink>} />
+    <Cell icon={<HeartPulse />} title="Health" action={<HeadingLink to={`/health?date=${date}&period=day`}>Health</HeadingLink>}
+      line={sleep.isLoading || steps.isLoading ? <LineLoading />
+        : night == null && stepVal == null ? (sleep.isError || steps.isError ? LINE_FAILED : 'No data')
+          : <><Fig>{night != null ? fmtHrs(night) : '—'}</Fig> sleep · <Fig>{stepVal != null ? num(round(stepVal)) : '—'}</Fig> steps</>}>
 
       {/* Explicit column counts by the cell's own width (Daily's board never auto-fills): 2 · 3 · 5. */}
       <div className="@container">

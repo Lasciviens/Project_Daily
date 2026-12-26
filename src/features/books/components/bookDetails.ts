@@ -46,3 +46,10 @@ export function detailsPatch(d: DetailsDraft, original: DetailsDraft): BookPatch
 export type NewCover = { file: File; preview: string } | { link: string }
 export const isCoverLink = (url: string) => /^https:\/\/\S+$/i.test(url.trim())
 export const coverLinkBad = (c: NewCover | null) => !!c && 'link' in c && !!c.link.trim() && !isCoverLink(c.link)
+
+/** A form open while its book changes under it ("Find" writes on the server): each field nobody touched follows the book, each
+ *  one that was typed in stays. `base`: the book's fields the form last had. */
+export function followBook<T extends object>(typed: T, base: T, now: T): T {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  return Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, same(v, base[k as keyof T]) ? now[k as keyof T] : v])) as T
+}

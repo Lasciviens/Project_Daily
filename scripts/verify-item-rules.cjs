@@ -228,13 +228,12 @@ const sheetModal = read('src/shared/components/plan-modal/UnifiedPlanModal.tsx')
 check('the Add sheet and every quick add (Home\'s, Work\'s, the search bar\'s) name the calendar their chip / area names (useItemCalendarApp)',
   sheetModal.indexOf('const calendarApp = useItemCalendarApp(') > 0 && sheetModal.indexOf('const calendarApp = useItemCalendarApp(') < sheetModal.indexOf('const save = useSaveItem(')
   && /\n    calendarApp,\n  \}\)/.test(sheetModal.slice(sheetModal.indexOf('const save = useSaveItem(')))
-  && /const calendarApp = useItemCalendarApp\(\{ domain: 'personal' \}\)\n\s*const save = useSaveItem\(\{ calendarApp \}\)/.test(read('src/features/home/components/HomeDayCard.tsx'))
+  && /const quick = useQuickAdd\('personal'\)/.test(read('src/features/home/components/HomeDayCard.tsx'))
   && /domain: TaskDomain = 'personal',\n\): ItemInput \| null \{/.test(read('src/features/items/sheetRules.ts'))
   && /const calendarApp = useItemCalendarApp\(\{ domain \}\)\n\s*const save = useSaveItem\(\{ calendarApp \}\)/.test(read('src/features/items/useQuickAdd.ts'))
+  && /describeSaved\(itemOfTap\(v\), savedItemOf\(answer\), calendarApp\)/.test(read('src/features/items/useQuickAdd.ts'))
+  // 03.11.2026: with no Google connection on the device, a quick add sent 'none' — an Apple area's event never went.
   && /itemFromQuickAdd\(text, parse, day, googleConnected, calendarApp === 'apple', domain\)/.test(read('src/features/items/useQuickAdd.ts')))
-// 03.11.2026: with no Google connection on the device, Home's quick add sent 'none' — an Apple area's event never went.
-check('Home\'s quick add tells its builder whether the item\'s area is on Apple Calendar (no Google connection needed for that)',
-  /itemFromQuickAdd\(title, parse, day, googleConnected, calendarApp === 'apple'\)/.test(read('src/features/home/components/HomeDayCard.tsx')))
 check('Move to today is the one save over the item read again by id (task + slot), with Undo',
   /export function useMoveItemToDay/.test(hooks) && /fetchTaskById\(task\.id\), qc\.fetchQuery\(linkedTimeBlockQuery\(task\.id\)\)/.test(hooks)
   && /send\(movedToDay\(was, day\)\)/.test(hooks) && /toast\.undo\(`\$\{task\.title\} moved to/.test(hooks))

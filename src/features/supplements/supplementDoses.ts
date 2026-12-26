@@ -170,7 +170,8 @@ export function scheduleOn(s: SupplementSchedule, day: string): boolean {
   return occursOn(s, day)
 }
 
-const keyOf = (scheduleId: string, date: string, time: string) => `${scheduleId}|${date}|${hhmm(time)}`
+/** A dose's key (`Dose.key`). */
+export const keyOf = (scheduleId: string, date: string, time: string) => `${scheduleId}|${date}|${hhmm(time)}`
 const dayOf = (scheduleId: string, date: string) => `${scheduleId}|${date}`
 
 /** A schedule's day as it was recorded: the first taken line of each time

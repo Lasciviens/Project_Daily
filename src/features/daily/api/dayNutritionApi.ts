@@ -154,6 +154,11 @@ interface UnifiedRow {
   recipe:     { title: string; serving_label?: string | null; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; sugar_g: number | null } | null
   ingredient: { name: string; unit: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; fiber_g: number | null; sugar_g: number | null } | null
 }
+/** An eaten row: only the names of its food or recipe are read, its totals are its own. */
+export type EatenRow = Omit<UnifiedRow, 'status' | 'recipe' | 'ingredient'> & {
+  recipe: { title: string; serving_label?: string | null } | null
+  ingredient: { name: string } | null
+}
 
 const UNIFIED_COLS =
   'id, meal_slot, status, recipe_id, library_ingredient_id, custom_title, quantity, unit, calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, '
@@ -212,7 +217,11 @@ export function unifiedToMeal(row: UnifiedRow, date: string): DayMeal {
       } as MealPlanEntry,
     }
   }
-  // Eaten → the at-log-time snapshot (stored columns), never recomputed.
+  return eatenToMeal(row)
+}
+
+/** Eaten → the at-log-time snapshot (stored columns), never recomputed. */
+export function eatenToMeal(row: EatenRow): DayMeal {
   const base = row.ingredient?.name ?? row.recipe?.title ?? row.custom_title ?? '—'
   const qtyLabel = eatenQtyLabel(row.quantity, row.unit, row.recipe?.serving_label)
   return {

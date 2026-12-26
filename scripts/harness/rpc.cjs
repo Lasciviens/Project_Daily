@@ -4,12 +4,14 @@
 // A function missing here answers [] (postgrest.cjs) and HARNESS_LOG=1 names it.
 // Writes made through an RPC (saving an item, ticking a repeat's day) are not
 // simulated unless a test needed one (Needs a look's three, Shop's sale and
-// delete with their Undo): add an answer here when a test needs one.
+// delete with their Undo, a quick add): add an answer here when a test needs one.
 
 const { randomUUID } = require('node:crypto')
 const { osloDay } = require('./seed.cjs')
 
 const DAY_MS = 864e5
+/** 'HH:MM' and some minutes later, past midnight too. */
+const plusMinutes = (hhmm, n) => new Date(Date.parse(`2000-01-01T${hhmm}:00Z`) + n * 60_000).toISOString().slice(11, 16)
 
 /**
  * 190: one Needs-a-look row's state written as the real functions do — the row before and after, so the app's
@@ -245,6 +247,30 @@ const RPCS = {
     return before
   },
   app_repeat_days_today: (args) => ({ missed: 0, created: 0, skipped: 0, failed: 0, today: args.p_today ?? null }),
+
+  // 251: a quick add, once per key — its task with its slot, or its repeat; a key sent again answers as the first time.
+  app_save_item_once: ({ p_key, p_item: i }, store) => {
+    const keys = (store.tables.item_save_keys ??= [])
+    const had = keys.find(k => k.key === p_key)
+    if (had) return had.answer
+    const now = new Date().toISOString(), common = { title: i.title, domain: i.domain, priority: i.priority, google_target: i.google, created_at: now, updated_at: now }
+    const answer = { taskId: null, blockId: null, scheduleBlockId: null, created: true, occurrence: false, googleSync: false, calendarFields: true }
+    if (i.repeat) {
+      const r = i.repeat
+      const [rule] = store.insert('schedule_blocks', { ...common, days_of_week: r.daysOfWeek ?? [], repeat_kind: r.kind, repeat_interval: r.interval ?? null, repeat_unit: r.unit ?? null,
+        effective_from: r.startsOn, start_time: i.time && `${i.time}:00`, end_time: i.time && `${plusMinutes(i.time, i.durationMinutes ?? 15)}:00`, busy: !!i.durationMinutes, category: i.domain === 'work' ? 'work' : 'daily', color: 'blue' }, {})
+      answer.scheduleBlockId = rule.id
+    } else {
+      const [task] = store.insert('tasks', { ...common, status: 'open', section: i.section, due_date: i.date, due_time: i.time && `${i.time}:00`, source_type: 'manual', is_focused: false, sort_order: 0, labels: [] }, {})
+      answer.taskId = task.id
+      if (i.time || i.google === 'calendar') {
+        answer.blockId = store.insert('time_blocks', { title: i.title, task_id: task.id, date: i.date, start_time: i.time && `${i.time}:00`, duration_minutes: i.durationMinutes ?? 15, busy: !!i.durationMinutes,
+          category: i.domain === 'work' ? 'work' : 'daily', color: 'accent', google_target: i.google, time_zone: i.timeZone ?? null, created_at: now, updated_at: now }, {})[0].id
+      }
+    }
+    keys.push({ user_id: store.ownerId, key: p_key, answer, created_at: now })
+    return answer
+  },
 
   // 155: Settings' "Convert old items" preview — nothing old to convert.
   app_convert_preview: () => ({ futureStandaloneBlocks: 0, pastStandaloneBlocks: 0, plans: 0, tasksWithSlots: 0, autoClearedEpisodes: 0, examples: [] }),

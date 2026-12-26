@@ -136,7 +136,7 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
         <div className="flex flex-col gap-2">
           <label htmlFor="quick-ai-text" className="field-label">What do you need?</label>
           <textarea id="quick-ai-text" value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={QUICK_LIMITS.text}
-            autoFocus placeholder="melk brød 2x egg, tomatoes and some cheese for pizza" className="input resize-y" />
+            autoFocus data-autofocus placeholder="melk brød 2x egg, tomatoes and some cheese for pizza" className="input resize-y" />
           {(problem || hint) && (
             <p role="status" className="text-meta text-fg-muted">{problem ? <span className="text-danger">{problem}</span> : hint}</p>
           )}

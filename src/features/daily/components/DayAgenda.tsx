@@ -11,17 +11,21 @@ import { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import { useOpenWishes } from '../../wishes/hooks/useWishes'
 import { useEntityModal } from '../../../shared/modals'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
+import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { surelyNarrower, useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
-import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
+import { countTasks, dayTasks, inOldPlace, isOpenTask, isOverdueOn } from '../../todo/taskRules'
 import { FailedRead } from '../../../shared/components/FailedRead'
-import { Rolling, Button, EmptyLine, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Rolling, Button, EmptyLine, FoldArrow, KeepRoom, RowList, ShowAll, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { aheadOnDay, buildDaySchedule, plannedMinutes } from '../daySchedule'
 import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, repeatDayRequest, repeatsToDoOn, rowTimeZone, untilLabel, type DayRow } from '../dayItems'
 import { zoneTag } from '../../../shared/utils/timeZone'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { PHONE_LIST } from '../../todo/phoneRow'
+import { foldDay, FRESH_MS } from '../foldedDay'
 import {
   ContinuationRow, LinkedTaskRow, NowMarker, RepeatRow, SlotRow, TimeGutter, TrainingRow,
 } from './DayAgendaRows'
@@ -50,16 +54,22 @@ import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekS
 
 // `bare` — a pane inside a parent surface (Daily's hero card, the picked-day
 // card); without it the list draws its own card.
-/** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add. */
-export function DayAgenda({ date, bare = false, addButton = true }: { date: Date; bare?: boolean; addButton?: boolean }) {
+/** `addButton: false` — the caller has its own way to add (Home's quick add), so the day shows one Add.
+ *  `folded` (Home on a phone) — today shows what matters now (foldedDay.foldDay): the overdue ones as one line with their
+ *  number, then a few rows; "All · n" puts the whole list, with its two bands, in their place. Another day is the whole
+ *  list. What is opened stays open while the card is on screen; nothing of it is remembered. */
+export function DayAgenda({ date, bare = false, addButton = true, folded = false }: { date: Date; bare?: boolean; addButton?: boolean; folded?: boolean }) {
   const day = formatLocalDate(date)
   const prevDay = formatLocalDate(subDays(date, 1))
   const today = todayStr()
   const viewingToday = isToday(date)
-  const now = new Date()
-  const nowHour = now.getHours() + now.getMinutes() / 60
+  // The clock goes on while the card is open: what is on now and next (the folded day, the now-line) follows it.
+  const nowHour = useHourNow()
 
   const modal = useEntityModal()
+  const phone = useBreakpoint() === 'phone'
+  const [allShown, setAllShown] = useState(false)
+  const [lateShown, setLateShown] = useState(false)
 
   // The reads the day always had.
   const list = useDayTasks(day)
@@ -102,6 +112,17 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const placed = useMemo(() => (held.size === 0 ? list : dayTasks(inOldPlace(list.all, held), day, today)), [list, held, day, today])
   const realTask = held.size === 0 ? null : new Map(list.all.map(t => [t.id, t]))
   const rows = buildDayRows({ day, today, tasks: placed, items, linkedTasks, repeatDays: list.repeatDays, hidden })
+  // An iPhone event over several days still on (D9) is never carried to today: its last day by its task.
+  const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
+  // The card's minute clock as a moment: a row just added goes behind "All" by itself later.
+  const clock = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, Math.floor(nowHour * 60)).getTime()
+  const fold = folded && viewingToday ? foldDay(rows, {
+    nowHour,
+    isLate: r => r.kind === 'task' && r.state === 'open' && !!r.task && isOverdueOn(r.task, today, spanLast.get(r.task.id)),
+    isHeld: r => held.has(r.key) || (!!r.task && held.has(r.task.id)),
+    isFresh: r => !!r.task?.created_at && clock - Date.parse(r.task.created_at) < FRESH_MS,
+  }) : null
+  const short = !!fold && !allShown
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all
   // answered, so a row never lands between rows already drawn.
   const firstAnswer = !list.isLoading && !templatesLoading && !blocksLoading && !prevLoading && !spansLoading
@@ -123,8 +144,6 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
     if (prevError) void refetchPrev()
   }
 
-  // An iPhone event over several days still on (D9) is never carried to today: its last day by its task.
-  const spanLast = new Map([...blocks, ...spans].filter(b => b.end_date && b.task_id).map(b => [b.task_id!, spanLastDay(b)]))
   // A repeat's day that is a task already counts with the tasks, never twice.
   // A past day's open tasks that today carries count on today, not here (their rows stay, "On today").
   const shownTasks = (ts: typeof list.open) => ts.filter(t => !hidden({ taskId: t.id, scheduleBlockId: t.schedule_block_id }))
@@ -146,10 +165,15 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   const cols: 1 | 2 = width != null && width >= 54 ? 2 : 1
   // A phone's list is one column whatever it measures: it is drawn at once, not after a look at its width.
   const colsKnown = width != null || surelyNarrower(54)
-  const roomIds = viewingToday ? [roomKey(day, cols), todayRoomKey(cols)] : [roomKey(day, cols)]
-  const hasNext = !!next
-  const nextRoom = viewingToday && !settled && !hasNext && rememberedNext(day)
-  useEffect(() => { if (settled && !failed && viewingToday) rememberNext(day, hasNext) }, [settled, failed, viewingToday, day, hasNext])
+  // The phone's rows are lower and Home's folded day is another list: each its own memory.
+  const kind = folded && viewingToday ? 'fold' : phone ? 'phone' : ''
+  const roomIds = viewingToday ? [roomKey(day, cols, kind), todayRoomKey(cols, kind)] : [roomKey(day, cols, kind)]
+  // Folded, the first rows are that very thing: no line for it — and none while it isn't known yet whether it folds.
+  const hasNext = !!next && !short && (kind !== 'fold' || settled)
+  const nextRoom = viewingToday && !settled && !hasNext && rememberedNext(day, kind)
+  // What was opened is not the room of the next visit: it starts folded.
+  const asNextVisit = !failed && !(fold && (allShown || lateShown))
+  useEffect(() => { if (settled && asNextVisit && viewingToday) rememberNext(day, hasNext, kind) }, [settled, asNextVisit, viewingToday, day, hasNext, kind])
 
   // ONE Add: the one sheet, this day as its date (the section follows the
   // date: taskRules.sectionForDay — Today for today, else Backlog).
@@ -194,21 +218,25 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
   // else under each row that differs.
   const rowZones = rows.timed.map(r => zoneTag(rowTimeZone(r)))
   const sharedZone = rowZones.length > 0 && rowZones.every(z => z !== null && z === rowZones[0]) ? rowZones[0] : null
+  const timedRow = (r: DayRow) => (
+    <div className={cx('flex min-w-0 items-stretch', phone ? '[--tick-w:36px]' : 'gap-1.5')}>
+      {/* Folded, the list has no heading that says the zone. */}
+      <TimeGutter row={r} hideZone={!!sharedZone && !short} />
+      <div className="min-w-0 flex-1">{renderRow(r)}</div>
+    </div>
+  )
   const timedList = (
-    <RowList scope={day} className="flex flex-col gap-1">
+    <RowList scope={day} className={phone ? '-mr-3 flex flex-col' : 'flex flex-col gap-1'}>
       {rows.timed.map((r, n) => (
-        <div key={r.key} className="flex flex-col gap-1">
+        <div key={r.key} className={phone ? 'flex flex-col' : 'flex flex-col gap-1'}>
           {nowAt === n && <NowMarker hour={nowHour} />}
-          <div className="flex min-w-0 items-stretch gap-1.5">
-            <TimeGutter row={r} hideZone={!!sharedZone} />
-            <div className="min-w-0 flex-1">{renderRow(r)}</div>
-          </div>
+          {timedRow(r)}
         </div>
       ))}
       {nowAt === -1 && rows.timed.length > 0 && <NowMarker hour={nowHour} />}
     </RowList>
   )
-  const list1 = (rs: DayRow[]) => <RowList scope={day} className="flex flex-col gap-1">{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
+  const list1 = (rs: DayRow[]) => <RowList scope={day} className={phone ? cx('flex flex-col', PHONE_LIST) : 'flex flex-col gap-1'}>{rs.map(r => <div key={r.key}>{renderRow(r)}</div>)}</RowList>
 
   const allDone = counts.done > 0 && counts.open === 0 && missed === 0
   const nothing = rows.timed.length + rows.anytime.length + rows.done.length + rows.cancelled.length === 0
@@ -217,8 +245,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
     // The container is the whole pane (its padding included), so the columns
     // split where the card is 54rem wide, as the two panes did.
     <div ref={rootRef} data-step-view={day} className={cx('@container', !bare && 'card')}>
-    <div className="p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <div className={cx('p-4 sm:p-5', phone && '!pt-2.5')}>
+      <div className={cx('flex items-center justify-between gap-2', phone ? 'mb-2' : 'mb-3')}>
         <div className="min-w-0">
           {/* min-h-5: the count pill's height, so the row doesn't grow when the counts land. */}
           <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
@@ -236,7 +264,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           </div>
           {/* Today's "Next:" line keeps its room while the day loads — when it showed last time. */}
           {nextRoom && <span aria-hidden className="mt-0.5 flex h-4 items-center"><Skeleton className="h-3 w-40" /></span>}
-          {next && (next.inProgress ? (
+          {next && hasNext && (next.inProgress ? (
             <Truncate as="p" className="mt-0.5 text-meta text-fg-muted" fullText={`Now: ${next.title} until ${untilLabel(next.endHour)}`}>
               Now: <span className="font-semibold text-fg-2">{next.title}</span> until {untilLabel(next.endHour)}
             </Truncate>
@@ -252,8 +280,8 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         </div>
       </div>
 
-      <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={!failed}>
-      {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} /> : failed ? (
+      <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={asNextVisit}>
+      {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} phone={phone} /> : failed ? (
         // A failed read must never look like an empty day, or a day without its slots.
         <FailedRead what={list.isError ? "the day's tasks" : "the day's plan"} onRetry={retryFailed} />
       ) : nothing ? (
@@ -272,6 +300,31 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
           </div>
           {undatedBand}
         </>
+      ) : fold && short ? (
+        <div className="flex flex-col gap-1.5">
+          {fold.late.length > 0 && (
+            <section aria-label="Overdue">
+              <button type="button" onClick={() => setLateShown(v => !v)} aria-expanded={lateShown} data-tone="danger"
+                className="tone-soft flex min-h-9 w-full items-center gap-2 rounded-row px-3 text-left text-body font-semibold press-feedback">
+                <ToneDot tone="danger" />
+                <span className="tone-text flex-1 tabular-nums">{fold.late.length} overdue</span>
+                <FoldArrow open={lateShown} />
+              </button>
+              {lateShown && <div className="pt-1">{list1(fold.late)}</div>}
+            </section>
+          )}
+          <RowList scope={day} className="flex flex-col">
+            {fold.started.map((r, n) => (
+              <div key={r.key} className="-mr-3">
+                {timedRow(r)}
+                {/* What is above it has started or passed; what comes next is under it. */}
+                {n === fold.started.length - 1 && <NowMarker hour={nowHour} />}
+              </div>
+            ))}
+            {fold.next.map(r => <div key={r.key} className="-mr-3">{timedRow(r)}</div>)}
+            {fold.anytime.map(r => <div key={r.key} className={PHONE_LIST}>{renderRow(r)}</div>)}
+          </RowList>
+        </div>
       ) : (
         // One list of parts, every part a direct child. Phone: a column in
         // `order` — Anytime (the wishes row above it) · Schedule · Done ·
@@ -280,7 +333,7 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         // 2; the last row is 1fr, so a tall Schedule grows that row and never
         // stretches the gaps between Anytime and Done (spacing is margins, so
         // a part that isn't there leaves no gap).
-        <RowList scope={day} className="flex flex-col gap-3 @[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]">
+        <RowList scope={day} className={cx('flex flex-col', phone ? 'gap-2' : 'gap-3', '@[54rem]:grid @[54rem]:grid-cols-2 @[54rem]:grid-rows-[auto_auto_auto_auto_auto_1fr] @[54rem]:items-start @[54rem]:gap-x-6 @[54rem]:gap-y-0 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]')}>
           <div className={cx('order-1 empty:hidden', RIGHT, '@[54rem]:row-start-1 @[54rem]:mb-3')}>{wishesBand}</div>
           {/* In one column an empty Anytime is not there at all, so its last row takes the heading with it. */}
           {(rows.anytime.length > 0 || cols === 2) && (
@@ -311,10 +364,14 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
         </RowList>
       )}
       </KeepRoom>
+      {fold && listReady && !failed && (
+        <ShowAll open={allShown} onToggle={() => setAllShown(v => !v)} total={fold.total} what="rows of the day" className="-mb-3 -ml-3 mt-0.5" />
+      )}
     </div>
     </div>
   )
 }
+
 
 /** A part that sits in the Anytime column from a 54rem card. */
 const RIGHT = 'min-w-0 @[54rem]:col-start-2'
@@ -330,14 +387,16 @@ const ImportFilterPicker = lazyPart('import-filter', () => import('../../calenda
  * day's own last height is better than this.
  */
 const ROOM_DEFAULT_REM: Record<1 | 2, number> = { 1: 9.75, 2: 8.5 }
-/** A task row with its meta line (62px) and the 4px between rows. */
+/** A task row with its meta line and the room to the next one: 62 + 4px, on a phone 46px (drawn 40 + 6). */
 const ROW_REM = 3.875
 const ROW_GAP_REM = 0.25
+const PHONE_ROW_REM = 2.5
+const PHONE_GAP_REM = 0.375
 
-const roomKey = (day: string, cols: number) => `dayList:${day}:${cols}`
-const todayRoomKey = (cols: number) => `dayList:today:${cols}`
-const nextKey = (day: string) => `dayNext:${day}`
-const NEXT_TODAY = 'dayNext:today'
+/** `kind`: 'phone' (its lower rows), 'fold' (Home's folded today), else none. */
+const roomKey = (day: string, cols: number, kind: string) => `dayList${kind}:${day}:${cols}`
+const todayRoomKey = (cols: number, kind: string) => `dayList${kind}:today:${cols}`
+const nextKey = (day: string, kind: string) => `dayNext${kind}:${day}`
 
 /** The room the list keeps while it loads (KeepRoom's own lookup), for the loading copy's rows. */
 function listRoom(ids: readonly string[], cols: 1 | 2): number {
@@ -349,27 +408,28 @@ function listRoom(ids: readonly string[], cols: 1 | 2): number {
 }
 
 /** Whether today's "Next:" line showed when this day (else the last today) last loaded. */
-function rememberedNext(day: string): boolean {
-  const own = rememberedLayout(nextKey(day))
-  return typeof own === 'boolean' ? own : rememberedLayout(NEXT_TODAY) === true
+function rememberedNext(day: string, kind: string): boolean {
+  const own = rememberedLayout(nextKey(day, kind))
+  return typeof own === 'boolean' ? own : rememberedLayout(nextKey('today', kind)) === true
 }
 
-function rememberNext(day: string, next: boolean) {
-  rememberLayout(nextKey(day), next)
-  rememberLayout(NEXT_TODAY, next)
+function rememberNext(day: string, next: boolean, kind: string) {
+  rememberLayout(nextKey(day, kind), next)
+  rememberLayout(nextKey('today', kind), next)
 }
 
 /**
- * The loading copy of the list: task rows (62px, the loaded rows' height) filling the room the list keeps, in the
- * loaded list's columns (two from a 54rem card).
+ * The loading copy of the list: task rows (the loaded rows' height) filling the room the list keeps, in the loaded
+ * list's columns (two from a 54rem card).
  */
-function ListSkeleton({ rem }: { rem: number }) {
-  const rows = Math.max(1, Math.floor((rem + ROW_GAP_REM) / (ROW_REM + ROW_GAP_REM)))
+function ListSkeleton({ rem, phone }: { rem: number; phone: boolean }) {
+  const [row, gap] = phone ? [PHONE_ROW_REM, PHONE_GAP_REM] : [ROW_REM, ROW_GAP_REM]
+  const rows = Math.max(1, Math.floor((rem + gap) / (row + gap)))
   return (
     <div aria-hidden className="grid grid-cols-1 items-start @[54rem]:grid-cols-2 @[54rem]:gap-x-6 @[72rem]:grid-cols-[minmax(0,38rem)_minmax(0,34rem)]">
       {[0, 1].map(col => (
-        <div key={col} className={cx('min-w-0 flex-col gap-1', col === 0 ? 'flex' : 'hidden @[54rem]:flex')}>
-          {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-[3.875rem]" rounded="rounded-row" />)}
+        <div key={col} className={cx('min-w-0 flex-col', phone ? 'gap-1.5' : 'gap-1', col === 0 ? 'flex' : 'hidden @[54rem]:flex')}>
+          {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className={phone ? 'h-10' : 'h-[3.875rem]'} rounded="rounded-row" />)}
         </div>
       ))}
     </div>
@@ -381,9 +441,10 @@ function ListSkeleton({ rem }: { rem: number }) {
 function Group({ label, note, empty, count, className, children }: {
   label: string; note?: string; empty?: string; count: number; className?: string; children: ReactNode
 }) {
+  const phone = useBreakpoint() === 'phone'
   return (
     <section className={cx('min-w-0', count === 0 && 'hidden @[54rem]:block', className)} aria-label={label}>
-      <p className="mb-1 flex items-baseline gap-1.5 px-1">
+      <p className={cx('flex items-baseline gap-1.5', phone ? 'mb-0.5' : 'mb-1 px-1')}>
         <span className="section-label">{label}</span>
         {note && <span className="text-micro tabular-nums text-fg-muted">· {note}</span>}
       </p>

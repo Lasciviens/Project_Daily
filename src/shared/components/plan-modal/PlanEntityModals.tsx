@@ -30,6 +30,7 @@ import type { Task } from '../../../features/todo/types'
 import type { ScheduleBlock, TimeBlock } from '../../../features/daily/types'
 import { useTrainingPlanActions } from '../../../features/training/hooks/useTrainingPlanActions'
 import { repeatDayTaskQuery } from '../../../features/items/useWorkLog'
+import { isUnsent, UNSENT_TEXT } from '../../../features/items/unsentItems'
 import { todayStr } from '../../utils/dateUtils'
 
 /** A training session's Delete is the session's own (asks, deletes task +
@@ -120,7 +121,8 @@ export function TaskEntityModal({ request, onClose }: EntityModalProps<'task'>) 
   const task = useFirstLoaded(query.data, query)
   const slot = useTaskSlot(task?.id)
   const repeatDay = useRepeatDayOf(task, slot)
-  const load = !id ? {} : !task ? loadStateOf(query, false, 'task')
+  // Added here and still on its way (keptQuickAdd): the database has no item with this id.
+  const load = !id ? {} : isUnsent(id) ? { loadError: { message: UNSENT_TEXT } } : !task ? loadStateOf(query, false, 'task')
     : repeatDay.waiting ? { loading: true } : loadStateOf(slot.query, slot.settled, 'item')
   const trainingDelete = useTrainingDelete(task, undefined)
   if (repeatDay.plan && repeatDay.day) {

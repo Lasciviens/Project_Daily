@@ -7,7 +7,8 @@ import { HealthCard } from './summary/HealthCard'
 import { ReadingCard } from './summary/ReadingCard'
 import { GamesCard } from './summary/GamesCard'
 import { ShopCard } from './summary/ShopCard'
-import { SectionLabel } from '../../../shared/ui'
+import { SectionLabel, cx } from '../../../shared/ui'
+import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -25,6 +26,10 @@ import { formatLocalDate } from '../../../shared/utils/dateUtils'
 //        2 columns  W F / H R / G S
 //        3 columns  W F H / R G S
 //      No fourth column: six cards would leave two holes.
+//  On a phone (owner, 26.12.2026: "B both", the picture "Short") the board is
+//  ONE pane with a line for each card in the same order: icon, name, its one or
+//  two key figures. A tap opens the card in place (cellKit.Cell). Turned
+//  sideways the pane has two columns, each a stack of its own.
 //  Every card is made of the same box (summary/cellKit — the Health card's,
 //  which the owner approved). Food returned as a summary with a details
 //  popup (owner, 26.10.2026), not the old Nutrition card (16.10.2026).
@@ -36,10 +41,34 @@ export function TodaySummary({ date, hideLabel = false }: {
   hideLabel?: boolean
 }) {
   const dateStr = formatLocalDate(date)
+  const phone = useBreakpoint() === 'phone'
+  const label = <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{isToday(date) ? 'Today at a glance' : 'At a glance'}</SectionLabel>
+
+  if (phone) return (
+    <section data-step-view={dateStr} className="@container min-w-0">
+      {label}
+      <div className="stagger-in">
+        <div className="card flex flex-col overflow-hidden @[36rem]:flex-row">
+          <div className={LINES}>
+            <TrainingBand date={dateStr} />
+            <FoodBand date={dateStr} />
+            <WatchingCard date={dateStr} />
+            <FootballCard date={dateStr} />
+          </div>
+          <div className={cx(LINES, 'border-t border-line @[36rem]:border-l @[36rem]:border-t-0')}>
+            <HealthCard date={dateStr} />
+            <ReadingCard date={dateStr} />
+            <GamesCard date={dateStr} />
+            <ShopCard date={dateStr} />
+          </div>
+        </div>
+      </div>
+    </section>
+  )
 
   return (
     <section data-step-view={dateStr} className="@container min-w-0">
-      <SectionLabel className={hideLabel ? 'sr-only' : 'mb-2'}>{isToday(date) ? 'Today at a glance' : 'At a glance'}</SectionLabel>
+      {label}
       <div className="flex flex-col gap-3 stagger-in sm:gap-4">
         <TrainingBand date={dateStr} />
         <FoodBand date={dateStr} />
@@ -55,3 +84,6 @@ export function TodaySummary({ date, hideLabel = false }: {
     </section>
   )
 }
+
+/** The phone's lines: a stack, half the pane once it is wide enough for two. */
+const LINES = 'min-w-0 divide-y divide-line @[36rem]:flex-1'

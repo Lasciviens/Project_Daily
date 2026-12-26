@@ -159,8 +159,26 @@ export async function setMealPlanEntry(input: CreateMealPlanEntryInput): Promise
 // Confirm a PLANNED entry as EATEN — the "nasıl onaylıcam?" flip. Computes a
 // fresh macro snapshot from the source (recipe/ingredient) so it now counts in
 // the day's ring, then post-061 flips the SAME row's status; pre-061 it moves
-// the row from recipe_meal_plans into food_log_entries.
-export async function eatPlannedEntry(entry: MealPlanEntry): Promise<void> {
+// the row from recipe_meal_plans into food_log_entries. Answers the row as it
+// was planned (for the Undo), or null when it could not be read.
+export async function eatPlannedEntry(entry: MealPlanEntry): Promise<PlannedRow | null> {
+  const { data: was } = await supabase.from('food_log_entries').select(PLANNED_COLUMNS).eq('id', entry.id).eq('status', 'planned').maybeSingle()
+  await eat(entry)
+  return was as PlannedRow | null
+}
+
+/** A planned row's own amount and totals: what marking it eaten writes over. */
+export type PlannedRow = { id: string; quantity: number | null; unit: string | null } & Snap
+const PLANNED_COLUMNS = 'id, quantity, unit, calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g'
+
+/** Undo of Mark eaten: the same row is planned again, with the amount and totals it had (its eaten time goes — 181). */
+export async function planAgain({ id, ...was }: PlannedRow): Promise<void> {
+  const { data, error } = await supabase.from('food_log_entries').update({ status: 'planned', ...was }).eq('id', id).eq('status', 'eaten').select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('It has changed since — nothing was undone')
+}
+
+async function eat(entry: MealPlanEntry): Promise<void> {
   // A one-off line has no source to count from: it keeps what was typed
   // (writing the empty snapshot over it turned a planned "Kebab 700 kcal" into 0 kcal).
   if (!entry.recipe_id && !entry.library_ingredient_id) {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Beef, Droplet, Flame, Nut, UtensilsCrossed, Wheat } from 'lucide-react'
-import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
 import { FoodDayPopup } from './FoodDayPopup'
 import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
@@ -27,7 +27,7 @@ const BAR = 'mt-1 !bg-line' // the box is the bar's own grey
 export function FoodBand({ date }: { date: string }) {
   const [open, setOpen] = useState(false)
   const nut = useDayNutrition(date)
-  const { targets } = useDayTargets()
+  const { targets, isLoaded } = useDayTargets()
   const coach = useNutritionCoach(targets)
   const water = useWaterDay(date)
   const goal = dayMacroTargets(targets, coach.fatFloorG)
@@ -40,13 +40,15 @@ export function FoodBand({ date }: { date: string }) {
   const name = (what: string) => `${what} — open the day's food`
 
   return (
-    <Cell>
-      <CellHeader icon={<UtensilsCrossed />} title="Food" action={
+    <Cell icon={<UtensilsCrossed />} title="Food"
+      action={
         <button type="button" onClick={show}
           className="flex min-h-[44px] shrink-0 items-center px-1.5 text-meta font-semibold text-accent-600 transition-colors hover:text-accent-700">
           Details
         </button>
-      } />
+      }
+      line={loading || !isLoaded ? <LineLoading /> : !nut.data ? LINE_FAILED
+        : <><Fig>{num(totals.calories)}</Fig> / {num(goal.kcal)} kcal · <Fig>{totals.protein_g} g</Fig> protein</>}>
       {nut.isError && <p className="text-meta text-fg-muted">Couldn't load the day's food — the numbers below may be missing some of it.</p>}
       <div className="@container">
         <div className="grid grid-cols-2 gap-2 @[25rem]:grid-cols-3 @[40rem]:grid-cols-5">

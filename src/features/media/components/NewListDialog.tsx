@@ -60,7 +60,7 @@ export function NewListDialog({ items, onClose, onCreated, auto = false, traktCo
             <label htmlFor="new-list-name" className="field-label">Name</label>
             <input
               id="new-list-name"
-              autoFocus
+              autoFocus data-autofocus
               value={name}
               maxLength={100}
               onChange={e => setName(e.target.value)}

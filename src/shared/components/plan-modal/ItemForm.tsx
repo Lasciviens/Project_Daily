@@ -28,7 +28,7 @@
 //  Editors open inside the list under their row, one at a time.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { ReadAsLine } from '../../../features/items/components/ReadAsLine'
 import { effectiveGoogleTarget, hasGoogleTasks } from '../../../features/items/sheetRules'
 import type { GoogleTarget } from '../../../features/items/itemTypes'
@@ -297,13 +297,6 @@ function TitleField({ id, value, onChange, autoFocus, placeholder }: {
   placeholder: string
 }) {
   const ref = useGrow(value)
-  // On a touch screen the dialog doesn't focus a field by itself (Headless UI keeps the keyboard down there): a new
-  // item's title takes the focus once the dialog has placed it.
-  useEffect(() => {
-    if (!autoFocus) return
-    const id = window.setTimeout(() => { if (document.activeElement !== ref.current) ref.current?.focus({ preventScroll: true }) }, 0)
-    return () => window.clearTimeout(id)
-  }, [autoFocus, ref])
   return (
     <textarea
       ref={ref} id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useCalendarStore } from '../../../app/store'
 import { opensListRow } from '../../../shared/components/plan-modal/itemScreenWords'
 import { todayStr } from '../../../shared/utils/dateUtils'
+import { isUnsent } from '../../items/unsentItems'
 import { weekIsOver } from '../../training/plan/sessionState'
 import { MoveToListSheet } from '../components/MoveToListSheet'
 import type { ToDoItemActionHandlers } from '../components/ToDoItemActions'
@@ -20,7 +21,7 @@ export function useTaskRowActions(task: Task, act: TaskActions, lastDay: string 
     onEdit: () => act.edit(task),
     // The item screen at its row (step 3); a task not on Google Tasks keeps the list sheet (opensListRow).
     onSetParent: () => act.edit(task, 'parent'),
-    onMoveToList: () => (opensListRow(task, googleConnected) ? act.edit(task, 'list') : setPickingList(true)),
+    onMoveToList: () => (isUnsent(task.id) || opensListRow(task, googleConnected) ? act.edit(task, 'list') : setPickingList(true)),
     onCancel: () => { void act.cancel(task) },
     onReopen: () => { void act.reopen(task) },
     onDelete: () => { void act.remove(task) },

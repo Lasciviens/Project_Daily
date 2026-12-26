@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { doneMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
-import { changeStatusWithEffects, sendWatchesSoon, type StatusChange } from './taskEffects'
+import { sendWatchesSoon, type StatusChange } from './taskEffects'
+import { syncGoogleTasksSoon, writeStatus } from './taskSends'
+import { keptToggle } from './keptTaskWrites'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   fetchAllTasks,
@@ -15,12 +17,9 @@ import {
   fetchSubtasks,
   createTask,
   updateTask,
-  fetchTaskSlotDays,
 } from '../api/tasksApi'
-import { ensureValidCalendarToken } from '../../calendar/api/calendarTokenSync'
-import { googleTasksOutbox } from '../api/googleTasksSync'
 import { toast, useCalendarStore, type ToastAction } from '../../../app/store'
-import { logError } from '../../../shared/utils/logError'
+import { useKeptWrite } from '../../../shared/outbox'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { qk, STALE } from '../../../shared/query'
 import { mapRowsInCache, putRowsInCache, restoreCache, snapshotCache } from '../../../shared/query/cachePatch'
@@ -31,9 +30,11 @@ import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, sectionForDay } from '../taskRules'
 import { localDayOf, todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { applyTaskPatch, doneAtOnDay, doneOnBounds, lateTickDay, plainOwnDay, taskUpdateMessage } from '../taskWrites'
+import { applyTaskPatch, doneAtOnDay, doneOnBounds, taskUpdateMessage } from '../taskWrites'
 import { isTrainingTask } from '../taskRules'
-import type { CreateTaskInput, UpdateTaskInput, Task, TaskStatus } from '../types'
+import type { CreateTaskInput, UpdateTaskInput, Task } from '../types'
+
+export { syncGoogleTasksSoon }
 
 // Aggregated overview of every active task (+ recently done) — the Daily "Tasks"
 // tab groups these into Overdue / Today / Upcoming / No date / Done.
@@ -106,41 +107,6 @@ export function useTasksByMonth(monthStart: Date, monthEnd: Date, { enabled = tr
   return useQuery({ ...tasksByMonthQuery(formatLocalDate(monthStart), formatLocalDate(monthEnd)), enabled })
 }
 
-// Best-effort: drain whatever migration 071's DB triggers just enqueued so a
-// create/edit/toggle/delete still feels instant when Google is reachable.
-// The outbox (populated atomically with the tasks write, not by this call)
-// is the actual safety net — a failure here just means "will retry later",
-// never a lost operation. The token goes through ensureValidCalendarToken:
-// the stored one can be past its hour (a phone back from the background),
-// and every call then failed with 401 instead of refreshing first. The outbox's
-// code comes with the first drain, not with the app's start.
-async function drainBestEffort(context: Record<string, unknown>): Promise<string | null> {
-  if (!useCalendarStore.getState().accessToken) return null // Google not connected here
-  try {
-    const token = await ensureValidCalendarToken()
-    if (!token) return 'Google sign-in expired: reconnect Google in Settings → Subscriptions'
-    const { drainGoogleTasksOutbox } = await googleTasksOutbox()
-    const { failed } = await drainGoogleTasksOutbox(token)
-    return failed > 0 ? `${failed} Google Tasks sync operation(s) failed — will retry` : null
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    logError(`Google Tasks outbox drain failed: ${message}`, context)
-    return message
-  }
-}
-
-/**
- * Delivers the Google Tasks outbox in the background: the save is done and
- * reported as soon as the database answers (owner, 13.10.2026: "the UI keeps
- * me waiting while it saves"); Google follows a moment later. Concurrent
- * drains are safe (the outbox claim skips rows another drain holds).
- */
-export function syncGoogleTasksSoon(context: Record<string, unknown>, warn = false): void {
-  void drainBestEffort(context).then(err => {
-    if (err && warn) toast.warning(`Google Tasks sync failed: ${err}`)
-  })
-}
-
 // Every task mutation below is built on useMutationWithFeedback: errors are
 // always toasted + logged, and the result is said once the write answers.
 // `report: false` is for a multi-step save that reports the whole result
@@ -201,15 +167,6 @@ export function useUpdateTask({ report = true }: { report?: boolean } = {}) {
   })
 }
 
-/** Done, open or cancelled, with what it did to a linked plan's thing (211/216) and the background sends. */
-async function writeStatus(id: string, patch: { status: TaskStatus; completed_at?: string }, wasDone?: boolean): Promise<StatusChange> {
-  const r = await changeStatusWithEffects(id, patch, wasDone)
-  syncGoogleTasksSoon({ taskId: id })
-  // Its slot's Apple Calendar event gains or loses "✓ " (155): queued by the triggers, sent shortly.
-  drainICloudSoon()
-  return r
-}
-
 /** Undo of an untick or a cancel that removed a watch (216): ticked again at the tick's own time, so the watch comes
  *  back at its date ("Task done · Dune marked watched"). */
 function useRetickTask() {
@@ -235,9 +192,6 @@ function useUntickReport(lead: 'Task reopened' | 'Task cancelled') {
   }
 }
 
-/** A tick, with the task's own day when it came late (taskWrites.lateTickDay; null for an untick). */
-interface Tick extends StatusChange { lateDay: string | null }
-
 /** The late tick's button (owner, 14.12.2026: "need a solution quick simple"): "On Sat 12.12.2026", its tip starting
  *  with its words; its tap is Done on. One for every tick that offers it (a task, a repeat's day). */
 export function lateTickStep(day: string, onClick: () => void): ToastAction {
@@ -256,38 +210,21 @@ export function useToggleTask() {
   const qc = useQueryClient()
   const untick = useUntickReport('Task reopened')
   const doneOn = useDoneOn()
-  return useMutationWithFeedback({
-    action: 'toggle_task',
-    mutationFn: async ({ id, isDone }: { id: string; isDone: boolean }): Promise<Tick> => {
-      // The slot's day is read beside the write (a tick never moves it); a failed read falls back to the due day.
-      const [r, slot] = await Promise.all([
-        writeStatus(id, { status: isDone ? 'done' : 'open' }),
-        isDone ? fetchTaskSlotDays(id).catch(() => null) : Promise.resolve(null),
-      ])
-      return { ...r, lateDay: isDone ? lateTickDay(r.task, plainOwnDay(r.task, slot), todayStr()) : null }
-    },
-    instant: {
-      root: qk.tasks.all,
-      patch: (c, { id, isDone }) => {
-        const now = new Date().toISOString()
-        mapRowsInCache<Task>(c, qk.tasks.all, new Set([id]), t => applyTaskPatch(t, { status: isDone ? 'done' : 'open' }, now))
-      },
-    },
-    onSuccess: (r, { id, isDone }) => {
+  // Never lost (shared/outbox): without a connection the tap waits on this device and is sent later, with its own time.
+  return useKeptWrite(keptToggle, {
+    root: qk.tasks.all,
+    onStored: (r, { id, isDone }) => {
       // Tapped again meanwhile: this answer is the older one, and the screen shows the newer already.
-      const newer = qc.isMutating({ mutationKey: ['toggle_task'], predicate: m => (m.state.variables as { id: string } | undefined)?.id === id }) > 1
+      const newer = qc.isMutating({ mutationKey: [keptToggle.name], predicate: m => (m.state.variables as { id: string } | undefined)?.id === id }) > 1
       if (!newer) putRowsInCache(qc, qk.tasks.all, [r.task])
-      sendWatchesSoon(qc, r.outcomes)
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
       if (day) toast.doneOffer(doneMessage(r.outcomes), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
     },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
-    // with its day is onSuccess's.
-    successMessage: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),
-    // The schedule reads carry each block's task status (Training's "next session", the agenda's Done); a movie or
-    // episode plan's watch (216) moves Media's lists.
-    invalidates: ['taskGraph', 'media'],
+    // with its day is onStored's.
+    success: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),
+    waiting: ({ isDone }) => (isDone ? 'Task done' : 'Task reopened'),
   })
 }
 

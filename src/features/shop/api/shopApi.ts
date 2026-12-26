@@ -60,12 +60,14 @@ export async function fetchShopItems(): Promise<ShopItem[]> {
     .range(from, to))
 }
 
-export async function createShopItem(input: CreateShopItemInput): Promise<ShopItem> {
+/** `own`: the id (and, when it is sent later, the time) of a tap that waited on the device: sent twice, it is one row. */
+export async function createShopItem(input: CreateShopItemInput, own: { id?: string; created_at?: string; /** Whose tap it is: the database refuses it under another session. */ user_id?: string } = {}): Promise<ShopItem> {
   const user = await requireUser()
   const { title, price, region, ...rest } = input
   const row = {
       ...rest,
-      user_id:      user.id,
+      ...own,
+      user_id:      own.user_id ?? user.id,
       category_id:  input.category_id ?? null,
       title,
       notes:        input.notes ?? null,
@@ -81,6 +83,10 @@ export async function createShopItem(input: CreateShopItemInput): Promise<ShopIt
       currency:     price != null ? input.currency ?? defaultCurrencyFor(region) : input.currency ?? null,
   }
   const { data, error } = await supabase.from('shop_items').insert(row).select().single()
+  if (own.id && error?.code === '23505') {
+    const there = await supabase.from('shop_items').select().eq('id', own.id).eq('user_id', user.id).maybeSingle()
+    if (there.data) return there.data as ShopItem
+  }
   // A schema from before migration 203 has no discount columns: said by name, never a quiet save without them.
   if (error && (error.code === 'PGRST204' || error.code === '42703') && ('discount_amount' in rest || 'discount_reason' in rest)) throw new Error(NEEDS_203_ITEM)
   if (error && (error.code === 'PGRST204' || error.code === '42703') && COLUMNS_191.some(c => c in input)) throw new Error(NEEDS_191_ITEM)
@@ -125,6 +131,13 @@ export async function fetchQuickRows(): Promise<ShopQuickRow[]> {
 const COLUMNS_191 = ['bought_channel', 'arrived_on', 'extra_warranty_until', 'receipt_note', 'search_opened_on', 'facts'] as const
 export const NEEDS_203_ITEM = 'Not saved — migration 203 is not applied (the receipt\'s discount)'
 export const NEEDS_191_ITEM = 'Not saved — migration 191 is not applied (how it was bought, Arrived, extra warranty, receipt, search opened, autofill\'s facts)'
+
+/** Where one row stands now, or null when it is gone. */
+export async function fetchShopState(id: string): Promise<Pick<ShopItem, 'status' | 'updated_at'> | null> {
+  const { data, error } = await supabase.from('shop_items').select('status, updated_at').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data as Pick<ShopItem, 'status' | 'updated_at'> | null
+}
 
 export async function updateShopItem(id: string, patch: UpdateShopItemInput): Promise<ShopItem> {
   const user = await requireUser()

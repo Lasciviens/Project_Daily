@@ -24,7 +24,7 @@ export function MeasurementFieldGrid({ label, fields, values, onChange, withUnit
               value={values[f.key]}
               onChange={e => onChange(f.key, e.target.value)}
               placeholder="—"
-              autoFocus={autoFocus && i === 0}
+              autoFocus={autoFocus && i === 0} data-autofocus={(autoFocus && i === 0) || undefined}
               aria-invalid={(invalid && i === 0) || undefined}
               className="input w-full"
             />

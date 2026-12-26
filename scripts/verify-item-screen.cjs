@@ -312,7 +312,10 @@ console.log('\n== 9. The cleanup after steps 1 and 2 (11.11.2026) ==')
     && !/(training|media|games|work|wishes|todo|daily|shop)\/.*\.tsx?/.test(callers.split('\n').filter(f => !/statsDrill|YearDrill/.test(f)).join('\n')))
 
   const form = src('src/shared/components/plan-modal/ItemForm.tsx')
-  check('a new item\'s title takes the focus on a touch screen too (the dialog leaves it there)', /if \(!autoFocus\) return\s*\n\s*const id = window\.setTimeout\(\(\) => \{ if \(document\.activeElement !== ref\.current\) ref\.current\?\.focus/.test(form))
+  // Since 26.12.2026 the shared popup does it for every new form: the title is marked, ModalShell places the cursor.
+  check('a new item\'s title takes the focus on a touch screen too (the dialog leaves it there)', /autoFocus=\{autoFocus\} data-autofocus=\{autoFocus \|\| undefined\}/.test(form)
+    && /<TitleField id=\{titleId\}[^>]*autoFocus=\{creating\}/.test(form)
+    && /window\.setTimeout\(\(\) => \{[\s\S]{0,400}querySelector<HTMLElement>\('\[data-autofocus\]'\)\?\.focus\(\{ preventScroll: true \}\)/.test(src('src/shared/modals/ModalShell.tsx')))
 
   // Undo changes: the form as it opened, every changed field marked so the save sends it back.
   const opened = F.buildInitialForm({ mode: 'task', today: '2026-11-11', nextTime: '18:00' })

@@ -85,7 +85,7 @@ export function MealPlanWeek() {
   const openEaten = (l: RangeFood) => modal.open({ kind: 'food-log-edit', entryId: l.id, date: l.date })
 
   const markEaten = (p: Planned, size: 'md' | 'sm') => (
-    <IconButton label={`Mark ${p.label} eaten`} onClick={() => eat.mutate(p.entry)} disabled={eat.isPending}
+    <IconButton label={`Mark ${p.label} eaten`} onClick={() => eat.mutate({ entry: p.entry, name: p.label })} disabled={eat.isPending}
       className={cx('text-fg-muted hover:!text-success focus-visible:!text-success disabled:opacity-50',
         size === 'sm' && '!h-6 !w-6 rounded-full [&_svg]:!h-3.5 [&_svg]:!w-3.5')}>
       <CircleCheck />

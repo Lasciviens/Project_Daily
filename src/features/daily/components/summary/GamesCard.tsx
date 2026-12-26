@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CalendarPlus, Gamepad2 } from 'lucide-react'
-import { Cell, CellHeader } from './cellKit'
+import { Cell, Fig, LINE_FAILED, LineLoading } from './cellKit'
 import { FailedRead } from '../../../../shared/components/FailedRead'
 import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { Truncate } from '../../../../shared/ui'
@@ -12,7 +12,7 @@ import type { QueueGame } from '../../../games/types'
 // What to play — the top of the Play Queue, with "plan a session for this day"
 // without leaving Daily. Queue order itself is managed on /games.
 export function GamesCard({ date }: { date: string }) {
-  const { data: queue = [], isError } = usePlayQueue()
+  const { data: queue = [], isError, isLoading } = usePlayQueue()
   // The game played last, up to the shown day (any library; one row).
   const { data: last } = useLastPlayed(date)
   const planThis = usePlanThis()
@@ -21,8 +21,8 @@ export function GamesCard({ date }: { date: string }) {
   const plan = (g: QueueGame) => { void planThis({ kind: 'game', id: g.id, title: g.title, date }) }
 
   return (
-    <Cell>
-      <CellHeader icon={<Gamepad2 />} title="Play next" action={<HeadingLink to="/games">Queue</HeadingLink>} />
+    <Cell icon={<Gamepad2 />} title="Play next" action={<HeadingLink to="/games">Queue</HeadingLink>}
+      line={isLoading ? <LineLoading /> : top[0] ? <Fig>{top[0].title}</Fig> : isError ? LINE_FAILED : 'Queue is empty'}>
       {last && <Truncate as="p" className="-mt-1 text-meta tabular-nums text-fg-muted">Last played {formatDate(last.last_played_at)} · {last.title}</Truncate>}
 
       {isError ? <FailedRead what="your games" /> : top.length === 0 ? (

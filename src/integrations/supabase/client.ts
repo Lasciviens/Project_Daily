@@ -1,5 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
+import { orHiccup } from '../../shared/net/hiccup'
+import { NOT_RENEWED } from '../../shared/net/notRenewed'
 import { renewPatiently } from '../../shared/net/renewal'
 import { phoneTimeZone } from '../../shared/utils/timeZone'
 
@@ -30,8 +32,7 @@ function isCallTo(path: string, input: RequestInfo | URL): boolean {
   }
 }
 
-/** Said when a call needs the sign-in and it could not be renewed. */
-export const NOT_RENEWED = 'The server can’t be reached — try again in a moment'
+export { NOT_RENEWED }
 
 interface StoredSession { refresh_token?: unknown; expires_at?: unknown }
 /** The sign-in this browser holds, as supabase-js stored it. */
@@ -64,6 +65,11 @@ function replacedSignIn(body: BodyInit | null | undefined): Response | null {
 }
 
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const res = await sentFetch(input, init)
+  return isCallTo('/rest/v1/', input) ? orHiccup(res) : res
+}
+
+async function sentFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (asNobody(input, init)) return new Response(JSON.stringify({ message: NOT_RENEWED, code: 'not_renewed' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
   // Every `functions.invoke` in the app ends, also when the function (or the network under it) never answers. That is
   // answered as a function's own failure: supabase-js would put its "Failed to send a request…" over an error thrown here.

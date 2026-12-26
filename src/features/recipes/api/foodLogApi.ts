@@ -47,11 +47,15 @@ export async function fetchFoodLog(date: string): Promise<FoodLogEntry[]> {
   return data ?? []
 }
 
+/** The rows of one tap: their ids, so the same tap sent twice is stored once, and the tap's time when it is sent late —
+ *  the row's created_at, which the database takes its eaten time from (181). */
+export interface LogTap { ids: readonly string[]; at?: string; /** Whose tap it is: the database refuses it under another session. */ userId?: string }
+
 /** Logs the rows as eaten; returns the new rows' ids (what an Undo deletes). */
-export async function addFoodLogEntries(entries: FoodLogEntryInput[]): Promise<string[]> {
+export async function addFoodLogEntries(entries: FoodLogEntryInput[], tap?: LogTap): Promise<string[]> {
   if (entries.length === 0) return []
   const user = await requireUser()
-  let base = entries.map(e => ({ ...e, user_id: user.id }))
+  let base = entries.map((e, i) => ({ ...e, user_id: tap?.userId ?? user.id, ...(tap && { id: tap.ids[i], ...(tap.at && { created_at: tap.at }) }) }))
   const insert = (rows: object[]) => supabase.from('food_log_entries').insert(rows).select('id')
   let { data, error } = await insert(base.map(r => ({ ...r, status: 'eaten' })))
   if (error && isMissingEatenTime(error)) {
@@ -72,6 +76,8 @@ export async function addFoodLogEntries(entries: FoodLogEntryInput[]): Promise<s
   if (error && isMissingStatus(error)) {
     ({ data, error } = await insert(base))   // pre-061: no status column
   }
+  // All its rows go in one statement: one that is there already means they all are.
+  if (tap && error?.code === '23505' && error.message.includes('food_log_entries_pkey')) return [...tap.ids]
   if (error) throw error
   return (data ?? []).map(r => String((r as { id: string }).id))
 }

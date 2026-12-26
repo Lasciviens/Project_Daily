@@ -155,7 +155,7 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish, mis
       <div>
         <label htmlFor={`${id}-title`} className="field-label">Item</label>
         <input id={`${id}-title`} value={draft.title} onChange={e => onChange({ title: e.target.value })}
-          placeholder="Milk, batteries, a gift card…" autoFocus={!editing} aria-invalid={missing === 'title' || undefined} className="input" />
+          placeholder="Milk, batteries, a gift card…" autoFocus={!editing} data-autofocus={!editing || undefined} aria-invalid={missing === 'title' || undefined} className="input" />
       </div>
 
       {draft.status === 'wishlist' && <div>

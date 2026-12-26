@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatDate, formatWeekday } from '../../../shared/utils/dateFormat'
 import { buildDailyBrief, type BriefInput, type BriefSectionId, type DailyBrief } from '../briefRules'
@@ -19,26 +19,8 @@ import { useNextEpisode } from '../../media/hooks/useNextEpisode'
 import type { UserTVEntry } from '../../media/types'
 import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { todayStr } from '../../../shared/utils/dateUtils'
+import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { num } from '../../../shared/utils/number'
-
-/** Local clock as fractional hours, re-read every minute and whenever the app comes back into view. */
-function useHourNow(): number {
-  const read = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }
-  const [hour, setHour] = useState(read)
-  useEffect(() => {
-    const update = () => setHour(read())
-    const id = setInterval(update, 60_000)
-    const onVisible = () => { if (document.visibilityState === 'visible') update() }
-    window.addEventListener('focus', update)
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      clearInterval(id)
-      window.removeEventListener('focus', update)
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [])
-  return hour
-}
 
 /** The hourly points still inside today (the list wraps past midnight). */
 function hoursLeftToday(hours: WeatherData['hours']) {
@@ -115,7 +97,8 @@ export interface BriefState {
   late: ReadonlySet<BriefSectionId>
 }
 
-export function useDailyBrief(): BriefState {
+/** `labelled`: the card shows each section's name beside its lines, so they are worded for it (BriefInput.labelled). */
+export function useDailyBrief(labelled: boolean): BriefState {
   const hour = useHourNow()
   const date = todayStr()
 
@@ -172,6 +155,7 @@ export function useDailyBrief(): BriefState {
         weekTarget: profile?.training_days_per_week ?? null,
       },
       say: num,
+      labelled,
       nutrition: nutrition ? {
         kcal: nutrition.calories,
         kcalTarget: targets.calories,
@@ -198,7 +182,7 @@ export function useDailyBrief(): BriefState {
       nokTry: currency ? { rate: currency.primary.rate, changePct: currency.primary.changePct } : null,
     }
     return buildDailyBrief(input)
-  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp])
+  }, [hour, date, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
 
   // Each section shows once its own reads are in, never waiting for another's; the card keeps the room of the
   // ones still on the way (DailyBrief), so a section landing late doesn't push the cards under it.

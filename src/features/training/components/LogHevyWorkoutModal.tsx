@@ -125,7 +125,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="log-workout-title" className="field-label">Title <span className="text-danger">*</span></label>
-            <input id="log-workout-title" type="text" autoFocus aria-invalid={!!problem.shown && !form.title.trim()} value={form.title} onChange={e => patch({ title: e.target.value })} placeholder="e.g. Push Day" className="input w-full" />
+            <input id="log-workout-title" type="text" autoFocus data-autofocus aria-invalid={!!problem.shown && !form.title.trim()} value={form.title} onChange={e => patch({ title: e.target.value })} placeholder="e.g. Push Day" className="input w-full" />
           </div>
           {routines.length > 0 && (
             <div>

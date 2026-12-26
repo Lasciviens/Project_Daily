@@ -86,7 +86,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="field-label">Service</span>
-          <input list="subscription-services" value={form.service} onChange={e => set('service', e.target.value)} className="input w-full" placeholder="e.g. hevy, netflix" autoFocus={!sub} aria-invalid={!!problem.shown && noService} />
+          <input list="subscription-services" value={form.service} onChange={e => set('service', e.target.value)} className="input w-full" placeholder="e.g. hevy, netflix" autoFocus={!sub} data-autofocus={!sub || undefined} aria-invalid={!!problem.shown && noService} />
           <datalist id="subscription-services">
             {KNOWN_SERVICES.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
           </datalist>
