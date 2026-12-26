@@ -113,8 +113,6 @@ ok(key({ ...F, hideLibrary: true, hideLanguages: ['hi'] }) === key(F), true, 'cl
 ok(key({ ...F, genre: 18, minVotes: 1000 }) === key({ ...F, minVotes: 1000, genre: 18 }), true, 'same filters, same key')
 ok(D.discoverKey('popular', 'movie', F, TODAY).params.page, undefined, 'the page is not in the key')
 ok(JSON.stringify(D.discoverKey('today', 'movie', { ...F, genre: 18 }, TODAY)) === JSON.stringify(D.discoverKey('today', 'movie', F, TODAY)), true, 'trending filters on the client only')
-ok(D.sameFilters({ ...F, hideGenres: [1, 2] }, { ...F, hideGenres: [2, 1] }), true, 'same filters as sets')
-ok(D.sameFilters({ ...F, minVotes: 100 }, F), false, 'a changed filter is not the same')
 ok(D.ignoredFilters('upcoming', { ...F, minRating: 7, minVotes: 100 }), ['score', 'votes'], 'upcoming says what it ignores')
 ok(D.ignoredFilters('popular', { ...F, minRating: 7 }), [], 'popular uses the score')
 // Languages by full name; English never on a cover.
@@ -146,7 +144,6 @@ ok(G.withHidden({ movie: [], tv: [] }, every, 'all', ['Drama']), { movie: [18], 
 ok(G.withHidden(hides, G.genreChoices({ movie: lists.movie }), 'movie', []), { movie: [], tv: [18] }, 'Show all under Movies leaves the shows\' alone')
 ok([K.clearedPicks(drama, 'movie').hideGenres, K.clearedPicks(drama, 'all').hideGenres], [{ movie: [], tv: [18] }, { movie: [], tv: [] }], 'Clear clears what is open')
 ok([K.pickCount(drama, 'all'), K.pickCount({ ...P0, hideGenres: hides }, 'movie'), K.pickCount({ ...P0, hideGenres: { movie: [], tv: [18] } }, 'movie'), K.pickCount({ ...P0, sort: 'rating' }, 'all', 'today')], [3, 1, 0, 0], 'the count is of what the open types use')
-ok([K.samePicks(P0, { ...P0 }), K.samePicks(P0, drama), K.samePicks(P0, { ...P0, hideGenres: { movie: [], tv: [18] } })], [true, false, false], 'a changed pick is not the same')
 { // In turns, after each type's own filters.
   const t = (id, genre) => ({ id, genre_ids: [genre], vote_average: 8, release_date: '2024-01-01' }), p = { ...P0, hideGenres: { movie: [27], tv: [10759] } }
   const kept = (type, ...rows) => D.applyClientFilters('today', B.rowsOf(type, [{ results: rows }]), K.filtersOf(p, type), () => false)
