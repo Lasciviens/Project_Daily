@@ -2540,7 +2540,7 @@ const TMDB = 'https://api.themoviedb.org/3'
 // (a pasted v3 key, a stray space or line break) reads as "not set": the run stops with a plain message, nothing is guessed.
 const TMDB_TOKEN_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const TMDB_TOKEN = () => { const t = (Deno.env.get('TMDB_READ_TOKEN') ?? '').trim(); return TMDB_TOKEN_SHAPE.test(t) ? t : '' }
-const TMDB_TOKEN_MISSING = 'TMDB_READ_TOKEN is not set on the trakt-api function, or is not a TMDB "API Read Access Token" (the long one, not the 32-character API key) — docs/deploy-checklist.md, "TMDB read token"'
+const TMDB_TOKEN_MISSING = 'TMDB_READ_TOKEN is not set on the trakt-api function, or is not a TMDB "API Read Access Token" (the long one, not the 32-character API key): set it in Supabase → Edge Functions → Secrets'
 const tmdbHeaders = () => ({ authorization: `Bearer ${TMDB_TOKEN()}`, accept: 'application/json' })
 
 /** TMDB refused the key itself — every lookup would fail, so the run stops instead of guessing. */
@@ -4503,6 +4503,13 @@ async function questionOf(held: readonly Held[]): Promise<string | null> {
   return [...digest.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** What the last import left for the next one, in its words. A sync carries it on; a finished import has none. An import
+ *  from before 26.12.2026 holds them as `stoppedEarly` alone. */
+function leftByImport(result: unknown): string | undefined {
+  const r = result as { importLeft?: string; stoppedEarly?: string } | null | undefined
+  return r?.importLeft ?? r?.stoppedEarly
+}
+
 /** A run's result as the browser gets it: the numbers and the question's mark, not the ids. */
 function forCard(result: unknown): unknown {
   const r = result as AnyRec | null
@@ -4923,6 +4930,8 @@ Deno.serve(async (req: Request) => {
         lastError: st.last_error ?? null,
         // The last word is an import's that only stopped early; a run that failed after it has left its own error.
         importStopped: !!st.last_error && st.last_error === (st.last_result as AnyRec | null)?.stoppedEarly,
+        // What the import left for the next one: said until that one has run, also after syncs that went well.
+        importLeft: leftByImport(st.last_result) ?? null,
         needsReconnect: st.last_error === REAUTH_MESSAGE,
         lastResult: forCard(st.last_result ?? null),
         // The first import has finished (sync runs only after it); before migration 124, last_full_at.
@@ -5097,7 +5106,7 @@ Deno.serve(async (req: Request) => {
           const said = problems.length ? problems.join(' · ') : null
           // The mark of an import that only stopped early: what it says is then no failure (`status`).
           const stopped = r.early.length > 0 && r.early.length === problems.length && !r.drained.error
-          const marked = { ...result, ...(stopped ? { stoppedEarly: said } : {}) }
+          const marked = { ...result, ...(stopped ? { stoppedEarly: said } : {}), ...(r.early.length ? { importLeft: r.early.join(' · ') } : {}) }
           await stamp(db, userId, {
             last_sync_at: now, last_full_at: now, imported_at: now, last_activities: r.lastActivities,
             // An unfinished comparison clears the stamp, so the next sync compares again.
@@ -5106,10 +5115,12 @@ Deno.serve(async (req: Request) => {
           })
           return json(forCard(marked))
         }
+        const { data: before } = await db.from('trakt_sync_state').select('last_result').eq('user_id', userId).maybeSingle()
+        const importLeft = leftByImport(before?.last_result)
         const r = await runSync(db, userId, accessToken, username, { full: body.full, yes: typeof body.yes === 'string' ? body.yes : null })
         const notes = notesResult(r.drained.notes, r.notes)
         const watches = 'watches' in r ? r.watches : null
-        const result = { kind: 'sync', at: now, pulled: r.pulled, drained: r.drained, applied: r.applied ?? null, watches, heldBack: r.heldBack, held: r.held, question: r.question, keptHere: r.keptHere, short: r.short, readAgain: r.readAgain, kept: r.kept ?? 0, unmatched: r.unmatched ?? null, notes, queue: r.queue }
+        const result = { kind: 'sync', at: now, pulled: r.pulled, drained: r.drained, applied: r.applied ?? null, watches, heldBack: r.heldBack, held: r.held, question: r.question, keptHere: r.keptHere, short: r.short, readAgain: r.readAgain, kept: r.kept ?? 0, unmatched: r.unmatched ?? null, notes, queue: r.queue, ...(importLeft ? { importLeft } : {}) }
         const problems = [
           r.drained.error && `Sending to Trakt failed: ${r.drained.error}`,
           r.drained.dropped && `${r.drained.dropped} removed watch${r.drained.dropped === 1 ? '' : 'es'} could not be matched to one Trakt play in ${WAIT_FOR_IDS_DAYS} days and ${r.drained.dropped === 1 ? 'was' : 'were'} not removed there — Trakt may still have ${r.drained.dropped === 1 ? 'that play' : 'those plays'}`,

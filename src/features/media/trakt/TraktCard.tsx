@@ -38,6 +38,8 @@ export function TraktCard() {
   const s = status.data
   const state: Status = status.isLoading || finish.isPending ? 'unknown' : s?.connected ? 'connected' : 'disconnected'
   const heldBack = s?.lastResult?.heldBack ?? 0
+  // What the import left has its own note above; an error that begins with it says the rest.
+  const said = s?.lastError ?? '', left = `${s?.importLeft} · `, failure = said.startsWith(left) ? said.slice(left.length) : said
   return (
     <>
       <ConnectionCard
@@ -58,15 +60,16 @@ export function TraktCard() {
         ]}
         footer={s?.connected ? 'Syncs by itself every 30 minutes and a few seconds after you change something here.' : undefined}
       >
-        {s?.connected && s.lastError && (s.importStopped ? (
+        {s?.connected && s.importLeft && (
           <div role="status" data-tone="info" className="mb-2 flex w-fit flex-col gap-1 rounded-control bg-surface-2 px-3 py-2 text-meta text-fg">
             <p className="font-semibold">The import is not finished yet.</p>
-            <p className="break-words">{s.lastError}.</p>
+            <p className="break-words">{s.importLeft}.</p>
             <p>Press Preview import, then Import now.</p>
           </div>
-        ) : (
-          <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(s.lastError)} />
-        ))}
+        )}
+        {s?.connected && s.lastError && !s.importStopped && (
+          <ErrorNotice where="Settings → Trakt → last sync" title="The last sync failed." error={new Error(failure)} />
+        )}
         {s?.connected && heldBack > 0 && (
           <Suspense fallback={null}>
             <TraktHeld result={s.lastResult!} busy={sync.isPending} onYes={yes => sync.mutate({ yes })} />
@@ -74,7 +77,7 @@ export function TraktCard() {
         )}
         {s?.connected && s.tmdbToken === false && (
           <p className="w-fit rounded-control bg-surface-2 px-3 py-2 text-meta text-fg" data-tone="warn">
-            TMDB's read token is not set on the server (TMDB_READ_TOKEN), so new titles and show states can't be looked up and the sync stops at them. The steps are in the deploy checklist.
+            TMDB's read token is not set on the server (TMDB_READ_TOKEN), so new titles and show states can't be looked up and the sync stops at them. Set it in Supabase → Edge Functions → Secrets.
           </p>
         )}
         {s?.connected && <TraktMatchList />}

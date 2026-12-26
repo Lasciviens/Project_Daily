@@ -4,6 +4,10 @@
 -- `authenticated` (test.uid picks the caller: unset = the owner, user 2 = another allowed account); the Google Tasks
 -- pull as the service role (test.uid 'none'). The owner has Trakt connected (its outbox queues), user 2 has not.
 -- Movie entries b1… are made here; made-up titles only.
+-- Some scenarios write a watch two seconds from now and mean "today" (Norway's day): in the day's last minute that is
+-- tomorrow by the time it is read. So the run waits for the new day (it failed that way on 25.12.2026, 23:59:54).
+select pg_sleep(extract(epoch from date_trunc('minute', t) + interval '61 seconds' - t))
+  from (select clock_timestamp() at time zone 'Europe/Oslo' as t) x where to_char(t, 'HH24:MI') = '23:59';
 create or replace function public.mt_ok(c boolean, msg text) returns void language plpgsql as $$
 begin
   if not coalesce(c, false) then raise exception 'FAIL  %', msg; end if;

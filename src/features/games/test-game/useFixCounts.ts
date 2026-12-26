@@ -22,10 +22,12 @@ export function useFixCounts(games: TgGame[]): { counts: FixCounts | null; sure:
   const rejected = useScrapeQueueStore(s => s.rejected)
   const noMatches = useKnownNoMatches(true)
   const known = noMatches.data
-  // isLoading, not isPending: without a connection nothing is on its way, and the lists are counted as they are.
+  // isLoading, not isPending: without a connection nothing is on its way, and the lists are counted as they are. So are they
+  // once a read has failed: the page does not stay empty while it is tried again (useFixAll says what is missing).
+  const waiting = noMatches.isLoading && noMatches.failureCount === 0
   const counts = useMemo(
-    () => (noMatches.isLoading ? null : fixCounts(games, sure, choices, review, new Set([...(known ?? []), ...rejected]))),
-    [games, sure, review, choices, rejected, known, noMatches.isLoading],
+    () => (waiting ? null : fixCounts(games, sure, choices, review, new Set([...(known ?? []), ...rejected]))),
+    [games, sure, review, choices, rejected, known, waiting],
   )
   return { counts, sure }
 }

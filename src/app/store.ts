@@ -25,6 +25,8 @@ interface UIState {
 // Last observed scrollTop — module-scoped (not reactive state; only the derived
 // boolean needs to trigger re-renders).
 let lastChromeY = 0
+/** The page is about to be scrolled by the app itself, to hold it still: no finger moved, so the phone's bars stay as they are. */
+export const holdChrome = (by: number): void => { lastChromeY += by }
 
 export const useUIStore = create<UIState>((set) => ({
   isDevRequestsOpen: false,

@@ -198,11 +198,8 @@ export async function fetchRecentRuns(limit = 12): Promise<RecentRun[]> {
 
 /** Game ids whose last automatic lookup found nothing (so a batch can set them apart). */
 export async function fetchKnownNoMatches(): Promise<Set<string>> {
-  let rows: { game_id: string; decision: string }[]
-  try {
-    rows = await fetchAllPages<{ game_id: string; decision: string }>((from, to) => supabase.from('scrape_decisions').select('game_id, decision')
-      .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to))
-  } catch { return new Set() }
+  const rows = await fetchAllPages<{ game_id: string; decision: string }>((from, to) => supabase.from('scrape_decisions').select('game_id, decision')
+    .in('decision', ['no_match', 'applied']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to))
   const seen = new Set<string>()
   const none = new Set<string>()
   for (const r of rows) {

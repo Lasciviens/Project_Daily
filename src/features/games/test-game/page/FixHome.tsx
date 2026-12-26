@@ -4,6 +4,7 @@ import { Button, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../../s
 import { GameThumb } from '../components/GameThumb'
 import { MergeAllQuestion, MergeAllState } from '../components/MergeAll'
 import { FixAllRun } from '../components/scrape/FixAllRun'
+import { MissesUnread } from '../components/scrape/MissesUnread'
 import { ReplaceNote } from '../components/scrape/ReplaceNote'
 import { EVERY_UNSCRAPED, useFixAll } from '../components/scrape/useFixAll'
 import { needsReviewList, type TgGame } from '../testGameModel'
@@ -78,7 +79,7 @@ function FixCard({ title, count, open, tip, action, className, children }: {
 /** It runs exactly what it counts: every game not scraped, on every system — never a filter left over from the list. */
 function NotScraped({ games, counts }: { games: TgGame[]; counts: FixCounts }) {
   const setSection = useTestGameStore(s => s.setSection)
-  const { queue, scope, line, ready, start } = useFixAll(games, false, EVERY_UNSCRAPED)
+  const fix = useFixAll(games, false, EVERY_UNSCRAPED), { queue, scope, line, ready, start } = fix
   const count = counts.unscraped, missed = counts.notFound
   const names = useMemo(() => {
     const todo = new Set(scope.ids)
@@ -100,6 +101,7 @@ function NotScraped({ games, counts }: { games: TgGame[]; counts: FixCounts }) {
             {missed > 0 && `${missed.toLocaleString('en-GB')} not found last time`}
             {!queue && n > 0 && <ReplaceNote before={missed > 0 ? ' · ' : ''} />}
           </p>
+          {!queue && <MissesUnread fix={fix} />}
         </div>
       )}
     </FixCard>

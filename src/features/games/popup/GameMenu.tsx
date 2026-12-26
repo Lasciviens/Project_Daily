@@ -41,7 +41,7 @@ export function GameMenu({ game, onEdit, onPlatforms, onProvider, onDeleted }: {
         <MenuButton aria-label={`More for ${game.title}`} title="More" className="icon-btn-bordered shrink-0 data-[open]:bg-surface-hover">
           <Ellipsis aria-hidden className="h-[18px] w-[18px]" />
         </MenuButton>
-        <MenuItems anchor={{ to: 'top end', gap: 8, padding: 12 }} transition className="menu w-52 transition duration-100 ease-out data-[closed]:scale-95 data-[closed]:opacity-0">
+        <MenuItems anchor={{ to: 'top end', gap: 8, padding: 12 }} className="menu w-52">
           <Line icon={<Pencil />} label="Edit" tip="Edit its details" onClick={onEdit} />
           <Line icon={<CalendarPlus />} label="Plan" tip="Plan a session in the calendar" onClick={() => { void plan({ kind: 'game', id: game.id, title: game.title }) }} />
           {launch && <Line icon={<Gamepad2 />} label="Launch" tip="Launch on Steam" onClick={launch} />}

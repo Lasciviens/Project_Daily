@@ -1527,8 +1527,23 @@ async function traktStopped() {
     const s = (await f.call({ action: 'status' })).json
     check('…and so is an import of which something else went wrong too', s.importStopped === false && /import again/.test(s.lastError) && /Notes/.test(s.lastError), s)
   }
+  {
+    let well = false
+    const f = imported(r => (well ? undefined : short(r))), status = async () => (await f.call({ action: 'status' })).json
+    await f.call({ action: 'import' })
+    well = true
+    // As an import from before 26.12.2026 left it: the words under their old name alone.
+    delete f.tables.trakt_sync_state[0].last_result.importLeft
+    check('…also one stored under the old name', /import again/.test((await status()).importLeft ?? ''))
+    await f.call({ action: 'sync' }); await f.call({ action: 'sync' })
+    let s = await status()
+    check('…two syncs that go well later it still says what to import again, and nothing is called a failure', s.lastError === null && s.importStopped === false && /import again/.test(s.importLeft ?? ''), s)
+    await f.call({ action: 'import' })
+    s = await status()
+    check('…until an import has finished', s.importLeft === null && s.lastError === null, s)
+  }
   const card = fs.readFileSync(require.resolve('../src/features/media/trakt/TraktCard.tsx'), 'utf8')
-  check('the card asks the mark, never the text, and the failure notice is the other branch', /s\.lastError && \(s\.importStopped \? \([\s\S]*?The import is not finished yet[\s\S]*?\) : \(\s*<ErrorNotice/.test(card))
+  check('the card asks the marks, never the text: what the import left, and a failure only where it is one', /s\.importLeft && \([\s\S]*?The import is not finished yet[\s\S]*?\{s\.importLeft\}/.test(card) && /s\.lastError && !s\.importStopped && \(\s*<ErrorNotice/.test(card))
 }
 
 async function pictures() {
@@ -1583,7 +1598,7 @@ async function pictures() {
     const names = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
     const got = await Promise.race([Promise.all(names.map(loadProxied)), new Promise(done => { real.setTimeout(() => done(null), 8000) })])
     check('three pictures that hang do not hold the ones behind them', !!got && 'url' in got[4] && 'url' in got[5], got ?? `asked: ${asked.join()}`)
-    check('…each is tried three times, then "failed" (its own Try again stays); one that hung once arrives', !!got && got.slice(0, 3).every(x => x.error === 'failed') && 'url' in got[3] && ['p1', 'p2', 'p3'].every(p => asked.filter(x => x === p).length === 3) && asked.filter(x => x === 'p4').length === 2, asked)
+    check('…one that stops halfway is tried three times, then "failed" (its own Try again stays); one that hung once arrives; one that never begins is asked for once, because the server may still be waiting for it', !!got && got.slice(0, 3).every(x => x.error === 'failed') && 'url' in got[3] && ['p1', 'p2'].every(p => asked.filter(x => x === p).length === 3) && asked.filter(x => x === 'p3').length === 1 && asked.filter(x => x === 'p4').length === 2, asked)
     check('…and half a picture is never kept as one', !!got && blobs.length === 3 && blobs.every(b => b.size === 5 && b.type === 'image/png'), blobs.map(b => [b.size, b.type]))
   } finally {
     global.setTimeout = real.setTimeout

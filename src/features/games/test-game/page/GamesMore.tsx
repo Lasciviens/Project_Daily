@@ -55,7 +55,7 @@ export function GamesMore({ phone, hidden, onRandom }: {
       <MenuButton aria-label="More" title="More" className="icon-btn !h-9 !w-9 data-[open]:bg-surface-hover [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
         <Ellipsis aria-hidden className="h-5 w-5" />
       </MenuButton>
-      <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} transition className="menu w-56 overflow-y-auto transition duration-150 ease-out data-[closed]:-translate-y-1 data-[closed]:opacity-0">
+      <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} className="menu w-56 overflow-y-auto">
         {phone && <Line icon={<Plus />} label="Add game" tip="Add game — by hand" onClick={() => openAdd(true)} />}
         {onRandom && <Line icon={<Dices />} label="Random" tip="Random — open one of the games shown (R)" onClick={onRandom} />}
         {section === 'library' && !phone && <Line icon={<List />} label="List" tip="List — one row per game instead of covers" on={view === 'list'} onClick={() => setView(view === 'list' ? 'grid' : 'list')} />}

@@ -1064,6 +1064,7 @@ classes.
 | A choice from a list (a dropdown) | **`FieldSelect`** (`Listbox` underneath) | the shared field list for plain choices: the caller's button (a whole row, a chip), the list under it; on the item screen `SelectRow` / `SelectChip` (`plan-modal/`) |
 | Floating action panel | `Popover` + `PopoverButton` + `PopoverPanel` | `anchor="top start"` / `"bottom start"` (Floating UI) |
 | Dropdown menu | `Menu` + `MenuButton` + `MenuItems` + `MenuItem` | `anchor="bottom end"`; keyboard navigation built in |
+| The ⋯ on every row of a long list (a day's rows, the To do rows; a new one uses it too) | **`RowMenu`** (`shared/ui/RowMenu.tsx`), with the row's `MenuItems` in it | the menu is built at the first tap: a day of 45 rows draws in about a third less work |
 
 **Dropdowns: the shared field list is the default** (owner, 28.11.2026:
 "İ loved the dropdown from "Show"/"Movie" selecting... I almodt want everything to use that type dropdown.."

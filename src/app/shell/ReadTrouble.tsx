@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useOnline } from '../../shared/hooks/useOnline'
 import { askNow, renewalTrouble, watchRenewal } from '../../shared/net/renewal'
 import { readsInTrouble } from '../../shared/query/readTrouble'
 import { Button } from '../../shared/ui'
+import { holdChrome } from '../store'
 
 /** The cache speaks up for every answer; the screen's reads are gone through once for all that came together. */
 const TOGETHER_MS = 150
@@ -25,6 +26,8 @@ export function ReadTrouble() {
   const waits = trouble && online
   const [renewing, renewAgain] = useAskAgain()
   useCatchUp(trouble)
+  const place = useRef<HTMLDivElement>(null)
+  useKeepsPlace(place)
 
   useEffect(() => {
     const cache = qc.getQueryCache()
@@ -46,7 +49,7 @@ export function ReadTrouble() {
   }
   return (
     // Always there, so a screen reader hears what comes into it.
-    <div role="status">
+    <div ref={place} role="status">
       {waits ? <Line says="The server can’t be reached." more="It tries again by itself." asking={renewing} onAgain={renewAgain} />
         : there && <Line says="Some data didn’t load." more="What looks empty may not be." asking={asking} onAgain={again} />}
     </div>
@@ -64,6 +67,25 @@ function Line({ says, more, asking = false, onAgain }: { says: ReactNode; more: 
       </div>
     </div>
   )
+}
+
+/** The line comes and goes above what is being read. Where the browser doesn't hold the page still by itself (an iPhone),
+ *  the scroll moves along with the line's height. */
+function useKeepsPlace(place: RefObject<HTMLDivElement | null>): void {
+  useLayoutEffect(() => {
+    const el = place.current, scroller = el?.closest('[data-app-scroller]')
+    if (!el || !scroller || CSS.supports('overflow-anchor', 'auto')) return
+    let height = el.offsetHeight
+    const sizes = new ResizeObserver(() => {
+      const by = el.offsetHeight - height
+      height += by
+      if (by === 0 || scroller.scrollTop <= 0) return
+      holdChrome(by)
+      scroller.scrollTop += by
+    })
+    sizes.observe(el)
+    return () => sizes.disconnect()
+  }, [place])
 }
 
 /** "Try again" for the sign-in's renewal: asks at once, and is busy for a moment, so the tap is seen also when nothing changes. */

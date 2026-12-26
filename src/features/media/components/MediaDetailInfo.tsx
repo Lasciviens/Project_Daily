@@ -56,7 +56,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta, onOpenPerson }: { 
 
   const cast = detail.credits?.cast?.slice(0, 10) ?? []
 
-  const director = movie?.credits?.crew?.find(c => c.job === 'Director')
+  const directors = (movie?.credits?.crew ?? []).filter((c, i, all) => c.job === 'Director' && all.findIndex(o => o.id === c.id && o.job === 'Director') === i)
   // Only a key that can play (titleFacts' check) shows the button: the player then always has its Close.
   const trailer = newestTrailer(detail)
   const next = tv ? nextEpisodeToAir(detail) : null
@@ -68,7 +68,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta, onOpenPerson }: { 
     .filter(l => l.iso_639_1 !== detail.original_language)
     .map(l => l.english_name || languageName(l.iso_639_1))
     .filter(Boolean)
-  const hasFacts = director || hasBudget || tv?.created_by?.length || tv?.networks?.length || next || trailer
+  const hasFacts = directors.length > 0 || hasBudget || tv?.created_by?.length || tv?.networks?.length || next || trailer
 
   return (
     <div className="flex flex-col gap-4">
@@ -123,7 +123,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta, onOpenPerson }: { 
 
       {hasFacts && (
         <div className="flex flex-col gap-1">
-          {director && <Fact label="Director"><PeopleNames people={[director]} onOpen={onOpenPerson} /></Fact>}
+          {directors.length > 0 && <Fact label={directors.length === 1 ? 'Director' : 'Directors'}><PeopleNames people={directors} onOpen={onOpenPerson} /></Fact>}
           {hasBudget && (
             <Fact label="Budget">
               {formatMoney(movie!.budget!)}

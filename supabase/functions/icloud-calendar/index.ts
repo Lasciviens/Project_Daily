@@ -4303,7 +4303,7 @@ async function syncToken(c: Creds, calendar: string): Promise<string | null> {
 function keyProblem(): string {
   return Deno.env.get('ICLOUD_ENC_KEY')?.trim()
     ? 'ICLOUD_ENC_KEY is set, but it isn\'t a key the app can use — make one with "openssl rand -base64 32" and paste the whole line it prints (44 characters, ending in =) as the secret\'s value'
-    : 'The key that seals the stored password (ICLOUD_ENC_KEY) is not set yet — see the deploy checklist'
+    : 'The key that seals the stored password (ICLOUD_ENC_KEY) is not set yet — make one with "openssl rand -base64 32" and set it in Supabase → Edge Functions → Secrets'
 }
 
 /** One area's calendar: the stored one gets its name and colour, else it is made at its fixed place (or found there). */

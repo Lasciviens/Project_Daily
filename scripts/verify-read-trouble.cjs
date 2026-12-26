@@ -47,6 +47,7 @@ async function cache() {
 cache().then(() => {
   console.log('In the frame')
   const shell = read('src/app/shell/AppShell.tsx'), parts = read('src/app/shell/shellParts.ts'), line = read('src/app/shell/ReadTrouble.tsx')
+  check('coming or going, it leaves the page where it is, also on an iPhone, and the phone\'s bars with it', /CSS\.supports\('overflow-anchor', 'auto'\)\) return/.test(line) && /holdChrome\(by\)\s*scroller\.scrollTop \+= by/.test(line) && /holdChrome = \(by: number\): void => \{ lastChromeY \+= by \}/.test(read('src/app/store.ts')))
   check('once, over every page, and not in the first download', (shell.match(/<ReadTrouble \/>/g) ?? []).length === 1 && shell.indexOf('<ReadTrouble />') < shell.indexOf('<Outlet />') && /lazyPart\('read-trouble'/.test(parts) && /\{pageShown && <Suspense fallback=\{null\}><ReadTrouble \/>/.test(shell))
   check('it says so and offers to try again, by the one rule', /role="status"/.test(line) && /What looks empty may not be/.test(line) && /predicate: q => failed\.current\.has\(q\.queryHash\)/.test(line))
   const own = ['src/features/notifications/hooks/useNotifications.ts', 'src/features/devRequests/hooks/useDevRequests.ts']

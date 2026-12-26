@@ -12,7 +12,7 @@
 // never on how long a file takes, and both are a little longer than the proxy's
 // own (30 s without a byte), so that one speaks first.
 
-import { fetchStarting } from '../../../shared/net/fetchWithin'
+import { ServiceTrouble, fetchStarting } from '../../../shared/net/fetchWithin'
 import { endWhenSilent } from './ssProxy'
 
 /** The proxy may ask twice (a redirect, a busy answer) before its own answer begins. */
@@ -67,7 +67,8 @@ export function loadProxied(src: string): Promise<Result> {
     for (let attempt = 0; ; attempt++) {
       await acquire()
       let r: Result | 'retry'
-      try { r = await fetchOnce(src) } catch { r = 'retry' } finally { release() }
+      // Too slow to begin: the proxy may still be waiting for it, and asking again would take a second of the account's threads.
+      try { r = await fetchOnce(src) } catch (e) { r = e instanceof ServiceTrouble && e.tooSlow ? { error: 'failed' } : 'retry' } finally { release() }
       if (r !== 'retry') return r
       if (attempt >= RETRY_DELAYS.length) return { error: 'failed' }
       await new Promise(res => setTimeout(res, RETRY_DELAYS[attempt]))

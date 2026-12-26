@@ -31,10 +31,13 @@ export async function fetchStarting(ms: number, service: string, url: RequestInf
 }
 
 /** A service that did not answer, said in plain words: these may be shown as they are (the browser's own text is the `cause`). */
-export class ServiceTrouble extends Error {}
+export class ServiceTrouble extends Error {
+  /** The limit ran out: the other end may still be at work on it. */
+  tooSlow = false
+}
 
 function trouble(service: string, limit: AbortSignal, init: RequestInit, e: unknown): unknown {
-  if (limit.aborted) return new ServiceTrouble(`${service} took too long to answer — try again in a moment`, { cause: e })
+  if (limit.aborted) return Object.assign(new ServiceTrouble(`${service} took too long to answer — try again in a moment`, { cause: e }), { tooSlow: true })
   if (init.signal?.aborted || !(e instanceof TypeError)) return e
   return new ServiceTrouble(`${service} could not be reached — try again in a moment`, { cause: e })
 }
