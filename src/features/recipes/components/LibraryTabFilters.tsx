@@ -1,11 +1,13 @@
-import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
-import { ArrowDownUp, Check, Search } from 'lucide-react'
 import { cx } from '../../../shared/ui'
 import { RECIPE_FLAGS, RECIPE_SORTS, type RecipeFlag, type RecipeSort } from '../foodLibraryModel'
+import { ListSearch, SortPick } from '../../../shared/components/ListBar'
 import type { FoodCategory } from '../types'
 
 const CATEGORIES: FoodCategory[] = ['breakfast', 'lunch', 'dinner', 'snack', 'supplement']
 const GOAL_FLAGS: RecipeFlag[] = ['fits', 'high-protein', 'light']
+/** Each order with the word a phone's button has room for. */
+const SHORT: Partial<Record<RecipeSort, string>> = { recent: 'Recent', most: 'Most', protein: 'Protein', density: 'P / kcal', 'kcal-low': 'Low kcal', 'kcal-high': 'High kcal', cooked: 'Cooked' }
+const SORTS = RECIPE_SORTS.map(s => ({ ...s, short: SHORT[s.value] }))
 const CHIP = 'pill-tab h-9 shrink-0 px-3'
 const Divider = () => <span aria-hidden className="my-2 w-px shrink-0 bg-line" />
 
@@ -39,15 +41,10 @@ export function LibraryTabFilters({ query, onQuery, sort, onSort, flags, onToggl
     )
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="@container flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <label className="relative block min-w-0 max-w-md flex-1">
-          <span className="sr-only">Search recipes and foods</span>
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-          <input type="search" value={query} onChange={e => onQuery(e.target.value)} placeholder="Search recipes and foods"
-            className="input pl-9" />
-        </label>
-        <SortPicker value={sort} onChange={onSort} />
+        <ListSearch value={query} onChange={onQuery} label="Search recipes and foods" placeholder="Search recipes and foods" name="food-library" />
+        <SortPick value={sort} options={SORTS} onChange={onSort} />
       </div>
       <div className="scroll-x -mx-1 flex gap-1.5 px-1" role="group" aria-label="Show only">
         {GOAL_FLAGS.map(flag)}
@@ -63,29 +60,5 @@ export function LibraryTabFilters({ query, onQuery, sort, onSort, flags, onToggl
         {savedCount > 0 && flag('saved')}
       </div>
     </div>
-  )
-}
-
-// The sort as one compact button: icon-only on a phone (the search keeps the
-// row), icon + the current order from `sm`.
-function SortPicker({ value, onChange }: { value: RecipeSort; onChange: (s: RecipeSort) => void }) {
-  const current = RECIPE_SORTS.find(s => s.value === value) ?? RECIPE_SORTS[0]
-  return (
-    <Listbox value={value} onChange={onChange}>
-      <ListboxButton aria-label={`Sort: ${current.label}`} title={`Sort: ${current.label}`}
-        className="btn-secondary shrink-0 gap-1.5 px-3">
-        <ArrowDownUp aria-hidden className="h-4 w-4" />
-        <span className="max-sm:hidden">{current.label}</span>
-      </ListboxButton>
-      <ListboxOptions anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
-        <p className="menu-label">Sort by</p>
-        {RECIPE_SORTS.map(s => (
-          <ListboxOption key={s.value} value={s.value} className="menu-item data-[selected]:font-semibold data-[selected]:text-fg">
-            <span className="flex-1">{s.label}</span>
-            {s.value === value && <Check aria-hidden className="h-4 w-4 text-accent-600" />}
-          </ListboxOption>
-        ))}
-      </ListboxOptions>
-    </Listbox>
   )
 }

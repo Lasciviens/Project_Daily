@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, Sparkles, X } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
+import { FormFooter, Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
 import { useCreateRecipe, useDeleteRecipe, useUpdateRecipe } from '../hooks/useRecipes'
 import { useIngredientLibrary, useCreateIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { parseRecipeText, parseRecipeFromLink, estimateRecipeMacros, type ParsedRecipe } from '../../ai/claude/recipeJobs'
@@ -294,22 +294,13 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
         </Button>
       }
       footer={
-        <div className="flex flex-col gap-2">
-          {editMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SwitchLine dense on={!isTemp} onChange={on => setIsTemp(!on)} label="Show in Library" />
-              <Button variant="ghost" size="sm" className="text-danger" onClick={handleDelete} loading={remove.busy} disabled={saving}>
-                Delete
-              </Button>
-            </div>
-          )}
-          <div className="flex gap-2">
-          <Button block onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button block variant="primary" onClick={handleSave} loading={saving} disabled={!title.trim()}>
-            {editMode ? 'Save changes' : 'Add recipe'}
+        <FormFooter onCancel={onClose} busy={saving || remove.busy} deleteLabel="Delete recipe"
+          onDelete={editMode ? handleDelete : undefined}
+          note={editMode && <SwitchLine dense on={!isTemp} onChange={on => setIsTemp(!on)} label="Show in Library" />}>
+          <Button variant="primary" onClick={handleSave} loading={saving} disabled={!title.trim()}>
+            {editMode ? 'Save' : 'Add'}
           </Button>
-          </div>
-        </div>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-4">
@@ -432,7 +423,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
                   { v: sugar,    set: setSugar,    label: 'Sugar (g)' },
                 ].map(m => (
                   <label key={m.label} className="block">
-                    <span className="mb-0.5 block text-meta text-fg-muted">{m.label}</span>
+                    <span className="field-label">{m.label}</span>
                     <input value={m.v} onChange={e => m.set(e.target.value)} inputMode="decimal" className="input px-2 text-center tabular-nums" />
                   </label>
                 ))}

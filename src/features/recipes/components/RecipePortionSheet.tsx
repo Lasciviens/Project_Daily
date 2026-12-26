@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, MetaLine } from '../../../shared/ui'
+import { FormFooter, Button, MetaLine } from '../../../shared/ui'
 import { useRecipeBatch } from '../hooks/useRecipes'
 import { recipeSnapshot } from '../foodBasket'
 import { countLabel, portionWord, recipeAmountModel } from '../foodAmount'
@@ -45,12 +45,12 @@ export function RecipePortionSheet({ recipe, initial, last, busy = false, onClos
         ? `${Math.round(recipe.calories)} kcal · ${Math.round(recipe.protein_g ?? 0)} g protein per ${word}`
         : 'No macros yet'}
       footer={
-        <div className="flex gap-2 sm:justify-end">
-          {onAdd && onLog && <Button className="flex-1 sm:flex-none" onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
+        <FormFooter>
+          {onAdd && onLog && <Button onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
           {onLog
-            ? <Button variant="primary" className="flex-1 sm:flex-none" onClick={() => onLog(servings)} loading={busy} disabled={!ok}>Log {amount}</Button>
-            : onAdd && <Button variant="primary" className="flex-1 sm:flex-none" onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
-        </div>
+            ? <Button variant="primary" onClick={() => onLog(servings)} loading={busy} disabled={!ok}>Log {amount}</Button>
+            : onAdd && <Button variant="primary" onClick={() => onAdd(servings)} disabled={!ok}>{addLabel}</Button>}
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-3">

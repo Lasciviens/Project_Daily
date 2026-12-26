@@ -124,7 +124,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
             // At most 30 % of the height, so a sideways phone keeps room for the search results.
             <div className="-mx-4 -mt-3 max-h-[min(14rem,30dvh)] overflow-y-auto border-b border-line bg-surface-2 px-4 py-2 sm:-mx-5 sm:px-5">
               <div className="flex min-h-[32px] items-center justify-between gap-2">
-                <p className="section-label shrink-0">Ingredients · {basket.length}</p>
+                <p className="section-label flex shrink-0 items-center gap-1.5">Ingredients <span className="count-badge">{basket.length}</span></p>
                 <label className="flex shrink-0 items-center gap-1.5 text-meta text-fg-muted" title="How many portions this batch makes — the Library shows one portion">
                   Makes
                   <input value={portionsText} onChange={e => setPortionsText(sanitizeDecimal(e.target.value).replace('.', ''))} inputMode="numeric"
@@ -154,7 +154,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
               </p>
             </div>
             <Button variant="primary" onClick={handleSave} loading={create.isPending} disabled={basket.length === 0} className="shrink-0">
-              Save recipe
+              Add
             </Button>
           </div>
         </div>

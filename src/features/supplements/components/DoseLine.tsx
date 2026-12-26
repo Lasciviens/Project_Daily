@@ -1,8 +1,9 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { AlarmClock, Check, CheckCircle2, Circle, CircleSlash, Clock, MoreHorizontal, PauseCircle, Pencil, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react'
+import { AlarmClock, Check, CheckCircle2, Circle, CircleSlash, Clock, PauseCircle, Pencil, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react'
 import { Button, MetaLine, Truncate, cx } from '../../../shared/ui'
 import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { doseWhen, type Dose, type LocalNow } from '../supplementDoses'
+import { MoreButton } from '../../../shared/ui/RowMenu'
 
 export interface DoseActions {
   take:      (d: Dose) => void
@@ -87,9 +88,7 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
         </Button>
       )}
       <Menu>
-        <MenuButton className="icon-btn shrink-0 text-fg-faint [&_svg]:h-[18px] [&_svg]:w-[18px]" aria-label={`More for ${dose.title} ${dose.time}`}>
-          <MoreHorizontal aria-hidden />
-        </MenuButton>
+        <MenuButton as={MoreButton} label={`More for ${dose.title} ${dose.time}`} className="shrink-0" />
         <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} className="menu z-toast min-w-[11rem]">
           {items.map(i => (
             <MenuItem key={i.label}>

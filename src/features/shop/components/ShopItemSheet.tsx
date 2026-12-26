@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, Skeleton } from '../../../shared/ui'
+import { FormFooter, Button, Skeleton } from '../../../shared/ui'
 import { useCreateShopCategory, useCreateShopItem, useDeleteShopItems, useShopCategories, useUpdateShopItem } from '../hooks/useShop'
 import { useQuietCheck } from '../hooks/useShopPrices'
 import { useResolveCategory } from '../hooks/useCategorySuggestions'
@@ -170,19 +169,15 @@ function ShopItemEditor({ item, defaults = {}, onClose, categories }: Props & { 
   return (
     <ModalShell
       onClose={onClose}
-      title={editing ? 'Edit item' : 'Add to the quick list'}
+      title={editing ? 'Edit item' : 'New quick-list item'}
       size="md"
       dismissible={!saving}
       footer={
-        <div className="flex items-center gap-2">
-          {editing && (
-            <Button variant="ghost" icon={<Trash2 />} onClick={remove} disabled={saving} className="text-danger">Delete</Button>
-          )}
-          <Button onClick={onClose} disabled={saving} className="ml-auto">Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={editing ? () => { void remove() } : undefined} busy={saving}>
           <Button variant="primary" onClick={() => { void save() }} loading={saving} disabled={!draft.title.trim() || newTopMissing || newSubMissing}>
             {editing ? 'Save' : 'Add'}
           </Button>
-        </div>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-3">

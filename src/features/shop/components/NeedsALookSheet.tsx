@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, MoreHorizontal, Undo2 } from 'lucide-react'
-import { MetaLine, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { AlarmClock, ArrowUpRight, Check, ChevronRight, Undo2 } from 'lucide-react'
+import { ShowAll, FoldArrow, MetaLine, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
 import { ModalShell } from '../../../shared/modals'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { NotificationList } from '../../notifications/components/NotificationList'
@@ -11,6 +11,8 @@ import { wrapLong } from './lookFacts'
 import { isShownLink } from '../storeRows'
 import { addDays } from '../ownModel'
 import type { LookActions, LookState } from './NeedsALook'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { MoreButton } from '../../../shared/ui/RowMenu'
 
 // Needs a look's sheet: every row with its one action, and Snooze (a week, or until the day before its deadline) ·
 // Got it behind ⋯; the Shop's unread notices after the urgent rows, as the bell's own list (`NotificationList` in its
@@ -20,15 +22,6 @@ import type { LookActions, LookState } from './NeedsALook'
 const ACTION: Record<Look['action'], string> = { open: 'Open', bought: 'Bought', value: 'Update', list: 'Show', claim: 'Claim' }
 
 /** A failed read: one compact line, never "nothing needs a look". */
-function LookFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <span className="text-body text-fg-muted">
-      Couldn't load what needs a look.{' '}
-      <button type="button" onClick={onRetry} className="font-semibold text-accent-600 hover:underline">Try again</button>
-    </span>
-  )
-}
-
 /**
  * The facts as one "a · b · c" line; where a price was read follows its price
  * as one piece ("2 990 NOK at elkjop.no") that only an overlong address breaks.
@@ -50,9 +43,7 @@ function LookMenu({ look, today, onSnooze, onGotIt }: { look: Look; today: strin
   const snooze = snoozeLabel(look, today)
   return (
     <Menu as="div" className="shrink-0">
-      <MenuButton className="icon-btn h-8 w-8 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Snooze or put away: ${look.title}`} title="Snooze or put away">
-        <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-      </MenuButton>
+      <MenuButton as={MoreButton} label={`Snooze or put away: ${look.title}`} />
       <MenuItems anchor="bottom end"
         className="menu w-52 [--anchor-gap:4px]">
         {snooze && <MenuItem><button type="button" onClick={onSnooze} className="menu-item"><AlarmClock aria-hidden className="h-4 w-4" /> {snooze}</button></MenuItem>}
@@ -124,9 +115,9 @@ function HiddenLooks({ hidden, onShowAgain }: { hidden: readonly Look[]; onShowA
   return (
     <div className="mt-1">
       <button title={`Put away — ${hidden.length} snoozed or put away`} type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        className="flex min-h-[36px] items-center gap-1 text-meta font-medium text-fg-muted transition-colors hover:text-fg-2">
-        <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
-        Put away · {hidden.length}
+        className="flex min-h-[36px] w-full items-center gap-1.5 text-meta font-medium text-fg-muted transition-colors hover:text-fg-2">
+        Put away <span className="count-badge">{hidden.length}</span>
+        <FoldArrow open={open} className="ml-auto" />
       </button>
       {open && (
         <RowList as="ul" className="-mx-2 flex flex-col">
@@ -154,11 +145,7 @@ function LookList({ looks, hidden, limit, today, actions }: { looks: readonly Lo
     <>
       {looks.length > 0 && <RowList as="ul" scope={String(all)} className="-mx-2 flex flex-col">{shown.map(l => <LookRow key={l.key} look={l} today={today} actions={actions} onList={setListing} />)}</RowList>}
       {cut && (
-        <button type="button" aria-expanded={all} onClick={() => setAll(a => !a)}
-          className="mt-1 flex min-h-[36px] items-center gap-1 text-meta font-semibold text-accent-600 hover:underline">
-          <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', all && 'rotate-180')} />
-          {all ? 'Show fewer' : `${looks.length - (limit as number)} more`}
-        </button>
+        <ShowAll className="mt-1" open={all} onToggle={() => setAll(a => !a)} total={looks.length} what="things to look at" />
       )}
       <HiddenLooks hidden={hidden} onShowAgain={actions.onShowAgain} />
       {listing && <ThingsSheet look={listing} onClose={() => setListing(null)} onOpenThing={actions.onOpenThing} />}
@@ -180,7 +167,7 @@ export function NeedsALookSheet({ open, onClose, looks, hidden, notices, loading
       {loading
         ? <div aria-busy="true"><LookSkeleton rows={3} /></div>
         : failed
-          ? <p className="py-1"><LookFailed onRetry={onRetry} /></p>
+          ? <FailedRead what="what needs a look" onRetry={onRetry} />
           : <>
             {!count && <p className="pb-1 text-body text-fg-muted">{NOTHING}</p>}
             <LookList looks={urgent} hidden={[]} today={today} actions={actions} />

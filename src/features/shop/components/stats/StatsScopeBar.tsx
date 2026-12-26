@@ -1,5 +1,6 @@
-import { SlidersHorizontal, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button, Truncate } from '../../../../shared/ui'
+import { FiltersButton } from '../../../../shared/components/ListBar'
 import { NO_SCOPE, scopeCount, toggleScope, type ScopeSection, type StatsScope } from '../../statsModel'
 import { scopeChips, type ScopeOptions } from './statsScopeOptions'
 
@@ -7,7 +8,7 @@ import { scopeChips, type ScopeOptions } from './statsScopeOptions'
 const CHIPS_PER_SECTION = 3
 
 /**
- * Under the period row: the Filter button (with how many picks) and each pick
+ * Under the period row: the Filters button (with how many picks) and each pick
  * as a chip that removes it — a long section as one chip that removes it
  * all — then Clear filters.
  */
@@ -28,10 +29,7 @@ export function StatsScopeBar({ scope, options, onChange, onOpen }: {
   )
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" icon={<SlidersHorizontal />} onClick={onOpen} aria-label={count ? `Filter (${count} picked)` : 'Filter'}>
-        Filter
-        {count > 0 && <span aria-hidden className="count-badge border-accent-500/40 bg-accent-50 text-accent-700">{count}</span>}
-      </Button>
+      <FiltersButton bar picked={count} label={count ? `Filters (${count} on)` : 'Filters'} onClick={onOpen} />
       {SECTIONS.flatMap(section => {
         const mine = chips.filter(c => c.section === section)
         if (mine.length > CHIPS_PER_SECTION) {

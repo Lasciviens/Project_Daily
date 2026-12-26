@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Truncate, cx } from '../../../../shared/ui'
+import { FoldArrow, Truncate, cx } from '../../../../shared/ui'
 import type { SectionId } from './recordSections'
 
 /**
@@ -26,11 +25,11 @@ export function RecordSection({ id, title, summary, open, onToggle, action, keep
       <div className={cx('flex items-center gap-1', showAction && 'pr-1')}>
         <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
           className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-row px-3 text-left transition-colors hover:bg-surface-hover">
-          <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform', !open && '-rotate-90')} />
           <h3 className="shrink-0 text-body font-semibold text-fg">{title}</h3>
           {!open && summary != null && summary !== '' && (
             <Truncate as="span" className="min-w-0 flex-1 text-right text-meta tabular-nums text-fg-muted">{summary}</Truncate>
           )}
+          <FoldArrow open={open} className="ml-auto" />
         </button>
         {showAction && action}
       </div>

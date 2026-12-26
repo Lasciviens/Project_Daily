@@ -218,9 +218,9 @@ async function sizeRun(browser, size) {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
 
-  // ── The recipe builder: Library → Add recipe → scan ────────────────────────────────────────────────────────────
+  // ── The recipe builder: Library → New recipe → scan ────────────────────────────────────────────────────────────
   await press(page, page.getByRole('radio', { name: 'Library' }).or(page.getByRole('tab', { name: 'Library' })).or(page.getByRole('button', { name: 'Library', exact: true })).first(), phone)
-  await press(page, page.getByRole('button', { name: 'Add recipe' }).first(), phone)
+  await press(page, page.getByRole('button', { name: 'New recipe' }).first(), phone)
   await page.getByLabel('Search food').waitFor()
   await scan(page, phone, scanButton, '7000000000059')
   note(same(await marks(page), ['Nutri-Score A', 'NOVA 1 — unprocessed or minimally processed', 'Green-Score A+']), `recipe builder, three scores: ${JSON.stringify(await marks(page))}`)
@@ -266,7 +266,7 @@ async function sizeRun(browser, size) {
   await shot(page, `${name}-ingredients-none`)
   await scan(page, phone, 'Scan a barcode', '7000000000028')
   const count = store.rows('recipe_ingredient_library').length
-  await press(page, page.getByRole('button', { name: 'Add ingredient' }), phone)
+  await press(page, page.getByRole('button', { name: 'Add', exact: true }), phone)
   await page.waitForTimeout(800)
   const oats = store.rows('recipe_ingredient_library').find(r => r.source_ref === '7000000000028')
   note(store.rows('recipe_ingredient_library').length === count + 1 && oats && !Object.keys(oats).some(k => /score|nova|nutri|green|eco/i.test(k)) && same(await marks(page), []), 'Ingredients: the saved food has no score column, and the row is gone with the cleared form')

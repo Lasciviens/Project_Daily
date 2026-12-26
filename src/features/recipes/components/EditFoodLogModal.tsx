@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Pencil, Star } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { entityModal } from '../../../shared/modals/useEntityModal'
-import { Button, IconButton, MetaLine, Truncate, cx } from '../../../shared/ui'
+import { StatTile, FormFooter, Button, IconButton, MetaLine, Truncate, cx } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
@@ -61,11 +61,11 @@ const MACRO_FIELDS = [
 type MacroField = typeof MACRO_FIELDS[number]['key']
 
 const TILES = [
-  { key: 'calories', unit: 'kcal', color: MACRO_COLOR.calories },
-  { key: 'protein_g', unit: 'g protein', color: MACRO_COLOR.protein },
-  { key: 'carbs_g', unit: 'g carbs', color: MACRO_COLOR.carbs },
-  { key: 'fat_g', unit: 'g fat', color: MACRO_COLOR.fat },
-  { key: 'fiber_g', unit: 'g fiber', color: MACRO_COLOR.fiber },
+  { key: 'calories', label: 'kcal', color: MACRO_COLOR.calories },
+  { key: 'protein_g', label: 'Protein', color: MACRO_COLOR.protein },
+  { key: 'carbs_g', label: 'Carbs', color: MACRO_COLOR.carbs },
+  { key: 'fat_g', label: 'Fat', color: MACRO_COLOR.fat },
+  { key: 'fiber_g', label: 'Fiber', color: MACRO_COLOR.fiber },
 ] as const
 
 /** "none", a dish ("g:<group id>") or a single row to make a new dish with ("r:<row id>"). */
@@ -218,14 +218,10 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
       size="md"
       dismissible={!saving}
       footer={
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" className="mr-auto text-danger" loading={del.busy} disabled={save.isPending}
-            onClick={async () => { const r = await del.run([entry.id], { title: `Remove “${entry.title}”?`, done: `Removed ${entry.title}` }); if (r === 'deleted' || r === 'gone') onClose() }}>
-            Delete
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <FormFooter onCancel={onClose} busy={saving} deleteLabel="Delete entry"
+          onDelete={async () => { const r = await del.run([entry.id], { title: `Delete “${entry.title}”?`, done: `${entry.title} deleted` }); if (r === 'deleted' || r === 'gone') onClose() }}>
           <Button variant="primary" onClick={() => { void handleSave() }} loading={save.isPending} disabled={del.busy}>Save</Button>
-        </div>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-3">
@@ -251,8 +247,8 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
           <div className="flex flex-col gap-1.5">
             <div className="grid grid-cols-3 gap-2">
               {MACRO_FIELDS.map(m => (
-                <label key={m.key} className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-micro text-fg-muted">{m.label}</span>
+                <label key={m.key} className="flex min-w-0 flex-col">
+                  <span className="field-label">{m.label}</span>
                   <DecimalInput value={macros[m.key]} onValue={v => setMacros(x => ({ ...x, [m.key]: v }))} className="input input-sm px-2 text-right tabular-nums" />
                 </label>
               ))}
@@ -268,15 +264,10 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
         )}
 
         {kind !== 'custom' && (
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {TILES.map(t => (
-              <div key={t.key} className="min-w-0 rounded-row bg-surface-2 px-1 py-1.5 text-center">
-                <div className="text-ui font-bold text-fg tabular-nums">{Math.round(nextExact[t.key])}</div>
-                <div className="flex items-center justify-center gap-1 text-micro text-fg-muted">
-                  <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
-                  <span className="truncate">{t.unit}</span>
-                </div>
-              </div>
+              <StatTile key={t.key} inset className="!px-2" label={t.label} unit={t.key === 'calories' ? undefined : 'g'}
+                value={String(Math.round(nextExact[t.key]))} icon={<span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: t.color }} />} />
             ))}
           </div>
         )}

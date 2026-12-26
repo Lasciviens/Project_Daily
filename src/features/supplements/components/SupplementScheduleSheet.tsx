@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, MetaLine } from '../../../shared/ui'
+import { FormFooter, Button, MetaLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { ChipSelect, RecurrenceField } from '../../../shared/components/plan-modal/fields'
 import { AddFact, FactRow } from '../../../shared/components/plan-modal/ItemFacts'
@@ -101,18 +101,11 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   }
 
   const footer = (
-    <div className="flex items-center gap-1.5">
-      {schedule && (
-        <Button variant="ghost" size="sm" icon={<Trash2 />} onClick={() => { void onDelete() }} disabled={saving}
-          aria-label="Delete" className="-ml-2 shrink-0 text-danger hover:text-danger max-sm:px-2.5">
-          <span className="max-sm:sr-only">Delete</span>
-        </Button>
-      )}
-      <Button variant="ghost" size="sm" onClick={onClose} disabled={saving} className="ml-auto">Cancel</Button>
+    <FormFooter small onCancel={onClose} onDelete={schedule ? () => { void onDelete() } : undefined} busy={saving}>
       <Button variant="primary" size="sm" onClick={() => { void onSave() }} loading={saving} className="min-w-[5.5rem]">
         {schedule ? 'Save' : 'Schedule'}
       </Button>
-    </div>
+    </FormFooter>
   )
 
   return (
@@ -214,8 +207,8 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
           <FactRow label="Values">
             <div className="grid max-w-xs grid-cols-4 gap-1.5">
               {([['kcal', 'calories'], ['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']] as const).map(([label, key]) => (
-                <label key={key} className="flex flex-col gap-0.5">
-                  <span className="text-micro text-fg-muted">{label}</span>
+                <label key={key} className="flex flex-col">
+                  <span className="field-label">{label}</span>
                   <input type="text" inputMode="decimal" value={form[key]} onChange={e => set({ [key]: e.target.value })}
                     placeholder="0" className="input input-sm w-full text-center tabular-nums" />
                 </label>

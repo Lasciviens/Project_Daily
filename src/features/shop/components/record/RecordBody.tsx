@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ChevronLeft, ChevronRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
-import { Button, IconButton, SegmentedControl, TonePill, cx } from '../../../../shared/ui'
+import { Pencil, Trash2 } from 'lucide-react'
+import { FormFooter, Button, IconButton, SegmentedControl, TonePill, cx } from '../../../../shared/ui'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -57,6 +57,8 @@ import type { CreateRecordModel } from './useCreateRecord'
 import type { PagePicture } from '../../productPicture'
 import type { ShopItem, ShopPriceWatch } from '../../types'
 import { Select } from '../../../../shared/components/Select'
+import { TitleSteps } from '../../../../shared/components/TitleSteps'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 
 /**
  * How the one body is used (owner, 24.11.2026: "One screen, different ways to use it"):
@@ -150,9 +152,7 @@ export function RecordBody(props: RecordBodyProps) {
           ))}
         {more.length > 0 && (
           <Menu as="div" className="shrink-0">
-            <MenuButton className="icon-btn icon-btn-bordered h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label="More actions" title="More actions">
-              <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-            </MenuButton>
+            <MenuButton as={MoreButton} label="More actions" className="icon-btn-bordered h-9 w-9 !text-fg-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" />
             <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className="menu z-toast w-56">
               {more.map(a => (
                 <MenuItem key={a.key}>
@@ -249,13 +249,9 @@ function OpenLines({ r, sections }: { r: ShopRecordModel; sections: ReturnType<t
 function AddBar({ c, finder, photo }: { c: CreateRecordModel; finder: ReactNode; photo: ProductPhotoStep | null }) {
   const { spec, st, count, index } = c
   const stepper = count > 1 && (
-    <div className="flex items-center gap-1">
-      <IconButton bordered size="sm" label="Previous line" disabled={c.saving} onClick={() => c.setIndex((index - 1 + count) % count)}><ChevronLeft aria-hidden /></IconButton>
-      <span className="min-w-[4.5rem] text-center text-body font-medium tabular-nums text-fg">
-        {index + 1} of {count}{st.savedId ? <span className="text-success"> ✓</span> : st.skipped ? <span className="text-fg-muted"> –</span> : null}
-      </span>
-      <IconButton bordered size="sm" label="Next line" disabled={c.saving} onClick={() => c.setIndex((index + 1) % count)}><ChevronRight aria-hidden /></IconButton>
-    </div>
+    <TitleSteps plain what="line" position={index + 1} total={count}
+      mark={st.savedId ? <span className="text-success"> ✓</span> : st.skipped ? <span className="text-fg-muted"> –</span> : null}
+      onPrev={c.saving ? undefined : () => c.setIndex((index - 1 + count) % count)} onNext={c.saving ? undefined : () => c.setIndex((index + 1) % count)} />
   )
   const switches = (spec.preset === 'own' || spec.preset === 'had') && !st.needSale ? (
     <SegmentedControl<'own' | 'had'> size="sm" value={st.had ? 'had' : 'own'} onChange={x => c.patch(s => ({ ...s, had: x === 'had' }))}
@@ -523,10 +519,8 @@ function DraftLinks({ c }: { c: CreateRecordModel }) {
  */
 export function RecordFooter({ r }: { r: ShopRecordModel }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-meta text-fg-muted">Unsaved changes</span>
-      <Button onClick={r.d.discard} className="ml-auto">Discard</Button>
+    <FormFooter note="Unsaved changes" onCancel={r.d.discard} cancelLabel="Discard" busy={r.saving}>
       <Button variant="primary" onClick={() => { void r.save() }} loading={r.saving} disabled={!!newCategoryMissing(r.d.draft)}>Save</Button>
-    </div>
+    </FormFooter>
   )
 }

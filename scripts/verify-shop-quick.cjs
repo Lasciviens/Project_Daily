@@ -514,7 +514,8 @@ async function main() {
   check('the quota answer: the search says the quota is used up and the day it starts again', q1 === QUOTA_SAID && rd === '01' && invoked.length === 1, q1)
   const thrown = await API.searchGroceries('ost').then(() => null, e => e)
   check('…as its own kind of error, so a screen can leave out "Try again" (FindPriceSheet, QuickBasketCard)', thrown instanceof Q.KassalQuotaError && thrown instanceof Error && thrown.name === 'KassalQuotaError'
-    && ['src/features/shop/components/quick/FindPriceSheet.tsx', 'src/features/shop/components/quick/QuickBasketCard.tsx'].every(f => /\{!\((search\.)?error instanceof KassalQuotaError\) && <Button size="sm" onClick=\{[^}]*\}(\})?>Try again<\/Button>\}/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))))
+    // The quota's own words stand alone; every other failure is the shared line with Try again (FailedRead).
+    && ['src/features/shop/components/quick/FindPriceSheet.tsx', 'src/features/shop/components/quick/QuickBasketCard.tsx', 'src/features/shop/components/quick/QuickPriceLines.tsx'].every(f => /error instanceof KassalQuotaError \? <p [^\n]*\n\s*: <FailedRead /.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))))
   answer = () => ({ data: { mode: 'grocery_ean', products: [example7], prices: [] }, error: null })
   const q2 = await said(API.searchGroceries('brød')), q3 = await said(API.lookUpGroceryEan('7039010019828')), q4 = await said(API.fetchGroceryPrices(['7039010019828']))
   check('…and nothing more is asked while the stop holds: the next search, a scan and the bulk prices say the same without a call', q2 === QUOTA_SAID && q3 === QUOTA_SAID && q4 === QUOTA_SAID && invoked.length === 1, [q2, q3, q4, invoked.length].join(' | '))

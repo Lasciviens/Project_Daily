@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, Plus, ScanBarcode, Search } from 'lucide-react'
+import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { useIngredientLibrary, useCreateIngredientLibraryItem, useUpdateIngredientLibraryItem, useDeleteIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { toast } from '../../../app/store'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { BARCODE_UNKNOWN, barcodeTrouble, lookupBarcode, type BarcodeProduct } from '../api/openFoodFactsApi'
 import { BarcodeScanner } from './BarcodeScanner'
 import { OnlineFoodSearch } from './OnlineFoodSearch'
-import { Button, Card, IconButton, PageBoard, Truncate, cx } from '../../../shared/ui'
+import { FoldArrow, Button, Card, IconButton, PageBoard, Truncate, cx } from '../../../shared/ui'
 import { IngredientList } from './IngredientList'
 import { sanitizeDecimal } from './foodLogUtils'
 import { PortionWordSelect } from './PortionWordSelect'
@@ -145,8 +145,8 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   // says what it is — a placeholder alone vanished once typed.
   const per = `per 100 ${f.unit === 'ml' ? 'ml' : 'g'}`
   const macroField = (k: 'kcal' | 'prot' | 'carb' | 'fat' | 'fiber' | 'sugar', label: string, unit: string) => (
-    <label className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-micro text-fg-muted">{label} ({unit})</span>
+    <label className="flex min-w-0 flex-col">
+      <span className="field-label">{label} ({unit})</span>
       <input value={f[k]} onChange={e => set(k, sanitizeDecimal(e.target.value))} inputMode="decimal" aria-label={`${label} (${unit} ${per})`} className="input tabular-nums" />
     </label>
   )
@@ -165,7 +165,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
           <button type="button" onClick={() => setFormOpen(o => !o)} aria-expanded={formOpen}
             className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5 text-left sm:hidden">
             <Truncate className="section-label">{formTitle}</Truncate>
-            <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', formOpen && 'rotate-180')} />
+            <FoldArrow open={formOpen} />
           </button>
           <div className="hidden min-w-0 flex-1 sm:block">
             <p className="section-label">{formTitle}</p>
@@ -205,30 +205,30 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
           )}
           {/* Labelled like the macro fields: a filled box ("1 medium", "118") must still say what it is. */}
           <div className="grid grid-cols-2 gap-2 @[36rem]:grid-cols-4">
-            <label className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-micro text-fg-muted">Portion</span>
+            <label className="flex min-w-0 flex-col">
+              <span className="field-label">Portion</span>
               <PortionWordSelect value={presetWord(f.servLabel) ?? ''} onChange={w => set('servLabel', w ? `1 ${w}` : '')} noneLabel="None" ariaLabel="Portion name" />
             </label>
-            <label className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-micro text-fg-muted">Portion ({f.unit === 'ml' ? 'ml' : 'g'})</span>
+            <label className="flex min-w-0 flex-col">
+              <span className="field-label">Portion ({f.unit === 'ml' ? 'ml' : 'g'})</span>
               <input value={f.servGrams} onChange={e => set('servGrams', sanitizeDecimal(e.target.value))} inputMode="decimal" placeholder="30" aria-label="Portion grams" className="input tabular-nums" />
             </label>
             {/* Macros are per 100 g or 100 ml: any other unit ("stk") could never be counted. */}
-            <label className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-micro text-fg-muted">Macros</span>
+            <label className="flex min-w-0 flex-col">
+              <span className="field-label">Macros</span>
               <Select value={f.unit} onChange={e => set('unit', e.target.value)} aria-label="Macros per" className="select">
                 <option value="g">per 100 g</option>
                 <option value="ml">per 100 ml</option>
                 {f.unit !== 'g' && f.unit !== 'ml' && <option value={f.unit}>{f.unit} (old)</option>}
               </Select>
             </label>
-            <label className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-micro text-fg-muted">Category</span>
+            <label className="flex min-w-0 flex-col">
+              <span className="field-label">Category</span>
               <FoodCategorySelect value={f.group} onChange={g => set('group', g)} />
             </label>
           </div>
           <Button variant="primary" icon={editingId ? undefined : <Plus />} onClick={handleSave} loading={busy} disabled={!f.name.trim()} className="self-start">
-            {editingId ? 'Save changes' : 'Add ingredient'}
+            {editingId ? 'Save' : 'Add'}
           </Button>
         </div>
       </Card>

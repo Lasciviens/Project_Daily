@@ -4,8 +4,10 @@ import { todayStr } from '../../../../shared/utils/dateUtils'
 import { formatMoney } from '../../../settings/subscriptionRules'
 import { useShopItems } from '../../hooks/useShop'
 import { quickPriceEans, useQuickPrices } from '../../hooks/useGrocery'
+import { KassalQuotaError } from '../../kassalQuota'
 import { cheapestStore, chainName, priceStory, priceToday, storyMark, type PriceStory } from '../../groceryModel'
 import type { ShopItem } from '../../types'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 const nok = (n: number) => formatMoney(n, 'NOK')
 
@@ -54,7 +56,8 @@ export function QuickPriceLines({ item }: { item: ShopItem }) {
         // One line: what every outcome shows at least (THEME §5).
         <div aria-busy><Skeleton className="h-5 w-40" /></div>
       ) : prices.isError ? (
-        <p className="break-words text-meta text-fg-muted">Couldn’t load the prices: {prices.error.message}</p>
+        prices.error instanceof KassalQuotaError ? <p className="break-words text-meta text-fg-muted">{prices.error.message}</p>
+          : <FailedRead what="the prices" error={prices.error} retrying={prices.isFetching} onRetry={() => void prices.refetch()} />
       ) : !best ? (
         <p className="text-meta text-fg-muted">No chain Kassalapp follows has a price for this product now.</p>
       ) : (

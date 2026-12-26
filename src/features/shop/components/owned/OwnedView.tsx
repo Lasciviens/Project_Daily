@@ -113,7 +113,7 @@ export function OwnedView({ items, categories, isLoading }: {
       stackGap="gap-4"
       sections={{
         filters: showFilters && (
-          <OwnedFiltersCard filters={filters} onChange={setFilters} sort={sort} onSort={setSort} categories={categories} chains={chainOptions}
+          <OwnedFiltersCard filters={filters} onChange={setFilters} sort={sort} onSort={setSort} categories={categories} chains={chainOptions} shown={shown.length}
             layout={layout} onLayout={setLayout}
             fold={<FoldAll keys={groups.map(g => g.key)} collapsed={fold.collapsed} onSet={fold.setAll} pending={isLoading && foldable} />} />
         ),

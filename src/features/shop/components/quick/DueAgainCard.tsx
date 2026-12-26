@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
-import { Rolling, Card, RowList, Truncate, cx } from '../../../../shared/ui'
+import { ShowAll, Rolling, Card, RowList, Truncate, cx } from '../../../../shared/ui'
 import { useAddAgain } from '../../hooks/useShop'
 import { rhythmWords, type DueAgain } from '../../buyAgainModel'
 import { buyAgainInput } from '../../shopModel'
@@ -70,14 +70,9 @@ export function DueAgainCard({ rows }: { rows: readonly DueAgain[] }) {
       </RowList>
       {/* Wide only (narrow, the open line shows them all): there only while rows are left out at the card's width. */}
       {moreThree > 0 && (
-        <button type="button" onClick={() => setAll(a => !a)} aria-expanded={all}
-          className={cx('hidden min-h-[36px] w-full items-center border-t border-line px-3.5 text-meta font-semibold text-accent-600 hover:underline [@media(pointer:coarse)]:min-h-[44px]',
-            moreTwo > 0 ? '@[40rem]:flex' : '@[72rem]:flex')}>
-          {all ? 'Show fewer' : <>
-            {moreTwo > 0 && <span className="@[72rem]:hidden">Show {moreTwo} more</span>}
-            <span className="hidden @[72rem]:inline">Show {moreThree} more</span>
-          </>}
-        </button>
+        <div className={cx('hidden justify-center border-t border-line py-1', moreTwo > 0 ? '@[40rem]:flex' : '@[72rem]:flex')}>
+          <ShowAll open={all} onToggle={() => setAll(a => !a)} total={rows.length} what="things due" />
+        </div>
       )}
     </Card>
   )

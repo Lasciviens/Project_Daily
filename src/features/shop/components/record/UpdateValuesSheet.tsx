@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, Truncate, cx } from '../../../../shared/ui'
+import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
@@ -37,12 +37,11 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
     <ModalShell onClose={onClose} title="Update values" subtitle={`${rows.length} estimate${rows.length === 1 ? '' : 's'} over six months old`} size="md"
       dismissible={!save.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>Cancel</Button>
-          <Button variant="primary" className="ml-auto" onClick={submit} disabled={!changed.length || wrong.length > 0 || !on} loading={save.isPending}>
+        <FormFooter onCancel={onClose} busy={save.isPending}>
+          <Button variant="primary" onClick={submit} disabled={!changed.length || wrong.length > 0 || !on} loading={save.isPending}>
             {changed.length ? `Save ${changed.length}` : 'Save'}
           </Button>
-        </div>
+        </FormFooter>
       }>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">

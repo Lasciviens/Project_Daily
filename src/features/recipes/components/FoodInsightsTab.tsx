@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BarChart3, Beef, Carrot, Clock, Repeat } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { Card, CardHeader, EmptyState, MetaLine, PageBoard, SegmentedControl, SkeletonText, Truncate, cx, type SegmentedOption } from '../../../shared/ui'
+import { ProgressBar, Card, CardHeader, EmptyState, MetaLine, PageBoard, SegmentedControl, SkeletonText, Truncate, cx, type SegmentedOption } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
@@ -16,6 +16,7 @@ import { MACRO_COLOR } from '../macroColors'
 import { MacroBar } from './MacroBar'
 import type { IngredientLibraryItem, RecipeWithIngredients } from '../types'
 import { SLOT_OPTIONS } from './foodLogUtils'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // A bar that counts (days eaten, times logged) is neutral: a macro's colour
 // (kcal violet, fiber lime) on it would read as that macro.
@@ -87,9 +88,7 @@ export function FoodInsightsTab() {
     return (
       <div className="flex flex-col gap-3">{header}
         <Card>
-          <p className="text-meta text-fg-muted">
-            Couldn't load the food diary. <button type="button" onClick={() => void refetch()} className="font-semibold text-accent-600">Try again</button>
-          </p>
+          <FailedRead what="the food diary" onRetry={() => void refetch()} />
         </Card>
       </div>
     )
@@ -116,7 +115,7 @@ export function FoodInsightsTab() {
       <PageBoard layout={INSIGHT_BOARD} stackGap="gap-3 sm:gap-4" sections={{
         summary: (
           <Card className="@container">
-            <CardHeader title="Your average day" variant="label" icon={<BarChart3 />} wrap
+            <CardHeader title="Your average day" icon={<BarChart3 />} wrap
               subtitle={<MetaLine as="span" items={[
                 'Per logged day',
                 `${ins.daysLogged} of ${days} days logged`,
@@ -150,7 +149,7 @@ export function FoodInsightsTab() {
         ),
         slots: (
           <Card>
-            <CardHeader title="By meal" variant="label" icon={<Clock />} subtitle="Average per logged day" />
+            <CardHeader title="By meal" icon={<Clock />} subtitle="Average per logged day" />
             <ul className="flex flex-col gap-2.5">
               {ins.slots.map(s => {
                 const o = SLOT_OPTIONS.find(x => x.id === s.slot)
@@ -162,9 +161,7 @@ export function FoodInsightsTab() {
                       <span className="tabular-nums text-fg-2">{s.kcalPerDay} kcal</span>
                       <span className="w-14 text-right text-meta tabular-nums text-fg-muted">{Math.round(s.proteinPerDay)} g P</span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <div className="h-full rounded-full" style={{ width: `${s.kcalShare}%`, backgroundColor: MACRO_COLOR.calories }} />
-                    </div>
+                    <ProgressBar value={s.kcalShare / 100} label={`${o?.label ?? s.slot}: share of calories`} color={MACRO_COLOR.calories} />
                     <p className="text-micro tabular-nums text-fg-muted">{s.kcalShare}% of calories · on {s.daysWith} of {ins.daysLogged} days</p>
                   </li>
                 )
@@ -206,11 +203,9 @@ function AverageFigure({ label, value, unit, color, hint }: { label: string; val
 function IngredientUseList({ items, loading, failed, onRetry }: { items: UsedIngredient[]; loading: boolean; failed: boolean; onRetry: () => void }) {
   return (
     <Card className="@container">
-      <CardHeader title="Most used ingredients" variant="label" icon={<Carrot />} subtitle="Foods and recipe ingredients, by days eaten" />
+      <CardHeader title="Most used ingredients" icon={<Carrot />} subtitle="Foods and recipe ingredients, by days eaten" />
       {loading ? <SkeletonText lines={5} /> : failed ? (
-        <p className="text-meta text-fg-muted">
-          Couldn't load your recipes and foods. <button type="button" onClick={onRetry} className="font-semibold text-accent-600">Try again</button>
-        </p>
+        <FailedRead what="your recipes and foods" onRetry={onRetry} />
       ) : items.length === 0 ? <p className="text-meta text-fg-muted">Nothing here yet — one-off lines have no ingredients.</p> : (
         <ol className="flex flex-col gap-2">
           {items.map((u, i) => {
@@ -229,9 +224,7 @@ function IngredientUseList({ items, loading, failed, onRetry }: { items: UsedIng
                   {meta('hidden shrink-0 @[30rem]:inline')}
                   <span className="shrink-0 tabular-nums text-fg-2">{u.days} {u.days === 1 ? 'day' : 'days'}</span>
                 </div>
-                <div className="ml-6 mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full" style={{ width: `${Math.max(u.dayShare, 2)}%`, backgroundColor: COUNT_BAR }} />
-                </div>
+                <ProgressBar className="ml-6 mt-1" value={Math.max(u.dayShare, 2) / 100} label={`${u.title}: share of days`} color={COUNT_BAR} />
                 {meta('ml-6 mt-0.5 block @[30rem]:hidden')}
               </li>
             )
@@ -253,7 +246,7 @@ function SourceList({ title, icon, items, value, color, hint, onOpen }: {
 }) {
   return (
     <Card>
-      <CardHeader title={title} variant="label" icon={icon} subtitle={hint} />
+      <CardHeader title={title} icon={icon} subtitle={hint} />
       {items.length === 0 ? <p className="text-meta text-fg-muted">Nothing here yet.</p> : (
         <ol className="flex flex-col gap-2">
           {items.map((s, i) => {
@@ -265,9 +258,7 @@ function SourceList({ title, icon, items, value, color, hint, onOpen }: {
                   <span className="shrink-0 tabular-nums text-fg-2">{value(s)}</span>
                   <span className="w-9 shrink-0 text-right text-meta tabular-nums text-fg-muted">{s.share}%</span>
                 </div>
-                <div className="ml-6 mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full" style={{ width: `${Math.max(s.share, 2)}%`, backgroundColor: color }} />
-                </div>
+                <ProgressBar className="ml-6 mt-1" value={Math.max(s.share, 2) / 100} label={`${s.title}: share`} color={color} />
               </>
             )
             return (

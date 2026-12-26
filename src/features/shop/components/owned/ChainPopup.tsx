@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link2, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../../shared/modals'
-import { Button, IconButton, Truncate, cx } from '../../../../shared/ui'
+import { ProgressBar, Button, IconButton, Truncate, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
 import { chainFor, chainPath, keptCost, keptWords, type ChainNode, type ChainOverrides } from '../../chainModel'
@@ -107,12 +107,12 @@ export function ChainPopup({ id, items, links, ctx, onClose }: { id: string; ite
               <RunningBar running={running[i]} top={top} />
               {what && (
                 <div className="grid grid-cols-2 gap-2 text-meta">
-                  <label className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-fg-muted">Paid</span>
+                  <label className="flex min-w-0 flex-col">
+                    <span className="field-label">Paid</span>
                     <DecimalInput value={over[n.id]?.paidNok ?? null} onValue={v => set(n.id, 'paidNok', v)} placeholder={complete(real.nodes.find(x => x.id === n.id)?.paid ?? n.paid) ? String(Math.round((real.nodes.find(x => x.id === n.id) ?? n).paid.nok)) : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Paid for ${n.item.title}, NOK`} />
                   </label>
-                  <label className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-fg-muted">{n.state === 'gone' ? 'Got back' : 'Would sell for'}</span>
+                  <label className="flex min-w-0 flex-col">
+                    <span className="field-label">{n.state === 'gone' ? 'Got back' : 'Would sell for'}</span>
                     <DecimalInput value={over[n.id]?.gotNok ?? null} onValue={v => set(n.id, 'gotNok', v)} placeholder={n.got && complete(n.got) ? String(Math.round(n.got.nok)) : n.state === 'held' ? 'Still yours' : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Got back for ${n.item.title}, NOK`} />
                   </label>
                 </div>
@@ -181,11 +181,6 @@ const BACK_WORDS: Partial<Record<ShopDisposal, string>> = { sold: 'sold for', tr
 function RunningBar({ running, top }: { running: Amount; top: number }) {
   const n = complete(running) ? Math.round(running.nok) : 0
   return (
-    <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-surface-2">
-      {n !== 0 && (
-        <span data-tone={n > 0 ? 'success' : 'danger'} className="block h-full rounded-full"
-          style={{ width: `${Math.max(2, Math.round((Math.abs(n) / top) * 100))}%`, background: 'rgb(var(--tone))' }} />
-      )}
-    </span>
+    <ProgressBar value={n === 0 ? 0 : Math.max(0.02, Math.abs(n) / top)} tone={n > 0 ? 'success' : 'danger'} label={n > 0 ? 'Ahead' : n < 0 ? 'Behind' : 'Even'} />
   )
 }

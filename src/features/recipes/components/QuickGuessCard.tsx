@@ -9,6 +9,7 @@ import { factorLabel, GUESS_FACTORS, guessTitle, scaleGuess, type GuessMacros, t
 import { foodEmoji, slotForNow, SLOT_OPTIONS } from './foodLogUtils'
 import { GuessAskPopover, GuessAskSheet, type AskedGuess } from './QuickGuessAsk'
 import { DescribeGuessSheet } from './DescribeGuessSheet'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 type FactorValue = `${typeof GUESS_FACTORS[number]}`
 const FACTORS = GUESS_FACTORS.map(f => ({ value: String(f) as FactorValue, label: factorLabel(f), tip: `${factorLabel(f)} portion` }))
@@ -73,12 +74,10 @@ export function QuickGuessCard({ date }: { date: string }) {
 
   return (
     <Card>
-      <CardHeader title="Quick guess" variant="label" icon={<Zap />} subtitle={`Logs to ${slotName}`}
+      <CardHeader title="Quick guess" icon={<Zap />} subtitle={`Logs to ${slotName}`}
         action={<SegmentedControl size="sm" options={FACTORS} value={factor} onChange={setFactor} />} />
       {isError && (
-        <p className="mb-1.5 text-meta text-fg-muted">
-          Your presets didn't load. <button type="button" onClick={refetch} className="font-semibold text-accent-600">Try again</button>
-        </p>
+        <FailedRead what="your presets" onRetry={refetch} className="mb-1.5" />
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-1.5">
         {isLoading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[42px]" />)}

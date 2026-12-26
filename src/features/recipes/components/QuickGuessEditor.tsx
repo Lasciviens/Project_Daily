@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { FormFooter, Button } from '../../../shared/ui'
 import { useDeleteQuickGuess, useQuickGuessItems, useSaveQuickGuess } from '../hooks/useQuickGuess'
 import {
   draftProblem, draftToInput, EMPTY_DRAFT, itemToDraft, nextSortOrder,
@@ -64,11 +64,9 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
       dismissible={!busy}
       title={item ? 'Edit quick guess' : 'New quick guess'}
       footer={
-        <div className="flex gap-2 sm:justify-end">
-          {row && <Button className="mr-auto" variant="danger" onClick={() => { void handleDelete() }} disabled={busy}>Delete</Button>}
-          <Button className={row ? '' : 'ml-auto sm:ml-0'} onClick={onClose} disabled={busy}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={row ? () => { void handleDelete() } : undefined} busy={busy}>
           <Button type="submit" form={FORM_ID} variant="primary" loading={save.isPending}>Save</Button>
-        </div>
+        </FormFooter>
       }
     >
       <form id={FORM_ID} className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>
@@ -93,8 +91,8 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
           <p className="field-label mb-1">Per portion (kcal, then grams)</p>
           <div className="grid grid-cols-5 gap-2">
             {MACROS.map(m => (
-              <label key={m.key} className="flex min-w-0 flex-col gap-1">
-                <span className="text-micro font-semibold text-fg-muted">{m.label}</span>
+              <label key={m.key} className="flex min-w-0 flex-col">
+                <span className="field-label">{m.label}</span>
                 <DecimalInput value={draft[m.key]} onValue={v => set(m.key, v)} aria-label={m.key === 'kcal' ? 'Kcal' : `${m.label} (g)`}
                   className="input w-full px-2 text-right tabular-nums" />
               </label>

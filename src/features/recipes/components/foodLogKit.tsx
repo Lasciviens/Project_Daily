@@ -1,7 +1,7 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/react'
-import { ChevronDown, Clock, Minus, Plus, Star, X } from 'lucide-react'
-import { IconButton, Truncate, cx } from '../../../shared/ui'
+import { ChevronDown, Clock, Plus, Star, X } from 'lucide-react'
+import { IconButton, Stepper, Truncate, cx } from '../../../shared/ui'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { TimeInput } from '../../../shared/components/TimeField'
 import { SLOT_OPTIONS, foodEmoji, sanitizeDecimal } from './foodLogUtils'
@@ -186,15 +186,16 @@ export function BasketRow({ item, onGrams, onRemove, showProtein = false }: {
       <span className="max-sm:hidden"><FoodThumb name={f.name} group={f.food_group} imageUrl={f.image_url} size={28} /></span>
       <Truncate className="min-w-0 flex-1 text-body text-fg">{f.name}</Truncate>
       <div className="flex shrink-0 items-center" title={`${Math.round(item.grams)} ${unit}${portionHint}`}>
-        {steps && (
-          <IconButton label="One portion less" className="h-9 w-8 sm:w-9" onClick={() => onGrams(String(Math.max(1, steps.count - 1) * steps.size))}><Minus /></IconButton>
-        )}
-        <input value={item.grams || ''} onChange={e => onGrams(e.target.value)} inputMode="decimal" aria-label={`${f.name} amount in ${unit}${portionHint}`}
-          aria-invalid={!(item.grams > 0)}
-          className={cx('input w-14 px-1.5 text-right tabular-nums sm:w-16', !(item.grams > 0) && 'border-danger')} />
-        <span className="ml-1 text-meta text-fg-muted">{unit}</span>
-        {steps && (
-          <IconButton label="One portion more" className="h-9 w-8 sm:w-9" onClick={() => onGrams(String((steps.count + 1) * steps.size))}><Plus /></IconButton>
+        {steps ? (
+          <Stepper tight small label={`${f.name} amount in ${unit}${portionHint}`} decimals={2} emptyIs={0} invalid={!(item.grams > 0)} unit={unit}
+            value={item.grams || null} onChange={n => onGrams(n ? String(n) : '')} next={(_, dir) => Math.max(1, steps.count + dir) * steps.size} />
+        ) : (
+          <>
+            <input value={item.grams || ''} onChange={e => onGrams(e.target.value)} inputMode="decimal" aria-label={`${f.name} amount in ${unit}`}
+              aria-invalid={!(item.grams > 0)}
+              className={cx('input w-14 px-1.5 text-right tabular-nums sm:w-16', !(item.grams > 0) && 'border-danger')} />
+            <span className="ml-1 text-meta text-fg-muted">{unit}</span>
+          </>
         )}
       </div>
       <span className="w-[3.25rem] shrink-0 text-right text-meta text-fg-muted tabular-nums sm:w-14">{Math.round(t.kcal)} kcal</span>

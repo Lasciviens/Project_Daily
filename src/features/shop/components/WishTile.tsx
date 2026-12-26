@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import type { LucideIcon } from 'lucide-react'
-import { Ban, CalendarCheck, CalendarPlus, Check, ListPlus, MoreHorizontal, Pencil, Sparkles, Trash2 } from 'lucide-react'
+import { Ban, CalendarCheck, CalendarPlus, Check, ListPlus, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { MetaLine, TonePill, Truncate, cx } from '../../../shared/ui'
 import { Arrived } from '../../../shared/ui/Arrived'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -16,6 +16,7 @@ import { HistoryBar, PictureWell, TILE_ACTIONS, TILE_TITLE, TileLines } from './
 import type { ShopItem, ShopPriceWatch } from '../types'
 import type { UsdRates } from '../../settings/subscriptionRules'
 import type { Task } from '../../todo/types'
+import { MoreButton } from '../../../shared/ui/RowMenu'
 
 interface Props {
   item: ShopItem
@@ -135,9 +136,7 @@ export function WishTile({ item, topId, icon, task, today, rates, watch, facts, 
           <Check aria-hidden className="h-4 w-4" /> Bought
         </button>
         <Menu as="div" className="shrink-0">
-          <MenuButton className="icon-btn h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`More for ${item.title}`} title="More">
-            <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-          </MenuButton>
+          <MenuButton as={MoreButton} label={`More for ${item.title}`} />
           <MenuItems anchor="bottom end"
             className="menu w-56 [--anchor-gap:4px]">
             <MenuItem><button type="button" onClick={onOpen} title="Open and edit" className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Open</button></MenuItem>

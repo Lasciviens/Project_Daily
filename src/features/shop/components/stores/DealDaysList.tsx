@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { MoreHorizontal, Pencil, Plus, Power, RotateCcw } from 'lucide-react'
+import { Pencil, Plus, Power, RotateCcw } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, MetaLine, RowList, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
+import { FormFooter, Button, MetaLine, RowList, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDealDayRows, useEditDealDay, useResetDealDay } from '../../hooks/useShopStores'
 import { dealDayProblem, type DealDayInput } from '../../api/shopStoresApi'
@@ -10,6 +10,8 @@ import { dealSlugOf } from '../../storeRows'
 import { dealNextWords, dealRuleWords } from '../../storeWords'
 import type { ShopDealDay, ShopDealDayEdit, ShopDealDayRow } from '../../types'
 import { Select } from '../../../../shared/components/Select'
+import { FailedRead } from '../../../../shared/components/FailedRead'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -36,12 +38,10 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
   return (
     <ModalShell onClose={onClose} title={row ? `Edit ${row.own?.name ?? row.source?.name ?? 'deal day'}` : 'New deal day'} size="sm" compact dismissible={!save.isPending}
       footer={
-        <div className="flex items-center gap-2">
-          {problem && <span data-tone="warn" className="tone-text min-w-0 flex-1 text-meta">{problem}</span>}
-          <Button variant="ghost" size="sm" onClick={onClose} className="ml-auto">Cancel</Button>
+        <FormFooter small onCancel={onClose} busy={save.isPending} note={problem && <span data-tone="warn" className="tone-text">{problem}</span>}>
           <Button variant="primary" size="sm" disabled={!!problem} loading={save.isPending}
             onClick={() => { if (!problem) save.mutate(input, { onSuccess: onClose }) }}>{row ? 'Save' : 'Add'}</Button>
-        </div>
+        </FormFooter>
       }>
       <div className="flex flex-col gap-2.5">
         <div>
@@ -68,14 +68,16 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
           </Select>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <label className="flex items-center gap-2 text-meta font-medium text-fg-muted">
-            Days after
+          <label className="flex flex-col">
+            <span className="field-label">Days after</span>
             <input value={v.offset_days} onChange={e => set({ offset_days: num(e.target.value, -31, 31) })} inputMode="numeric" className="input input-sm w-[4rem] tabular-nums" />
           </label>
-          <label className="flex items-center gap-2 text-meta font-medium text-fg-muted">
-            Lasts
-            <input value={v.length_days} onChange={e => set({ length_days: num(e.target.value, 1, 31) })} inputMode="numeric" className="input input-sm w-[4rem] tabular-nums" />
-            days
+          <label className="flex flex-col">
+            <span className="field-label">Lasts</span>
+            <span className="flex items-center gap-2 text-meta text-fg-muted">
+              <input value={v.length_days} onChange={e => set({ length_days: num(e.target.value, 1, 31) })} inputMode="numeric" className="input input-sm w-[4rem] tabular-nums" />
+              days
+            </span>
           </label>
         </div>
         <p className="text-meta text-fg-muted">{dealRuleWords(input)}</p>
@@ -99,7 +101,7 @@ export function DealDaysList() {
 
   if (q.isLoading) return <div aria-hidden className="flex flex-col gap-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-11 w-full" rounded="rounded-row" />)}</div>
   if (q.isError) {
-    return <p className="text-body text-fg-muted">Couldn't load the deal days. <button type="button" onClick={() => void q.refetch()} className="font-semibold text-accent-600 hover:underline">Try again</button></p>
+    return <FailedRead what="the deal days" retrying={q.isFetching} onRetry={() => void q.refetch()} />
   }
   return (
     <div className="flex flex-col gap-2">
@@ -120,9 +122,7 @@ export function DealDaysList() {
               {r.own && !off && <TonePill tone="info" className="shrink-0">{r.source ? 'You edited it' : 'Yours'}</TonePill>}
               {off && <TonePill tone="neutral" className="shrink-0">Off</TonePill>}
               <Menu as="div" className="shrink-0">
-                <MenuButton className="icon-btn h-8 w-8 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Deal day actions: ${name}`} title="Edit, turn off or reset">
-                  <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-                </MenuButton>
+                <MenuButton as={MoreButton} label={`Deal day actions: ${name}`} />
                 <MenuItems anchor="bottom end" className="menu z-toast w-56 [--anchor-gap:4px]">
                   <MenuItem><button type="button" onClick={() => setEditing(r)} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button></MenuItem>
                   <MenuItem>

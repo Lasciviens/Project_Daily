@@ -237,7 +237,7 @@ const food = code('src/features/recipes/components/FoodTodayTab.tsx')
 check('Food: the macro bar and each slot\'s rows keep their room only where a day had them last time (an empty day has neither)',
   /useRememberedFlag\('food:macros', macrosShown, ready\)/.test(food) && /rememberedLayout\(`food:slot:\$\{slot\}`\) === true/.test(food))
 check('Food: a failed day read is one line with Try again — never rings at zero, empty slots or loading rows that stay',
-  /const failed = !ready && nutError/.test(food) && /Couldn't load the day's food\./.test(food) && /\{failed \? null : loading \? \(/.test(food)
+  /const failed = !ready && nutError/.test(food) && /<FailedRead what="the day's food"/.test(food) && /\{failed \? null : loading \? \(/.test(food)
     && /\{loading && macrosRoom && \(/.test(food))
 {
   const filters = code('src/features/developer/components/ActivityLogFilters.tsx')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Plus, X } from 'lucide-react'
-import { IconButton, cx } from '../../../../shared/ui'
+import { Plus, X } from 'lucide-react'
+import { FoldArrow, IconButton } from '../../../../shared/ui'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
 import { newShopId } from '../../api/shopApi'
 import type { DraftAccessory, DraftStep } from '../../chainDraft'
@@ -80,9 +80,9 @@ export function StepMore({ s, set, categories }: {
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        className="flex min-h-[44px] items-center gap-1.5 text-body font-semibold text-fg-2 hover:text-fg">
-        <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
+        className="flex min-h-[44px] w-full items-center gap-1.5 text-body font-semibold text-fg-2 hover:text-fg">
         More details{count > 0 && <span className="count-badge">{count}</span>}
+        <FoldArrow open={open} className="ml-auto" />
       </button>
       {open && (
         <div className="mt-1 flex flex-col gap-3">

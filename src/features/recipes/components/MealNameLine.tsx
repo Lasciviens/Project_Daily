@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PenLine, Sparkles } from 'lucide-react'
+import { Pencil, Sparkles } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, IconButton, Truncate, cx } from '../../../shared/ui'
 import { useRenameMeal } from '../hooks/useMealNames'
@@ -20,7 +20,7 @@ export function MealNameLine({ day, sitting, time, name, className }: { day: str
       {time && <span className="shrink-0 text-meta tabular-nums text-fg-muted" title="When it was eaten">{time}</span>}
       {name?.source === 'ai' && <Sparkles aria-label="Named by AI" className="h-3.5 w-3.5 shrink-0 text-fg-muted" />}
       {shown ? <Truncate className="font-medium text-fg">{shown}</Truncate> : <span className="text-meta text-fg-faint">No name</span>}
-      <IconButton label={label} onClick={() => setOpen(true)} className="ml-auto text-fg-faint hover:!text-fg"><PenLine /></IconButton>
+      <IconButton label={label} onClick={() => setOpen(true)} className="ml-auto text-fg-faint hover:!text-fg"><Pencil /></IconButton>
       {open && <MealNameSheet day={day} sitting={sitting} name={name} onClose={() => setOpen(false)} />}
     </div>
   )
