@@ -11,22 +11,31 @@ function isMissingTable(e: unknown): boolean {
 }
 
 /** The day's amounts in the order they were logged (the last one is what Undo takes back). */
-export async function fetchWaterAmounts(date: string): Promise<number[]> {
+export async function fetchWaterAmounts(date: string): Promise<{ id: string; ml: number }[]> {
   const { data, error } = await supabase
     .from('water_log_entries')
-    .select('amount_ml')
+    .select('id, amount_ml')
     .eq('date', date)
     .order('logged_at', { ascending: true })
   if (error) {
     if (isMissingTable(error)) return []
     throw error
   }
-  return (data ?? []).map(r => r.amount_ml ?? 0)
+  return (data ?? []).map(r => ({ id: String(r.id), ml: r.amount_ml ?? 0 }))
 }
 
-export async function addWaterMl(date: string, amount_ml: number): Promise<void> {
-  const { error } = await supabase.from('water_log_entries').insert({ date, amount_ml })
+/** `id` is the tap's own: the same one sent twice is one amount. `loggedAt`: when it was drunk, for one sent late. */
+export async function addWaterMl(id: string, date: string, amount_ml: number, loggedAt?: string): Promise<void> {
+  const { error } = await supabase.from('water_log_entries').insert({ id, date, amount_ml, ...(loggedAt && { logged_at: loggedAt }) })
+  const already = error?.code === '23505' && error.message.includes('water_log_entries_pkey')
+  if (error && !already) throw error
+}
+
+/** Deletes one amount; answers it, or null when it was not there. */
+export async function removeWaterMl(id: string): Promise<number | null> {
+  const { data, error } = await supabase.from('water_log_entries').delete().eq('id', id).select('amount_ml')
   if (error) throw error
+  return data?.[0]?.amount_ml ?? null
 }
 
 // Undo = delete the most recently logged amount for the date (matches how the
@@ -41,8 +50,5 @@ export async function undoLastWaterMl(date: string): Promise<number | null> {
     .limit(1)
   if (error) throw error
   const id = data?.[0]?.id
-  if (!id) return null
-  const { data: gone, error: delErr } = await supabase.from('water_log_entries').delete().eq('id', id).select('amount_ml')
-  if (delErr) throw delErr
-  return gone?.[0]?.amount_ml ?? null
+  return id ? removeWaterMl(id) : null
 }
