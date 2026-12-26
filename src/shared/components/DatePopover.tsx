@@ -75,7 +75,7 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
     <>
       <PopoverButton ref={button} disabled={disabled} aria-label={label} title={title} className={buttonClassName}>{children(shown, open)}</PopoverButton>
       {after}
-      <PopoverPanel anchor="bottom" modal={false} className="z-toast w-[min(20rem,calc(100vw-1rem))] !overflow-visible outline-none [--anchor-padding:8px]"
+      <PopoverPanel anchor="bottom" modal={false} className="z-toast w-[min(20rem,calc(100vw-1rem))] [@media(max-height:500px)]:w-[min(30rem,calc(100vw-1rem))] !overflow-visible outline-none [--anchor-padding:8px]"
         onKeyDown={e => { if (e.key === 'Escape') { if (live && draft) onChange(opened); setDraft(null) } }}>
         <Bubble field={button} className={parts === 'time' ? 'mx-auto w-[15rem]' : undefined}>
           <DatePanel value={shown} parts={parts} first={first} extra={extra?.(() => { setDraft(null); close() })} min={min} max={max} onPick={pick} onDone={() => close()} onReset={same(shown, back) ? undefined : () => pick(back)} />

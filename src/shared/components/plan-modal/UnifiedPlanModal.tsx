@@ -738,7 +738,7 @@
 //                    session clickable+editable, not just task-linked ones.
 //  2026-06-30 · v4 · Task tab redesign: grouped layout (Section+Priority side
 //                    by side, "When" divider above Due Date/Time, Notes moved
-//                    after), 24h Time24Field for Due Time, explicit "+ Set a
+//                    after), 24h time field for Due Time, explicit "+ Set a
 //                    time" / clear affordance instead of always showing a time
 //                    value — makes the auto-schedule trigger (date AND time
 //                    both set) visible to the user instead of implicit.
@@ -752,7 +752,7 @@
 //                    delete is handled in deleteTask. due_time is persisted on
 //                    create so the round-trip is stable.
 //  2026-06-30 · v2 · Media feedback: default start time = next half-hour slot
-//                    (planForm/nextPlanTime); 24h-only time field (Time24Field,
+//                    (planForm/nextPlanTime); 24h-only time field (
 //                    no AM/PM). Cross-table consistency: when "also create task"
 //                    is on, task is created FIRST and the time block links to it
 //                    (source_type='task') — fixes time_blocks_source_type_check

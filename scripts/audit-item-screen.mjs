@@ -11,6 +11,7 @@
 //   HOLDER   a field whose placeholder doesn't fit ("Add a nam");
 //   OUTSIDE  anything past the screen's sides (sideways scrolling) or a list over the screen's top or bottom;
 //   WHEEL    a time wheel whose band, value and bold row disagree (also with the page zoomed);
+//   PICKER   the date picker (owner, 26.12.2026) past the screen's edge, a day or its Reset and ✓ cut, or its arrow missing;
 //   DROPDOWN every choice list on the screen, opened: the shared field list, under its button, inside the screen
 //            (owner, 28.11.2026: every dropdown on the item screen is the Show / Movie search's list);
 //   SHOW     a show's next episode (owner, 28.11.2026): an existing whole-show plan opens and sends no save (opening never
@@ -161,6 +162,18 @@ function inspect() {
   }
   if (document.documentElement.scrollWidth > W + 0.5) issues.push(`OUTSIDE the page scrolls sideways (${document.documentElement.scrollWidth} > ${W})`)
   return issues
+}
+
+// The date picker open now: whole on the screen (or scrolling inside itself), every part in view, its arrow drawn.
+function picker() {
+  const out = [], panel = document.querySelector('.date-panel')
+  if (!panel) return ['PICKER not open']
+  const r = panel.getBoundingClientRect(), w = innerWidth, h = innerHeight
+  if (r.left < 0 || r.right > w + 0.5 || r.top < 0 || r.bottom > h + 0.5) out.push(`PICKER off the screen: ${[r.left, r.top, r.right, r.bottom].map(Math.round)} of ${w}×${h}`)
+  if (panel.scrollHeight > panel.clientHeight + 1) out.push(`PICKER cut: ${panel.scrollHeight} px in ${panel.clientHeight}`)
+  for (const b of panel.querySelectorAll('button')) if (b.scrollWidth > b.clientWidth + 1) out.push(`PICKER text cut: ${b.textContent}`)
+  if (!document.querySelector('.date-tip')) out.push('PICKER without its arrow')
+  return out
 }
 
 // Every wheel open now: the row in the band is the value, and it is the bold one.
@@ -446,18 +459,26 @@ async function run() {
       for (const variant of ['plain', 'zoom 125%']) {
         await openEdit(page, 'Movie night')
         if (variant === 'zoom 125%') await page.evaluate(() => { document.documentElement.style.zoom = '1.25' })
-        for (const [pill, time] of [[/^Starts at/, null], [/^Ends at/, null]]) {
+        // A stand-in zoom moves what floats (a browser's own zoom makes the window smaller: run --sizes 1175x544 for that).
+        for (const pill of variant === 'plain' ? [/^Starts on/, /^Deadline/] : []) {
+          await tap(page, sheet(page).getByRole('button', { name: pill }).first())
+          await page.waitForTimeout(500)
+          for (const x of await page.evaluate(picker)) found(`picker ${pill}: ${x}`)
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/${tag}-picker-${String(pill).replace(/\W+/g, '')}.png` })
+          await tap(page, page.locator('.date-panel').getByRole('button', { name: 'Done' }))
+        }
+        for (const pill of [/^Starts at/, /^Ends at/]) {
           await tap(page, sheet(page).getByRole('button', { name: pill }))
           await page.waitForTimeout(500)
           for (const x of await page.evaluate(wheels)) found(`wheel ${variant}: ${x}`)
           // Turn it with the keys: the band follows.
-          const col = sheet(page).getByRole('spinbutton').first()
+          if (variant === 'plain') for (const x of await page.evaluate(picker)) found(`picker ${pill}: ${x}`)
+          const col = page.locator('.date-panel').getByRole('spinbutton').first()
           await col.focus(); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
           await page.waitForTimeout(700)
           for (const x of await page.evaluate(wheels)) found(`wheel ${variant} after keys: ${x}`)
           if (SHOTS && variant !== 'plain') await page.screenshot({ path: `${SHOTS}/${tag}-wheel-${variant.replace(/\W+/g, '')}.png` })
-          await tap(page, sheet(page).getByRole('button', { name: pill }))
-          void time
+          await tap(page, page.locator('.date-panel').getByRole('button', { name: 'Done' }))
         }
         await page.evaluate(() => { document.documentElement.style.zoom = '' })
       }

@@ -85,7 +85,7 @@ export function DateCalendar({ value, min, max, onPick, selected }: {
                 aria-pressed={isSelected}
                 className={cx('group grid w-full place-items-center disabled:cursor-not-allowed', ROW)}>
                 <span className={cx(
-                  'grid aspect-square h-full place-items-center rounded-full text-head tabular-nums transition-colors',
+                  'grid aspect-square w-[min(100%,2.5rem)] place-items-center rounded-full text-head tabular-nums transition-colors [@media(max-height:500px)]:w-[min(100%,1.9rem)]',
                   isSelected ? 'bg-fg font-semibold text-surface'
                     : !ok ? 'text-fg-faint opacity-60'
                     : c.date === today ? 'bg-accent-50 text-accent-600 group-hover:bg-accent-100'
