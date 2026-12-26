@@ -312,14 +312,25 @@ function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarl
   below: RefObject<HTMLElement | null>
 }) {
   const ref = useGrow(value)
-  const field = {
-    id, rows: 1, value, autoFocus, 'data-autofocus': autoFocus || undefined, placeholder, ...typingHints('title', 'sentence', 'done'),
-    className: 'input-bare min-w-0 flex-1 resize-none overflow-hidden border-b-0 pb-0 text-title font-semibold placeholder:font-normal',
-  }
+  const look = 'input-bare min-w-0 flex-1 resize-none overflow-hidden border-b-0 pb-0 text-title font-semibold placeholder:font-normal'
   const type = (text: string) => onChange(text.replace(/\s*\n+\s*/g, ' '))
-  return onEarlier
-    ? <EarlierField {...field} as="textarea" title={title} onChange={type} onPick={onEarlier} field={ref} below={below} />
-    : <textarea {...field} ref={ref} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
+  if (onEarlier) {
+    return (
+      <EarlierField
+        as="textarea" id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}
+        title={title} onChange={type} onPick={onEarlier} field={ref} below={below} {...typingHints('title', 'sentence', 'done')} className={look}
+      />
+    )
+  }
+  return (
+    <textarea
+      ref={ref} id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}
+      onChange={e => type(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+      {...typingHints('title', 'sentence', 'done')}
+      className={look}
+    />
+  )
 }
 
 /** Notes, with no box: the row is the field. */

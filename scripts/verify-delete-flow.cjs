@@ -241,7 +241,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
       const todos = src('src/features/todo/hooks/useTodos.ts') + src('src/features/todo/hooks/keptTaskWrites.ts')
       const items = src('src/features/items/useItems.ts') + src('src/features/items/keptRepeatDay.ts')
       const actions = src('src/features/todo/hooks/useTaskActions.ts')
-      ok(/lateTickDay\(r\.task, plainOwnDay\(r\.task, slot\), todayStr\(\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\), lateTickStep\(day, \(\) => \{ void doneOn\.setDoneOn\(r\.task, day\) \}\)\)/.test(todos),
+      ok(/lateTickDay\(r\.task, plainOwnDay\(r\.task, slot\), todayStr\(\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes, r\.next\?\.due_date\), lateTickStep\(day, \(\) => \{ void doneOn\.setDoneOn\(r\.task, day\) \}\)\)/.test(todos),
         'late tick: a task\'s tick keeps its words and adds the day; its tap is Done on')
       ok(/lateTickDay\(task, v\.date, today\)/.test(items) && /toast\.doneWith\('Day done', lateTickStep\(late\.day, \(\) => \{ void doneOn\.setDoneOn\(late\.task, late\.day\) \}\), undoIt\)/.test(items),
         'late tick: a repeat day\'s tick keeps its Undo and adds the day ("Day done · On … · Undo"); its tap is Done on')

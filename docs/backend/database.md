@@ -758,6 +758,17 @@ Every short session is done from one routine in Hevy that is written over each t
 - A later copy of `upsertWorkoutToDb` must not name `is_short`, and a new reader that judges progress leaves such sets out (`progressAggregate.judgedSets`).
 - **Checks:** `scripts/verify-db-short-sessions.mjs` with `scripts/db-tests/short-sessions/` (every migration, 249 twice).
 
+## A task that comes back after it is done (migration 256) — `after_done_*`, `trg_tasks_after_done`, `app_similar_items`
+
+What it does and why: `docs/features/repeat-after-done.md`.
+
+- `tasks.after_done_every` + `after_done_unit` (both or neither: `tasks_after_done_rule`), `after_done_of` (the task whose tick made this one; unique, ON DELETE SET NULL, so `app_delete_rows` follows it by itself).
+- `trg_tasks_after_done` (AFTER UPDATE of `status` or `completed_at`, only when one of them changed on a task with a rule) runs as the writer. It turns `app.google_sync_write` and `app.icloud_readback` off for its own writes and back on after (169, 177 D), steps aside inside Activity's Undo (read from the call stack, as 156), and ignores a write that flips `google_deleted`.
+- `after_done_next(task)` is the next one as the tick makes it; `after_done_untouched(done, next)` builds it again and compares. A new column the owner writes joins both.
+- `tasks_after_done_owner()` is the one SECURITY DEFINER function: a foreign key admits any account's id, and the check must see a row that row security hides. It refuses with 23503 and can't be called by hand.
+- `app_similar_items(text, limit)`: the caller's rights, reads only, 80 ms on 20 000 tasks with 1 400 different titles.
+- **Checks:** `scripts/verify-db-after-done.mjs` with `scripts/db-tests/after-done/` (every migration, 256 twice).
+
 ## Edge Function Rules
 
 - Runtime: **Deno** — use `import` not `require`, no Node built-ins.

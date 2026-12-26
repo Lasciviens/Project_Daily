@@ -2,6 +2,7 @@ import { itemOfTap, tapOfItem, type QuickAddTap } from '../../../features/items/
 import type { ItemInput } from '../../../features/items/itemTypes'
 import { cleanLabels } from '../../../features/todo/taskLabels'
 import { buildInitialForm, inputFromForm, type PlanForm } from './planForm'
+import { defaultScheduleCategory } from './planModal.config'
 
 // An item added without a connection and not sent yet, on the item screen: what a quick add can hold is what can change
 // there (256: also what an earlier item picked while typing brings); the rest (notes, a place …) needs a stored item.
@@ -24,8 +25,10 @@ export function tapOfForm(f: PlanForm, was: QuickAddTap, today: string, googleCo
   const ctx = { today, googleConnected: google || was.google !== 'none' }
   // Its labels are the ones it shows, touched here or not: a tap has no stored row that would keep them.
   const said = (form: PlanForm) => {
-    const input = inputFromForm(form, { ...ctx, googleTaskListId: was.googleTaskList }) as ItemInput
-    return input.repeat ? input : { ...input, labels: cleanLabels(form.labels) }
+    const { category, details, ...input } = inputFromForm(form, { ...ctx, googleTaskListId: was.googleTaskList }) as ItemInput
+    // Its area's own category is nothing it says: a quick add that never named one stays without.
+    const named = was.category || category !== defaultScheduleCategory(input.domain) ? { category, details } : {}
+    return { ...input, ...named, ...(input.repeat ? {} : { labels: cleanLabels(form.labels) }) }
   }
   const asked = said(f)
   const tap = tapOfItem(asked, google)

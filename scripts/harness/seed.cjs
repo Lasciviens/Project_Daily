@@ -252,7 +252,7 @@ function buildTables(now = new Date()) {
     completed_at: null, google_position: null, google_etag: null, google_updated_at: null, google_web_view_link: null, google_links: null,
     google_hidden: false, google_deleted: false, google_local_edit_at: null, google_sync_enabled: false, hevy_routine_id: null,
     hevy_workout_id: null, google_target: 'none', schedule_block_id: null, occurrence_date: null, closed_reason: null,
-    first_plan_date: null, project_id: null, project_phase_id: null,
+    first_plan_date: null, project_id: null, project_phase_id: null, after_done_every: null, after_done_unit: null, after_done_of: null,
   }
   let order = 0
   const task = (offset, title, extra = {}) => {

@@ -19,7 +19,7 @@ import { useState } from 'react'
 import { RecurrenceField } from './fields'
 import { AllDayBand, DayTimeline } from './DayTimeline'
 import { EndRepeatRows } from './EndRepeatRows'
-import { AfterDoneClosedRow, AfterDoneRows, afterWords } from './AfterDoneRows'
+import { AfterDoneClosedRow, AfterDoneRows } from './AfterDoneRows'
 import { FieldMark } from './FieldMark'
 import { DatePill, LINE, NoteRow, Pill, Row, SelectRow, ToggleRow } from './ItemRows'
 import { cx, Truncate } from '../../ui'
@@ -33,7 +33,7 @@ import {
   displayDate, isScheduleFieldHidden, pickRecurrence, recurrenceProblem, repeatAnchorOf, repeatPreview, withStartForRepeatChange,
   RECURRENCE_OPTIONS, RECURRING_EDIT_OPTIONS, type RepeatAnchor,
 } from './planModal.config'
-import { withAfterDone, withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
+import { afterWords, withAfterDone, withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
 import { AFTER_DONE_FIRST } from '../../../features/todo/afterDone'
 import type { FieldChoice } from '../FieldSelect'
 import { afterDoneOffer, END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'

@@ -24,15 +24,15 @@ export interface EffectTarget { title: string | null; status: string | null; wat
 export interface TickOutcome { effect: TickEffect; now: EffectTarget }
 
 /** Done: "Task done · Kettle bought — check it in Shop" / "· wish fulfilled" / "· phase done" / "· Dune marked watched" /
- *  "· S01E03 marked watched" / "· back on 24.01.2027" (`back`: the day it comes back, 256);
- *  plain "Task done" else. */
+ *  "· S01E03 marked watched" / "Done · back on 24.01.2027" (`back`: the day it comes back, 256; the short lead leaves room
+ *  for a late tick's button on the phone); plain "Task done" else. */
 export function doneMessage(outcomes: readonly TickOutcome[], back?: string | null): string {
   const parts = outcomes.map(({ effect, now }) => effect.effect === 'shop_bought'
     ? `${now.title ? `${now.title} bought` : 'bought'} — check it in Shop`
     : effect.effect === 'movie_watched' ? `${now.title ?? 'movie'} marked watched`
     : effect.effect === 'episode_watched' ? episodeDone(effect)
     : effect.effect === 'wish_done' ? 'wish fulfilled' : 'phase done')
-  return ['Task done', ...parts, ...(back ? [backText(back)] : [])].join(' · ')
+  return [back && !parts.length ? 'Done' : 'Task done', ...parts, ...(back ? [backText(back)] : [])].join(' · ')
 }
 
 /** "back on 24.01.2027" — the day a task that repeats after done comes back (256). */

@@ -7,6 +7,7 @@ One file per feature: what it does, how it works and why it is built that way, i
 | Home (brief, glance tiles, transit, news) | `/#/home` | [home.md](home.md) | `home.md` |
 | Personal (today, month, tasks, diary; glance board) | `/#/daily` | [daily.md](daily.md) | `tasks.md` |
 | Tasks — one table, one model, one action hook | — | [tasks.md](tasks.md) | `tasks.md` |
+| Repeat after done, and earlier items while a title is typed | — | [repeat-after-done.md](repeat-after-done.md) | `tasks.md` |
 | Planning, schedule, Apple Calendar and Google Tasks | — | [planning-calendar.md](planning-calendar.md) | `planning.md` |
 | Calendar plan — Apple first (the owner's wishes and phases) | — | [calendar-plan.md](calendar-plan.md) | `planning.md` |
 | iPhone calendars in the app — Phase 4's plan: D1–D12, the data, the function's actions, parts P1–P6 | Settings → Subscriptions | [icloud-import.md](icloud-import.md) | `planning.md`, `database.md`, `edge-functions.md` |

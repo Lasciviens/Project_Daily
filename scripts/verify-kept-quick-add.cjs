@@ -83,8 +83,10 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
     && calls.every(c => c.fn === 'app_save_item_once') && !/\bsaveItem\b|'app_save_item'/.test(src('src/features/items/keptQuickAdd.ts')))
 
   console.log('5. Every quick add, every action on a row that waits')
-  check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', 'personal'], ['src/features/work/components/WorkToolbar.tsx', 'work'], ['src/shared/components/CommandPalette.tsx', 'personal']]
-    .every(([f, d]) => src(f).includes(`useQuickAdd('${d}')`) && !/useSaveItem|itemFromQuickAdd/.test(src(f))))
+  // Home's and Work's line is one component since 256 (QuickAddLine).
+  check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', '<QuickAddLine domain="personal"'], ['src/features/work/components/WorkToolbar.tsx', 'domain="work"'],
+    ['src/features/items/components/QuickAddLine.tsx', 'useQuickAdd(domain, like)'], ['src/shared/components/CommandPalette.tsx', 'useQuickAdd(\'personal\')']]
+    .every(([f, has]) => src(f).includes(has) && !/useSaveItem|itemFromQuickAdd/.test(src(f))))
   const given = src('src/features/todo/hooks/useTaskActions.ts').match(/return \{\n\s*setDone[\s\S]*?\n {2}\}/)?.[0] ?? ''
   check('a task\'s actions say that it isn\'t sent yet', ['setDone', 'cancel', 'reopen', 'setStatus', 'toggleFocus', 'moveToDay', 'moveToToday'].every(n => given.includes(`${n}: stored(${n})`)))
   check('…but Edit and Delete change the waiting item itself', /remove: \(task: Task\) => \(isUnsent\(task\.id\) \? quietly\(unsent\.remove\(task\.id\)\) : removeTask\(task\)\), edit, open,/.test(given)
@@ -98,7 +100,7 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
   const all = TYPED.map(x => K.tapOfItem(typed(x), false))
   check('opened and saved as it is, every kind of quick add stays the same', all.every(t => same(plain(back(t) ?? {}), plain(t))), all.map(t => [t.title, back(t)]).filter(([, b], i) => !same(plain(b ?? {}), plain(all[i]))))
   check('its title, day, time and length can change', (() => { const b = back(good, { title: 'Swim', date: '2026-12-28', time: '18:00', duration: 45 }); return b && b.title === 'Swim' && b.date === '2026-12-28' && b.time === '18:00' && b.durationMinutes === 45 && !!write.read(b) })())
-  check('…what a quick add can\'t hold is refused, never dropped without a word', [{ notes: 'Bring shoes' }, { priority: 'high' }, { deadlineDate: '2026-12-30' }, { url: 'https://example.com' }, { labels: ['x'], labelsTouched: true }, { googleListTitle: 'Another list' },
+  check('…what a quick add can\'t hold is refused, never dropped without a word', [{ notes: 'Bring shoes' }, { deadlineDate: '2026-12-30' }, { url: 'https://example.com' }, { place: { name: 'Jernbanetorget' }, placeTouched: true }, { googleListTitle: 'Another list' },
     { pendingTitle: { kind: 'movie', tmdbId: 1, title: 'x' } }].every(x => back(good, x) === null))
   const g = { ...good, google: 'calendar', googleConnected: true }
   check('signed out of Google meanwhile (no connection): it keeps the calendar it was typed for', back(g, { title: 'Swim' }, false)?.google === 'calendar' && back(g, {}, false)?.googleConnected === true)

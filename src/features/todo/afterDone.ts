@@ -41,5 +41,7 @@ export function backOnDay(day: string, { every, unit }: AfterDone): string {
   return `${first.getUTCFullYear()}-${pad(first.getUTCMonth() + 1)}-${pad(Math.min(d, last))}`
 }
 
+/** "4 weeks", "1 day". */
+export const afterDoneSpan = ({ every, unit }: AfterDone): string => `${every} ${unit}${every === 1 ? '' : 's'}`
 /** "4 weeks after done", "1 day after done". */
-export const afterDoneText = ({ every, unit }: AfterDone): string => `${every} ${unit}${every === 1 ? '' : 's'} after done`
+export const afterDoneText = (rule: AfterDone): string => `${afterDoneSpan(rule)} after done`

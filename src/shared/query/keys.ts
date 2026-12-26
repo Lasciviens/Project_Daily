@@ -14,7 +14,7 @@ export const qk = {
     convertPreview: () => ['items', 'convert-preview'] as const,
     /** What earlier items' details hold (215): the item screen's suggestions — under items, so every save refreshes it. */
     earlierDetails: () => ['items', 'earlier-details'] as const,
-    /** Earlier items that fit the words typed so far (256) — never kept on the device (persistRules). */
+    /** Earlier items that fit the words typed so far (256) — gone at once and never kept on the device (gcTime 0). */
     similar: (words: string) => ['items', 'similar', words] as const,
   },
   tasks: {

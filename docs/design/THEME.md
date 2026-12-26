@@ -1165,7 +1165,7 @@ classes.
 | Use case | Component | Notes |
 |---|---|---|
 | Modal / drawer | `ModalShell` / `SideDrawer`, never a raw `Dialog` | they wrap Headless UI `Dialog` with sheet, drag, Back and stacking built in |
-| Search autocomplete | `Combobox` + `ComboboxInput` + `ComboboxOption`, its list **`FieldOptions`** | `immediate` goes on the root `<Combobox>` when options should show on focus; `data-[focus]:` styles the active option. The list is the shared field list (the default, below; `.claude/rules/ui.md` → Dropdowns): never a raw `ComboboxOptions` in new code |
+| Search autocomplete | `Combobox` + `ComboboxInput` + `ComboboxOption`, its list **`FieldOptions`** | `immediate` goes on the root `<Combobox>` when options should show on focus; `data-[focus]:` styles the active option. The list is the shared field list (the default, below; `.claude/rules/ui.md` → Dropdowns): never a raw `ComboboxOptions` in new code. A list that only offers while a new thing is typed (`items/components/EarlierField`) keeps Enter, Tab, Home and End from the list until ↓ has chosen a line, and opens under what must stay readable (`gap`) |
 | A choice from a list (a dropdown) | **`FieldSelect`** (`Listbox` underneath) | the shared field list for plain choices: the caller's button (a whole row, a chip), the list under it; on the item screen `SelectRow` / `SelectChip` (`plan-modal/`) |
 | Floating action panel | `Popover` + `PopoverButton` + `PopoverPanel` | `anchor="top start"` / `"bottom start"` (Floating UI) |
 | Dropdown menu | `Menu` + `MenuButton` + `MenuItems` + `MenuItem` | `anchor="bottom end"`; keyboard navigation built in |

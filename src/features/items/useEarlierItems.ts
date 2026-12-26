@@ -20,7 +20,8 @@ export function useEarlierItems(title: string): EarlierItem[] {
     queryFn: () => fetchEarlierItems(asked),
     enabled: online && asked !== '',
     staleTime: STALE.live,
-    gcTime: 5 * 60_000,
+    // Of no use once the words have moved on, and never in the device copy (persistRules.mayKeep).
+    gcTime: 0,
     // The list stays while the next words are asked, so it doesn't blink at every letter.
     placeholderData: keepPreviousData,
   })

@@ -17,7 +17,7 @@ import {
 } from '../../../features/items/categoryDetails'
 import type { QuickAddResult } from '../../../features/items/quickAdd'
 import type { EarlierItem } from '../../../features/items/earlierItems'
-import { AFTER_DONE_MAX, afterDoneOf, type AfterDone, type AfterDoneUnit } from '../../../features/todo/afterDone'
+import { AFTER_DONE_MAX, afterDoneOf, afterDoneText, type AfterDone, type AfterDoneUnit } from '../../../features/todo/afterDone'
 import { DOMAIN_LABEL } from '../../../features/todo/domainColors'
 import { cleanLabels } from '../../../features/todo/taskLabels'
 import { phoneTimeZone } from '../../utils/timeZone'
@@ -201,10 +201,17 @@ export function detailsForm(category: TimeBlockCategory, saved: ItemDetails | nu
 const typeOfLink = (link: ItemLink | null | undefined): MediaType | null => (link && link.kind === 'tv' ? 'tv' : null)
 
 const afterForm = (r: AfterDone | null | undefined): AfterForm | null => (r ? { every: String(r.every), unit: r.unit } : null)
-const ruleOf = (a: AfterForm): AfterDone | null => afterDoneOf(/^\d{1,2}$/.test(a.every.trim()) ? Number(a.every) : null, a.unit)
+/** The rule as it would be saved; null while its number can't be. */
+export const ruleOfForm = (a: AfterForm): AfterDone | null => afterDoneOf(/^\d{1,2}$/.test(a.every.trim()) ? Number(a.every) : null, a.unit)
 
 /** Why the after-done rule can't be saved as typed, or null. */
-export const afterProblem = (f: Pick<PlanForm, 'after'>): string | null => (f.after && !ruleOf(f.after) ? `After done: 1 to ${AFTER_DONE_MAX} ${f.after.unit}s` : null)
+export const afterProblem = (f: Pick<PlanForm, 'after'>): string | null => (f.after && !ruleOfForm(f.after) ? `After done: 1 to ${AFTER_DONE_MAX} ${f.after.unit}s` : null)
+
+/** The Repeat row's words for it: "4 weeks after done". */
+export function afterWords(a: AfterForm): string {
+  const rule = ruleOfForm(a)
+  return rule ? afterDoneText(rule) : 'After done'
+}
 
 /** "After done" picked, or changed: no set days beside it, and no length (it is for a thing without one). */
 export const withAfterDone = (after: AfterForm): Partial<PlanForm> => ({ ...NO_REPEAT, after, duration: null, badEnd: null })
@@ -444,7 +451,7 @@ export function inputFromForm(f: PlanForm, ctx: SaveContext): SheetItemInput {
 /** The after-done rule a save sends (256): a new item's when it has one; an edit's when the sheet knew it (the row had the
  *  column) or it has one now. */
 function afterInput(f: PlanForm, ctx: SaveContext): Pick<ItemInput, 'repeatAfter'> {
-  const rule = f.after && ruleOf(f.after)
+  const rule = f.after && ruleOfForm(f.after)
   return rule || (ctx.item && ctx.item.repeatAfter !== undefined) ? { repeatAfter: rule ?? null } : {}
 }
 

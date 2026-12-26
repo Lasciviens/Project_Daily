@@ -363,7 +363,8 @@ export function parseQuickAdd(text: string, today: string): QuickAddResult | nul
   if (!words.length) return null
   const r: QuickAddResult = { title: '', read: [] }
   const used = new Array<boolean>(words.length).fill(false)
-  const kinds = words.some((_, j) => afterDoneAt(words, j)) ? AFTER_KINDS : KINDS
+  const after = words.some((_, j) => afterDoneAt(words, j))
+  const kinds = after ? AFTER_KINDS : KINDS
   let i = 0
   while (i < words.length) {
     let hit: Hit | null = null
@@ -372,7 +373,12 @@ export function parseQuickAdd(text: string, today: string): QuickAddResult | nul
       hit = k.match(words, i, { today, first: i === 0, r })
       if (hit) break
     }
-    if (!hit) { i++; continue }
+    if (!hit) {
+      // "every Mon" and "17:30-18:30" beside "after done" stay whole in the title: half of one is never read as a day or a time.
+      const whole = after ? repeatMatcher(words, i, { today, first: i === 0, r }) ?? rangeMatcher(words, i, { today, first: i === 0, r }) : null
+      i += whole?.take ?? 1
+      continue
+    }
     hit.apply(r)
     r.read.push(words.slice(i, i + hit.take).join(' '))
     for (let j = i; j < i + hit.take; j++) used[j] = true
