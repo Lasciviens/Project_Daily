@@ -38,6 +38,7 @@ const TAGS = ['Button', 'PhotoButton', 'button', 'ChoiceChip']
  */
 const EXCEPTIONS = {
   'src/features/training/components/session/SendToHevy.tsx::Send to Hevy': 'the button as it stood in the picture the owner said "Go for 1 and 3" to (25.12.2026)',
+  'src/features/training/components/session/ShortVersion.tsx::Send to Hevy': 'the same button in the short version\'s sheet, as in the plan\'s second picture, to which the owner said "Do rest as well" (26.12.2026)',
   'src/features/ai/chat/ChatExtras.tsx::toolNames.length': 'a disclosure\'s summary line: it states what is folded (the chat, its tool count, your instructions) — content, not an action',
   'src/features/books/components/library/pieces.tsx::look like the same book': 'a warning that opens its own list: the sentence is the warning',
   'src/features/media/components/stats/MediaStatsView.tsx::with an unknown date': 'a link inside a sentence that explains a count: its words are the sentence',

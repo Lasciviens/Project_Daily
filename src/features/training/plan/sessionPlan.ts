@@ -105,7 +105,8 @@ export function lastSessionEffort(sets: readonly CanonicalSet[]): LastEffort | n
   return { averageRpe, ratedSets: rated.length, workingSets: working.length, note, text }
 }
 
-function routineLoadsText(sets: readonly RoutineSetInput[], kind: ProgressMetricKind): string | null {
+/** The loads the routine itself stores, as one line; null without a weight. */
+export function routineLoadsText(sets: readonly RoutineSetInput[], kind: ProgressMetricKind): string | null {
   const working = sets.filter(s => s.type !== 'warmup')
   if (working.length === 0 || !working.some(s => s.weight_kg != null && s.weight_kg > 0)) return null
   return formatSessionSets(working.map((s, i) => ({

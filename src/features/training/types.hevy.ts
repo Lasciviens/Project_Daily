@@ -60,6 +60,8 @@ export interface HevyWorkout {
   hevy_created_at: string
   /** The kinds of the workout's pictures, in order (migration 243: 'image', or 'video' for a video's still); absent before 243, null until a sync reads them. Read only through `workoutPictureKinds` (hevyPictures.ts). The addresses are never on this row. */
   media_kinds?: unknown
+  /** Done from the short version of its routine (migration 249); absent before 249. */
+  is_short?: boolean
   created_at: string
   synced_at: string
   exercises?: HevyWorkoutExercise[]    // populated when fetching full detail
@@ -110,6 +112,8 @@ export interface HevyRoutine {
   hevy_created_at: string
   created_at: string
   synced_at: string
+  /** The routine in Hevy that holds a session's short version (migration 249): left out of every list here. */
+  is_short?: boolean
   exercises?: HevyRoutineExercise[]
   folder?: HevyRoutineFolder
 }

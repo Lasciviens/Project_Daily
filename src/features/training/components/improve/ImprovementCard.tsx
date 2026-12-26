@@ -4,6 +4,7 @@ import { AnimatedNumber, Card, CardHeader, SegmentedControl, Skeleton, type Tone
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { useTrainingHistory, useBodyweightHistory } from '../../hooks/useTrainingProgress'
 import { useTodayStr } from '../../hooks/useTrainingSessions'
+import { judgedSets } from '../../progressAggregate'
 import {
   WINDOW_WEEKS, computeLiftChanges, summarizeImprovement, bodyweightOverWindow,
   type LiftStatus, type WindowWeeks,
@@ -20,7 +21,7 @@ export function ImprovementCard() {
 
   const view = useMemo(() => {
     if (!history) return null
-    const changes = computeLiftChanges(history.sets, history.templates, today, weeks)
+    const changes = computeLiftChanges(judgedSets(history.sets), history.templates, today, weeks)
     return {
       summary: summarizeImprovement(changes),
       bw: bodyweightOverWindow(bodyweight ?? [], today, weeks),

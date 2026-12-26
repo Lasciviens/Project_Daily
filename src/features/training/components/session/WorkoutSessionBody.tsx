@@ -86,12 +86,14 @@ function UntimedBody({ workout, view }: { workout: HevyWorkout; view: AfterWorko
   )
 }
 
-/** What a logged workout means for the next time (the newest one of its routine), what it added up to, its exercises
+/** What a logged workout means for the next time (the newest full one of its routine), what it added up to, its exercises
  *  (collapsed) and the Apple Watch numbers (collapsed). */
 export function WorkoutSessionBody({ workout }: { workout: HevyWorkout }) {
   const body = (view: AfterWorkoutView | null) => (workout.start_time && workout.end_time
     ? <TimedBody workout={workout} start={workout.start_time} end={workout.end_time} view={view} />
     : <UntimedBody workout={workout} view={view} />)
+  // A short version (249) is not held against the full plan and moves no weight: it says so, once.
+  if (workout.is_short) return <><p className="text-meta text-fg-2">Short version: it counts as done, your next weights stay.</p>{body(null)}</>
   // A workout made from no routine has no plan to stand against: the engine is not run for it.
   if (!workout.routine_id) return body(null)
   return (

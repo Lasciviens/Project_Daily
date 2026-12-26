@@ -17,13 +17,14 @@ const check = (name, ok, extra = '') => { assert.ok(ok, `${name} ${extra}`); n++
 
 const store = new Store({ tables: buildTables(new Date('2026-11-17T09:00:00Z')), relations: RELATIONS, ownerId: OWNER.id, log: () => {}, defaults: DEFAULTS })
 const calls = []
-let refuse = null   // null | 'PGRST200' | 'boom'
+let refuse = null   // null | 'PGRST200' | 'boom' | 'before249'
 async function mockFetch(input, init = {}) {
   const url = new URL(typeof input === 'string' ? input : input.url)
   const linked = /hevy_[a-z_]+\(/.test(decodeURIComponent(url.search))
   calls.push({ table: url.pathname.replace('/rest/v1/', ''), linked })
   if (linked && refuse === 'PGRST200') return new Response(JSON.stringify({ code: 'PGRST200', message: "Could not find a relationship between 'a' and 'b' in the schema cache" }), { status: 400, headers: { 'content-type': 'application/json' } })
   if (linked && refuse === 'boom') return new Response(JSON.stringify({ code: '57014', message: 'canceling statement due to statement timeout' }), { status: 500, headers: { 'content-type': 'application/json' } })
+  if (refuse === 'before249' && /is_short/.test(url.search)) return new Response(JSON.stringify({ code: '42703', message: 'column hevy_workouts.is_short does not exist' }), { status: 400, headers: { 'content-type': 'application/json' } })
   const headers = Object.fromEntries([...new Headers(init.headers || {}).entries()].map(([k, v]) => [k.toLowerCase(), v]))
   const res = handleRest(store, { method: init.method || 'GET', url, headers, body: init.body ? JSON.parse(init.body) : null }, {})
   return new Response(res.status === 204 ? null : res.body, { status: res.status, headers: res.headers })
@@ -108,6 +109,18 @@ const rounds = () => { const out = calls.map(c => c.table + (c.linked ? '+' : ''
   const b2 = rounds()
   check('a linked read that fails for another reason still answers (level by level)', same(routinesBoom, routinesOld) === true && b1.includes('hevy_routine_sets'))
   check('…and the linked read is tried again next time', b2.length === 1 && b2[0] === 'hevy_routines+' && logged.length === 0, b2.join(', '))
+
+  // ── a session's short version (249) ─────────────────────────────────────────
+  refuse = 'before249'
+  api = freshApi()
+  check('before migration 249 the history is read without its column, and nothing is short', same(await api.fetchTrainingHistory(FROM, TO), historyOld) === true)
+  refuse = null
+  const [w0] = store.tables.hevy_workouts, [r0] = store.tables.hevy_routines
+  w0.is_short = true; r0.is_short = true
+  api = freshApi()
+  const historyShort = await api.fetchTrainingHistory(FROM, TO)
+  check('a short workout’s sets and times say so, and only its own', historyShort.sets.length === historyLinked.sets.length && historyShort.sets.every(s => !!s.is_short === (s.workout_id === w0.id)) && historyShort.workouts.every(w => !!w.is_short === (w.id === w0.id)) && historyShort.workouts.some(w => w.is_short))
+  check('the routine that holds the short version is in no list', (await api.fetchHevyRoutines()).length === routinesLinked.length - 1 && !(await api.fetchHevyRoutines()).some(r => r.id === r0.id))
 
   // ── empty account ──────────────────────────────────────────────────────────
   for (const t of ['hevy_routines', 'hevy_routine_exercises', 'hevy_routine_sets', 'hevy_workouts', 'hevy_workout_exercises', 'hevy_sets']) store.tables[t] = []

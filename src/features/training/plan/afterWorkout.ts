@@ -77,11 +77,11 @@ export function afterWorkout(workoutId: string, before: readonly PlanRow[], afte
   return { byExercise, changes, staying, leftOut, done: seen.size - leftOut.length }
 }
 
-/** Whether this is the routine's newest workout: only then is there a "next time" to speak of, and only then is the plan
- *  before it worked out with the program as it is now. */
+/** Whether this is the routine's newest full workout: only then is there a "next time" to speak of, and only then is the
+ *  plan before it worked out with the program as it is now. A short one (249) has no next time, and takes none away. */
 export function isNewestOf(workouts: readonly WorkoutTime[], workout: { id: string; routine_id: string | null }): boolean {
   if (!workout.routine_id) return false
-  const mine = workouts.filter(w => w.routine_id === workout.routine_id && w.start_time)
+  const mine = workouts.filter(w => w.routine_id === workout.routine_id && !w.is_short && w.start_time)
   const newest = mine.reduce<WorkoutTime | null>((a, b) => (!a || (b.start_time as string) > (a.start_time as string) ? b : a), null)
   return newest?.id === workout.id
 }

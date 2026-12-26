@@ -69,6 +69,8 @@ GETs that would add nothing, and the five operations new on 22.12.2026 that are 
 | `POST /v1/routines` | `hevy-api` `create_routine` (also the assistant's `create_hevy_routine`) | New routine | 403 "Routine limit exceeded" |
 | `PUT /v1/routines/{routineId}` | `hevy-api` `update_routine` (also the assistant's `update_hevy_routine`) | Edit routine | replaces the routine; no `folder_id` |
 | `GET /v1/routines/{routineId}`, then `PUT` | `hevy-api` `send_targets` | Send to Hevy (Today, a planned session, the workout just done) | only the working sets' `weight_kg` changes; see "Weights into a routine" |
+| `GET /v1/routines/{routineId}`, then `PUT` | `hevy-api` `change_routine` | one change to a routine, on a tap: a rest, an exercise's place, a set more, and its Undo | everything else goes back as read; see "One change to a routine" |
+| `GET /v1/routines/{routineId}`, then `PUT` (or `POST /v1/routines`) | `hevy-api` `send_short` | Short version → Send to Hevy (Today, a planned session) | reads the real routine, writes only the short one; see "A short version of a session" |
 | `GET /v1/exercise_templates` (`page`, `pageSize`) | `syncAllExerciseTemplates` (shared block) in both syncs | Import all; **every Sync since 14.10.2026** (new custom exercises, pictures) | pageSize ≤ 100 |
 | `POST /v1/exercise_templates` | `hevy-api` `create_exercise_template` | Training → Library → Exercises → **New exercise** | 403 `exceeds-custom-exercise-limit` |
 | `GET /v1/exercise_templates/{exerciseTemplateId}` | `ensureExerciseTemplates` (shared block): `hevy-sync`, both syncs, `hevy-api` after a workout save and the missing pass; `create_exercise_template`'s read-back | a workout names a template not stored here; after creating one | 404 = skipped |
@@ -161,6 +163,25 @@ Read in the spec (https://developers.hevy.com/openapi.json, 25.12.2026); no live
 - **Changed:** `weight_kg` of the working sets (`normal`, `failure`), when their number is still the one the app planned for. An exercise that is in the routine twice, gone, or has another number of sets is left as it is and named. Never `reps` (`docs/features/training.md`). **Undo** sends the weights it expects to find (`expect`): what was changed in Hevy since stays.
 - **An answer that lacks a part** (an exercise without its `sets`) is never written back. A lost answer to the `PUT` says that the weights may be there and to press Sync.
 - **After a workout** Hevy updates a routine's values by itself, except where the exercise has a rep range (https://help.hevyapp.com/hc/en-us/articles/34105442929943, 08.12.2026): there the weight stays old until someone changes it.
+
+## A short version of a session (`send_short`, 26.12.2026)
+
+One routine in Hevy, "<the routine's title> · short", holds every short session; the real routine is only read. Read in the same spec (`PostRoutinesRequestBody`, `PutRoutinesRequestBody`), no live sample.
+
+- **What goes in:** `{ id, exercises: [{ exercise_template_id, sets, weights }] }`: the real routine's id, and for each kept exercise how many working sets and their weights (`null` leaves the routine's own). The server reads the routine fresh and takes the rest from it: order, rest, rep ranges, reps, notes.
+- **Sets:** the first `sets` working sets (`normal`, `failure`). The **warm-ups** before them stay (the weight is the same, so is the warm-up). A **drop set** stays or goes with the working set it follows; the sheet counts working sets only and does not name it.
+- **Supersets:** a partner left alone gets `superset_id: null`.
+- **Left out and named:** an exercise that is gone from the routine in Hevy, or in it twice.
+- **Made once, then written over:** `POST` the first time (`folder_id: null`, "My Routines"; Hevy takes a folder only then), `PUT` after that. A 404 to the `PUT` (deleted in the Hevy app) makes it again. Hevy has no `DELETE` for routines, so it stays between short sessions. **What the owner changes in it by hand is gone with the next short version.**
+- **`training_short_sends` (249)** keeps, per send, the short routine's id, the real one's and the time Hevy was asked. A workout from the short routine names only that routine (`routine_id`), so the database turns it into the real one by the newest send at or before its start, and marks it `is_short`. The service role alone writes the table: its newest row is also the routine the next `PUT` goes to.
+- **A lost answer:** to the `POST`, the routine may be there under an id nobody knows, so the owner is asked to delete it in Hevy and send again (sent again by itself it would be a second one); to the `PUT`, to send again before starting it. The note in `training_short_sends` is tried four times; if it never lands, the error says so before a workout is done from the routine.
+- **Not stored here:** the short routine itself comes with the next Sync, marked `hevy_routines.is_short`, and is in no list of the app.
+
+## One change to a routine (`change_routine`, 26.12.2026)
+
+`{ id, change }`, with one of: `{ kind: 'rest', exercise_template_id, seconds (30–600), expect? }` · `{ kind: 'move', exercise_template_id, to, expect? }` (a place from 0) · `{ kind: 'add_set', exercise_template_id }` (a copy of the last working set, right after it) · `{ kind: 'drop_last_set', exercise_template_id, expect_sets }` (its Undo, only while the exercise has that many). Read fresh, everything else back as read, stored from Hevy's answer: the rules of "Weights into a routine".
+
+The answer is `{ changed, before, why? }`: `before` is the old rest, the old place or the old number of working sets. Nothing is written, with the reason, when the exercise is `gone`, is in the routine `twice`, is not what the caller expected any more (`changed`; also a place the routine no longer has), is in a `superset` (nor is anything moved between two partners), or is so already (`same`).
 
 ## Pinned notes and workout pictures (migration 243, 22.12.2026)
 
@@ -383,6 +404,13 @@ below this line that reads as a choice is the builder's or the lead's, not an ow
   spec's own format, whole seconds (`2024-01-01T00:00:00Z`).
 
 ## Log
+
+### 26.12.2026 — a short version of a session, and one change to a routine
+- `hevy-api` `send_short` and `change_routine`, migration 249 (`training_short_sends`, `hevy_workouts.is_short`,
+  `hevy_routines.is_short`). `send_targets` reads and writes through the same two helpers now; what it sends is unchanged.
+- Checks: `verify-short-session` (the real function against a made-up Hevy), `verify-db-short-sessions`.
+- Not tried live: how Hevy shows a routine that was written over, and whether a workout started from it names it in `routine_id`
+  as one started from any routine does.
 
 ### 24.12.2026 — limits, plain words, and an empty list
 - Limits and second tries: `limits.md`. "Hevy API 500: GET /v1/…" is now "Hevy has a problem on its side (HTTP 500) — try
