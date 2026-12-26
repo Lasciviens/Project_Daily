@@ -125,7 +125,7 @@ export type MovableTask = Pick<Task, 'id' | 'title'>
  * Moves a one-off item to another day — Move to today on an overdue row and Needs a decision's day (owner, 27.11.2026:
  * "One truth! … if its moved it is moved!"; one action, task and slot together, never a due-only write). The item is read again (its task and its slot, by id) and saved through the one save with
  * only its day changed (itemRules.movedToDay): the slot moves, the database moves the due along, Apple Calendar and
- * Google Tasks follow. Says "Moved to today · <title>" with Undo (the item saved back as it was read: its day or
+ * Google Tasks follow. Says "<title> moved to today" with Undo (the item saved back as it was read: its day or
  * none, its deadline, its own section).
  */
 export function useMoveItemToDay() {
@@ -134,7 +134,7 @@ export function useMoveItemToDay() {
   const undo = useMutationWithFeedback<SaveItemAnswer, ItemInput>({
     action: 'move_item_undo',
     mutationFn: send,
-    successMessage: (_a, input) => `${input.date ? `Back on ${formatDate(input.date)}` : 'Back with no date'} · ${input.title}`,
+    successMessage: (_a, input) => `${input.title} is back ${input.date ? `on ${formatDate(input.date)}` : 'with no date'}`,
     invalidates: ['taskGraph', qk.items.all],
   })
   return useMutationWithFeedback<{ before: ItemInput }, { task: MovableTask; day: string }>({
@@ -147,9 +147,9 @@ export function useMoveItemToDay() {
       // Undo saves the item back as it was read: its day (or none), its deadline, its own section.
       return { before: { ...itemAsMove(was), section: liveSection(row.section) } }
     },
-    silent: 'its onSuccess says "Moved to today · <title>" with Undo',
+    silent: 'its onSuccess says "<title> moved to today" with Undo',
     onSuccess: ({ before }, { task, day }) => {
-      toast.undo(`Moved to ${day === todayStr() ? 'today' : formatDate(day)} · ${task.title}`, () => {
+      toast.undo(`${task.title} moved to ${day === todayStr() ? 'today' : formatDate(day)}`, () => {
         void undo.mutateAsync(before).catch(() => { /* the mutation said why */ })
       })
     },
@@ -258,13 +258,13 @@ export function useDeleteItem() {
     const scope = opts.scope ?? 'item'
     const title = target.title ?? ''
     const words = (title0: string, message0: string) => ({
-      title: opts.title ?? title0, message: opts.message ?? message0, ask: opts.ask, afterUndo: opts.afterUndo,
+      title: opts.title ?? title0, message: (opts.message ?? message0) || undefined, ask: opts.ask, afterUndo: opts.afterUndo,
       ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
     })
     if (scope === 'all' || (!target.taskId && !target.blockId && target.scheduleBlockId && scope !== 'day')) {
       if (!target.scheduleBlockId) return Promise.reject(new Error('Delete every day: which repeating item?'))
       return delPlan.run([target.scheduleBlockId], {
-        ...words('Delete this repeating item?', `${title} — every day it repeats`), done: 'Repeating item deleted',
+        ...words(title ? `Delete “${title}”?` : 'Delete this repeating item?', 'Every day it repeats.'), done: 'Repeating item deleted',
       })
     }
     if (scope === 'day') {
@@ -283,8 +283,8 @@ export function useDeleteItem() {
         (err: Error) => { toast.error(`Couldn't delete ${day}: ${err.message}`); return 'failed' as const },
       )
     }
-    if (target.taskId) return delTask.run([target.taskId], { ...words('Delete this item?', title), done: 'Item deleted' })
-    if (target.blockId) return delBlock.run([target.blockId], { ...words('Delete this item?', title), done: 'Item deleted' })
+    if (target.taskId) return delTask.run([target.taskId], { ...words(title ? `Delete “${title}”?` : 'Delete this item?', ''), done: 'Item deleted' })
+    if (target.blockId) return delBlock.run([target.blockId], { ...words(title ? `Delete “${title}”?` : 'Delete this item?', ''), done: 'Item deleted' })
     return Promise.reject(new Error('Delete: which item?'))
 
     /** A day with no task of its own leaves the repeat; Undo puts it back. */

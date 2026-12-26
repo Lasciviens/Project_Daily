@@ -35,11 +35,11 @@ export function useTransitStops() {
   })
 
   const add = useMutationWithFeedback({
-    action: 'add_transit_stop', successMessage: 'Stop saved',
+    action: 'add_transit_stop', successMessage: 'Stop added',
     mutationFn: insertTransitStop, invalidates: INVALIDATES,
   })
   const update = useMutationWithFeedback({
-    action: 'update_transit_stop', successMessage: 'Stop updated',
+    action: 'update_transit_stop', successMessage: 'Stop saved',
     mutationFn: ({ id, patch }: { id: string; patch: TransitStopPatch }) => updateTransitStop(id, patch),
     invalidates: INVALIDATES,
   })

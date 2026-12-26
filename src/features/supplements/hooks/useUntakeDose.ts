@@ -10,7 +10,7 @@ import { DOSE_WRITE, dropLines, lineOf, whenLast } from './useSupplements'
 export function useUntakeDose() {
   const qc = useQueryClient()
   const remove = useRemoveFoodLogEntries()
-  const title = (d: Dose) => `Not taken: ${d.title} ${d.time}?`
+  const title = (d: Dose) => `Remove “${d.title} ${d.time}” from the diary?`
   const untake = useMutationWithFeedback({
     action: 'untake_supplement',
     mutationKey: DOSE_WRITE,
@@ -24,7 +24,7 @@ export function useUntakeDose() {
   return async (d: Dose) => {
     if (!d.entryId) return
     const yes = await entityModal.confirm({
-      title: title(d), message: 'Its line leaves the diary; the dose is open again.', confirmLabel: 'Delete', destructive: true,
+      title: title(d), message: 'The dose is open again.', confirmLabel: 'Remove', destructive: true,
     })
     if (yes) untake.mutate(d)
   }

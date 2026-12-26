@@ -42,7 +42,7 @@ export interface ToDoItemActionHandlers {
 
 interface Props extends ToDoItemActionHandlers {
   task: Task
-  /** When it shows; default: the ⋯ below `lg`, the hover strip from there. */
+  /** When it shows; default: the hover strip from `lg` where there is a mouse, the ⋯ everywhere else. */
   className?: string
 }
 
@@ -51,7 +51,7 @@ interface Props extends ToDoItemActionHandlers {
 // normal title wrapped to six lines). Every action stays reachable; the row
 // tap is the fast path to edit (a training session's row opens the session,
 // so Edit here is how its task is edited).
-export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
+export function ToDoItemMenu({ task, className = 'lg:[@media(hover:hover)]:hidden', ...h }: Props) {
   const isCancelled = task.status === 'cancelled'
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)
@@ -61,8 +61,8 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
           anchor="bottom end"
           className="menu w-52 [--anchor-gap:4px]"
         >
-          {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
           <Item icon={<Pencil />} onClick={h.onEdit}>Edit</Item>
+          {h.onMarkDone && <Item icon={<Check />} onClick={h.onMarkDone} disabled={h.busy}>Mark done</Item>}
           {h.onMoveToToday && <Item icon={<CalendarArrowUp />} onClick={h.onMoveToToday} disabled={h.busy}>To today</Item>}
           {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move</Item>}
           {h.onMoveUp && <Item icon={<ArrowUp />} onClick={h.onMoveUp} disabled={!h.canMoveUp}>Move up</Item>}
@@ -77,7 +77,6 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
           <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent</Item>
           <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list</Item>
           <GoogleTaskLinkMenuItems task={task} />
-          <div className="menu-sep" />
           {/* Cancel keeps a record, unlike Delete. Reopen re-fires migration
               071's "un-cancelled" trigger branch, which enqueues a fresh outbox
               'create' since Google Tasks has no undelete of its own. */}
@@ -90,6 +89,7 @@ export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
             : (!isCancelled
                 ? <Item icon={<Ban />} onClick={h.onCancel} disabled={h.busy}>{repeatDay ? 'Skip this day' : 'Cancel task'}</Item>
                 : <Item icon={<RotateCcw />} onClick={h.onReopen} disabled={h.busy}>Reopen</Item>)}
+          <div className="menu-sep" />
           <Item icon={<Trash2 />} onClick={h.onDelete} disabled={h.busy} danger>Delete</Item>
         </MenuItems>
     )}</RowMenu>
@@ -113,7 +113,7 @@ function Item({ icon, onClick, disabled, danger, tip, children }: {
 }
 
 /** Desktop hover strip (lg+ with a mouse); the row itself stays the edit target. */
-export function ToDoItemHoverActions({ task, className = 'hidden lg:flex', ...h }: Props) {
+export function ToDoItemHoverActions({ task, className = 'hidden lg:[@media(hover:hover)]:flex', ...h }: Props) {
   const isCancelled = task.status === 'cancelled'
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)

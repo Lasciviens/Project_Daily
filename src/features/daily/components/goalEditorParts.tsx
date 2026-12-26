@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { BODY_TARGET_UNITS, type BodyTargetField } from '../../health/goal/goalSettings'
+import { BODY_FIELDS } from './goalBodyFields'
 
 // Building blocks of the goal editor (DayTargetsEditor).
 
@@ -34,12 +35,6 @@ export function Suggestion({ children, onApply }: { children: ReactNode; onApply
     </button>
   )
 }
-
-const BODY_FIELDS: { key: BodyTargetField; label: string }[] = [
-  { key: 'goalWeightKg', label: 'Weight' },
-  { key: 'goalBodyFatPct', label: 'Body fat' },
-  { key: 'goalMuscleMassKg', label: 'Muscle' },
-]
 
 /** Goal weight, body fat % and muscle mass as typed text (empty = not set). */
 export function BodyTargetFields({ text, errors, now, onChange }: {

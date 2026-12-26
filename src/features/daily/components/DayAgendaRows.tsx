@@ -3,7 +3,7 @@ import { formatDate } from '../../../shared/utils/dateFormat'
 import { MenuItem, MenuItems } from '@headlessui/react'
 import {
   AlertTriangle, Briefcase, CalendarArrowUp, Clock, CornerDownRight, Pencil, Repeat,
-  SkipForward, Timer, Trash2, Undo2,
+  RotateCcw, SkipForward, Timer, Trash2, Undo2,
 } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Struck, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
@@ -12,7 +12,7 @@ import { useAsked } from '../../../shared/hooks/useAsked'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { addDaysIso, type RepeatRule } from '../recurrence'
 import { repeatEndNote } from '../../items/itemCalendarFields'
-import { useDeleteTimeBlock, useUpdateTimeBlock } from '../hooks/useSchedule'
+import { useDeleteTimeBlock, useMoveSlot } from '../hooks/useSchedule'
 import { useRepeatDay } from '../../items/useItems'
 import { useJobDayQuestion } from '../../items/useJobDayQuestion'
 import type { RepeatDayAction } from '../../items/itemTypes'
@@ -225,13 +225,13 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   // A skipped day has no tick (only Undo skip in ⋯); a missed one keeps its late tick and Skip this day.
   const offers = repeatDayOffers(asked.shown)
   const entries: MenuEntry[] = ([
+    { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open },
     offers.menu === 'undo-skip'
       ? { key: 'undo', label: 'Undo skip', icon: <Undo2 />, onSelect: () => act('undo') }
       : offers.menu === 'not-done'
-        ? { key: 'undo', label: 'Not done', icon: <Undo2 />, onSelect: () => act('undo') }
+        ? { key: 'undo', label: 'Reopen', icon: <RotateCcw />, onSelect: () => act('undo') }
         : mark?.readOnly ? null : { key: 'skip', label: 'Skip this day', icon: <SkipForward />, onSelect: skip },
     ...(workDay ? [{ key: 'work-log', label: 'Work log', icon: <Briefcase />, onSelect: openDay }] : []),
-    { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open },
   ] as (MenuEntry | null)[]).filter((e): e is MenuEntry => !!e)
   return (
     <RowShell
@@ -338,7 +338,7 @@ export function TrainingRow({ row, planCtx, nowHour, active }: { row: DayRow; pl
 
 export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; active: boolean }) {
   const modal = useEntityModal()
-  const update = useUpdateTimeBlock()
+  const update = useMoveSlot()
   const remove = useDeleteTimeBlock()
   const i = row.item!
   const date = i.block?.date ?? i.planDate
@@ -347,20 +347,25 @@ export function SlotRow({ row, past, active }: { row: DayRow; past: boolean; act
   // move asks D11's question first (useImportSend).
   const importSend = useImportSend()
   const refs = { blockId: i.canonicalId, taskId: i.taskId }
-  const readOnly = importSend.markOf(refs)?.readOnly === true
-  const move = (title: string, patch: { start_time?: string; date?: string }) => {
-    void importSend.run(refs, { title, change: () => update.mutateAsync({ id: i.canonicalId, patch }) })
+  const mark = importSend.markOf(refs)
+  const readOnly = mark?.readOnly === true
+  const start = i.block?.start_time
+  const move = (title: string, patch: { start_time: string } | { date: string }) => {
+    // Undo puts back the day or the start it had. Not for an iPhone event: moving it back would be a second change there.
+    const back = mark ? null : 'date' in patch ? { date } : start ? { start_time: start } : null
+    void importSend.run(refs, { title, change: () => update.mutateAsync({ id: i.canonicalId, title: row.title, patch, back }) })
   }
-  const entries: MenuEntry[] = readOnly ? [{ key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open }] : [
+  const edit: MenuEntry = { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open }
+  const entries: MenuEntry[] = readOnly ? [edit] : [
+    edit,
     ...(row.startHour !== null ? [{
       key: 'later', label: '30 minutes later', icon: <Timer />,
       onSelect: () => move(`Move “${row.title}” 30 minutes later?`, { start_time: `${hourLabel(Math.min(23.5, row.startHour! + 0.5))}:00` }),
     }] : []),
     { key: 'tomorrow', label: 'Move to the next day', icon: <CalendarArrowUp />, onSelect: () => move(`Move “${row.title}” to the next day?`, { date: addDaysIso(date, 1) }) },
-    { key: 'edit', label: 'Edit', icon: <Pencil />, onSelect: open },
     {
       key: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, disabled: remove.busy,
-      onSelect: () => { void remove.run([i.canonicalId], { title: `Delete “${row.title}” from the schedule?`, done: 'Slot deleted' }) },
+      onSelect: () => { void remove.run([i.canonicalId], { title: `Delete “${row.title}”?`, done: 'Slot deleted' }) },
     },
   ]
   return (

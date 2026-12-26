@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Sparkles, X } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
@@ -324,8 +324,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
     >
       <div className="flex flex-col gap-4">
         {pasteOpen && (
-          <div {...ownEnter(() => { void (pasteMode === 'text' ? handleParsePaste() : handleParseUrl()) }, () => setPasteOpen(false))}
-            className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3">
+          <PasteBox onSave={() => { void (pasteMode === 'text' ? handleParsePaste() : handleParseUrl()) }} onFold={() => setPasteOpen(false)}>
             <SegmentedControl<'text' | 'url'>
               size="sm" value={pasteMode} onChange={setPasteMode}
               options={[{ value: 'text', label: 'Paste text' }, { value: 'url', label: 'From URL' }]}
@@ -350,7 +349,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
                 </div>
               </>
             )}
-          </div>
+          </PasteBox>
         )}
 
         <div className="flex items-center gap-2">
@@ -506,6 +505,11 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
       </div>
     </ModalShell>
   )
+}
+
+/** The "Paste recipe" part: Enter reads the link, Ctrl/Cmd+Enter the text; the recipe itself is not saved by it. */
+function PasteBox({ onSave, onFold, children }: { onSave: () => void; onFold: () => void; children: ReactNode }) {
+  return <div {...ownEnter(onSave, onFold)} className="flex flex-col gap-2 rounded-card border border-accent-500/25 bg-accent-50 p-3">{children}</div>
 }
 
 // Inline "create a new library ingredient" form — appears under an ingredient

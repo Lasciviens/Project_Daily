@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button, MetaLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { ChipSelect, RecurrenceField } from '../../../shared/components/plan-modal/fields'
@@ -58,7 +58,6 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   const today = todayStr()
   const [form, setForm] = useState<ScheduleForm>(() => (schedule ? scheduleToForm(schedule) : newScheduleForm(today, title)))
   const set = (p: Partial<ScheduleForm>) => setForm(f => ({ ...f, ...p }))
-  const [tried, setTried] = useState(false)
   const [valuesOpen, setValuesOpen] = useState(() => !!schedule && (schedule.calories > 0 || schedule.protein_g > 0))
   const ids = { amount: useId(), notes: useId(), stock: useId() }
 
@@ -74,7 +73,7 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   const recipe = form.source.kind === 'recipe' ? recipes.find(r => r.id === (form.source as { id: string }).id) : undefined
   // A recipe's dose counts its own portion word (157), like the diary.
   const portion = recipe?.serving_label ?? null
-  const problem = scheduleProblem(form)
+  const problem = useFormProblem(scheduleProblem(form))
   const amount = Number(form.amount.replace(',', '.'))
   const units = form.source.kind === 'food' ? (food?.unit === 'ml' ? ['ml', 'g'] : ['g', 'ml']) : form.source.kind === 'recipe' ? ['serving'] : CUSTOM_UNITS
   const servingHint = food?.serving_grams && Number.isFinite(amount) && amount > 0 && food.serving_label
@@ -84,9 +83,13 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   // A pause still on (or ahead); an ended one is history and the row waits as "+ Pause".
   const pauseOn = isPaused({ paused_from: form.pausedFrom, paused_until: form.pausedUntil }, today)
 
+  // An opened, still empty Notes or Stock row is no change.
+  const changed = useDirty({ ...form, notes: form.notes || null, stock: form.stock || null })
+  const close = useGuardedClose(changed && !saving, onClose)
+
   async function onSave() {
-    setTried(true)
-    if (problem) return
+    if (saving || !problem.check()) return
+    if (schedule && !changed) { onClose(); return }
     try {
       await save.mutateAsync({ input: scheduleRowFromForm(form), id: schedule?.id })
       onClose()
@@ -96,24 +99,24 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   async function onDelete() {
     if (!schedule) return
     const r = await del.run([schedule.id], {
-      title: `Delete the ${schedule.title} schedule?`, message: 'Doses already taken stay in the diary.', done: `${schedule.title} schedule deleted`,
+      title: `Delete “${schedule.title}”?`, message: 'The schedule goes; doses already taken stay in the diary.', done: `${schedule.title} schedule deleted`,
     })
     if (r === 'deleted' || r === 'gone') onClose()
   }
 
   const footer = (
-    <FormFooter small onCancel={onClose} onDelete={schedule ? () => { void onDelete() } : undefined} busy={saving}>
+    <FormFooter small onCancel={close} onDelete={schedule ? () => { void onDelete() } : undefined} busy={saving} problem={problem.shown}>
       <Button variant="primary" size="sm" onClick={() => { void onSave() }} loading={saving} className="min-w-[5.5rem]">
-        {schedule ? 'Save' : 'Schedule'}
+        {schedule ? 'Save' : 'Add'}
       </Button>
     </FormFooter>
   )
 
   return (
-    <ModalShell onClose={onClose} title={schedule ? 'Supplement schedule' : 'Schedule a supplement'} footer={footer} size="md" compact dismissible={!saving}>
+    <ModalShell onClose={close} onSubmit={() => { void onSave() }} title={schedule ? 'Supplement schedule' : 'Schedule a supplement'} footer={footer} size="md" compact dismissible={!saving}>
       <div className="flex flex-col gap-2.5">
         <WhatField
-          title={form.title} source={form.source} foods={foods} recipes={recipes}
+          title={form.title} source={form.source} foods={foods} recipes={recipes} autoFocus={!schedule} invalid={!!problem.shown && !form.title.trim()}
           onChange={p => setForm(f => {
             const next: ScheduleForm = { ...f, ...(p.title != null ? { title: p.title } : {}), ...(p.source ? { source: p.source } : {}) }
             if (p.food) return { ...next, unit: p.food.unit === 'ml' ? 'ml' : 'g', amount: p.food.serving_grams ? String(p.food.serving_grams) : f.amount }
@@ -126,7 +129,8 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
         <FactRow label="Dose" htmlFor={ids.amount}>
           <div className="flex flex-wrap items-center gap-1.5">
             <input id={ids.amount} type="text" inputMode="decimal" value={form.amount} onChange={e => set({ amount: e.target.value })}
-              className="input input-sm w-16 text-center tabular-nums" aria-label="Dose amount" />
+              className="input input-sm w-16 text-center tabular-nums" aria-label="Dose amount"
+              aria-invalid={!!problem.shown && !(amount > 0)} />
             {units.length > 1
               ? <ChipSelect label="Dose unit" value={form.unit} options={units.map(u => ({ value: u, label: unitLabel(u) }))} onChange={u => set({ unit: u })} />
               : <span className="text-body text-fg-2">{plural(portionWord(portion), amount)}</span>}
@@ -273,12 +277,11 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
             `${history.taken} taken`, `${history.skipped} skipped`, `${history.missed} missed`,
           ]} />
         )}
-        {!problem && amount > 0 && (
+        {!scheduleProblem(form) && amount > 0 && (
           <p className="text-meta text-fg-muted">
             Each dose logs <span className="text-fg-2">{form.title.trim() || 'it'} {doseLabel(amount, form.source.kind === 'recipe' ? 'serving' : form.unit, portion)}</span> in the Supplement slot.
           </p>
         )}
-        {tried && problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
       </div>
     </ModalShell>
   )

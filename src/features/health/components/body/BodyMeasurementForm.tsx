@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Droplet, Scale } from 'lucide-react'
-import { ModalShell } from '../../../../shared/modals'
+import { ModalShell, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { Button, FormFooter } from '../../../../shared/ui'
-import { toast } from '../../../../app/store'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { useHevyBodyMeasurementForDate, useUpsertBodyMeasurement } from '../../../training/hooks/useHevyBodyMeasurements'
@@ -67,9 +66,18 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
     setTouched(t => (t.has(key) ? t : new Set(t).add(key)))
   }
 
+  // Typed: a field holds something else than what is stored for its day (the stored values that arrive don't count).
+  const shown = valuesFrom(stored)
+  const changed = [...touched].some(k => values[k].trim() !== shown[k])
+  const saving = upsert.isPending
+  const waiting = !storedReady && !storedQ.isError
+  const close = useGuardedClose(changed && !saving, onClose)
+  const { payload, error } = buildMeasurementPayload(date, values, stored)
+  const problem = useFormProblem(error)
+
   async function handleSave() {
-    const { payload, error } = buildMeasurementPayload(date, values, stored)
-    if (error) { toast.error(error); return }
+    if (saving || waiting || !problem.check()) return
+    if (fixedDate && !changed) { onClose(); return }
     try { await upsert.mutateAsync(payload); onClose() } catch { return }
   }
 
@@ -81,14 +89,15 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void handleSave() }}
       title={fixedDate ? 'Edit measurement' : 'Log measurement'}
       subtitle="Saved to Hevy"
       size="md"
-      dismissible={!upsert.isPending}
+      dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose}>
-          <Button variant="primary" onClick={handleSave} loading={upsert.isPending} disabled={!date || (!storedReady && !storedQ.isError)}>Save</Button>
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={() => { void handleSave() }} loading={saving} disabled={waiting}>{fixedDate ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
@@ -118,7 +127,7 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
           </div>
         )}
 
-        <MeasurementFieldGrid label="Main measurements" fields={HERO_FIELDS} values={values} onChange={setVal} withUnit />
+        <MeasurementFieldGrid label="Main measurements" fields={HERO_FIELDS} values={values} onChange={setVal} withUnit autoFocus={!fixedDate} invalid={!!problem.shown} />
         <MeasurementFieldGrid label="Body circumferences (cm)" fields={DETAIL_FIELDS} values={values} onChange={setVal} />
       </div>
     </ModalShell>

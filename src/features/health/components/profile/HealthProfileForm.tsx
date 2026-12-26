@@ -43,6 +43,8 @@ function TextField({ label, value, placeholder, inputMode, error, onChange, onBl
         placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
         onBlur={onBlur}
+        // Enter saves it, as leaving it does.
+        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
         aria-invalid={error != null || undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         className="input max-w-[12rem] tabular-nums"

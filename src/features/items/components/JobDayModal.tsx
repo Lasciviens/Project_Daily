@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Building2, CalendarOff, House } from 'lucide-react'
-import { ModalShell } from '../../../shared/modals/ModalShell'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { Button, FormFooter, cx } from '../../../shared/ui'
 import { useTodayStr } from '../../../shared/hooks/useToday'
@@ -14,7 +14,7 @@ import { WORK_WHERE_LABEL } from '../workLog'
 // option is on leave (when choosed ask why -optional)" … "And lastly mark it skipped"). One popup for every way in
 // (useJobDayQuestion) and the Diary's Check your day (`leave`: opened on On leave). Home and Office answer in one tap
 // (the day ticked, Where set); On leave opens its one-line Why? and Skip day skips it with the reason. Cancel, Esc,
-// Back and the backdrop do nothing.
+// Back and the backdrop answer nothing (with a Why? typed they ask first).
 
 // The one list (jobDay.JOB_ANSWERS, its words WORK_WHERE_LABEL and JOB_ANSWER_TIP) — the Diary's chips use it too.
 const ICON: Record<JobAnswer, ReactNode> = { home: <House />, office: <Building2 />, leave: <CalendarOff /> }
@@ -28,11 +28,13 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
   const [leave, setLeave] = useState(!!request.leave)
   const [why, setWhy] = useState('')
   const [sending, setSending] = useState<JobAnswer | null>(null)
-  const problem = jobReasonProblem(why)
+  const problem = useFormProblem(jobReasonProblem(why))
   const busy = sending !== null
+  const close = useGuardedClose(useDirty(why) && !busy, onClose)
   const question = date === today ? 'Where are you working today?' : `Where were you on ${formatDate(date)}?`
 
   const send = async (value: JobAnswer) => {
+    if (busy || (value === 'leave' && !problem.check())) return
     setSending(value)
     try {
       if (value === 'leave') {
@@ -60,7 +62,8 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={leave ? () => { void send('leave') } : undefined}
       size="sm"
       dismissible={!busy}
       title={title}
@@ -68,8 +71,8 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
       subtitle={question}
       // The footer only with Skip day (On leave picked): otherwise an answer is one tap and the × closes.
       footer={leave ? (
-        <FormFooter onCancel={onClose} busy={busy}>
-          <Button variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy || !!problem}
+        <FormFooter onCancel={close} busy={busy} problem={problem.shown}>
+          <Button variant="primary" icon={<CalendarOff />} loading={sending === 'leave'} disabled={busy}
             tip="Skip day — mark the day skipped: on leave" onClick={() => void send('leave')}>Skip day</Button>
         </FormFooter>
       ) : undefined}
@@ -93,12 +96,11 @@ export function JobDayModal({ request, onClose }: EntityModalProps<'job-day'>) {
           })}
         </div>
         {leave && (
-          <form className="flex flex-col gap-1" onSubmit={e => { e.preventDefault(); if (!problem && !busy) void send('leave') }}>
+          <div className="flex flex-col gap-1">
             <label htmlFor="job-day-why" className="field-label">Why? <span className="font-normal text-fg-muted">(optional)</span></label>
             <input id="job-day-why" className="input w-full" autoFocus={!request.leave || undefined} maxLength={JOB_REASON_MAX + 20}
-              value={why} onChange={e => setWhy(e.target.value)} placeholder="Vacation, sick…" enterKeyHint="done" autoComplete="off" />
-            {problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
-          </form>
+              value={why} onChange={e => setWhy(e.target.value)} placeholder="Vacation, sick…" enterKeyHint="done" autoComplete="off" aria-invalid={!!problem.shown} />
+          </div>
         )}
       </div>
     </ModalShell>

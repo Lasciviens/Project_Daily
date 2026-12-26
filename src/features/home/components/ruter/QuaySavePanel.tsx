@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Briefcase, Home } from 'lucide-react'
 import { quayLabel, type QuayDirectionHint } from '../../api/ruterApi'
 import { useStopDirections } from '../../hooks/useTransitQueries'
-import { Button, FormFooter, SectionLabel, Truncate, cx } from '../../../../shared/ui'
+import { useFormProblem } from '../../../../shared/modals'
+import { ownEnter } from '../../../items/ownEnter'
+import { Button, FormFooter, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Shared "save this stop" panel — used from the Departures tab's ad-hoc search
@@ -43,8 +45,10 @@ export function QuaySavePanel({ stopId, stopName, onSave, onCancel, initialLabel
   const [label, setLabel]           = useState(initialLabel ?? stopName)
   const [saving, setSaving]         = useState(false)
 
+  const problem = useFormProblem(selectedQuay ? null : 'Pick a platform first')
+
   async function handleSave() {
-    if (!selectedQuay) return
+    if (saving || !problem.check() || !selectedQuay) return
     setSaving(true)
     try {
       const quayId   = selectedQuay === 'all' ? null : selectedQuay.quayId
@@ -59,7 +63,7 @@ export function QuaySavePanel({ stopId, stopName, onSave, onCancel, initialLabel
   }
 
   return (
-    <div className="mt-2 space-y-3 rounded-row border border-line bg-surface-2 p-3">
+    <div {...ownEnter(() => { void handleSave() }, onCancel)} className="mt-2 space-y-3 rounded-row border border-line bg-surface-2 p-3">
       {!isAddress && (
         <>
           <div>
@@ -69,7 +73,7 @@ export function QuaySavePanel({ stopId, stopName, onSave, onCancel, initialLabel
             </p>
           </div>
 
-          {loading && <p className="text-meta text-fg-muted">Looking up platforms…</p>}
+          {loading && <div aria-busy="true" aria-label="Looking up platforms" className="grid grid-cols-1 gap-2 sm:grid-cols-2">{[0, 1].map(i => <Skeleton key={i} className="h-[52px]" />)}</div>}
 
           {!loading && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -132,8 +136,8 @@ export function QuaySavePanel({ stopId, stopName, onSave, onCancel, initialLabel
         <input id={`quay-label-${stopId}`} value={label} onChange={e => setLabel(e.target.value)} className="input w-full" />
       </div>
 
-      <FormFooter onCancel={onCancel} busy={saving}>
-        <Button variant="primary" onClick={handleSave} disabled={!selectedQuay} loading={saving}>Save</Button>
+      <FormFooter onCancel={onCancel} busy={saving} problem={problem.shown}>
+        <Button variant="primary" onClick={() => { void handleSave() }} loading={saving}>Save</Button>
       </FormFooter>
     </div>
   )

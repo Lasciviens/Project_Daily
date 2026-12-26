@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
-import { Truncate, cx } from '../../../../shared/ui'
+import { SkeletonText, Truncate, cx } from '../../../../shared/ui'
 import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useDayNutrition } from '../../hooks/useDayNutrition'
@@ -75,7 +75,7 @@ export function FoodDayPopup({ date, onClose }: { date: string; onClose: () => v
         </section>
 
         <section aria-label="Meals" className="flex flex-col gap-3">
-          {nut.isLoading ? <p className="text-meta text-fg-muted">…</p>
+          {nut.isLoading ? <SkeletonText lines={3} />
             : meals.length === 0 ? <p className="text-meta text-fg-muted">{date > today ? 'Nothing planned for this day.' : 'Nothing logged for this day.'}</p>
               : mealsBySlot(meals).map(g => (
                 <div key={g.slot}>

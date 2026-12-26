@@ -40,7 +40,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
       if (!(e instanceof DuplicateStopError)) return
       const proceed = await modal.confirm({
         title: 'Update the saved stop?',
-        message: `You already have this saved as "${e.existing.label ?? e.existing.stop_name}". Update it with this direction and label instead?`,
+        message: `You already have this saved as “${e.existing.label ?? e.existing.stop_name}”. Update it with this direction and label instead?`,
         confirmLabel: 'Update stop',
       })
       if (!proceed) return
@@ -52,7 +52,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
   }
 
   function handleRemoveStop(id: string, name: string) {
-    void removeStop(id, { title: `Delete ${name}?`, confirmLabel: 'Delete' })
+    void removeStop(id, { title: `Delete “${name}”?`, confirmLabel: 'Delete' })
   }
 
   function handleRemoveRoute(id: string, name: string) {

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { AddLine } from '../../../shared/components/AddLine'
 import { Sheet } from '../../../shared/components/Sheet'
 import { confirmDelete } from '../../../shared/modals'
-import { DeleteButton, TonePill, Truncate } from '../../../shared/ui'
+import { DeleteButton, Skeleton, TonePill, Truncate } from '../../../shared/ui'
+import { ownEnter } from '../../items/ownEnter'
 import {
   useGoogleTaskLists, useCreateGoogleTaskList, useRenameGoogleTaskList, useDeleteGoogleTaskList,
   type GoogleTaskListRow,
@@ -19,20 +20,20 @@ function ListRow({ list }: { list: GoogleTaskListRow }) {
   const rename = useRenameGoogleTaskList()
   const remove = useDeleteGoogleTaskList()
 
+  const keep = () => { setTitle(list.title); setEditing(false) }
+  // The field stays until Google answers: a refused name keeps what was typed.
   function save() {
+    if (rename.isPending) return
     const trimmed = title.trim()
-    if (trimmed && trimmed !== list.title) {
-      rename.mutate({ localId: list.id, googleId: list.google_id, title: trimmed })
-    }
-    setEditing(false)
+    if (!trimmed || trimmed === list.title) { keep(); return }
+    rename.mutate({ localId: list.id, googleId: list.google_id, title: trimmed }, { onSuccess: () => setEditing(false) })
   }
 
   function deleteList() {
     // Deleted on Google: there is no Undo, and the question says so.
     void confirmDelete({
-      title: `Delete "${list.title}"?`,
+      title: `Delete “${list.title}”?`,
       message: 'Tasks in it stay here, un-synced from Google.',
-      confirmLabel: 'Delete list',
       remove: () => remove.mutateAsync({ localId: list.id, googleId: list.google_id }).then(() => true),
       done: 'List deleted',
     })
@@ -47,7 +48,7 @@ function ListRow({ list }: { list: GoogleTaskListRow }) {
           value={title}
           onChange={e => setTitle(e.target.value)}
           onBlur={save}
-          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setTitle(list.title); setEditing(false) } }}
+          {...ownEnter(save, keep)}
           className="input flex-1"
         />
       ) : (
@@ -84,7 +85,7 @@ export function GoogleTaskListsSheet({ open, onClose }: Props) {
   return (
     <Sheet open={open} onClose={onClose} title="Google Task lists" size="sm">
       <div className="flex flex-col gap-2 p-4">
-        {isLoading && <p className="text-body text-fg-muted">Loading…</p>}
+        {isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} rounded="rounded-row" className="h-11" />)}
         {!isLoading && lists.length === 0 && (
           <p className="text-body text-fg-muted">
             No lists synced yet — tap Import in Settings → Subscriptions to pull your Google Task lists.

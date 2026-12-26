@@ -1,6 +1,6 @@
-import { Hourglass } from 'lucide-react'
+import { Hourglass, ListChecks } from 'lucide-react'
 import type { Task } from '../../todo/types'
-import { ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyState, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { PRIORITY_LABEL, PRIORITY_TONE } from '../../todo/taskTones'
 
 // Small chips the Work views share beside a task row's own (todo/components/TaskRowParts), so the board, the list and
@@ -21,5 +21,13 @@ export function WaitingChip({ text, className }: { text: string; className?: str
       <Hourglass aria-hidden className="h-3 w-3 shrink-0" />
       <Truncate>{text}</Truncate>
     </TonePill>
+  )
+}
+
+/** The search and the priority left nothing, on the board and in the list. */
+export function NoTasksMatch({ onClear }: { onClear: () => void }) {
+  return (
+    <EmptyState bordered icon={<ListChecks />} title="No tasks match"
+      action={<Button size="sm" tip="Clear the search and the priority filter" onClick={onClear}>Clear</Button>} className="max-w-xl" />
   )
 }

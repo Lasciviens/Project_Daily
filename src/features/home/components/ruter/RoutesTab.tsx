@@ -8,6 +8,8 @@ import { useGeolocation } from '../../hooks/useGeolocation'
 import { useStopDirections, useStopPosition, useTrips } from '../../hooks/useTransitQueries'
 import { Button, IconButton, RefreshButton, RowList, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
 import { FailedRead } from '../../../../shared/components/FailedRead'
+import { useFormProblem } from '../../../../shared/modals'
+import { ownEnter } from '../../../items/ownEnter'
 import { StopSearchInput } from './StopSearchInput'
 import { TripCard } from './TripCard'
 import { VehicleSlot } from './VehicleSlot'
@@ -49,20 +51,22 @@ function SaveRouteForm({
   placeholder:   string
   heading?:      string
 }) {
+  const problem = useFormProblem(label.trim() ? null : 'Give it a name')
+  const save = () => { if (!saving && problem.check()) onSave() }
   return (
-    <div className="space-y-2">
+    <div {...ownEnter(save, onCancel)} className="space-y-2">
       {heading && <p className="section-label">{heading}</p>}
       <div className="flex items-center gap-2">
         <input
           value={label} onChange={e => onLabelChange(e.target.value)}
           placeholder={placeholder} autoFocus
-          onKeyDown={e => e.key === 'Enter' && onSave()}
-          aria-label="Route name"
+          aria-label="Route name" aria-invalid={!!problem.shown}
           className="input min-w-0 flex-1"
         />
-        <Button variant="primary" onClick={onSave} disabled={!label.trim()} loading={saving}>Save route</Button>
-        <IconButton label="Cancel" onClick={onCancel}><X /></IconButton>
+        <Button variant="primary" onClick={save} loading={saving}>Save route</Button>
+        <IconButton label="Cancel" onClick={onCancel} disabled={saving}><X /></IconButton>
       </div>
+      {problem.shown && <p role="alert" className="text-meta font-medium text-danger">{problem.shown}</p>}
     </div>
   )
 }
