@@ -1365,7 +1365,7 @@ function shortVersion(routine: FreshRoutine, kept: readonly KeptExercise[]) {
 type RoutineChange = { exercise_template_id: string } & (
   | { kind: 'rest'; seconds: number; expect?: number | null }
   | { kind: 'move'; to: number; expect?: number }
-  | { kind: 'add_set' }
+  | { kind: 'add_set'; expect?: number }
   | { kind: 'drop_last_set'; expect_sets: number })
 
 function readChange(v: unknown): RoutineChange {
@@ -1379,7 +1379,7 @@ function readChange(v: unknown): RoutineChange {
   if (typeof id !== 'string' || !HEVY_TEMPLATE_ID.test(id)) throw bad()
   if (kind === 'rest') return { kind, exercise_template_id: id, seconds: whole(v.seconds, 30, 600), ...(expect === undefined ? {} : { expect: expect === null ? null : whole(expect, 0, 86_400) }) }
   if (kind === 'move') return { kind, exercise_template_id: id, to: whole(v.to, 0, 99), ...(expect === undefined ? {} : { expect: whole(expect, 0, 99) }) }
-  if (kind === 'add_set') return { kind, exercise_template_id: id }
+  if (kind === 'add_set') return { kind, exercise_template_id: id, ...(expect === undefined ? {} : { expect: whole(expect, 1, 98) }) }
   if (kind === 'drop_last_set') return { kind, exercise_template_id: id, expect_sets: whole(v.expect_sets, 2, 99) }
   throw bad()
 }
@@ -1415,7 +1415,8 @@ function routineWithChange(routine: FreshRoutine, change: RoutineChange) {
   }
   const working = ex.sets.filter(isWorking), before = working.length, last = ex.sets.lastIndexOf(working[before - 1])
   if (change.kind === 'add_set') {
-    if (before === 0) return not('changed', before)
+    // `expect`: a second tap after a lost answer finds one set more, and adds none.
+    if (before === 0 || (change.expect !== undefined && change.expect !== before)) return not('changed', before)
     ex.sets.splice(last + 1, 0, { ...ex.sets[last] })
     return done(before)
   }

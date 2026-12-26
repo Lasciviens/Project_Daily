@@ -215,6 +215,17 @@ Owner, 26.12.2026: "Do rest as well", after "Go for 1 and 3" on 25.12.2026. Besi
 - **Done:** the workout counts as its real routine's session (the database reads it so), in the week, the volume and the days since a muscle. The progress engine, "Last time", the charts, the trends, the usual length and "next time" leave it out (`judgedSets`); its popup says so in one line, and the coach reads it as a short version, not as a drop.
 - Checks: `verify-short-session`, `verify-db-short-sessions`. **Not tested: Hevy itself**, above all whether a workout started from the short routine names it (`routine_id`).
 
+## The review every 8 weeks (26.12.2026)
+
+Owner, 26.12.2026: "Do rest as well" (picture 4 of the plan). First on Results when it is due; on other days one quiet line at the end ("Next review 22.02.2027", See now).
+
+- **When:** 8 weeks after the last one was closed; the first after 6 full weeks with sessions. It reads the last 8 full weeks, or the ones since the last review, never under 4. Sessions are counted as Consistency counts them, the skipped ones named beside them. With under 60 % of all of them done, skipped ones included, it only says there are too few to judge.
+- **One word per exercise, from numbers the app already has:** Keep (up on Main lifts' rule, heavier, or at the top of its range), Change (the engine's plateau or falling reps, down, or no clear change), Drop? (left out in half or more of its routine's last 6 workouts, with at least 4), Too early (under 4 sessions or 3 weeks). A lift that holds during a cut with falling weight is Keep.
+- **One suggestion (S35), for the first Change:** rest 2 min, do it first, one more set, or an easy week only on S31's signs; else "Nothing to change yet", and the next look is in 4 weeks. With no Change, one often left out: drop it (opens the routine's editor).
+- **Do it** changes the routine in Hevy (`change_routine`), then stores the review (`training_reviews`, 250). When Hevy says no, nothing is stored. Undo takes both back and leaves alone what was edited in Hevy since; there is no Undo when the old rest can't be written (none, under 30 s, over 10 min).
+- **28 days later** the lift's last two sessions before the change stand against the ones since: It helped, No clear difference, It got worse. Under 3 sessions it waits.
+- Short sessions are left out of every comparison and count as done. Rules: `plan/blockReview.ts`, `plan/reviewChange.ts`. Checks: `verify-block-review`, `verify-db-training-reviews`.
+
 ## More honest advice (26.12.2026)
 
 Owner, 26.12.2026: "Do rest as well" (parts 2, 4 and 5 of the plan in pictures). Part 5, with every number checked against its source (`docs/training/science.md`, S15, S16, S30–S35):

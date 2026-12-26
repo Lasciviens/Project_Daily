@@ -23,7 +23,7 @@ export interface ReviewChange {
 export type RoutineChange =
   | { kind: 'rest'; exercise_template_id: string; seconds: number; expect?: number }
   | { kind: 'move'; exercise_template_id: string; to: number; expect?: number }
-  | { kind: 'add_set'; exercise_template_id: string }
+  | { kind: 'add_set'; exercise_template_id: string; expect?: number }
   | { kind: 'drop_last_set'; exercise_template_id: string; expect_sets: number }
 
 export type NotChanged = 'gone' | 'twice' | 'changed' | 'superset' | 'same'
@@ -52,7 +52,7 @@ export function hevyChangeOf(c: ReviewChange): RoutineChange | null {
   const expect = c.from == null ? {} : { expect: c.from }
   if (c.kind === 'rest' && c.to != null) return { kind: 'rest', exercise_template_id, seconds: c.to, ...expect }
   if (c.kind === 'move' && c.to != null) return { kind: 'move', exercise_template_id, to: c.to, ...expect }
-  if (c.kind === 'set') return { kind: 'add_set', exercise_template_id }
+  if (c.kind === 'set') return { kind: 'add_set', exercise_template_id, ...expect }
   return null
 }
 

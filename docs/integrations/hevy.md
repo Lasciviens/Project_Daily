@@ -179,7 +179,7 @@ One routine in Hevy, "<the routine's title> · short", holds every short session
 
 ## One change to a routine (`change_routine`, 26.12.2026)
 
-`{ id, change }`, with one of: `{ kind: 'rest', exercise_template_id, seconds (30–600), expect? }` · `{ kind: 'move', exercise_template_id, to, expect? }` (a place from 0) · `{ kind: 'add_set', exercise_template_id }` (a copy of the last working set, right after it) · `{ kind: 'drop_last_set', exercise_template_id, expect_sets }` (its Undo, only while the exercise has that many). Read fresh, everything else back as read, stored from Hevy's answer: the rules of "Weights into a routine".
+`{ id, change }`, with one of: `{ kind: 'rest', exercise_template_id, seconds (30–600), expect? }` · `{ kind: 'move', exercise_template_id, to, expect? }` (a place from 0) · `{ kind: 'add_set', exercise_template_id, expect? }` (a copy of the last working set, right after it; `expect` = the working sets it must still have, so a second tap after a lost answer adds none) · `{ kind: 'drop_last_set', exercise_template_id, expect_sets }` (its Undo, only while the exercise has that many). Read fresh, everything else back as read, stored from Hevy's answer: the rules of "Weights into a routine".
 
 The answer is `{ changed, before, why? }`: `before` is the old rest, the old place or the old number of working sets. Nothing is written, with the reason, when the exercise is `gone`, is in the routine `twice`, is not what the caller expected any more (`changed`; also a place the routine no longer has), is in a `superset` (nor is anything moved between two partners), or is so already (`same`).
 

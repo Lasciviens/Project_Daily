@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, TrendingUp } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronDown, TrendingUp } from 'lucide-react'
 import { Card, CardHeader, Skeleton, TonePill, Truncate, type Tone } from '../../../../shared/ui'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -10,14 +10,14 @@ import { judgedSets } from '../../progressAggregate'
 import { FailedRead } from './FailedRead'
 import { MAIN_LIFT_WEEKS, mainLiftIds, mainLifts, type Arrow, type E1rmTrend, type MainLift, type RepsTrend } from '../../plan/results'
 
-const ARROW: Record<Arrow, { icon: typeof ArrowUpRight; word: string; tone: Tone }> = {
+// "No clear change" is words in the row, no pill: a pill is for a change, and on a phone it cut the lift's name.
+const ARROW: Record<Exclude<Arrow, 'flat'>, { icon: typeof ArrowUpRight; word: string; tone: Tone }> = {
   up: { icon: ArrowUpRight, word: 'Up', tone: 'success' },
-  flat: { icon: ArrowRight, word: 'No clear change', tone: 'neutral' },
   // Down is information, never a warning (S14: slow progress is not failure).
   down: { icon: ArrowDownRight, word: 'Down', tone: 'neutral' },
 }
 
-function ArrowPill({ arrow, pct }: { arrow: Arrow; pct?: number | null }) {
+function ArrowPill({ arrow, pct }: { arrow: Exclude<Arrow, 'flat'>; pct?: number | null }) {
   const a = ARROW[arrow]
   const Icon = a.icon
   return (
@@ -33,7 +33,7 @@ function E1rmLine({ t }: { t: E1rmTrend }) {
   return (
     <>
       <span className="block text-meta tabular-nums text-fg-2">
-        Estimated 1RM {t.start != null ? <>{t.start} → <b className="font-semibold text-fg">{t.end} kg</b></> : <b className="font-semibold text-fg">{t.end} kg</b>}
+        Estimated 1RM {t.start != null ? <>{t.start} → <b className="font-semibold text-fg">{t.end} kg</b></> : <b className="font-semibold text-fg">{t.end} kg</b>}{t.arrow === 'flat' && <span className="text-fg-muted"> · no clear change</span>}
       </span>
       {!t.arrow && <span className="block text-meta text-fg-muted">{t.sessions} {t.sessions === 1 ? 'session' : 'sessions'} in {MAIN_LIFT_WEEKS} weeks — the arrow needs 4 over 3+ weeks</span>}
     </>
@@ -45,7 +45,7 @@ function RepsLine({ t }: { t: RepsTrend }) {
   return (
     <>
       <span className="block text-meta tabular-nums text-fg-2">
-        {load}{t.earlier ? <>{reps(t.earlier)} → </> : null}<b className="font-semibold text-fg">{reps(t.latest)}</b> reps
+        {load}{t.earlier ? <>{reps(t.earlier)} → </> : null}<b className="font-semibold text-fg">{reps(t.latest)}</b> reps{t.arrow === 'flat' && <span className="text-fg-muted"> · no clear change</span>}
       </span>
       <span className="block text-meta text-fg-muted">
         {t.earlierDate ? `${formatDate(t.earlierDate)} → ${formatDate(t.latestDate)}` : formatDate(t.latestDate)} · reps at one load (no e1RM above 10 reps){!t.arrow ? ` · the arrow needs 4 sessions over 3+ weeks` : ''}
@@ -70,7 +70,7 @@ function LiftRow({ lift }: { lift: MainLift }) {
           {t?.kind === 'reps' && <RepsLine t={t} />}
           {!t && <span className="block text-meta text-fg-muted">Not trained in the last {MAIN_LIFT_WEEKS} weeks</span>}
         </span>
-        {t?.arrow && <ArrowPill arrow={t.arrow} pct={t.kind === 'e1rm' ? t.changePct : null} />}
+        {t?.arrow && t.arrow !== 'flat' && <ArrowPill arrow={t.arrow} pct={t.kind === 'e1rm' ? t.changePct : null} />}
       </button>
       {open && (
         <div className="mt-2">
