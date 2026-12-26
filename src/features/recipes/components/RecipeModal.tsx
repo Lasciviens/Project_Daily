@@ -457,7 +457,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
               <p className="mt-1.5 text-meta text-fg-muted">
                 {preview?.contributed
                   ? preview.skipped > 0 ? `Computed from linked ingredients — ${preview.skipped} skipped (link them and use g/ml to include).` : 'Computed live from linked ingredients.'
-                  : 'Link ingredients above to a library entry (with a g/ml quantity) to compute macros automatically.'}
+                  : 'Link ingredients above to a food (with a g/ml quantity) to compute macros automatically.'}
               </p>
               {(() => {
                 if (!preview?.contributed) return null
@@ -519,7 +519,7 @@ function NewIngredientInline({ defaultName, onCancel, onCreate }: {
 
   return (
     <div className="ml-[3.75rem] flex flex-col gap-1.5 rounded-row border border-accent-500/25 bg-accent-50 p-2.5">
-      <p className="text-meta font-semibold text-accent-700">New library ingredient — macros per 100{unit || 'g'}</p>
+      <p className="text-meta font-semibold text-accent-700">New food — macros per 100 {unit || 'g'}</p>
       <div className="flex gap-1.5">
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" aria-label="Name" className="input flex-1 px-2" />
         <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="Unit" aria-label="Unit" className="input w-14 px-2 text-center" />

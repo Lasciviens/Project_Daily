@@ -189,7 +189,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
           )}
           <button type="button" onClick={() => openNewFood({ name: quick.title })} className="row row-interactive min-h-[52px] px-1 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-dashed border-accent-500/50 text-accent-600"><Plus className="h-4 w-4" aria-hidden /></span>
-            <span className="text-body text-accent-700">Save “{quick.title}” as an ingredient (per 100g)</span>
+            <span className="text-body text-accent-700">Save “{quick.title}” as a food (per 100 g)</span>
           </button>
         </div>
       ) : tiles.length > 0 ? (

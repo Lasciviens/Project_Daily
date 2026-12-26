@@ -370,7 +370,7 @@ eq([V.scoreText(results[0]), V.scoreText(fixtures[0])], ['0–1', null], 'score 
   }, 'glance: live — the score home first as the page writes it, the minute, the opponent')
   eq([during.next.eventId, during.next.opponent, during.next.home, during.next.day, during.next.time], ['401888265', 'Fenerbahce', true, '2026-10-26', '19:30'],
     'glance: next is the derby at home, 26.10.2026 19:30 (winter time in Oslo)')
-  eq(plain(glance([{ ...playing, clock: '', home: { ...playing.home, score: null } }]).live).score, '–', 'glance: live without a score from ESPN says "–", never a made-up 0–0')
+  eq(plain(glance([{ ...playing, clock: '', home: { ...playing.home, score: null } }]).live).score, '—', 'glance: live without a score from ESPN says "–", never a made-up 0–0')
   eq('minute' in plain(glance([{ ...playing, clock: '' }]).live), false, 'glance: live without ESPN\'s clock has no minute (the page says "Live")')
 
   // What "next" is: the page's Coming up, from the favourite's side.

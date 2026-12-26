@@ -136,7 +136,7 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   }
 
   const busy = create.isPending || update.isPending
-  const formTitle = editingId ? 'Edit ingredient' : 'New ingredient'
+  const formTitle = editingId ? 'Edit food' : 'New food'
   const consistency = checkMacroConsistency(
     f.kcal === '' ? null : Number(f.kcal), f.prot === '' ? null : Number(f.prot),
     f.carb === '' ? null : Number(f.carb), f.fat === '' ? null : Number(f.fat),

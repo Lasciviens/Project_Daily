@@ -174,7 +174,7 @@ function WhatSearch({ name, recipes, foods, onPick }: {
       key: `f:${x.id}`, source: { kind: 'food', id: x.id } as Source, label: x.name,
       meta: ['Food', x.calories != null && `${num(Math.round(x.calories))} kcal / 100 ${amountUnit(x.unit)}`].filter(Boolean).join(' · '),
     }))
-    return [...r, ...f, { key: 'c', source: { kind: 'custom', title: q }, label: `“${q}”`, meta: 'As a one-off line — no ingredient saved' }]
+    return [...r, ...f, { key: 'c', source: { kind: 'custom', title: q }, label: `“${q}”`, meta: 'As a one-off line — no food saved' }]
   }, [recipes, foods, query])
 
   return (

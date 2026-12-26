@@ -21,7 +21,7 @@ export function RecipeModalFoodLink({ value, rowName, library, onChange, onNew }
   library: readonly IngredientLibraryItem[]
   /** A food id, or null to unlink. */
   onChange: (id: string | null) => void
-  /** "New library ingredient…": the inline new-food form. */
+  /** "New food…": the inline new-food form. */
   onNew: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -38,7 +38,7 @@ export function RecipeModalFoodLink({ value, rowName, library, onChange, onNew }
     }} onClose={() => setQuery('')}>
       <div className="relative">
         <ComboboxInput aria-label="Library food for macros" placeholder="Link a food for macros — search"
-          displayValue={() => (linked ? `${linked.name} · ${linked.calories != null ? Math.round(linked.calories) : '—'} kcal / 100${amountUnit(linked.unit)}` : '')}
+          displayValue={() => (linked ? `${linked.name} · ${linked.calories != null ? Math.round(linked.calories) : '—'} kcal / 100 ${amountUnit(linked.unit)}` : '')}
           onChange={e => setQuery(e.target.value)}
           className="input min-h-0 h-9 pr-8 text-meta" />
         <ComboboxButton aria-label="Show foods" className="absolute inset-y-0 right-0 grid w-8 place-items-center text-fg-faint">
@@ -56,7 +56,7 @@ export function RecipeModalFoodLink({ value, rowName, library, onChange, onNew }
         ))}
         {options.length === 0 && <p className="menu-label normal-case tracking-normal">No food matches</p>}
         <ComboboxOption value={NEW_FOOD} className="menu-item text-accent-700">
-          <Plus aria-hidden className="h-4 w-4" /> New library ingredient
+          <Plus aria-hidden className="h-4 w-4" /> New food
         </ComboboxOption>
         {linked && (
           <ComboboxOption value={UNLINK} className="menu-item">
