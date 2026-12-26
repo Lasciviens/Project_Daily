@@ -10,6 +10,7 @@ import { StravaTypeIcon } from '../StravaIcons'
 import { DayMarkGlyph, StravaBar } from './DayMarkGlyph'
 import { planStartHHMM, workoutStartHHMM, type DaySession, type OpenPlan } from './calendarSessions'
 import { getWorkoutDuration, isDayEmpty, type DayData } from './calendarModel'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 type Entry =
   | { kind: 'session'; at: string | null; session: DaySession }
@@ -59,7 +60,7 @@ export function DayDetailPanel({ day, dateStr, todayStr }: { day: DayData | null
               className="-mx-3"
               leading={<span className={glyphSlot}><DayMarkGlyph mark="done" /></span>}
               title={w.title}
-              subtitle={[e.at, dur != null ? `${dur} min` : null, note].filter(Boolean).join(' · ')}
+              subtitle={[e.at, dur != null ? formatDurationMinutes(dur) : null, note].filter(Boolean).join(' · ')}
               trailing={chevron}
               onClick={() => modal.open({ kind: 'training-session', workoutId: w.id })}
             />

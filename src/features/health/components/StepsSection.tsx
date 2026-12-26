@@ -61,12 +61,12 @@ export function StepsSection({ range }: { range: HealthRange }) {
             ariaLabel={isDay ? 'Steps per hour' : 'Steps per day'}
             height={150}
             onViewDay={isDay ? undefined : viewDay}
-            band={isDay ? undefined : { y1: 7000, y2: 8000, label: '7,000–8,000 a day', labelSide: 'right' }}
+            band={isDay ? undefined : { y1: 7000, y2: 8000, label: '7\u00a0000–8\u00a0000 a day', labelSide: 'right' }}
           />
         )}
       {!isDay && (
         <p className="text-micro text-fg-faint">
-          Shaded: 7,000–8,000 steps a day, where the mortality benefit starts to level off (Paluch 2022, Ding 2025).
+          Shaded: 7&nbsp;000–8&nbsp;000 steps a day, where the mortality benefit starts to level off (Paluch 2022, Ding 2025).
         </p>
       )}
     </SectionCard>

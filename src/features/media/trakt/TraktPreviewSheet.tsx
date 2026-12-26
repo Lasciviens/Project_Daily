@@ -8,6 +8,7 @@ import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { previewReport, type PreviewChange, type PreviewTitle, type TraktPreview } from './traktPreview'
 import { useRunTraktImport, useTraktPreview } from './useTrakt'
+import { num } from '../../../shared/utils/number'
 
 // The first import's dry run: every count the import would act on, with the
 // titles behind it. Reads Trakt and the library; writes nothing.
@@ -22,7 +23,7 @@ function Row({ tone, label, count, items }: { tone: Tone; label: string; count: 
       <button type="button" aria-expanded={open} disabled={!shown.length} onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta">
         <ToneDot tone={count ? tone : 'neutral'} />
         <span className="min-w-0 flex-1 text-fg">{label}</span>
-        <span className="tabular-nums font-semibold text-fg">{count.toLocaleString('en-GB')}</span>
+        <span className="tabular-nums font-semibold text-fg">{num(count)}</span>
         <FoldArrow open={open} className={shown.length ? undefined : 'invisible'} />
       </button>
       {open && (
@@ -33,7 +34,7 @@ function Row({ tone, label, count, items }: { tone: Tone; label: string; count: 
               {'detail' in t && <span className="shrink-0 text-fg-muted">{t.detail}</span>}
             </li>
           ))}
-          {(items?.length ?? 0) > shown.length && <li className="text-fg-muted">…and {(items!.length - shown.length).toLocaleString('en-GB')} more</li>}
+          {(items?.length ?? 0) > shown.length && <li className="text-fg-muted">…and {num(items!.length - shown.length)} more</li>}
         </ul>
       )}
     </div>

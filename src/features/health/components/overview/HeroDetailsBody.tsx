@@ -12,6 +12,7 @@ import { AimLine } from './AimLine'
 import { TrendStatsBlock } from './TrendStatsBlock'
 import { Summary } from './HeroDetailsActivity'
 import { num, signed } from './heroFormat'
+import { withUnit } from '../../../../shared/utils/number'
 
 // Detail sheets for the Resting HR, Weight and Overnight vitals hero tiles.
 
@@ -124,7 +125,7 @@ export function VitalsDetail({ hero, onViewDay }: Props) {
             </div>
             <div className="text-right">
               <p className="text-body font-semibold tabular-nums text-fg">
-                {i.key === 'temp' && i.value != null && i.range ? `${signed(i.value - i.range.center, 1)} °C` : `${num(i.value, i.decimals)} ${i.unit}`}
+                {i.key === 'temp' && i.value != null && i.range ? `${signed(i.value - i.range.center, 1)} °C` : `${withUnit(num(i.value, i.decimals), i.unit)}`}
               </p>
               <p className="text-micro font-normal text-fg-muted">
                 {i.range ? (i.key === 'temp' ? `usual ± ${num((i.range.high - i.range.low) / 2, 1)} °C` : `usual ${num(i.range.low, i.decimals)}–${num(i.range.high, i.decimals)}`) : 'no usual range yet'}

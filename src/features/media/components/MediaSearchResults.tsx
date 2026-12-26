@@ -19,6 +19,7 @@ import { SkeletonGrid, TitleChips } from './DiscoverFilters'
 import { MixedLine } from './MixedLine'
 import { TypeMissing } from './TypeMissing'
 import type { OpenMediaDetail, TypePick } from '../types'
+import { num } from '../../../shared/utils/number'
 
 interface Props {
   /** The words in the box, ahead of the settled query while typing. */
@@ -81,7 +82,7 @@ export function MediaSearchResults({ words, query, pending, type, onOpenDetail, 
   // On one type, the other one: where the same words found something too.
   const other = type === 'all' ? null : type === 'movie' ? 'tv' : 'movie'
   const elsewhere = other ? total(other) : 0
-  const otherType = other && elsewhere > 0 && <Button variant="primary" tip={`${TYPE_NAME[other]} — ${elsewhere.toLocaleString('en-GB')} found there`} onClick={() => onType(other)}>{TYPE_NAME[other]} · {elsewhere.toLocaleString('en-GB')}</Button>
+  const otherType = other && elsewhere > 0 && <Button variant="primary" tip={`${TYPE_NAME[other]} — ${num(elsewhere)} found there`} onClick={() => onType(other)}>{TYPE_NAME[other]} · {num(elsewhere)}</Button>
 
   if (pending || !q) {
     return <section aria-label="Search results" className="card @container p-3 sm:p-5">{people}{yours}<SkeletonGrid count={9} /></section>

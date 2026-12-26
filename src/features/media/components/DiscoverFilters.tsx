@@ -9,6 +9,7 @@ import { hiddenNames, hiddenOnlyIn, withHidden, type GenreChoice } from '../genr
 import { TYPE_NAME } from '../typePick'
 import type { TypePick } from '../types'
 import { POSTER_GRID } from './PosterTile'
+import { num } from '../../../shared/utils/number'
 
 const YEARS = [2025, 2020, 2010, 2000, 1990, 1980]
 const RATINGS = [6, 7, 8]
@@ -68,7 +69,7 @@ export function DiscoverFilterSheet({ type, filters, onChange, onClose }: { type
           ...rest, ...(genre !== undefined && { genre: genres.find(g => g.name === genre) ?? null }), ...(notInLibrary !== undefined && { hideLibrary: notInLibrary }),
         })}
       />
-      <AtLeast label="Votes" steps={VOTES} say={shortVotes} tip={v => `rated by ${v.toLocaleString('en-GB')} people or more`} value={filters.minVotes} onPick={minVotes => set({ minVotes })} />
+      <AtLeast label="Votes" steps={VOTES} say={shortVotes} tip={v => `rated by ${num(v)} people or more`} value={filters.minVotes} onPick={minVotes => set({ minVotes })} />
       {genres.length > 0 && (
         <FilterChips
           label="Hide genres" all="None" onClear={() => hide([])} picked={hidden} onToggle={v => hide(toggled(hidden, v))}

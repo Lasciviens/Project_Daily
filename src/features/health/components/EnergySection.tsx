@@ -74,7 +74,7 @@ export function EnergySection({ range }: { range: HealthRange }) {
                 className="tone-text text-micro font-medium"
                 title={`Basal energy is only recorded for ${basalHoursCovered} of 24 hours on this day — the rest has no measurement (typically the Watch off the wrist, or hours still to come). The figure is the measured hours only, never an estimate.`}
               >
-                {basalHoursCovered}/24 h measured
+                {basalHoursCovered}/24h measured
               </p>
             )}
           </div>

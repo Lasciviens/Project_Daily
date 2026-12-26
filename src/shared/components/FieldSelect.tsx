@@ -14,6 +14,7 @@ import { cx, Truncate } from '../ui'
 import { midRowCut, OPTIONS_MARGIN, type ListRow } from './fieldOptionsRoom'
 import { FIELD_LIST, roomStyle, useOptionsRoom } from './useOptionsRoom'
 import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
+import { num } from '../utils/number'
 
 export interface FieldChoice<T extends string> {
   value: T
@@ -159,7 +160,7 @@ export function FieldSelectList<T extends string>({ button, label, options, alig
                   <span className="min-w-0"><Truncate>{o.label}</Truncate></span>
                   {o.hint && <span className="text-meta text-fg-muted">{o.hint}</span>}
                 </span>
-                {o.count != null && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{o.count.toLocaleString('en-GB')}</span>}
+                {o.count != null && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{num(o.count)}</span>}
                 <Check aria-hidden className={cx('h-4 w-4 shrink-0 text-accent-600', (ticked ? ticked(o.value) : selected) ? 'visible' : 'invisible')} />
               </>
             )}

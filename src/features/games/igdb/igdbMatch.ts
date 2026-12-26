@@ -7,6 +7,7 @@
 //     unambiguous "exact" match is saved on its own; the rest wait for a tick.
 
 import type { GameLibrary } from '../types'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 export interface IgdbCandidate {
   id: number
@@ -220,13 +221,11 @@ export function rankCandidates(t: MatchTarget, cands: IgdbCandidate[]): ScoredCa
 
 // ─── Display ──────────────────────────────────────────────────────────────────
 
-/** "12 h", "1.5 h", "45 min" — for an IGDB time-to-beat in seconds. */
+/** "12h", "1h 30m", "45m" — for an IGDB time-to-beat in seconds; half hours are fine enough under ten hours, whole ones above. */
 export function formatLength(seconds: number | null | undefined): string | null {
   if (!seconds || seconds <= 0) return null
   const h = seconds / 3600
-  if (h < 1) return `${Math.max(1, Math.round(seconds / 60))} min`
-  if (h < 10) return `${Math.round(h * 2) / 2} h`
-  return `${Math.round(h)} h`
+  return formatDurationMinutes(h < 1 ? Math.max(1, seconds / 60) : h < 10 ? Math.round(h * 2) * 30 : Math.round(h) * 60)
 }
 
 export function igdbImage(imageId: string | null | undefined, size: 'cover_small' | 'cover_big' | 'thumb' = 'cover_big'): string | null {

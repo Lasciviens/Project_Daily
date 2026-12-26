@@ -6,6 +6,7 @@ import { BASIS_LABEL, mediaCount, playersText, playsRetroAchievements } from './
 import { TgBasisBadges, TgCandidateCover, TgChip, TgFlagChips } from './TgScrapeParts'
 import { TgRetroMark } from './TgRetroMark'
 import { Truncate, cx } from '../../../../../shared/ui'
+import { num } from '../../../../../shared/utils/number'
 
 function outcomeText(o: SsQueryOutcome): string {
   const what = BASIS_LABEL[o.kind]
@@ -86,7 +87,7 @@ export function TgScrapeResults({ response, searching, error, refused = null, pi
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
         <h2 className="section-label">{list.length} result{list.length === 1 ? '' : 's'}</h2>
         {response.remaining_today != null && (
-          <span className="text-micro tabular-nums text-fg-muted">{response.remaining_today.toLocaleString('en-GB')} requests left today</span>
+          <span className="text-micro tabular-nums text-fg-muted">{num(response.remaining_today)} requests left today</span>
         )}
       </div>
       {quiet.length > 0 && <p className="px-1 text-meta text-fg-muted">{quiet.map(outcomeText).join(' · ')}</p>}

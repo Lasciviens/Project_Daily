@@ -143,7 +143,7 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
           ariaLabel="Hours asleep per night"
           height={140}
           formatValue={fmtHrs}
-          refLines={[{ y: 7, label: '7 h' }]}
+          refLines={[{ y: 7, label: '7h' }]}
           onViewDay={viewDay}
           extraActions={date => [{ label: 'Fix', onClick: () => openForm(date) }]}
           describe={p => {

@@ -51,7 +51,7 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
 
   const items: { label: string; icon: typeof Circle; run: () => void; danger?: boolean }[] = []
   if (early) items.push({ label: 'Take now', icon: Check, run: () => actions.take(dose) })
-  if (state === 'due') items.push({ label: 'Snooze 1 h', icon: AlarmClock, run: () => actions.snooze(dose) })
+  if (state === 'due') items.push({ label: 'Snooze 1h', icon: AlarmClock, run: () => actions.snooze(dose) })
   // A narrow card has no room for the Skip button: it is always here too.
   if (state === 'due') items.push({ label: 'Skip today', icon: SkipForward, run: () => actions.skip(dose) })
   if (state === 'due' || state === 'missed' || early) items.push({ label: 'Taken at…', icon: Clock, run: () => actions.takeAt(dose) })

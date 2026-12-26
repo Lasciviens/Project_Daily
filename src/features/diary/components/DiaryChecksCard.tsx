@@ -237,7 +237,7 @@ function answersFor(c: DayCheck<Dose>, a: Actions): { chips: Chip[]; more: Omit<
       // Owner, 12.12.2026: "No, open the form" — a length opens Health's Add night with it; nothing saves in one tap.
       return {
         chips: [
-          ...[6, 7, 8].map(h => ({ label: `${h} h`, tip: `${h} h — open Add night in Health with ${h} hours, to check and save`, run: () => a.sleepPage(h) })),
+          ...[6, 7, 8].map(h => ({ label: `${h}h`, tip: `${h}h — open Add night in Health with ${h} hours, to check and save`, run: () => a.sleepPage(h) })),
           { label: 'Not tracked', tip: 'Not tracked — no sleep was recorded that night; don\'t ask again', run: () => a.answer(c, 'not_tracked') },
         ],
         more: healthMore,

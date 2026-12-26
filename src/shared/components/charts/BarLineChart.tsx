@@ -3,6 +3,7 @@ import { compactAxisTick } from './axisFormat'
 import { useChartColors } from '../../ui'
 import { TOOLTIP_BOX } from './chartKit'
 import { useChartDrawIn } from './useChartDrawIn'
+import { withUnit } from '../../utils/number'
 
 // Translucent bar + connecting line with dots on top, same colour — used by
 // the exercise progress chart, the body-composition trend and the workout HR
@@ -37,7 +38,7 @@ function TooltipContent({ active, payload, label, unit }: any) {
       <p className="font-medium text-fg-muted">{label}</p>
       {rows.map(r => (
         <p key={String(r.dataKey ?? r.name)} style={{ color: r.color }} className="font-semibold">
-          {Array.isArray(r.value) ? `${r.value[0]}–${r.value[1]} ${unit}` : `${r.value} ${unit}`} {r.name}
+          {Array.isArray(r.value) ? `${r.value[0]}–${withUnit(r.value[1], unit)}` : `${withUnit(r.value ?? '', unit)}`} {r.name}
         </p>
       ))}
     </div>

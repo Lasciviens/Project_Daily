@@ -4,6 +4,7 @@ import type { YearReview } from '../../yearReview'
 import { hasUnknownWatch, isKnown, watchDatesOf } from '../../yearReview'
 import type { DrillRow } from '../YearDrillList'
 import { formatDateRange } from '../../../../shared/utils/dateFormat'
+import { num } from '../../../../shared/utils/number'
 
 export type Drill =
   | { kind: 'all' } | { kind: 'movies' } | { kind: 'episodes' } | { kind: 'rewatches' } | { kind: 'undated' }
@@ -11,7 +12,7 @@ export type Drill =
   | { kind: 'genre'; name: string } | { kind: 'show'; id: number }
 
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-export const hours = (min: number) => `${Math.round(min / 60).toLocaleString('en-GB')}h`
+export const hours = (min: number) => `${num(Math.round(min / 60))}h`
 const ep = (s: number, e: number) => `S${s} · E${e}`
 const weekdayOf = (iso: string) => (new Date(iso).getDay() + 6) % 7
 const monthRange = (year: number, m: number) => formatDateRange(new Date(year, m - 1, 1), new Date(year, m, 0))

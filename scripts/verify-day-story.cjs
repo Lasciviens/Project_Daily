@@ -144,7 +144,7 @@ const ROWS = {
   ]), tl)
   check('the Training session\'s Apple Health row is not a second workout (isTrainingSessionRow), and a session\'s own task is not "Task done"', !text.includes('Traditional Strength') && !/Task done: "Lower A"/.test(text))
   check('sleep: bed, wake, asleep and the stages in the rows\' duration format ("7h 12m"), compared to usual by the Diary\'s own rule, the night before, confirmed',
-    text.includes('Night ending 12.12.2026: bed 23:40, woke 07:10, asleep 7h 12m (deep 1h 5m, REM 1h 40m, core 4h 27m, awake 18 min).')
+    text.includes('Night ending 12.12.2026: bed 23:40, woke 07:10, asleep 7h 12m (deep 1h 5m, REM 1h 40m, core 4h 27m, awake 18m).')
     && text.includes('Compared to usual: about as long as usual.') && !/Usual \(the 14 nights/.test(text)
     && text.includes('The night before: 6h 40m.') && text.includes('The owner confirmed this night is complete.'), text.slice(text.indexOf('<sleep>'), text.indexOf('</sleep>')))
   check('body: steps and energy against the day before and the 7-day average, resting HR the day\'s LATEST against its average, HRV the day\'s average, weight the scale\'s (never Hevy\'s on a scale day) with the weigh-in before',
@@ -156,7 +156,7 @@ const ROWS = {
     text.slice(text.indexOf('<food>'), text.indexOf('</food>')))
   check('work: the job, where, in, out and the hours, worked out by code', text.includes('<work>\nJob "Job Power": the office, in 08:12, out 16:05, 7h 53m at work.\n</work>'))
   check('tasks: done with the 7-day average, missed / skipped / cancelled by the Diary\'s word, the job\'s own task left out', text.includes('Done 1 (7-day average 1).') && text.includes('Missed: "Water the plants". Skipped: "Gym". Cancelled: "Old idea".') && !/Task done: "Job Power"/.test(text))
-  check('free time: minutes read per book, the game last played that day', text.includes('<free_time>\nRead "Dune" for 35 min.\nLast game played that day: "Hades".\n</free_time>'))
+  check('free time: minutes read per book, the game last played that day', text.includes('<free_time>\nRead "Dune" for 35m.\nLast game played that day: "Hades".\n</free_time>'))
   check('check answers in fixed words (an unknown code is dropped), the owner\'s note in owner_notes', text.includes('<check_answers>\nSleep may be incomplete: answered Fine.\n</check_answers>') && text.includes('<owner_notes>\n[Sleep may be incomplete] woke up at 3 because of noise\n</owner_notes>') && !text.includes('evil_code'))
   check('the owner\'s words in their own tag', text.includes('<owner_words>\ntired. lunch w/ Kari at Jernbanetorget, good talk\n</owner_words>'))
   check('the meals to name, after the food: breakfast at 07:45 by its sitting key; the dinner with no time as `food:dinner`', text.includes('<meals>\nfood:breakfast:07:45 | Breakfast 07:45: "Oatmeal", "Coffee"\nfood:dinner | Dinner: "Pasta"\n</meals>'), text.slice(text.indexOf('<meals>'), text.indexOf('</meals>')))
@@ -176,7 +176,7 @@ const ROWS = {
     const hist = Array.from({ length: 6 }, (_, i) => log(shift(D, -(i + 1)), '07:30', '15:30'))
     const late = F.dayFacts({ ...ROWS, job: { ...ROWS.job, history: hist } })
     const usual = Cmp.usualWorkDay(hist, 'job1', D), want = Cmp.workVsUsual(usual, { in: '08:12', out: '16:05' })
-    check('one usual for work: in and out against the medians of the job\'s logged days (6 weeks, from 5), the Diary row\'s own words', want === 'in 42 min later, out 35 min later than usual' && late.work[0].endsWith(` Compared to usual: ${want}.`), late.work)
+    check('one usual for work: in and out against the medians of the job\'s logged days (6 weeks, from 5), the Diary row\'s own words', want === 'in 42m later, out 35m later than usual' && late.work[0].endsWith(` Compared to usual: ${want}.`), late.work)
     check('…a work day near its usual says so; too few logged days say nothing', F.dayFacts({ ...ROWS, job: { ...ROWS.job, history: hist.map(h => ({ ...h, details: { ...h.details, in: '08:10', out: '16:00' } })) } }).work[0].endsWith('Compared to usual: in and out as usual.')
       && !F.dayFacts({ ...ROWS, job: { ...ROWS.job, history: hist.slice(0, 4) } }).work[0].includes('usual'))
   }

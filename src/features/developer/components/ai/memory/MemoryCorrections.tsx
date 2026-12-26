@@ -43,7 +43,7 @@ export function MemoryCorrections() {
   const row = (c: AiCorrection) => <Row key={c.id} c={c} busy={set.isPending} words={words} onState={s => change(c, s)} />
   return (
     <>
-      {list.length > 0 && <p className="text-meta tabular-nums text-fg-2">{list.length} fields reviewed · {share} % kept as the AI wrote them</p>}
+      {list.length > 0 && <p className="text-meta tabular-nums text-fg-2">{list.length} fields reviewed · {share}% kept as the AI wrote them</p>}
       <ReadState query={q} what="the fixes" count={list.length} empty={`No fixes yet. They come when you save what an AI filled: ${LEARN_WIRED}`} />
       <Group title="Changed or left out" count={changed.length}>{changed.map(row)}</Group>
       {kept.length > 0 && (

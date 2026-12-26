@@ -57,7 +57,7 @@ ok(M.isScraped({ external_source: 'esde', ss_jeu_id: '77' }) && !M.isScraped({ e
 
 // ── The line about ScreenScraper's servers ──
 eq([M.serversLine(null), M.serversLine({ state: 'ok', cpu: 40 })], [null, null], 'nothing when all is well or nothing is known')
-ok(/very busy/.test(M.serversLine({ state: 'busy', cpu: 87 }).text) && /87 %/.test(M.serversLine({ state: 'busy', cpu: 87 }).title), 'busy, with the figure in the tooltip')
+ok(/very busy/.test(M.serversLine({ state: 'busy', cpu: 87 }).text) && /87%/.test(M.serversLine({ state: 'busy', cpu: 87 }).title), 'busy, with the figure in the tooltip')
 ok(/closed/.test(M.serversLine({ state: 'closed', cpu: null }).text) && !/null/.test(M.serversLine({ state: 'closed', cpu: null }).title), 'closed, without a figure')
 
 eq(M.formForGame(null), { ...M.EMPTY_FORM, useRom: false }, 'no game → empty form, name search only')
@@ -165,7 +165,7 @@ const journalChecks = (async () => {
   const page = (from, to) => { asked.push(from); return Promise.resolve({ data: long.slice(from, Math.min(to + 1, from + J.JOURNAL_PAGE)), error: null }) }
   const read = await J.readJournalFor(12, page)
   const shown = J.recentRuns(read.rows, 12)
-  eq([shown.length, shown[0].run_id, shown[0].games.length, shown[0].undoable], [12, 'long', 2300, 2300], 'Recent saves: a run of 2,300 games is listed, and undone, whole')
+  eq([shown.length, shown[0].run_id, shown[0].games.length, shown[0].undoable], [12, 'long', 2300, 2300], 'Recent saves: a run of 2\u00a0300 games is listed, and undone, whole')
   eq(asked, [0, 1000, 2000], 'and no more is read than the runs shown need')
   eq((await J.readJournalFor(12, () => Promise.resolve({ data: null, error: { code: '42P01' } }))).error.code, '42P01', 'a failed read is said, never shown as "nothing saved"')
 
@@ -181,7 +181,7 @@ const journalChecks = (async () => {
   Module._extensions['.ts'] = compile
   Module._load = load
   const none = await fetchKnownNoMatches()
-  eq([none.size, none.has('n997'), none.has('again')], [998, true, false], 'the games not found last time come from all 10,000 rows of the journal; one found since is not among them')
+  eq([none.size, none.has('n997'), none.has('again')], [998, true, false], 'the games not found last time come from all 10\u00a0000 rows of the journal; one found since is not among them')
 })()
 
 // ── Field rows follow what the server writes ──

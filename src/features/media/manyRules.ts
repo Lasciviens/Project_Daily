@@ -1,13 +1,15 @@
 // Several titles changed at once: how many, how many side by side, and what is said about it. Pure (scripts/verify-media-many.cjs).
 
 /** The most watches one Completed writes (libraryModel's MOST_TITLES: the most titles): a sync sends about 500 waiting changes to Trakt at a time, so these are there after a few. */
+import { num } from '../../shared/utils/number'
+
 export const MOST_WATCHES = 2000
 /** Titles worked on side by side. */
 export const AT_ONCE = 4
 /** One delete's answer holds what it took, for Undo; over 10,000 rows it holds nothing (144). Well under that, a group of titles goes in one call. */
 const REMOVE_ROWS = 5000, REMOVE_TITLES = 25
 
-export const nTitles = (n: number) => `${n.toLocaleString('en-GB')} title${n === 1 ? '' : 's'}`
+export const nTitles = (n: number) => `${num(n)} title${n === 1 ? '' : 's'}`
 
 /** Three names, then how many more: "Dune, Heat, Arrival and 9 more". */
 export function names(all: readonly string[]): string {
@@ -31,8 +33,8 @@ export function resultLine({ done, noUndo, same = 0, waits = 0, failed }: {
   return [
     done,
     noUndo,
-    same > 0 && `${same.toLocaleString('en-GB')} already`,
-    waits > 0 && `${waits.toLocaleString('en-GB')} wait${waits === 1 ? 's' : ''} for Trakt's dates`,
+    same > 0 && `${num(same)} already`,
+    waits > 0 && `${num(waits)} wait${waits === 1 ? 's' : ''} for Trakt's dates`,
     failed.length > 0 && `not ${names(failed.map(f => f.title))}: ${failed[0].why}`,
   ].filter(Boolean).join(' · ')
 }

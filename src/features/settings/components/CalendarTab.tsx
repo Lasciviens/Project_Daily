@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronRight, LayoutList } from 'lucide-react'
 import { Button, Card, CardHeader, PageBoard, Switch, TonePill, Truncate, cx, SwitchLine } from '../../../shared/ui'
 import {
-  ALERT_CHOICES, ALERT_MAX, AREA_KEYS, AREA_LABEL, NOTES_MODES, alertLabel, areaProblem, areaSwitches, readCalendarPrefs,
+  ALERT_CHOICES, ALERT_MAX, AREA_KEYS, AREA_LABEL, NOTES_MODES, areaProblem, areaSwitches, readCalendarPrefs,
   type AllDayAlert, type AreaKey, type AreaSwitch, type CalendarArea, type CalendarPrefs, type NotesMode,
 } from '../../calendar/areas/calendarAreas'
+import { alertLabel } from '../../items/itemCalendarFields'
 import { TimeInput } from '../../../shared/components/TimeField'
 import { AreaSwitchDialog } from './AreaSwitchDialog'
 import { useCalendarPrefs, useSaveCalendarPrefs, useSaveShowMarks } from '../../calendar/areas/useCalendarPrefs'
@@ -88,7 +89,7 @@ function AreaRow({ areaKey, area, locked, ready, icloudOff, failure, open, onOpe
               setCustom(false)
               onChange({ ...area, alertMinutes: v === 'none' ? null : Number(v) })
             }}>
-            {ALERT_CHOICES.map(m => <option key={m ?? 'none'} value={m === null ? 'none' : String(m)}>{alertLabel(m)}</option>)}
+            {ALERT_CHOICES.map(m => <option key={m ?? 'none'} value={m === null ? 'none' : String(m)}>{m === null ? 'None' : alertLabel(m, false)}</option>)}
             <option value="custom">Custom…</option>
           </Select>
         </label>

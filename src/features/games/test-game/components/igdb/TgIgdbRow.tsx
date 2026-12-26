@@ -15,7 +15,7 @@ const ours = (g: TgGame): IgdbOurs => ({ title: g.title, platform: platformInfo(
 function lengthLine(g: TgGame): string | null {
   const parts = [
     formatLength(g.ttb_main_seconds) && `${formatLength(g.ttb_main_seconds)} to finish`,
-    formatLength(g.ttb_full_seconds) && `${formatLength(g.ttb_full_seconds)} for 100 %`,
+    formatLength(g.ttb_full_seconds) && `${formatLength(g.ttb_full_seconds)} for 100%`,
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }

@@ -109,7 +109,7 @@ function weatherScreens(data: WeatherData, extras: TileExtras): GlanceScreen[] {
     key: 'wind',
     name: 'Wind & rain',
     value: <span className="flex items-baseline gap-1">{c.windSpeed}<span className="text-meta font-medium text-fg-muted">m/s {c.windDirection !== '—' ? c.windDirection : ''}</span></span>,
-    hint: rain12 >= 0.1 ? `${rain12.toFixed(1)} mm rain in the next 12 h · humidity ${c.humidity}%` : `Dry for the next 12 h · humidity ${c.humidity}%`,
+    hint: rain12 >= 0.1 ? `${rain12.toFixed(1)} mm rain in the next 12h · humidity ${c.humidity}%` : `Dry for the next 12h · humidity ${c.humidity}%`,
   })
   if (extras.airPlace) {
     const air = extras.air
@@ -168,7 +168,7 @@ function weatherOverview(data: WeatherData, extras: TileExtras): GlanceScreen {
         </div>
         <div className="grid grid-cols-3 gap-2">
           <Fact icon={<Wind />} label="Wind" value={`${c.windSpeed} m/s${c.windDirection !== '—' ? ` ${c.windDirection}` : ''}`} />
-          <Fact icon={<CloudRain />} label="Next 12 h" value={rain12 >= 0.1 ? `${rain12.toFixed(1)} mm` : 'Dry'} />
+          <Fact icon={<CloudRain />} label="Next 12h" value={rain12 >= 0.1 ? `${rain12.toFixed(1)} mm` : 'Dry'} />
           <Fact icon={<Droplets />} label="Humidity" value={`${c.humidity}%`} />
         </div>
         {extras.airPlace && (

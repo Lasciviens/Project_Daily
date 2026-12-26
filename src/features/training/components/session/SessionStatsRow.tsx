@@ -5,6 +5,7 @@ import { formatRpe } from '../../setFormat'
 import type { WorkoutSessionStats } from '../../workoutSessionStats'
 import { RpeInfoBubble } from '../RpeInfoBubble'
 import { Truncate } from '../../../../shared/ui'
+import { num } from '../../../../shared/utils/number'
 
 function Cell({ value, label }: { value: ReactNode; label: ReactNode }) {
   return (
@@ -42,7 +43,7 @@ export function SessionStatsRow({ startTime, endTime, stats, avgHeartRate, heart
         <Cell value={formatDurationBetween(startTime, endTime)} label="Duration" />
         <Cell value={stats.workingSets} label="Working sets" />
         <Cell
-          value={stats.volumeKg != null ? <>{stats.volumeKg.toLocaleString('en-GB')} <span className="text-meta font-normal text-fg-muted">kg</span></> : '—'}
+          value={stats.volumeKg != null ? <>{num(stats.volumeKg)} <span className="text-meta font-normal text-fg-muted">kg</span></> : '—'}
           label={<>Volume <InfoBubble label="About these numbers">
             <b>Working sets</b> leave warm-ups out. <b>Volume</b> is weight × reps over the working sets of weighted
             exercises — bodyweight-only and assisted moves are left out, the same rule as the weekly volume chart. The heart rate

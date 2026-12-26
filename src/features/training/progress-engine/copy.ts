@@ -193,7 +193,7 @@ export function buildExplanationSentence(result: ExerciseProgressResult): string
   }
   const almost = result.reasons.find(r => r.code === 'STEP_OVER_TEN_PERCENT')
   if (result.currentAction === 'ALMOST_READY' && almost) {
-    return `Every set reached the top of your range 2 sessions in a row (${latestLabel}). The next step, ${kg(almost.values.nextKg)}, is +${almost.values.percent} % — over 10 %, so pushing reps first is the gentler way; jumping now works too.`
+    return `Every set reached the top of your range 2 sessions in a row (${latestLabel}). The next step, ${kg(almost.values.nextKg)}, is +${almost.values.percent}% — over 10%, so pushing reps first is the gentler way; jumping now works too.`
   }
   if (result.currentAction === 'REPEAT_AT_TOP') {
     const r = result.reasons.find(r2 => r2.code === 'AWAITING_TOP_RANGE_CONFIRMATION')

@@ -10,6 +10,7 @@ import { addDaysIso, median } from '../health/healthWindowStats'
 import { mondayOfIso } from '../health/healthTrendStats'
 import { workLogOf } from '../items/workLog'
 import { minutesText } from './happenedTimeline'
+import { num } from '../../shared/utils/number'
 
 /** What the comparisons read besides the day itself; each null/undefined until its read answered. */
 export interface DiaryHistory {
@@ -42,7 +43,7 @@ export const COMPARE = {
 
 const diffWords = (diff: number, more: string, less: string) => `${minutesText(Math.abs(diff))} ${diff > 0 ? more : less} than usual`
 
-/** The night's length against the usual one: "40 min less than usual", "1h 10m more than usual"; null when it is near
+/** The night's length against the usual one: "40m less than usual", "1h 10m more than usual"; null when it is near
  *  the usual (under 30 min), or too few nights are known. A night is finished when filed, so today's counts too. */
 export function sleepVsUsual(nights: DiaryHistory['nights'], day: string, totalHours: number): string | null {
   if (!nights) return null
@@ -93,7 +94,7 @@ export function usualWorkDay(history: DiaryHistory['workDays'], planId: string, 
   return { in: median(days.map(d => d.in))!, out: median(days.map(d => d.out))!, length: median(days.map(d => d.out - d.in))! }
 }
 
-/** The work day's In and Out against the usual: "in 40 min later, out 25 min earlier than usual"; only with both
+/** The work day's In and Out against the usual: "in 40m later, out 25m earlier than usual"; only with both
  *  logged (a day still running says nothing), only the parts 20 minutes or more off. */
 export function workVsUsual(usual: ReturnType<typeof usualWorkDay>, log: { in?: string; out?: string } | null): string | null {
   const a = clockMin(log?.in), b = clockMin(log?.out)
@@ -104,7 +105,7 @@ export function workVsUsual(usual: ReturnType<typeof usualWorkDay>, log: { in?: 
 }
 
 /** A Hevy workout's length against its routine's usual (the same routine, else the same title with no routine):
- *  "12 min longer than usual"; null when near it (under 10 min or 20 %) or with too few sessions. A short version (249) is
+ *  "12m longer than usual"; null when near it (under 10 min or 20 %) or with too few sessions. A short version (249) is
  *  short on purpose: it is never compared, and never part of what is usual. */
 export function workoutVsUsual(history: DiaryHistory['workouts'], w: { id: string; title: string; routine_id?: string | null; minutes: number | null; is_short?: boolean }, day: string): string | null {
   if (!history || !w.minutes || w.is_short) return null
@@ -164,7 +165,7 @@ export interface HighlightFacts {
 }
 
 const NB = ' '
-const count = (n: number) => Math.round(n).toLocaleString('en-GB')
+const count = (n: number) => num(Math.round(n))
 
 /** The day's highlights, ranked and capped at 4. */
 export function dayHighlights(f: HighlightFacts): DayHighlight[] {

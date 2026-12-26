@@ -374,7 +374,7 @@ const odd = Q.restoreQueue({ ...kept, picks: [{ ...kept.picks[0], cover: { type:
 eq([odd.picks[0].cover, odd.picks[0].sig, odd.picks[0].title.length], [null, null, 200], 'a pick\'s cover reference, signature and title are checked on the way back in')
 eq(Q.restoreRejected([uid(1), 'x', 5, uid(1), uid(2)]), [uid(1), uid(2)], 'the kept "None of these" ids are checked too')
 eq(Q.restoreRejected('nope'), [], '…and anything else is no list')
-ok(JSON.stringify(Q.queueToKeep(Q.startQueue(Array.from({ length: 1000 }, (_, i) => uid(i)), { runId: RUN, filter: 'todo', system: '', now: 1 }))).length < 45_000, 'a 1,000-game run is kept in under 45 kB')
+ok(JSON.stringify(Q.queueToKeep(Q.startQueue(Array.from({ length: 1000 }, (_, i) => uid(i)), { runId: RUN, filter: 'todo', system: '', now: 1 }))).length < 45_000, 'a 1\u00a0000-game run is kept in under 45 kB')
 
 // ── The kept copy belongs to one account ──
 const OWNER = uid(7001), OTHER = uid(7002)
@@ -416,7 +416,7 @@ ok(!/supabase/.test(CARDS) && !/supabase|\.from\(/.test(runner), 'the queue writ
 
 // ── The card's words, shared by the Fix tab's first screen and Not scraped ──
 eq([Q.scopeLine(41, 'no_cover', 'Super Nintendo'), Q.scopeLine(1, 'todo', null), Q.scopeLine(1150, 'all', null)],
-  ['Looks up 41 games without a cover · Super Nintendo', 'Looks up 1 game · All systems', 'Looks up all 1,150 games · All systems'], 'one line says what a tap on Fix all does: how many, which, on which system')
+  ['Looks up 41 games without a cover · Super Nintendo', 'Looks up 1 game · All systems', 'Looks up all 1\u00a0150 games · All systems'], 'one line says what a tap on Fix all does: how many, which, on which system')
 {
   const run = { ...Q.startQueue([uid(1), uid(2), uid(3), uid(4), uid(5), uid(6)], { runId: RUN, filter: 'todo', system: '', now: 1 }), pending: [uid(6)], savedIds: [uid(1)], picks: [{ game_id: uid(2) }], misses: [{ id: uid(3), why: 'no_match' }], failed: [{ id: uid(4), step: 'find', reason: 'x' }], skipped: 1 }
   const c = Q.queueCounters(run), parts = Q.runParts(c)

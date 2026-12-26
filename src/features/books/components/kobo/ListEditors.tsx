@@ -112,7 +112,7 @@ function WarmthEditor({ def, value, simple, warmth, night, onChange, disabled }:
                 <label className="flex items-center gap-2">
                   <input type="range" min={0} max={100} step={1} value={percent} disabled={disabled} aria-label={`${r.label} warmth`}
                     className="w-28 accent-accent-500" onChange={e => set(r.index, Number(e.target.value), nightOn)} />
-                  <span className="w-12 text-right text-meta tabular-nums text-fg-2">{percent} %</span>
+                  <span className="w-12 text-right text-meta tabular-nums text-fg-2">{percent}%</span>
                 </label>
               )}
               {night && (

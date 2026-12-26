@@ -20,6 +20,7 @@ import type { TrainingWeek } from './sessionState'
 import { isCompound } from './shortSession'
 import { VOLUME_MIN_SETS, VOLUME_TARGET, wholeSets } from './volumeBands'
 import { changeTitle, type ReviewChange } from './reviewChange'
+import { formatSeconds } from '../../../shared/utils/formatDuration'
 
 /** The block: every 8 weeks, as in the plan the owner approved. */
 export const REVIEW_WEEKS = 8
@@ -334,8 +335,8 @@ function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
   for (const spot of once) {
     const rest = restOf(spot.exercise.rest_seconds)
     const short = rest != null && rest < REST_SECONDS ? repsFall(lift, spot.routine.id) : null
-    if (short != null) {
-      return suggest(lift, 'rest', spot, rest, REST_SECONDS, `You rest ${rest} s, and your last set has ${plural(short, 'rep')} fewer than the first. Rest 2 minutes or more: you keep more reps in later sets. ${THEN_CHECK}`)
+    if (rest != null && short != null) {
+      return suggest(lift, 'rest', spot, rest, REST_SECONDS, `You rest ${formatSeconds(rest)}, and your last set has ${plural(short, 'rep')} fewer than the first. Rest 2 minutes or more: you keep more reps in later sets. ${THEN_CHECK}`)
     }
   }
 

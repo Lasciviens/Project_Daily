@@ -22,7 +22,7 @@ import { Select } from '../../../shared/components/Select'
 type Source = 'mylist' | 'trending' | 'popular' | 'list'
 
 const LENGTHS: { value: 0 | 90 | 120; label: string }[] = [
-  { value: 0, label: 'Any length' }, { value: 90, label: '≤ 90 min' }, { value: 120, label: '≤ 2 h' },
+  { value: 0, label: 'Any length' }, { value: 90, label: '≤ 1h 30m' }, { value: 120, label: '≤ 2h' },
 ]
 
 const CHIP = 'chip press-feedback aria-pressed:bg-accent-50 aria-pressed:text-accent-700'
@@ -158,7 +158,7 @@ export function TonightPicker({ movieEntries, tvEntries, onOpenDetail }: Tonight
     if (source !== 'mylist' || movieEntries.length + tvEntries.length === 0 || poolOf(type).length > 0) return null
     const what = type === 'movie' ? 'movie' : 'series'
     if (!mine && !max) return `No ${what} on your list`
-    return [`No ${what} left`, mine && 'on your services', max > 0 && `within ${max === 90 ? '90 min' : '2 h'}`].filter(Boolean).join(' ')
+    return [`No ${what} left`, mine && 'on your services', max > 0 && `within ${max === 90 ? '1h 30m' : '2h'}`].filter(Boolean).join(' ')
   }
 
   function buildPool(type: 'movie' | 'tv'): Candidate[] {

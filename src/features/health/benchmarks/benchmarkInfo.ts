@@ -16,7 +16,7 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
     plain:
       'VO₂ max is the most oxygen your body can use per kilo each minute at full effort — in everyday life, how easily you handle stairs, hills and a hard run. It is one of the strongest markers of long-term health.',
     whatItMeans:
-      'How much oxygen your body can use per kilogram per minute at full effort — the standard measure of aerobic fitness and one of the strongest markers of long-term health. In a study of 122,007 treadmill tests, low fitness carried more risk than smoking, diabetes or coronary disease (Mandsager 2018).',
+      'How much oxygen your body can use per kilogram per minute at full effort — the standard measure of aerobic fitness and one of the strongest markers of long-term health. In a study of 122\u00a0007 treadmill tests, low fitness carried more risk than smoking, diabetes or coronary disease (Mandsager 2018).',
     howToImprove:
       'Aerobic training raises it. Across 28 trials in healthy adults aged 18–45, endurance training added about 4.9 ml/kg/min and interval training about 5.5 over a programme compared with no training; interval gains were larger at lower starting fitness and in longer programmes (Milanović 2015). A well-tested protocol is 4 × 4 minutes at 90–95% of max heart rate with 3 easy minutes between, three times a week (Helgerud 2007: +7.2% in 8 weeks). Because it is per kilogram, losing fat raises it too: 5% less body mass at the same heart capacity reads about 5% higher.',
     caveats:
@@ -59,11 +59,11 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
     title: 'Daily steps',
     unit: 'steps/day',
     plain:
-      'Every step you take in a day, walking around and workouts included. More everyday walking is linked to living longer, up to about 8,000–10,000 a day.',
+      'Every step you take in a day, walking around and workouts included. More everyday walking is linked to living longer, up to about 8\u00a0000–10\u00a0000 a day.',
     whatItMeans:
-      'Everyday movement outside workouts. More steps are linked to lower mortality up to an age-dependent plateau: about 8,000–10,000 a day under 60 and 6,000–8,000 from 60 (Paluch 2022).',
+      'Everyday movement outside workouts. More steps are linked to lower mortality up to an age-dependent plateau: about 8\u00a0000–10\u00a0000 a day under 60 and 6\u00a0000–8\u00a0000 from 60 (Paluch 2022).',
     howToImprove:
-      'About 1,000 more steps a day — roughly 10 minutes of walking — is linked to about 15% lower all-cause mortality (Banach 2023, observational). Walking breaks, walking part of a commute and a short walk after meals add up. A brisker pace was linked to extra benefit beyond the count itself (Paluch 2022).',
+      'About 1\u00a0000 more steps a day — roughly 10 minutes of walking — is linked to about 15% lower all-cause mortality (Banach 2023, observational). Walking breaks, walking part of a commute and a short walk after meals add up. A brisker pace was linked to extra benefit beyond the count itself (Paluch 2022).',
     caveats:
       'Most cohorts used hip-worn accelerometers. In daily life wrist devices usually count more steps than hip devices (consumer watches about 3–15% more), so a watch count may place you slightly higher on these ladders than you really are. Arm-heavy activity inflates counts; pushing a trolley or holding a rail deflates them.',
     sources: [SRC.paluch2022, SRC.banach2023, SRC.ding2025, SRC.wristSteps],
@@ -80,7 +80,7 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
     howToImprove:
       'Give yourself at least 7 hours in bed for sleep, and fix your wake time first — weekends included — so bedtime follows.',
     caveats:
-      'Most of the evidence uses self-reported sleep, which runs higher than measured sleep: healthy adults measured in a sleep lab average only 6.2–6.8 h asleep. A watch counts time asleep, not time in bed, so 6.5–7 h on the watch is not the same as "short" by self-report standards. Stage estimates (deep, REM) from the wrist are weak.',
+      'Most of the evidence uses self-reported sleep, which runs higher than measured sleep: healthy adults measured in a sleep lab average only 6.2–6.8h asleep. A watch counts time asleep, not time in bed, so 6.5–7h on the watch is not the same as "short" by self-report standards. Stage estimates (deep, REM) from the wrist are weak.',
     sources: [SRC.watson2015, SRC.hirshkowitz2015, SRC.cappuccio2010, SRC.windred2024, SRC.boulos2019],
     higherIsBetter: null,
     confidence: 'high',
@@ -91,7 +91,7 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
     plain:
       'How much your wake-up time moves from day to day. A steady body clock — waking at about the same time every day — was linked to living longer, even more than sleep length.',
     whatItMeans:
-      'How consistent your sleep and wake times are. In 60,977 people with activity trackers, regularity predicted mortality more strongly than duration: the most regular had 20–30% lower mortality after full adjustment (Windred 2024).',
+      'How consistent your sleep and wake times are. In 60\u00a0977 people with activity trackers, regularity predicted mortality more strongly than duration: the most regular had 20–30% lower mortality after full adjustment (Windred 2024).',
     howToImprove:
       'Wake at the same time every day, weekends included, and aim to fall asleep within about a one-hour window most nights.',
     caveats:
@@ -228,7 +228,7 @@ export const BENCHMARKS: Record<BenchmarkMetric, BenchmarkInfo> = {
       'Breaths per minute while asleep. It is very stable within a person, so a clear rise above your own baseline means more than the absolute number.',
     howToImprove: 'Not a training target. It rises with illness and with a higher night-time heart rate.',
     caveats:
-      'The healthy range comes from 10,000 Fitbit users (Natarajan 2021); Apple\'s algorithm differs, so absolute values may shift slightly.',
+      'The healthy range comes from 10\u00a0000 Fitbit users (Natarajan 2021); Apple\'s algorithm differs, so absolute values may shift slightly.',
     sources: [SRC.natarajan2021],
     higherIsBetter: null,
     confidence: 'medium',

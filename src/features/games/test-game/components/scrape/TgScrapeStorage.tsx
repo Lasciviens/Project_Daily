@@ -5,6 +5,7 @@ import { formatBytes } from './tgScrapeModel'
 import { FailedRead } from '../../../../../shared/components/FailedRead'
 import { Button } from '../../../../../shared/ui'
 import type { Tone } from '../../../../../shared/ui/Tone'
+import { num } from '../../../../../shared/utils/number'
 
 const PLAN_BYTES = 1024 * 1024 * 1024
 const CATEGORY: Record<string, { label: string; note: string; tone: Tone }> = {
@@ -96,13 +97,13 @@ export function TgScrapeStorage({ budgetMb, enabled }: { budgetMb: number; enabl
         )}
       </div>
       <p className="flex flex-wrap items-center gap-x-2 text-meta tabular-nums text-fg-muted">
-        {status.data?.systems_known != null ? `${status.data.systems_known.toLocaleString('en-GB')} ScreenScraper systems known` : 'ScreenScraper systems'}
+        {status.data?.systems_known != null ? `${num(status.data.systems_known)} ScreenScraper systems known` : 'ScreenScraper systems'}
         <Button size="sm" variant="ghost" title="Refresh the list" onClick={() => refreshSystems.mutate()} loading={refreshSystems.isPending}>Refresh</Button>
       </p>
       {account && (
         <p className="text-meta tabular-nums text-fg-muted">
-          ScreenScraper today: {account.used.toLocaleString('en-GB')} of {account.max.toLocaleString('en-GB')} requests
-          {account.ko_max ? ` · ${(account.ko_used ?? 0).toLocaleString('en-GB')} of ${account.ko_max.toLocaleString('en-GB')} misses` : ''}
+          ScreenScraper today: {num(account.used)} of {num(account.max)} requests
+          {account.ko_max ? ` · ${num(account.ko_used ?? 0)} of ${num(account.ko_max)} misses` : ''}
           {account.premium ? ` · ${account.threads} threads` : ' · not premium'} (shared with the handheld).
         </p>
       )}

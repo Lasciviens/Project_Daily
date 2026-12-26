@@ -74,7 +74,7 @@ export function QuickListView({ items, isLoading }: { items: ShopItem[]; isLoadi
           <Card key={store.key} padded={false} className="mb-4 break-inside-avoid">
             {store.title && (
               <div className="flex items-baseline gap-2 border-b border-line px-3.5 py-2">
-                <h2 className="text-ui font-semibold text-fg">{store.title}</h2>
+                <h2 className="text-lead font-semibold text-fg">{store.title}</h2>
                 <span className="count-badge"><Rolling>{store.items.filter(i => !held.has(i.id)).length}</Rolling></span>
               </div>
             )}

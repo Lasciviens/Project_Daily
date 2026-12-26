@@ -5,6 +5,7 @@ import { useGamesPrefs } from '../../prefs/useGamesPrefs'
 import { platformInfo, type PlatformGroup } from '../testGameModel'
 import { PlatformIcon } from './platformArt'
 import { useTgPlatformPrefs } from './tgPlatformPrefs'
+import { num } from '../../../../shared/utils/number'
 
 /**
  * Platforms left out of every count, stat and batch (synced, migration 133).
@@ -47,7 +48,7 @@ function Dialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => v
       footer={
         <div className="flex items-center justify-between gap-2">
           <span className="text-meta text-fg-muted tabular-nums">
-            {picked.size ? `${picked.size} platform${picked.size === 1 ? '' : 's'} · ${leftOutGames.toLocaleString('en-GB')} game${leftOutGames === 1 ? '' : 's'}` : 'Nothing left out'}
+            {picked.size ? `${picked.size} platform${picked.size === 1 ? '' : 's'} · ${num(leftOutGames)} game${leftOutGames === 1 ? '' : 's'}` : 'Nothing left out'}
           </span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -94,7 +95,7 @@ function Row({ k, name, family, count, on, onToggle }: {
       <input type="checkbox" checked={on} onChange={() => onToggle(k)} />
       <PlatformIcon family={family} className="h-[18px] w-[18px] shrink-0 text-fg-muted" />
       <span className={`min-w-0 flex-1 truncate text-body ${on ? 'text-fg-muted line-through decoration-fg-faint' : 'text-fg'}`}>{name}</span>
-      <span className="text-meta text-fg-muted tabular-nums">{count.toLocaleString('en-GB')}</span>
+      <span className="text-meta text-fg-muted tabular-nums">{num(count)}</span>
     </label>
   )
 }

@@ -20,7 +20,7 @@ export function AppearanceTab() {
         <CardHeader title="Look" />
         <Row label="Theme"><ThemeSwitch /></Row>
         <Row label="Accent"><AccentSwatches /></Row>
-        <Row label="Display size" hint="Scales the whole app. Smaller fits more on screen — on a monitor 90 % shows the next wider layout. Saved on this device.">
+        <Row label="Display size" hint="Scales the whole app. Smaller fits more on screen — on a monitor 90% shows the next wider layout. Saved on this device.">
           <DisplaySizeSwitch />
         </Row>
       </Card>

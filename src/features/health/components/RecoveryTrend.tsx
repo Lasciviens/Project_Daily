@@ -5,6 +5,7 @@ import { usualRange, type UsualRange } from '../healthTrendStats'
 import { useHealthDaily } from '../hooks/useHealthExport'
 import { HealthTrendChart } from './HealthTrendChart'
 import { fmtAxisFor } from './healthFormat'
+import { num, withUnit } from '../../../shared/utils/number'
 
 // A recovery marker or overnight vital (resting HR, HRV, respiratory rate,
 // SpO₂, wrist temperature, walking HR) as a daily trend against YOUR usual
@@ -69,7 +70,7 @@ export function RecoveryTrend({
   const readings = data.filter(d => d.date >= chartFrom && d.date <= to)
   // That day's reading, or the period's average.
   const value = readings.length ? readings.reduce((a, d) => a + d.value, 0) / readings.length : null
-  const fmt = (v: number) => v.toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  const fmt = (v: number) => num(v, decimals)
   const sign = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v))}`
 
   if (isLoading) return <div className="h-[140px] rounded-row skeleton" aria-hidden />
@@ -88,10 +89,10 @@ export function RecoveryTrend({
           </InfoBubble>
         </p>
         <p className="text-meta text-fg-muted">
-          <span className="font-semibold tabular-nums text-fg">{deviation && usual ? sign(value - shift) : fmt(value)} {unit}</span>
+          <span className="font-semibold tabular-nums text-fg">{withUnit(deviation && usual ? sign(value - shift) : fmt(value), unit)}</span>
           {isDay ? ' · ' : ' average · '}
           {usual
-            ? deviation ? <>usual ± {fmt((usual.high - usual.low) / 2)} {unit}</> : <>usual {fmt(usual.low)}–{fmt(usual.high)} {unit}</>
+            ? deviation ? <>usual ± {withUnit(fmt((usual.high - usual.low) / 2), unit)}</> : <>usual {fmt(usual.low)}–{withUnit(fmt(usual.high), unit)}</>
             : 'too few days for a usual range yet'}
         </p>
       </div>

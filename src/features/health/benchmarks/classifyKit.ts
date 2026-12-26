@@ -1,5 +1,6 @@
 // Small shared helpers for the per-metric classifiers. Import-free apart from types.
 import type { BenchmarkMetric, BenchmarkTone, Classification, NextStep, Sex, Source } from './types'
+import { num } from '../../../shared/utils/number'
 
 /** Display precision per metric, in the metric's own unit. */
 export const DECIMALS: Record<BenchmarkMetric, number> = {
@@ -28,7 +29,7 @@ export function round(v: number, decimals: number): number {
 
 /** en-GB number with thousands separators: 8000 → "8,000", 37.8 → "37.8". */
 export function fmt(v: number, decimals = 0): string {
-  return v.toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return num(v, decimals)
 }
 
 /** Adult reference tables only: a missing or under-18 age counts as "unknown". */

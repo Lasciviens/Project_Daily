@@ -20,6 +20,7 @@
 
 import { addDaysIso, isIsoDay, occursOn, occurrencesBetween, type RepeatRule } from '../daily/recurrence'
 import { plural } from '../recipes/foodAmount'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 
 export type RemindMode = 'off' | 'once' | 'until_taken'
 export type DoseStatus = 'taken' | 'skipped' | 'due' | 'upcoming' | 'missed'
@@ -329,10 +330,11 @@ const clock = (ms: number) => {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-const span = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`)
+/** Past an hour, whole hours are enough. */
+const span = (minutes: number) => formatDurationMinutes(minutes < 60 ? minutes : Math.floor(minutes / 60) * 60)
 
-/** Where a dose stands, in words: "taken 08:12", "due 2 h ago", "due now",
- *  "snoozed until 10:12", "in 40 min", "skipped", "missed" ('' for a later day). */
+/** Where a dose stands, in words: "taken 08:12", "due 2h ago", "due now",
+ *  "snoozed until 10:12", "in 40m", "skipped", "missed" ('' for a later day). */
 export function doseWhen(d: Dose, now: LocalNow): string {
   switch (d.status) {
     case 'taken': return d.takenAt ? `taken ${clock(Date.parse(d.takenAt))}` : 'taken'

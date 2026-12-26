@@ -3,8 +3,9 @@ import { Pencil } from 'lucide-react'
 import { IconButton, FoldArrow } from '../../../../shared/ui'
 import { DETAIL_FIELDS, HERO_FIELDS, fmtMeasDate } from '../../../training/bodyMeasurementFields'
 import type { MeasurementRow } from '../../hevyMeasurements'
+import { num, withUnit } from '../../../../shared/utils/number'
 
-const fmt = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })
+const fmt = (v: number) => num(v, { max: 2 })
 
 /** One older Hevy entry: its main values, the tape measurements on expand, and edit. */
 export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdit: () => void }) {
@@ -20,7 +21,7 @@ export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdi
           <span className="w-24 shrink-0 text-body font-semibold tabular-nums text-fg-2">{fmtMeasDate(row.date)}</span>
           <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-0.5 text-body">
             {main.map(f => (
-              <span key={f.key}><span className="text-meta text-fg-muted">{f.label}</span> <b className="font-semibold tabular-nums text-fg">{fmt(row[f.key] as number)} {f.unit}</b></span>
+              <span key={f.key}><span className="text-meta text-fg-muted">{f.label}</span> <b className="font-semibold tabular-nums text-fg">{withUnit(fmt(row[f.key] as number), f.unit)}</b></span>
             ))}
             {tape.length > 0 && <span className="text-meta text-fg-muted">+{tape.length} tape</span>}
           </span>
@@ -33,7 +34,7 @@ export function HevyMeasurementRow({ row, onEdit }: { row: MeasurementRow; onEdi
           {tape.map(f => (
             <div key={f.key} className="rounded-row bg-surface-2 px-3 py-1.5">
               <p className="section-label">{f.label}</p>
-              <p className="text-body font-semibold tabular-nums text-fg">{fmt(row[f.key] as number)} {f.unit}</p>
+              <p className="text-body font-semibold tabular-nums text-fg">{withUnit(fmt(row[f.key] as number), f.unit)}</p>
             </div>
           ))}
         </div>

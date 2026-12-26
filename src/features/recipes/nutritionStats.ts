@@ -7,6 +7,7 @@
 // against the targets you have. Verified by scripts/verify-nutrition-stats.cjs.
 import { formatWeekdayDate } from '../../shared/utils/dateFormat'
 import type { PeriodDay, PeriodSummary } from './weeklyNutrition'
+import { num } from '../../shared/utils/number'
 
 export type StatTone = 'success' | 'warn' | 'danger' | 'info' | 'neutral'
 export type FindingKey = 'calories' | 'protein' | 'logging' | 'weekend' | 'fiber' | 'fat' | 'best' | 'hardest'
@@ -46,7 +47,7 @@ export const RELIABLE_SHARE = 5 / 7
 /** One protein shake, for the "how much is that" hint. */
 export const SHAKE_PROTEIN_G = 25
 
-const n0 = (v: number) => Math.round(v).toLocaleString('en-GB')
+const n0 = (v: number) => num(Math.round(v))
 const signed = (v: number) => `${v >= 0 ? '+' : '−'}${n0(Math.abs(v))}`
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 

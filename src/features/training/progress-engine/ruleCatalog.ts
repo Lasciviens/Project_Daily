@@ -168,7 +168,7 @@ export const RULE_CATALOG: Record<string, RuleCatalogEntry> = {
   // ── Reason codes for the progression steps (evaluate.ts) ──
   STEP_OVER_TEN_PERCENT: {
     title: 'Big step',
-    shortDefinition: 'The smallest weight step your equipment allows is over 10 % of the load, so reps come first: up to 2 past the top of the range, or jump now and expect reps to restart near the bottom (about 1 rep fewer per 2–3 % added).',
+    shortDefinition: 'The smallest weight step your equipment allows is over 10% of the load, so reps come first: up to 2 past the top of the range, or jump now and expect reps to restart near the bottom (about 1 rep fewer per 2–3% added).',
     evidenceClass: 'product_rule', docAnchor: '#load-step', sRules: ['S4', 'S5'], confidence: 'low',
   },
   BELOW_MINIMUM_TWICE_AFTER_JUMP: {
@@ -211,12 +211,12 @@ export const RULE_CATALOG: Record<string, RuleCatalogEntry> = {
   },
   READY_TO_INCREASE: {
     title: 'Add weight',
-    shortDefinition: 'Every prescribed set reached the top of your range in 2 sessions in a row at this load (for a top set + backoffs: the top set at the top, every backoff at or above the minimum). The step is about 2.5–5 % of the load for upper-body or small lifts and 5–10 % for big lower-body lifts, rounded to your equipment. The 2–10 % step range is ACSM 2009’s (moderate); the 2-sessions trigger is expert practice no trial has tested (low).',
+    shortDefinition: 'Every prescribed set reached the top of your range in 2 sessions in a row at this load (for a top set + backoffs: the top set at the top, every backoff at or above the minimum). The step is about 2.5–5% of the load for upper-body or small lifts and 5–10% for big lower-body lifts, rounded to your equipment. The 2–10% step range is ACSM 2009’s (moderate); the 2-sessions trigger is expert practice no trial has tested (low).',
     evidenceClass: 'product_rule', docAnchor: '#current-action', sRules: ['S3', 'S4', 'S10'], confidence: 'low',
   },
   ALMOST_READY: {
     title: 'Almost',
-    shortDefinition: 'Ready by the reps, but the smallest step your equipment allows is over 10 % of the load. Push reps first (up to 2 past the top of the range) or jump now and accept that reps restart near the bottom — both are progress.',
+    shortDefinition: 'Ready by the reps, but the smallest step your equipment allows is over 10% of the load. Push reps first (up to 2 past the top of the range) or jump now and accept that reps restart near the bottom — both are progress.',
     evidenceClass: 'product_rule', docAnchor: '#load-step', sRules: ['S5'], confidence: 'low',
   },
   NEW_WEIGHT: {

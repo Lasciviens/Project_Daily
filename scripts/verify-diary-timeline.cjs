@@ -73,7 +73,7 @@ eq(rows.map(r => `${r.when}|${r.kind}|${r.title}|${r.detail ?? ''}`), [
   '21:15|watched|Game of Thrones|S3E4',
   '22:05|reading|Dune|',
 ], 'the day in time order: meals at their usual hour, Oslo clock times, nothing from another day, one row per thing')
-eq([rows.find(r => r.title === 'Lower B'), rows.find(r => r.kind === 'reading')].map(sp), ['17:30–18:22 · 52 min', '22:05–22:50 · 25 min'],
+eq([rows.find(r => r.title === 'Lower B'), rows.find(r => r.kind === 'reading')].map(sp), ['17:30–18:22 · 52m', '22:05–22:50 · 25m'],
   'a workout is a block from its start for its minutes; a book from its first page turn to the end of its last sitting, as long as the minutes read (the minutes move from the detail to the block\'s line)')
 eq(rows.filter(r => r.title === 'Lower B').length, 1, 'a planned session that synced shows once, as Trained (not also Planned and Done)')
 eq(rows.filter(r => r.title === 'Call the dentist').map(r => r.when), ['13:00'], 'a done task with its slot that day shows once, at the slot')
@@ -159,14 +159,14 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
   const manual = diaryNight(manualPts, computeSleepSummary(manualPts), DAY)
   eq([manual.manual, manual.bed, manual.wake], [true, null, null], 'a night entered by hand replaces the Watch and has no times (the sleep contract)')
   const mr = buildDiary({ ...base, sleep: manual, workouts: [{ id: 'w', title: 'Upper A', start_time: '2026-10-28T05:00:00Z', minutes: 40 }] })
-  eq(mr.map(x => `${x.when}|${x.title}|${x.detail}|${x.part}`), ['|Slept (entered by hand)|6h 0m|morning', '06:00|Upper A|null|morning'], 'a manual night says so, with its hours and no block, first in the morning')
+  eq(mr.map(x => `${x.when}|${x.title}|${x.detail}|${x.part}`), ['|Slept (entered by hand)|6h|morning', '06:00|Upper A|null|morning'], 'a manual night says so, with its hours and no block, first in the morning')
 }
 
 // S2 health · S3 weight — the Health card's numbers; today's are "so far"; a weight only on a weigh-in day.
 {
   const health = { steps: 9840.4, activeKcal: 412.2, restingHr: 54.3, hrv: 48.4 }
   const past = buildDiary({ ...base, today: '2026-10-30', health })
-  eq(past.map(x => `${x.kind}|${x.title}|${x.detail}`), ['health|9,840\u00a0steps · 412\u00a0active\u00a0kcal · rest\u00a0HR\u00a054 · HRV\u00a048\u00a0ms|null'], 'the health row: steps, active kcal, resting heart rate and HRV')
+  eq(past.map(x => `${x.kind}|${x.title}|${x.detail}`), ['health|9\u00a0840\u00a0steps · 412\u00a0active\u00a0kcal · rest\u00a0HR\u00a054 · HRV\u00a048\u00a0ms|null'], 'the health row: steps, active kcal, resting heart rate and HRV')
   eq(buildDiary({ ...base, today: DAY, health })[0].detail, 'so far', "today's running numbers say so far")
   eq(buildDiary({ ...base, health: { steps: null, activeKcal: null, restingHr: null, hrv: 51 } })[0].title, 'HRV\u00a051\u00a0ms', 'a part with no value is left out; a count keeps its word on its line (no-break spaces)')
   eq(buildDiary({ ...base, health: { steps: null, activeKcal: null, restingHr: null, hrv: null } }), [], 'no numbers: no row')
@@ -186,7 +186,7 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
       aw('a3', 'Traditional Strength Training', { start_time: '2026-10-28T16:31:00Z' }),
       aw('a4', 'Evening Ride', { hevy_workout_id: null, source_app: 'com.apple.health.watch', start_time: '2026-10-27T15:00:00Z' }),
     ] })
-  eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}|${sp(x)}`), ['16:00|workout|Outdoor Walk|180 kcal|16:00–16:34 · 34 min', '17:30|training|Lower B|null|17:30–18:22 · 52 min'],
+  eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}|${sp(x)}`), ['16:00|workout|Outdoor Walk|180 kcal|16:00–16:34 · 34m', '17:30|training|Lower B|null|17:30–18:22 · 52m'],
     "a Watch-only walk shows; a Hevy session's Apple row (linked, or before 211 by its strength name) doesn't; another day's doesn't")
   eq(r[0].open, { kind: 'health-workout', id: 'a1' }, 'a Watch workout opens its Health popup')
 }
@@ -219,7 +219,7 @@ eq(buildDiary({ ...base, workouts: [{ id: 'n', title: 'Night', start_time: '2026
 {
   const act = (id, at, extra = {}) => ({ id, title: 'Morning Run', start_date: at, minutes: 31, ...extra })
   const r = buildDiary({ ...base, activities: [act('a1', '2026-10-28T06:10:00+01:00')] })
-  eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}|${sp(x)}`), ['06:10|workout|Morning Run|null|06:10–06:41 · 31 min'], 'a Strava activity is a block from its start, for its minutes')
+  eq(r.map(x => `${x.when}|${x.kind}|${x.title}|${x.detail}|${sp(x)}`), ['06:10|workout|Morning Run|null|06:10–06:41 · 31m'], 'a Strava activity is a block from its start, for its minutes')
   eq(diaryMark(r[0]).emoji, '🏃', '…marked 🏃 (cardio), as the Month marks it')
   eq(r[0].open, { kind: 'page', to: '/training?tab=log&view=strava' }, '…and it opens Training\'s Strava log')
   eq(buildDiary({ ...base, activities: [act('a3', '2026-10-28T17:00:00+01:00', { title: 'Evening Strength' })] }).map(x => diaryMark(x).emoji), ['🏋️'], 'a strength activity is marked 🏋️ (the same check as the Watch)')
@@ -345,21 +345,21 @@ eq(T.groupByPart([{ part: 'evening', k: 1 }, { part: 'morning', k: 2 }, { part: 
   const day = buildDiary({ ...base, today: '2026-10-30',
     workouts: [{ id: 'n', title: 'Night swim', start_time: '2026-10-27T23:30:00Z', minutes: 20 }, { id: 'e', title: 'Lower B', start_time: '2026-10-28T16:30:00Z', minutes: 52 }],
     meals: [meal('l', 'lunch', 'Soup', 400)], health: { steps: 9000, activeKcal: null, restingHr: null, hrv: null } })
-  eq(day.map(r => `${r.part}|${r.title}`), ['night|Night swim', 'day|Lunch · Soup', 'evening|Lower B', 'allday|9,000 steps'],
+  eq(day.map(r => `${r.part}|${r.title}`), ['night|Night swim', 'day|Lunch · Soup', 'evening|Lower B', 'allday|9\u00a0000 steps'],
     'each row carries its part: 00:30 is Night, an untimed lunch at its usual hour is Day, 17:30 Evening, health All day')
 }
 
 // V2 blocks: their height follows their length on the lead's scale, a floor and a cap.
 eq([5, 30, 52, 60, 120, 7.2 * 60, 8 * 60, 14 * 60].map(T.blockRem), [2.75, 2.75, 2.82, 3.25, 3.6, 5, 5, 5],
   'a block is compact (owner-critic, 14.12.2026): 3.25 rem for the first hour, 0.35 rem for each further one — a 5-minute thing still 2.75 rem, never above 5 rem (its range line says the length)')
-eq([T.minutesText(52), T.minutesText(60), T.minutesText(473), T.spanLine({ from: '15:26', to: '16:18', minutes: 52 })], ['52 min', '1h', '7h 53m', '15:26–16:18 · 52 min'],
-  'the block\'s line reads "15:26–16:18 · 52 min" (owner\'s example, 15:26 to 16:18); an hour and more as the app writes it')
+eq([T.minutesText(52), T.minutesText(60), T.minutesText(473), T.spanLine({ from: '15:26', to: '16:18', minutes: 52 })], ['52m', '1h', '7h 53m', '15:26–16:18 · 52m'],
+  'the block\'s line reads "15:26–16:18 · 52m"; an hour and more as the app writes it')
 eq(T.spanFrom('2026-10-28T14:26:00Z', 52), { from: '15:26', to: '16:18', minutes: 52 }, 'a workout at 15:26 Oslo for 52 minutes is 15:26–16:18')
 eq([T.spanFrom(null, 52), T.spanFrom('2026-10-28T14:26:00Z', null), T.spanFrom('2026-10-28T14:26:00Z', 0)], [null, null, null], 'no start or no length: a row, never a block')
 eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
 {
   const r = buildDiary({ ...base, planned: [{ id: 'b', title: 'Dentist', start_time: '14:00:00', duration_minutes: 45 }, { id: 'c', title: 'Call', start_time: '09:00:00' }] })
-  eq(r.map(x => `${x.title}|${sp(x)}`), ['Call|', 'Dentist|14:00–14:45 · 45 min'], 'a timed slot with a length is a block; one with a start only is a row')
+  eq(r.map(x => `${x.title}|${sp(x)}`), ['Call|', 'Dentist|14:00–14:45 · 45m'], 'a timed slot with a length is a block; one with a start only is a row')
   const today = buildDiary({ ...base, today: DAY, repeats: [{ id: 'wk', title: 'Acme', category: 'work', is_job: true, start_time: '08:00:00', days_of_week: [3] }],
     repeatDays: [{ id: 'wt', title: 'Acme', completed_at: null, schedule_block_id: 'wk', occurrence_date: DAY, status: 'open', details: { category: 'work', in: '08:12' } }] })
   eq(today.map(x => `${x.detail}|${sp(x)}`), ['in 08:12|'], 'a work day still running (no Out yet) is a row, never a block of a guessed length')
@@ -381,13 +381,13 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
 {
   const nights = []
   for (let i = 1; i <= 10; i++) nights.push({ date: require('../src/features/health/healthWindowStats').addDaysIso(DAY, -i), total: 7.5 })
-  eq(C.sleepVsUsual(nights, DAY, 6.83), '40 min less than usual', 'sleep: 40 min under the usual (median of the 28 nights before) says so')
+  eq(C.sleepVsUsual(nights, DAY, 6.83), '40m less than usual', 'sleep: 40 min under the usual (median of the 28 nights before) says so')
   eq(C.sleepVsUsual(nights, DAY, 8.75), '1h 15m more than usual', '…and more, as the app writes an hour')
   eq(C.sleepVsUsual(nights, DAY, 7.1), null, '…nothing under 30 minutes off')
   eq(C.sleepVsUsual(nights.slice(0, 6), DAY, 5), null, '…nothing with fewer than 7 nights known')
   eq(C.sleepVsUsual(null, DAY, 5), null, '…nothing while the read hasn\'t answered')
   const r = buildDiary({ ...base, sleep: { total: 6.83, bed: '00:20', wake: '07:10', manual: false }, history: { nights } })
-  eq(r[0].compare, '40 min less than usual', 'the sleep row carries it')
+  eq(r[0].compare, '40m less than usual', 'the sleep row carries it')
 
   // Steps: 28.10.2026 is a Wednesday; its week is 26.10–01.11, its month October.
   const st = (date, value) => ({ date, value })
@@ -406,7 +406,7 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
   const past = ['2026-10-14', '2026-10-15', '2026-10-20', '2026-10-21', '2026-10-22'].map(d => wd(d, '08:00', '16:00'))
   const usual = C.usualWorkDay(past, 'wk', DAY)
   eq(usual, { in: 480, out: 960, length: 480 }, 'the usual work day is the median In, Out and length of the job\'s logged days')
-  eq(C.workVsUsual(usual, { in: '08:40', out: '15:35' }), 'in 40 min later, out 25 min earlier than usual', 'In and Out against the usual, each from 20 minutes off')
+  eq(C.workVsUsual(usual, { in: '08:40', out: '15:35' }), 'in 40m later, out 25m earlier than usual', 'In and Out against the usual, each from 20 minutes off')
   eq(C.workVsUsual(usual, { in: '08:10', out: '16:05' }), null, '…close to the usual: nothing')
   eq(C.workVsUsual(usual, { in: '08:40' }), null, '…a day still running (no Out): nothing')
   eq(C.usualWorkDay([...past.slice(0, 4), wd('2026-10-23', null, null, { where: 'leave' })], 'wk', DAY), null, 'a day On leave is not a work day; fewer than 5: no usual')
@@ -414,18 +414,18 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
   const plan = { id: 'wk', title: 'Acme', category: 'work', is_job: true, start_time: '08:00:00', days_of_week: [3] }
   const done = { id: 'wt', title: 'Acme', completed_at: null, schedule_block_id: 'wk', occurrence_date: DAY, status: 'done', details: { category: 'work', where: 'office', in: '08:40', out: '15:35' } }
   eq(buildDiary({ ...base, today: '2026-10-30', repeats: [plan], repeatDays: [done], tasksDone: [done], history: { workDays: past } })[0].compare,
-    'in 40 min later, out 25 min earlier than usual', 'the work row carries it')
+    'in 40m later, out 25m earlier than usual', 'the work row carries it')
 
   // A workout: against its routine's sessions of the 8 weeks before (from 3).
   const hw = (id, date, minutes, routine_id = 'r1', title = 'Lower B') => ({ id, title, routine_id, start_time: `${date}T16:00:00Z`, minutes })
   const sessions = [hw('a', '2026-10-07', 50), hw('b', '2026-10-14', 52), hw('c', '2026-10-21', 54), hw('x', '2026-10-22', 20, 'r2', 'Upper A')]
-  eq(C.workoutVsUsual(sessions, { id: 'w', title: 'Lower B', routine_id: 'r1', minutes: 70 }, DAY), '18 min longer than usual', 'a workout 18 min over its routine\'s usual says so (another routine doesn\'t count)')
-  eq(C.workoutVsUsual(sessions, { id: 'w', title: 'Lower B', routine_id: 'r1', minutes: 60 }, DAY), null, '…8 minutes off: nothing (from 10 min and 20 %)')
+  eq(C.workoutVsUsual(sessions, { id: 'w', title: 'Lower B', routine_id: 'r1', minutes: 70 }, DAY), '18m longer than usual', 'a workout 18 min over its routine\'s usual says so (another routine doesn\'t count)')
+  eq(C.workoutVsUsual(sessions, { id: 'w', title: 'Lower B', routine_id: 'r1', minutes: 60 }, DAY), null, '…8 minutes off: nothing (from 10 min and 20%)')
   eq(C.workoutVsUsual(sessions.slice(0, 2), { id: 'w', title: 'Lower B', routine_id: 'r1', minutes: 90 }, DAY), null, '…fewer than 3 sessions: nothing')
   eq(C.workoutVsUsual([hw('a', '2026-10-07', 50, null), hw('b', '2026-10-14', 50, null), hw('c', '2026-10-21', 50, null)], { id: 'w', title: 'Lower B', routine_id: null, minutes: 30 }, DAY),
-    '20 min shorter than usual', 'a workout with no routine is compared by its title')
+    '20m shorter than usual', 'a workout with no routine is compared by its title')
   eq(buildDiary({ ...base, workouts: [{ id: 'w', title: 'Lower B', routine_id: 'r1', start_time: '2026-10-28T16:30:00Z', minutes: 70 }], history: { workouts: sessions } })[0].compare,
-    '18 min longer than usual', 'the training row carries it')
+    '18m longer than usual', 'the training row carries it')
   eq(buildDiary({ ...base, sleep: { total: 5, bed: '02:00', wake: '07:00', manual: false } })[0].compare, null, 'no history passed: no comparison anywhere')
 }
 
@@ -449,7 +449,7 @@ eq(T.spanOfClock('16:05', '08:12'), null, 'an Out before the In is no block')
     history: { steps, nights },
   }
   const hl = diaryHighlights(input)
-  eq(hl.map(h => h.text), ['Most steps this month · 15,210 steps', 'Longest sleep this month · 8h 40m', 'Long work day · 9h 40m', 'Started Dune'],
+  eq(hl.map(h => h.text), ['Most steps this month · 15\u00a0210 steps', 'Longest sleep this month · 8h 40m', 'Long work day · 9h 40m', 'Started Dune'],
     'ranked: a best of the month, the longest night of the month, a long work day, a first time — capped at 4; a missed workout is its own row right below, never a highlight (owner-critic, 14.12.2026)')
   eq(hl.length <= C.MAX_HIGHLIGHTS, true, 'never more than 4')
   const firsts = diaryHighlights({ ...input, health: null, sleep: null, tasksClosed: [], repeats: [] })

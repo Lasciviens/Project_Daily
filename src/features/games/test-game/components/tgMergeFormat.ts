@@ -6,6 +6,7 @@ import {
 import type { MergedFields } from '../tgMergeModel'
 import type { WithTexts } from '../../types'
 import { cardStatus, statusLabel } from './TgStatusMeta'
+import { num } from '../../../../shared/utils/number'
 
 // Display helpers for Duplicates and the Compare & merge popup (a .tsx file
 // may export only components).
@@ -54,7 +55,7 @@ function cells(g: MergeCopy) {
     Status: statusLabel(g.play_status),
     Rating: g.rating != null ? `${g.rating}/10` : DASH,
     'Play time': seconds != null && seconds > 0 ? formatPlaytime(seconds / 60) : DASH,
-    Launches: launches != null && launches > 0 ? launches.toLocaleString('en-GB') : DASH,
+    Launches: launches != null && launches > 0 ? num(launches) : DASH,
     'Last played': lastPlayedIso(g) ? formatDay(lastPlayedIso(g)) : DASH,
     Started: g.started_at ? formatDay(g.started_at) : DASH,
     Finished: g.finished_at ? formatDay(g.finished_at) : DASH,

@@ -2,6 +2,7 @@ import { cx } from '../../../shared/ui'
 import { RECIPE_FLAGS, RECIPE_SORTS, type RecipeFlag, type RecipeSort } from '../foodLibraryModel'
 import { ListSearch, SortPick } from '../../../shared/components/ListBar'
 import type { FoodCategory } from '../types'
+import { num } from '../../../shared/utils/number'
 
 const CATEGORIES: FoodCategory[] = ['breakfast', 'lunch', 'dinner', 'snack', 'supplement']
 const GOAL_FLAGS: RecipeFlag[] = ['fits', 'high-protein', 'light']
@@ -32,7 +33,7 @@ export function LibraryTabFilters({ query, onQuery, sort, onSort, flags, onToggl
 }) {
   const flag = (f: RecipeFlag) => {
     const def = RECIPE_FLAGS.find(x => x.value === f)!
-    const label = f === 'fits' && kcalLeft != null ? (kcalLeft > 0 ? `Fits today's ${kcalLeft} kcal` : 'Fits today (0 kcal left)')
+    const label = f === 'fits' && kcalLeft != null ? (kcalLeft > 0 ? `Fits today's ${num(kcalLeft)} kcal` : 'Fits today (0 kcal left)')
       : f === 'saved' ? `${def.label} (${savedCount})` : def.label
     return (
       <button key={f} type="button" aria-pressed={flags.includes(f)} onClick={() => onToggleFlag(f)} title={def.hint} className={cx(CHIP, 'tabular-nums')}>

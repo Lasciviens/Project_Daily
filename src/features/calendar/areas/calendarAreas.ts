@@ -130,15 +130,6 @@ export function areaProblem(a: CalendarArea): string | null {
   return null
 }
 
-/** "None", "At the start", "10 min before", "1 h 30 min before", "2 days before". */
-export function alertLabel(minutes: number | null): string {
-  if (minutes === null) return 'None'
-  if (minutes === 0) return 'At the start'
-  const days = Math.floor(minutes / 1440), hours = Math.floor((minutes % 1440) / 60), mins = minutes % 60
-  const parts = [days ? `${days} day${days === 1 ? '' : 's'}` : '', hours ? `${hours} h` : '', mins ? `${mins} min` : ''].filter(Boolean)
-  return `${parts.join(' ')} before`
-}
-
 /** An area the form turns on (2b-2): its items that want a calendar move into its Apple calendar. */
 export interface AreaSwitch { area: AreaKey }
 

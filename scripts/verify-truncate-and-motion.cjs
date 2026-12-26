@@ -65,7 +65,7 @@ check('tween halfway', M.tweenValue(0, 200, 0.5) === 100)
 check('tween downwards', M.tweenValue(100, 40, 0.5) === 70)
 
 console.log('format')
-check('rounds to whole numbers', M.formatTweenNumber(1133.6) === '1134')
+check('rounds to whole numbers', M.formatTweenNumber(1133.6) === '1\u00a0134')
 check('keeps fixed decimals while counting (width stays)', M.formatTweenNumber(12.3, 3) === '12.300')
 check('no float noise', M.roundTo(0.1 + 0.2, 1) === 0.3)
 check('negative decimals treated as 0', M.formatTweenNumber(7.6, -2) === '8')

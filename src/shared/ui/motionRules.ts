@@ -1,6 +1,7 @@
 // Pure pieces of the motion test set (THEME.md §7): number easing, what a
 // count-up shows mid-way, and when it runs at all.
-// Import-free so scripts/verify-truncate-and-motion.cjs can check them.
+// No React, so scripts/verify-truncate-and-motion.cjs can check them.
+import { num } from '../utils/number'
 
 /** Fast start, gentle landing — the curve every count-up and ring sweep uses. */
 export function easeOutCubic(t: number): number {
@@ -23,7 +24,7 @@ export function roundTo(value: number, decimals: number): number {
 
 /** The text a count-up shows: fixed decimals, so its width doesn't jump between frames. */
 export function formatTweenNumber(value: number, decimals = 0): string {
-  return roundTo(value, decimals).toFixed(Math.max(0, decimals))
+  return num(roundTo(value, decimals), Math.max(0, decimals))
 }
 
 /**

@@ -10,12 +10,10 @@ import { newestTrailer, nextEpisodeToAir, nextEpisodeWords } from '../titleFacts
 import { PersonFace } from './PersonFace'
 import { TrailerFrame } from './TrailerFrame'
 import { TitleWatchFacts } from './TitleWatchFacts'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
+import { num } from '../../../shared/utils/number'
 
-function formatRuntime(mins: number): string {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  return h > 0 ? `${h}h ${m}m` : `${m}m`
-}
+const formatRuntime = formatDurationMinutes
 
 const formatMoney = (amount: number) => `$${(amount / 1_000_000).toFixed(1)}M`
 const formatDay = (iso: string) =>
@@ -102,7 +100,7 @@ export function MediaDetailInfo({ detail, isMovie, afterMeta, onOpenPerson }: { 
           <span>{tv.number_of_seasons} season{tv.number_of_seasons !== 1 ? 's' : ''} · {tv.number_of_episodes} episodes</span>
         )}
         {detail.vote_average > 0 && (
-          <span title={`Average rating from ${detail.vote_count?.toLocaleString('nb-NO') ?? 'TMDB'} TMDB users, out of 10`}>
+          <span title={`Average rating from ${detail.vote_count ? num(detail.vote_count) : 'TMDB'} TMDB users, out of 10`}>
             TMDB users ★ {detail.vote_average.toFixed(1)}/10
           </span>
         )}

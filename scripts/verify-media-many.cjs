@@ -48,7 +48,7 @@ eq([S.completedShow({ started_at: null }, { kind: 'release' }, '2020-01-01', '20
 eq([M.names(['Dune']), M.names(['Dune', 'Heat']), M.names(['Dune', 'Heat', 'Arrival']), M.names(['Dune', 'Heat', 'Arrival', 'Up', 'It'])], ['Dune', 'Dune and Heat', 'Dune, Heat and Arrival', 'Dune, Heat, Arrival and 2 more'], 'three names, then how many')
 eq(M.resultLine({ done: '10 titles → Dropped', same: 2, waits: 1, failed: [{ title: 'Dune', why: 'TMDB didn\'t answer' }] }), '10 titles → Dropped · 2 already · 1 waits for Trakt\'s dates · not Dune: TMDB didn\'t answer', 'one line')
 eq(M.resultLine({ done: null, failed: [{ title: 'Dune', why: 'x' }, { title: 'Heat', why: 'y' }] }), 'not Dune and Heat: x', 'nothing was done')
-eq([M.nTitles(1), M.nTitles(1200)], ['1 title', '1,200 titles'], 'titles')
+eq([M.nTitles(1), M.nTitles(1200)], ['1 title', '1\u00a0200 titles'], 'titles')
 eq([M.resultLine({ done: '2 titles → Completed', noUndo: 'no Undo', failed: [] }), M.resultLine({ done: '5 titles → Completed', noUndo: 'no Undo for 2 of them', same: 1, failed: [] })], ['2 titles → Completed · no Undo', '5 titles → Completed · no Undo for 2 of them · 1 already'], 'no Undo: said')
 const W = require('../src/features/media/watches.ts'), at = m => `2026-12-24T10:${m}:00+00:00`
 eq([W.missingDates([at('01'), at('02'), null], []), W.missingDates([at('01'), at('02'), null], [null, '2026-12-24T10:01:30.000Z']), W.missingDates([at('01'), at('01')], [at('01')]), W.missingDates([at('01')], [at('01'), at('05')])], [[at('01'), at('02'), null], [at('02')], [at('01')], []], 'watches put back a second time: only the ones that are not there, each once, by the minute')

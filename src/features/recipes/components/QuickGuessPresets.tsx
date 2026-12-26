@@ -12,6 +12,7 @@ import { foodEmoji } from './foodLogUtils'
 import { QuickGuessSheet } from './QuickGuessEditor'
 import { BUILT_IN_ITEMS } from './quickGuessBuiltIn'
 import { FailedRead } from '../../../shared/components/FailedRead'
+import { num } from '../../../shared/utils/number'
 
 // Settings → Food loads this list on demand (FoodTab): its drag (@dnd-kit)
 // stays out of Settings' first download and out of the sheet's importers.
@@ -78,7 +79,7 @@ function QuickGuessRow({ item, disabled, onEdit }: { item: QuickGuessItem; disab
           <Truncate className="text-body font-medium text-fg">{item.name}</Truncate>
           {/* One line: kcal and protein (what the chip shows), then its option groups, or carbs and fat where the popup is wider. */}
           <p className="whitespace-nowrap text-meta tabular-nums text-fg-muted">
-            {item.calories} kcal · {item.protein_g} g protein
+            {num(item.calories)} kcal · {item.protein_g} g protein
             {item.options.length > 0
               ? <> · <span className="text-fg-2">{item.options.length === 1 ? '1 option group' : `${item.options.length} option groups`}</span></>
               : <span className="hidden sm:inline"> · {item.carbs_g} g carbs · {item.fat_g} g fat</span>}

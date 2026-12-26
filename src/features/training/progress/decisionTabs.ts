@@ -22,7 +22,7 @@ export type NextActionGroup = 'add_weight' | 'almost' | 'add_reps' | 'check'
 
 export const NEXT_ACTION_GROUPS: { id: NextActionGroup; label: string; tip: string }[] = [
   { id: 'add_weight', label: 'Add weight', tip: 'Add weight: every set at the top of the range 2 sessions in a row — the next step is ready.' },
-  { id: 'almost', label: 'Almost', tip: 'Almost: ready by the reps, but the next step is over 10 % of the load — reps first, or jump.' },
+  { id: 'almost', label: 'Almost', tip: 'Almost: ready by the reps, but the next step is over 10% of the load — reps first, or jump.' },
   { id: 'add_reps', label: 'Add reps', tip: 'Add reps: keep the load. Matching last time is on track; one more rep anywhere is progress.' },
   { id: 'check', label: 'Check', tip: 'Check: a step back after a jump, a set below the minimum, no change in 3+ weeks, or sets that differ from the plan.' },
 ]

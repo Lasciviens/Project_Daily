@@ -4,6 +4,7 @@ import { fmtDayMonth } from '../components/healthFormat'
 import type { CompositionResult, Phase, SeriesTrend } from './bodyGoal'
 import { COMPOSITION_LABEL, CONFIDENCE_COPY, compositionTone, signed, sourceLabel } from './goalCopy'
 import { GoalBlock, Cites } from './GoalBlock'
+import { withUnit } from '../../../shared/utils/number'
 
 function Change({ label, t, unit, dp = 1 }: { label: ReactNode; t: SeriesTrend | null; unit: string; dp?: number }) {
   return (
@@ -13,8 +14,8 @@ function Change({ label, t, unit, dp = 1 }: { label: ReactNode; t: SeriesTrend |
         <dd className="tabular-nums">
           <span className={t.significant ? 'text-lead font-semibold text-fg' : 'text-lead font-semibold text-fg-muted'}>{signed(t.change, dp, ` ${unit}`)}</span>
           <span className="block text-meta text-fg-muted">
-            <span className="whitespace-nowrap">{t.significant ? `${signed(t.perWeek, 2)} ${unit}/week` : 'within noise'}</span>
-            {' · '}<span className="whitespace-nowrap">now {t.current.toFixed(dp)} {unit}</span>
+            <span className="whitespace-nowrap">{t.significant ? `${withUnit(signed(t.perWeek, 2), unit)}/week` : 'within noise'}</span>
+            {' · '}<span className="whitespace-nowrap">now {withUnit(t.current.toFixed(dp), unit)}</span>
           </span>
         </dd>
       ) : <dd className="text-body text-fg-muted">—</dd>}
@@ -47,7 +48,7 @@ export function CompositionSection({ phase, comp, extended }: { phase: Phase; co
           </dl>
           <p className="text-meta text-fg-muted">
             {comp.readings} readings from {sourceLabel(comp.source)}, {comp.fat ? `${fmtDayMonth(comp.fat.firstDate)} → ${fmtDayMonth(comp.fat.lastDate)}` : ''}.
-            {comp.leanShare != null && ` ${Math.round(comp.leanShare * 100)} % of the change was lean mass.`}
+            {comp.leanShare != null && ` ${Math.round(comp.leanShare * 100)}% of the change was lean mass.`}
           </p>
         </>
       )}

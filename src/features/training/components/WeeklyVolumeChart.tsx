@@ -10,6 +10,7 @@ import { TOOLTIP_BOX } from '../../../shared/components/charts/chartKit'
 import { ChartCard, ChartEmpty, ChartNote } from './ChartCard'
 import { formatDayMonth } from '../../../shared/utils/dateFormat'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
+import { num } from '../../../shared/utils/number'
 
 // Weekly total tonnage (Σ weight×reps, warm-ups excluded, weight-based
 // exercise types only) with a 4-week rolling average — a strength-coach +
@@ -36,7 +37,7 @@ function VolumeTooltip({ active, payload }: any) {
       <p className="font-medium text-fg-muted">{weekStart ? fmtWeekRange(weekStart) : ''}</p>
       {payload.map((p: { dataKey: string; value: number; color: string }) => (
         <p key={p.dataKey} style={{ color: p.color }} className="font-semibold">
-          {p.dataKey === 'avg4wk' ? '4-week rolling average: ' : 'That week: '}{p.value.toLocaleString('en-GB')} kg
+          {p.dataKey === 'avg4wk' ? '4-week rolling average: ' : 'That week: '}{num(p.value)} kg
         </p>
       ))}
     </div>

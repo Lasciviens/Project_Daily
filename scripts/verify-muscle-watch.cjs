@@ -71,11 +71,11 @@ check('§1.4 no change under a week apart', MW.massChange([{ date: START, value:
 // ── §2 strength summary ────────────────────────────────────────────────────
 {
   const s = MW.summarizeStrength([{ name: 'a', changePct: -6 }, { name: 'b', changePct: -5.1 }, { name: 'c', changePct: 5 }])
-  check('§2.1 two lifts down >5 % → strength down', [s.judged, s.downBig, s.up, s.strengthDown], [3, 2, 1, true])
-  check('§2.2 exactly −5 % is not "more than 5 %"', MW.summarizeStrength([{ name: 'a', changePct: -5 }, { name: 'b', changePct: -5 }]).strengthDown, false)
+  check('§2.1 two lifts down >5% → strength down', [s.judged, s.downBig, s.up, s.strengthDown], [3, 2, 1, true])
+  check('§2.2 exactly −5% is not "more than 5%"', MW.summarizeStrength([{ name: 'a', changePct: -5 }, { name: 'b', changePct: -5 }]).strengthDown, false)
   check('§2.3 one lift down is not enough', MW.summarizeStrength([{ name: 'a', changePct: -9 }, { name: 'b', changePct: 0 }]).strengthDown, false)
-  check('§2.4 holding: 2+ lifts, none down 2.5 %', MW.summarizeStrength([{ name: 'a', changePct: -2 }, { name: 'b', changePct: 1 }]).holding, true)
-  check('S16: "up" only where Results shows an arrow (5 %); "holding" still breaks at −3 %', [MW.summarizeStrength([{ name: 'a', changePct: 4 }, { name: 'b', changePct: 0 }]).up, MW.summarizeStrength([{ name: 'a', changePct: -3 }, { name: 'b', changePct: 0 }]).holding], [0, false])
+  check('§2.4 holding: 2+ lifts, none down 2.5%', MW.summarizeStrength([{ name: 'a', changePct: -2 }, { name: 'b', changePct: 1 }]).holding, true)
+  check('S16: "up" only where Results shows an arrow (5%); "holding" still breaks at −3%', [MW.summarizeStrength([{ name: 'a', changePct: 4 }, { name: 'b', changePct: 0 }]).up, MW.summarizeStrength([{ name: 'a', changePct: -3 }, { name: 'b', changePct: 0 }]).holding], [0, false])
   check('§2.5 one lift can\'t be "holding"', MW.summarizeStrength([{ name: 'a', changePct: 3 }]).holding, false)
 }
 
@@ -93,20 +93,20 @@ check('§1.4 no change under a week apart', MW.massChange([{ date: START, value:
 {
   const w = MW.buildMuscleWatch(input())
   check('§4.1 strength down + lean drop + low protein → likely losing muscle', w.level, 'likely_loss')
-  ok('§4.2 headline starts plainly', w.headline.startsWith('You may be losing muscle: 3 of 5 main lifts down more than 5 %'), w.headline)
+  ok('§4.2 headline starts plainly', w.headline.startsWith('You may be losing muscle: 3 of 5 main lifts down more than 5%'), w.headline)
   ok('§4.3 headline names scale muscle since the phase start', w.headline.includes('scale muscle −0.8 kg since 20.08.2026'), w.headline)
   ok('§4.4 headline names lean mass (−1.1 kg on the scale: fat only −0.5)', w.headline.includes('lean mass −1.1 kg since 20.08.2026'), w.headline)
   ok('§4.5 headline names protein vs the 2.2 aim', w.headline.includes('protein 1.3 g/kg (aim 2.2)'), w.headline)
   check('§4.6 muscle −0.8 kg is inside the ~1 kg noise (neutral)', reason(w, 'muscle').tone, 'neutral')
   ok('§4.7 …and says so', reason(w, 'muscle').text.includes('55.6 → 54.8 kg') && reason(w, 'muscle').text.includes('inside the scale'), reason(w, 'muscle').text)
   check('§4.8 lean −1.1 kg over 4+ weeks is past the noise (warn)', reason(w, 'scale').tone, 'warn')
-  ok('§4.9 lean share of the weight lost ≈ 70 %', /about 7\d %/.test(reason(w, 'share').text), reason(w, 'share').text)
+  ok('§4.9 lean share of the weight lost ≈ 70%', /about 7\d%/.test(reason(w, 'share').text), reason(w, 'share').text)
   check('§4.10 protein under 1.6 → danger, evidence tier', [reason(w, 'protein').tone, reason(w, 'protein').evidenceTier], ['danger', 'evidence'])
   ok('§4.11 protein aim ≈ 170 g for 76.8 kg', reason(w, 'protein').text.includes('≈170 g') && !reason(w, 'protein').text.includes('185 g'), reason(w, 'protein').text)
   check('§4.12 strength reason is danger', reason(w, 'strength').tone, 'danger')
-  check('§4.13 pace 0.9 %/wk is inside the limit', reason(w, 'rate').tone, 'success')
+  check('§4.13 pace 0.9%/wk is inside the limit', reason(w, 'rate').tone, 'success')
   ok('§4.14 action: protein to about 170 g', w.actions[0].startsWith('Raise protein to about 170 g a day'), w.actions)
-  ok('§4.15 action: slow the cut to 0.5 %/wk (+350 kcal)', w.actions.some(a => a.includes('about 350 kcal a day more') && a.includes('0.5 %')), w.actions)
+  ok('§4.15 action: slow the cut to 0.5%/wk (+350 kcal)', w.actions.some(a => a.includes('about 350 kcal a day more') && a.includes('0.5%')), w.actions)
   ok('§4.16 action: keep heavy compound sets', w.actions.some(a => a.includes('heavy compound')), w.actions)
   check('§4.17 confidence: strength + 2 others → high', w.confidence, 'high')
   const g = reason(w, 'goal')
@@ -130,8 +130,8 @@ check('§1.4 no change under a week apart', MW.massChange([{ date: START, value:
   check('§5.6 strength down alone → watch', strengthOnly.level, 'watch')
   const strengthFast = MW.buildMuscleWatch(input({ readings: [], comp: noTrendComp(null), protein: { meanG: 180, loggedDays: 20, neededDays: 17 }, ratePctPerWeek: -1.2 }))
   check('§5.7 strength down + too fast → likely losing', strengthFast.level, 'likely_loss')
-  check('§5.8 rate over 1 %/wk alone → watch', MW.buildMuscleWatch(input({ readings: [], comp: noTrendComp(null), lifts: [], protein: { meanG: 180, loggedDays: 20, neededDays: 17 }, ratePctPerWeek: -1.2 })).level, 'watch')
-  check('§5.9 1.2 %/wk is fast (warn), not yet outside the studied range', reason(strengthFast, 'rate').tone, 'warn')
+  check('§5.8 rate over 1%/wk alone → watch', MW.buildMuscleWatch(input({ readings: [], comp: noTrendComp(null), lifts: [], protein: { meanG: 180, loggedDays: 20, neededDays: 17 }, ratePctPerWeek: -1.2 })).level, 'watch')
+  check('§5.9 1.2%/wk is fast (warn), not yet outside the studied range', reason(strengthFast, 'rate').tone, 'warn')
   check('§5.10 low protein alone → watch', MW.buildMuscleWatch(input({ readings: [], comp: noTrendComp(null), lifts: [] })).level, 'watch')
   const fine = MW.buildMuscleWatch(input({
     readings: sampleReadings({ m1: 55.7, w1: 77.2, f1: 19.0 }), protein: { meanG: 180, loggedDays: 20, neededDays: 17 },

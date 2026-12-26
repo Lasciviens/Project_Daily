@@ -1,6 +1,7 @@
 import { formatPlaytime } from '../../api/playtimeFormat'
 import { formatDay, platformInfo, playCount, resolveSystemKey, type TgGame } from '../testGameModel'
 import type { GameLibrary, GamePlatform } from '../../types'
+import { num } from '../../../../shared/utils/number'
 
 // Every non-empty field of a game row and its platform variants, grouped for
 // the detail screen's "Details" block. Pure — no React — so the whole record
@@ -33,7 +34,7 @@ const PERF_TEXT: Record<string, string> = { good: 'Runs well', warn: 'Some issue
 const clean = (s: string | null | undefined) => (s ?? '').trim()
 const list = (xs: string[] | null | undefined) => (xs ?? []).map(x => x.trim()).filter(Boolean)
 const count = (n: number | null | undefined, one: string, many: string) =>
-  n != null && n > 0 ? `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}` : ''
+  n != null && n > 0 ? `${num(n)} ${n === 1 ? one : many}` : ''
 const hours = (seconds: number | null | undefined) => (seconds != null && seconds > 0 ? formatPlaytime(seconds / 60) : '')
 /** "sd_card" → "Sd card": a label, not a code. */
 const words = (s: string | null | undefined) => { const t = clean(s).replace(/_/g, ' '); return t && t[0].toUpperCase() + t.slice(1) }

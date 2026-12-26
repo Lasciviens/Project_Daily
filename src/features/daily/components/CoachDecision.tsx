@@ -4,6 +4,7 @@ import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { Cites } from '../../health/goal/GoalBlock'
 import type { NutritionCoach } from '../hooks/useNutritionCoach'
 import { Suggestion } from './goalEditorParts'
+import { num } from '../../../shared/utils/number'
 
 /** THE coach's answer (cutDecision.ts) — the same headline, lines and
  *  suggestions in the goal editor and on Food · Today. "Apply" hands the new
@@ -32,7 +33,7 @@ export function CoachDecisionView({ coach, currentProtein, onApplyCalories, onAp
       </div>
       {d.suggestedCalories != null && d.calorieDelta != null && d.calorieDelta !== 0 && (
         <Suggestion onApply={() => onApplyCalories(d.suggestedCalories!)}>
-          Set calories to <strong className="tabular-nums text-accent-700">{d.suggestedCalories.toLocaleString('en-GB')} kcal</strong>
+          Set calories to <strong className="tabular-nums text-accent-700">{num(d.suggestedCalories)} kcal</strong>
           <span className="text-fg-muted"> ({d.calorieDelta > 0 ? '+' : '−'}{Math.abs(d.calorieDelta)} kcal/day)</span>
         </Suggestion>
       )}
@@ -51,7 +52,7 @@ export function CoachDecisionView({ coach, currentProtein, onApplyCalories, onAp
             {' · '}~{p.perMealG} g per meal spreads it best
           </span>
           <InfoBubble label="Where the protein and floor numbers come from">
-            Protein: no further muscle gain above ~1.6 g per kg of bodyweight on average, the estimate reaching ~2.2 (Morton 2018); lean lifters in a deficit likely need 2.3–3.1 g per kg of lean mass (Helms 2014); spread it over 3–4 meals of ~0.25–0.4 g/kg (Jäger 2017). Calorie floor: the highest of 1,500 kcal, a resting-burn estimate (500 + 22 × lean mass, Cunningham 1980) and 75 % of what the scale says you burn — a heuristic, not a hard limit.
+            Protein: no further muscle gain above ~1.6 g per kg of bodyweight on average, the estimate reaching ~2.2 (Morton 2018); lean lifters in a deficit likely need 2.3–3.1 g per kg of lean mass (Helms 2014); spread it over 3–4 meals of ~0.25–0.4 g/kg (Jäger 2017). Calorie floor: the highest of 1&nbsp;500 kcal, a resting-burn estimate (500 + 22 × lean mass, Cunningham 1980) and 75% of what the scale says you burn — a heuristic, not a hard limit.
             <Cites keys={['morton2018', 'helms2014protein', 'jager2017', 'cunningham1980']} />
           </InfoBubble>
         </p>

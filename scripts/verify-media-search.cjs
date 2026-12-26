@@ -39,7 +39,7 @@ eq(searchFilterCount({ genre: 'Drama', fromYear: 2000, minRating: 7, notInLibrar
 const T = require('../src/features/media/typePick.ts'), B = require('../src/features/media/bothLists.ts')
 eq([T.TYPE_PICKS.map(p => T.TYPE_NAME[p]), T.typesOf('all'), T.typesOf('tv'), T.typesOf('movie')], [['All', 'Shows', 'Movies'], ['movie', 'tv'], ['tv'], ['movie']], 'the three choices, in the owner\'s order; All is both')
 eq(['all', 'tv', 'movie', 'person', '', null, undefined, {}, '__proto__'].map(T.pickFrom), ['all', 'tv', 'movie', null, null, null, null, null, null], 'a pick from an address or this device: one of the three, or none')
-eq([T.foundCounts({ movie: 1312, tv: 40 }), T.foundCounts({ movie: 5, tv: '…' }), T.foundCounts({ movie: '!', tv: 4 })], [{ all: '1,352', tv: '40', movie: '1,312' }, { all: '…', tv: '…', movie: '5' }, { all: '!', tv: '4', movie: '!' }], 'All counts both, once both are known')
+eq([T.foundCounts({ movie: 1312, tv: 40 }), T.foundCounts({ movie: 5, tv: '…' }), T.foundCounts({ movie: '!', tv: 4 })], [{ all: '1\u00a0352', tv: '40', movie: '1\u00a0312' }, { all: '…', tv: '…', movie: '5' }, { all: '!', tv: '4', movie: '!' }], 'All counts both, once both are known')
 eq([T.kindMark('tv', true), T.kindMark('tv', false), T.kindMark('movie', true)], ['TV', null, null], 'a show says so among films, only there')
 const pg = (...ids) => ({ results: ids.map(id => ({ id })) }), at = rows => rows.map(r => `${r.type[0]}${r.id}`)
 const both = (films, shows, steps, merge) => at(B.joined([B.rowsOf('movie', films), B.rowsOf('tv', shows)], steps, merge))

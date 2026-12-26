@@ -9,8 +9,8 @@ import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { PlatformIcon } from '../components/platformArt'
 import { GameFilterSheet } from './GameFilterSheet'
+import { num as n } from '../../../../shared/utils/number'
 
-const n = (x: number) => x.toLocaleString('en-GB')
 /** A long name's word on a phone's button. */
 const SHORT: Partial<Record<TgSort, string>> = { 'recent-asc': 'Longest ago', 'rating-asc': 'Lowest', added: 'Added', length: 'Shortest', 'length-desc': 'Longest', 'igdb-rating': 'IGDB' }
 const SORTS: readonly SortChoice<TgSort>[] = (Object.keys(SORT_LABEL) as TgSort[]).map(value => ({ value, label: SORT_LABEL[value], short: SHORT[value] }))

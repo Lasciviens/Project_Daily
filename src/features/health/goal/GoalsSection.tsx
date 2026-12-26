@@ -7,6 +7,7 @@ import type { GoalReport } from './goalReport'
 import type { GoalSettings } from './goalSettings'
 import { GOAL_META, signed } from './goalCopy'
 import { GoalBlock } from './GoalBlock'
+import { withUnit } from '../../../shared/utils/number'
 
 const STATUS_TONE: Record<GoalProgress['status'], Tone> = {
   reached: 'success', moving_toward: 'success', moving_away: 'warn', flat: 'neutral', no_trend: 'neutral', no_data: 'neutral',
@@ -19,7 +20,7 @@ function flatLine(g: GoalProgress, unit: string): string {
   const dp = GOAL_META[g.kind].dp
   const change = `${signed(why.change, dp, ` ${unit}`)} since ${fmtDayMonth(why.startDate)}`
   if (why.withinNoise) {
-    const noise = g.kind === 'weight' ? `normal day-to-day swings (±${why.noise} ${unit})` : `the scale's ±${why.noise} ${unit} noise`
+    const noise = g.kind === 'weight' ? `normal day-to-day swings (±${withUnit(why.noise, unit)})` : `the scale's ±${withUnit(why.noise, unit)} noise`
     return `${change} — smaller than ${noise}, so no date yet.`
   }
   if (why.direction === 'away') {
@@ -30,7 +31,7 @@ function flatLine(g: GoalProgress, unit: string): string {
 }
 
 function statusLine(g: GoalProgress, unit: string): string {
-  const rate = g.perWeek != null ? `${signed(g.perWeek, 2)} ${unit}/week` : ''
+  const rate = g.perWeek != null ? `${withUnit(signed(g.perWeek, 2), unit)}/week` : ''
   switch (g.status) {
     case 'reached': return 'Reached — hold it here.'
     case 'moving_toward':
@@ -51,17 +52,17 @@ function GoalRow({ g }: { g: GoalProgress }) {
       <p className="text-meta text-fg-muted">{m.label} goal</p>
       <p className="text-lead tabular-nums text-fg">
         <strong>{g.current != null ? g.current.toFixed(m.dp) : '—'}</strong>
-        <span className="text-fg-muted"> → {g.goal.toFixed(m.dp)} {m.unit}</span>
+        <span className="text-fg-muted"> → {withUnit(g.goal.toFixed(m.dp), m.unit)}</span>
       </p>
       {g.progress != null && (
         <ProgressBar value={g.progress} tone={tone} label={`${m.label} goal progress`} />
       )}
       <p className="text-meta text-fg-2">
-        {g.remaining != null && g.status !== 'reached' && <span className="tabular-nums">{signed(g.remaining, m.dp, ` ${m.unit}`)} to go · </span>}
+        {g.remaining != null && g.status !== 'reached' && <span className="tabular-nums">{withUnit(signed(g.remaining, m.dp), m.unit)} to go · </span>}
         {statusLine(g, m.unit)}
       </p>
       {g.start != null && g.startDate && (
-        <p className="text-micro font-normal tabular-nums text-fg-muted">Started at {g.start.toFixed(m.dp)} {m.unit} ({fmtDayMonth(g.startDate)}) · {m.source}</p>
+        <p className="text-micro font-normal tabular-nums text-fg-muted">Started at {withUnit(g.start.toFixed(m.dp), m.unit)} ({fmtDayMonth(g.startDate)}) · {m.source}</p>
       )}
     </div>
   )

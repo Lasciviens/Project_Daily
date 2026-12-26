@@ -63,7 +63,7 @@ const walk = d => fs.readdirSync(path.join(ROOT, 'src', d), { withFileTypes: tru
   const [bare] = M.deriveGames([{ ...row, id: 'b', developer: null, publisher: '' }])
   ok(F.detailSections(bare, { developer: 'Store Studio' }).find(x => x.key === 'about').rows[0], { label: 'Developer', value: 'Store Studio' }, 'a Steam row without its studio shows the store page\'s')
   ok([H.igdbHint(g), H.igdbHint({ ...g, igdb_id: 7 }), H.igdbHint({ ...g, igdb_id: 7, igdb_total_rating: 80.4 })], ['Not matched', 'Matched', '80/100'], 'IGDB\'s closed line')
-  yes(/^About \d+ h · 80\/100$/.test(H.igdbHint({ ...g, igdb_id: 7, ttb_main_seconds: 43200, igdb_total_rating: 80 })), '…with the length it knows')
+  yes(/^About 12h · 80\/100$/.test(H.igdbHint({ ...g, igdb_id: 7, ttb_main_seconds: 43200, igdb_total_rating: 80 })), '…with the length it knows')
   ok([H.scrapeHint(g), H.scrapeHint({ ...g, ss_jeu_id: null }), H.scrapeHint({ ...g, ss_jeu_id: null, external_source: 'screenscraper' })], ['#1002 · 04.03.2026', 'Not matched', 'Matched, old version'], 'ScreenScraper\'s closed line')
 }
 

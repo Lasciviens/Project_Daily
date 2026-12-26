@@ -11,6 +11,7 @@ import { CARDIO_EMOJI, EPISODE_EMOJI, FILM_EMOJI, MONTH_KIND, episodeCode, strip
 
 import type { HappenedOpen } from '../diary/happenedOpen'
 import { partOfMinute, spanFrom, type DayPart, type RowSpan } from '../diary/happenedTimeline'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 
 export interface HappenedRow {
   key:    string
@@ -25,7 +26,7 @@ export interface HappenedRow {
   open:   HappenedOpen | null
   /** The part of the day it is listed under (the Diary's rule, happenedTimeline). */
   part:   DayPart
-  /** A workout or activity with its length: a block from its start ("07:05–07:57 · 52 min"), as in the Diary. */
+  /** A workout or activity with its length: a block from its start ("07:05–07:57 · 52m"), as in the Diary. */
   span:   RowSpan | null
 }
 
@@ -82,13 +83,13 @@ export function happenedRows(input: HappenedInput): HappenedRow[] {
     const t = clock(w.start_time)
     const span = spanFrom(w.start_time, w.minutes)
     rows.push({ row: { key: `workout:${w.id}`, when: t?.hhmm ?? '', emoji: MONTH_KIND.training.emoji, what: 'Trained', title: stripLeadEmoji(w.title),
-      detail: !span && w.minutes ? `${w.minutes} min` : null, span, open: { kind: 'workout', id: w.id } }, sort: t?.minutes ?? LAST })
+      detail: !span && w.minutes ? formatDurationMinutes(w.minutes) : null, span, open: { kind: 'workout', id: w.id } }, sort: t?.minutes ?? LAST })
   }
   for (const a of input.activities ?? []) {
     const t = clock(a.start_date)
     const span = spanFrom(a.start_date, a.minutes)
     rows.push({ row: { key: `activity:${a.id}`, when: t?.hhmm ?? '', emoji: CARDIO_EMOJI, what: 'Trained on Strava', title: stripLeadEmoji(a.title),
-      detail: !span && a.minutes ? `${a.minutes} min` : null, span, open: null }, sort: t?.minutes ?? LAST })
+      detail: !span && a.minutes ? formatDurationMinutes(a.minutes) : null, span, open: null }, sort: t?.minutes ?? LAST })
   }
   watchOrder(input.watches ?? []).forEach((w, i) => {
     const t = clock(w.at)

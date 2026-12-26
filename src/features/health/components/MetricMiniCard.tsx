@@ -11,6 +11,7 @@ import { MiniCardHistory } from './MiniCardHistory'
 import { fmtDayMonth } from './healthFormat'
 import type { MiniMetricConfig, MiniMetricWindow } from './miniMetrics'
 import { FoldArrow } from '../../../shared/ui'
+import { withUnit } from '../../../shared/utils/number'
 
 interface Props {
   config: MiniMetricConfig
@@ -106,7 +107,7 @@ function DeviationValue({ metric, upTo, unit, decimals, fallback }: {
     )
   }
   return <Signed value={d.deviation} unit={unit} decimals={decimals}
-    sub={`${d.value.toFixed(decimals)} ${unit} vs usual ${d.baseline.toFixed(decimals)} (${d.n} nights)`} />
+    sub={`${withUnit(d.value.toFixed(decimals), unit)} vs usual ${d.baseline.toFixed(decimals)} (${d.n} nights)`} />
 }
 
 function Signed({ value, unit, decimals, sub }: { value: number; unit: string; decimals: number; sub: string }) {

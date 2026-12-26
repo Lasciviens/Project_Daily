@@ -1,6 +1,7 @@
 // Small formatting helpers and constants shared by the Stats cards.
 import { periodWord } from '../../../../shared/utils/periodWord'
 import type { Book } from '../../types'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 export const WINDOWS = [
   { value: '7', label: periodWord(7) },
@@ -10,11 +11,8 @@ export const WINDOWS = [
 ] as const
 export type WindowValue = typeof WINDOWS[number]['value']
 
-/** A duration as a tile value: "1:50" h from an hour up, else minutes. */
-export function tileDuration(sec: number): { value: string | number; unit: string } {
-  const m = Math.round(sec / 60)
-  return m >= 60 ? { value: `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, unit: 'h' } : { value: m, unit: 'min' }
-}
+/** A duration as a tile's value: "1h 50m", "45m". */
+export const tileDuration = (sec: number): { value: string } => ({ value: formatDurationMinutes(sec / 60) })
 
 /** A book's display title; a news issue is labelled as news. */
 export const bookTitle = (b: Book | undefined) => b ? (b.kind === 'news' ? `News · ${b.title}` : b.title) : 'Unknown book'

@@ -15,6 +15,7 @@ import { TgCover } from '../components/TgCover'
 import { cardStatus } from '../components/TgStatusMeta'
 import { useArrowWalk } from './useGameWalk'
 import { useGridWindow } from '../../../../shared/list/useGridWindow'
+import { num } from '../../../../shared/utils/number'
 
 // Play time, last played and length (IGDB's time to beat) are the low-priority
 // columns: only where the card is wide enough; platforms, genres and launches
@@ -64,7 +65,7 @@ const Row = memo(function Row({ game, tabIndex, onOpen }: { game: TgGame; tabInd
       <span className={`min-w-0 text-meta text-fg-muted ${WIDE}`} title={genres.length > 2 ? genres.join(', ') : undefined}>
         <Truncate fullText={genres.join(', ') || undefined}>{genres.slice(0, 2).join(', ') || '—'}</Truncate>
       </span>
-      <span className={`text-right ${WIDE}`}>{launches != null && launches > 0 ? launches.toLocaleString('en-GB') : '—'}</span>
+      <span className={`text-right ${WIDE}`}>{launches != null && launches > 0 ? num(launches) : '—'}</span>
     </button>
   )
 })

@@ -51,9 +51,6 @@ eq([A.rewritesEvents(d, { ...d, notes: 'link' }), A.rewritesEvents(d, { ...d, al
   A.rewritesEvents(d, { ...d, areas: { ...d.areas, work: { ...d.areas.work, name: 'Jobb' } } }), A.rewritesEvents(d, A.readCalendarPrefs(null))],
   [true, true, true, false, false], 'the save says events update only when it rewrites them (notes, all-day alert, an area\'s emoji/alert/use — not a name)')
 eq([A.areaSlug('football'), A.appleColor('#ff9500')], ['lasci-football/', '#FF9500FF'], "each area's fixed place in iCloud, and Apple's colour form")
-eq([A.alertLabel(null), A.alertLabel(0), A.alertLabel(10), A.alertLabel(60), A.alertLabel(120), A.alertLabel(1440)],
-  ['None', 'At the start', '10 min before', '1 h before', '2 h before', '1 day before'], 'alert labels')
-eq([A.alertLabel(45), A.alertLabel(90), A.alertLabel(2880), A.alertLabel(1500)], ['45 min before', '1 h 30 min before', '2 days before', '1 day 1 h before'], 'a custom alert reads in days, hours and minutes')
 eq(A.readCalendarPrefs({ areas: { training: { alertMinutes: 45 }, work: { alertMinutes: 40321 }, media: { alertMinutes: 2.5 }, personal: { alertMinutes: -5 } } }).areas.training.alertMinutes, 45,
   'any whole number of minutes is a real alert choice (owner, 30.10.2026: "Should have a custom input as well")')
 eq(['work', 'media', 'personal'].map(k => A.readCalendarPrefs({ areas: { work: { alertMinutes: 40321 }, media: { alertMinutes: 2.5 }, personal: { alertMinutes: -5 } } }).areas[k].alertMinutes), [null, null, null],

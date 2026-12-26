@@ -6,6 +6,7 @@
 import { kcalForPace, PHASE_TARGET, type CompositionResult, type CompositionVerdict, type Phase, type RateVerdict, type Tone } from './bodyGoal'
 import type { EnergyReport } from './energyBalance'
 import type { GoalDecision } from './cutDecision'
+import { num } from '../../../shared/utils/number'
 
 export type StepKey = 'calories' | 'protein' | 'training' | 'data' | 'early' | 'keep'
 export interface PathStep { key: StepKey; text: string }
@@ -20,16 +21,16 @@ export interface PathInputs {
   weightKg: number | null
 }
 
-const n0 = (v: number) => Math.round(v).toLocaleString('en-GB')
+const n0 = (v: number) => num(Math.round(v))
 const trim = (v: number) => String(Number(Math.abs(v).toFixed(2)))
-const pctAbs = (v: number) => `${trim(v)} %`
+const pctAbs = (v: number) => `${trim(v)}%`
 const fmtKg = (v: number) => `${trim(v)} kg`
 const LEAN_LOSS: CompositionVerdict[] = ['losing_lean', 'fat_loss_some_lean', 'fat_gain_lean_loss']
 
 export const PHASE_RANGE_LABEL: Record<Phase, string> = {
-  cut: '0.5–1 % of bodyweight a week',
-  maintain: '±0.25 % a week',
-  gain: '0.25–0.5 % of bodyweight a week',
+  cut: '0.5–1% of bodyweight a week',
+  maintain: '±0.25% a week',
+  gain: '0.25–0.5% of bodyweight a week',
 }
 
 export const COMPOSITION_SENTENCE: Record<CompositionVerdict, string> = {
@@ -95,7 +96,7 @@ export function paceSentence(phase: Phase, rate: RateVerdict): string {
   const where = rate.status === 'on_track' || rate.status === 'stable' ? 'inside'
     : rate.status === 'too_slow' ? 'slower than' : rate.status === 'wrong_way' ? 'the opposite way to' : rate.status === 'drifting_down' ? 'below'
     : rate.status === 'drifting_up' ? 'above' : 'faster than'
-  const lean = phase === 'cut' && (rate.status === 'on_track' || rate.status === 'too_fast') ? ' The leaner you are, the closer to 0.5 % you should stay.' : ''
+  const lean = phase === 'cut' && (rate.status === 'on_track' || rate.status === 'too_fast') ? ' The leaner you are, the closer to 0.5% you should stay.' : ''
   return `${move} (${pctAbs(rate.pctPerWeek)} of bodyweight) — ${where} the ${PHASE_RANGE_LABEL[phase]} range.${lean}`
 }
 
@@ -132,7 +133,7 @@ export function buildPath({ phase, rate, comp, energy, weightKg }: PathInputs): 
   const cal = rate ? calorieStep(phase, rate) : null
   if (cal) steps.push(cal)
   else if (phase === 'gain' && comp.verdict === 'mostly_fat_gain') {
-    steps.push({ key: 'calories', text: 'Trim the surplus by about 100–200 kcal a day and aim for the low end of the range (0.25 % a week).' })
+    steps.push({ key: 'calories', text: 'Trim the surplus by about 100–200 kcal a day and aim for the low end of the range (0.25% a week).' })
   }
 
   const leanLoss = LEAN_LOSS.includes(comp.verdict)

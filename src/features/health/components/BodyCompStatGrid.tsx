@@ -1,6 +1,7 @@
 import { StatTile } from '../../../shared/ui'
 import type { BodyCompositionReport } from '../api/bodyCompositionApi'
 import { BODY_COMP_FIELDS, deltaFor, type BodyCompFieldKey, type BodyCompFieldMeta } from '../bodyCompositionAggregate'
+import { withUnit } from '../../../shared/utils/number'
 
 // One tile per report field — "all the data" from the latest scan at a glance.
 function StatCard({
@@ -18,7 +19,7 @@ function StatCard({
       inset label={meta.label} value={value.toFixed(meta.decimals)} unit={meta.unit}
       change={moved && (
         <span className="text-meta font-semibold tabular-nums text-fg-2">
-          {arrow} {delta.delta > 0 ? '+' : ''}{delta.delta.toFixed(meta.decimals)} {meta.unit}
+          {arrow} {delta.delta > 0 ? '+' : ''}{withUnit(delta.delta.toFixed(meta.decimals), meta.unit)}
           {delta.deltaPercent != null && ` (${delta.deltaPercent > 0 ? '+' : ''}${delta.deltaPercent.toFixed(1)}%)`}
         </span>
       )}

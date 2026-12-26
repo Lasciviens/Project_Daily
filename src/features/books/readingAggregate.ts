@@ -8,6 +8,7 @@
 // - Minutes are the metric (pages depend on font size). No composite score.
 
 import type { Book, ReadingEvent } from './types'
+import { formatDurationSeconds } from '../../shared/utils/formatDuration'
 
 export const SESSION_GAP_SECONDS = 1800
 export const MIN_SESSION_SECONDS = 10
@@ -162,16 +163,8 @@ export function hourGrid(events: readonly ReadingEvent[]): number[][] {
   return grid
 }
 
-/** "1 h 5 min", "12 min", "40 s" — a duration in words. */
-export function formatDuration(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds))
-  if (s < 60) return `${s} s`
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m} min`
-  const h = Math.floor(m / 60)
-  const rest = m % 60
-  return rest ? `${h} h ${rest} min` : `${h} h`
-}
+/** How long was read: "1h 5m", "12m", "40s". */
+export const formatDuration = formatDurationSeconds
 
 /** Library order: currently reading by last read, the queue by order, then the rest by title. */
 export function sortForLibrary(books: readonly Book[], sort: LibrarySort): Book[] {

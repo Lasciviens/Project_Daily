@@ -11,6 +11,8 @@
 // RPE (the effort rating logged per set in Hevy) is written ONLY here too:
 // `rpeSuffix` owns the " @ RPE 8" suffix every screen and the AI coach use.
 
+import { formatSeconds } from '../../shared/utils/formatDuration'
+
 export interface SetValueFields {
   weight_kg?:        number | null
   reps?:             number | null
@@ -24,15 +26,7 @@ export interface SetValueFields {
 const has = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** "45s", "1m 30s", "1h 5m". */
-export function formatDurationShort(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds))
-  if (s < 60) return `${s}s`
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const rest = s % 60
-  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
-  return rest > 0 ? `${m}m ${rest}s` : `${m}m`
-}
+export const formatDurationShort = formatSeconds
 
 /** "400 m", "2.5 km". */
 export function formatDistance(meters: number): string {

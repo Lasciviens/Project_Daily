@@ -22,6 +22,7 @@ import { doseLabel, formatAmount, isPaused, resumePause, type RemindMode, type S
 import { WhatField } from './WhatField'
 import { plural, portionWord } from '../../recipes/foodAmount'
 import { TimeChip } from './TimeChip'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 const REMIND_OPTIONS: { value: RemindMode; label: string }[] = [
   { value: 'until_taken', label: 'Until taken' },
@@ -33,7 +34,7 @@ const ENDS_OPTIONS: { value: EndsMode; label: string }[] = [
   { value: 'date', label: 'On a date' },
   { value: 'days', label: 'After N days' },
 ]
-const everyLabel = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`)
+const everyLabel = formatDurationMinutes
 const unitLabel = (u: string) => (u === 'serving' ? 'portion' : u)
 
 /**

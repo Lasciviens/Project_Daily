@@ -237,7 +237,7 @@ export function readMoved(raw: unknown): MovedRow[] {
 export const readList = <T>(rows: unknown, read: (r: unknown) => T | null): T[] => (Array.isArray(rows) ? rows.map(read).filter((x): x is T => x !== null) : [])
 
 /** A share as a whole percent ("83 %"). */
-export const percent = (n: number): string => `${Math.round(Math.max(0, Math.min(1, n)) * 100)} %`
+export const percent = (n: number): string => `${Math.round(Math.max(0, Math.min(1, n)) * 100)}%`
 
 // The owner's save (what the browser reports) lives in learnSave.ts: a form that reports a save loads only that.
 export type { SaveReport } from './learnSave'

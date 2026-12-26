@@ -69,11 +69,11 @@ check('§3.7 body score change under 1 point → steady', W.changeVerdict(meta('
 
 // ─── §4 colours by phase ─────────────────────────────────────────────────────
 check('§4.1 cut: weight up is bad', W.changeVerdict(meta('weight'), 0.4, 80, 'cut'), 'bad')
-check('§4.2 cut: a slow real loss (−0.35 kg, 0.4 %/wk) is still good', W.changeVerdict(meta('weight'), -0.35, 80, 'cut'), 'good')
-check('§4.3 cut: −0.9 kg (1.1 %/wk, faster than 1 %) is bad', W.changeVerdict(meta('weight'), -0.9, 80, 'cut'), 'bad')
-check('§4.4 cut: −1.3 kg (1.6 %/wk) is bad', W.changeVerdict(meta('weight'), -1.3, 80, 'cut'), 'bad')
-check('§4.5 gain: +0.35 kg (0.4 %/wk) is good', W.changeVerdict(meta('weight'), 0.35, 80, 'gain'), 'good')
-check('§4.6 gain: +0.7 kg (0.9 %/wk, past 0.5 %) is bad', W.changeVerdict(meta('weight'), 0.7, 80, 'gain'), 'bad')
+check('§4.2 cut: a slow real loss (−0.35 kg, 0.4%/wk) is still good', W.changeVerdict(meta('weight'), -0.35, 80, 'cut'), 'good')
+check('§4.3 cut: −0.9 kg (1.1%/wk, faster than 1%) is bad', W.changeVerdict(meta('weight'), -0.9, 80, 'cut'), 'bad')
+check('§4.4 cut: −1.3 kg (1.6%/wk) is bad', W.changeVerdict(meta('weight'), -1.3, 80, 'cut'), 'bad')
+check('§4.5 gain: +0.35 kg (0.4%/wk) is good', W.changeVerdict(meta('weight'), 0.35, 80, 'gain'), 'good')
+check('§4.6 gain: +0.7 kg (0.9%/wk, past 0.5%) is bad', W.changeVerdict(meta('weight'), 0.7, 80, 'gain'), 'bad')
 check('§4.7 gain: weight down is bad', W.changeVerdict(meta('weight'), -0.4, 80, 'gain'), 'bad')
 check('§4.8 maintain: a real drift either way is bad', [W.changeVerdict(meta('weight'), -0.4, 80, 'maintain'), W.changeVerdict(meta('weight'), 0.4, 80, 'maintain')], ['bad', 'bad'])
 check('§4.9 phase still loading → weight unjudged', W.changeVerdict(meta('weight'), -0.5, 80, null), 'plain')
@@ -112,43 +112,43 @@ const say = (cells, phase = 'cut') => W.weekComment(wk(cells), phase)
 check('§7.1 no reading that week', say({}), { text: 'No scale reading this week.', tone: 'neutral' })
 check('§7.2 readings but no week before', say({ weight: cell(76.5) }).text, 'No reading the week before to compare with.')
 check('§7.3 fat down and muscle up, both real → recomposition',
-  say({ fat: cell(23, -0.8, 'good'), muscle: cell(40, 0.7, 'good') }), { text: 'Fat −0.8 % and muscle +0.7 % — good recomposition', tone: 'success' })
+  say({ fat: cell(23, -0.8, 'good'), muscle: cell(40, 0.7, 'good') }), { text: 'Fat −0.8% and muscle +0.7% — good recomposition', tone: 'success' })
 check('§7.4 the right way, but within the scale\'s noise (never coloured)',
-  say({ fat: cell(23, -0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }), { text: 'Fat −0.3 % and muscle +0.2 % — right way, within the noise', tone: 'neutral' })
+  say({ fat: cell(23, -0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }), { text: 'Fat −0.3% and muscle +0.2% — right way, within the noise', tone: 'neutral' })
 check('§7.4b both inside the noise, the other way', say({ fat: cell(23, 0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }).text,
-  'Fat +0.3 % and muscle +0.2 % — within the scale’s noise')
+  'Fat +0.3% and muscle +0.2% — within the scale’s noise')
 check('§7.5 fat up and muscle down → the wrong way, warn',
-  say({ fat: cell(23, 0.8, 'bad'), muscle: cell(40, -0.7, 'bad') }), { text: 'Fat +0.8 % and muscle −0.7 % — the wrong way for both', tone: 'warn' })
+  say({ fat: cell(23, 0.8, 'bad'), muscle: cell(40, -0.7, 'bad') }), { text: 'Fat +0.8% and muscle −0.7% — the wrong way for both', tone: 'warn' })
 check('§7.6 fat down, muscle inside the noise → held',
-  say({ fat: cell(23, -0.8, 'good'), muscle: cell(40, -0.2, 'steady') }).text, 'Fat −0.8 % and muscle −0.2 % — fat down, muscle held')
+  say({ fat: cell(23, -0.8, 'good'), muscle: cell(40, -0.2, 'steady') }).text, 'Fat −0.8% and muscle −0.2% — fat down, muscle held')
 check('§7.7 cut: a real weight loss at pace', say({ weight: cell(82, -0.4, 'good') }), { text: 'Weight −0.4 kg — on track for your cut', tone: 'success' })
 check('§7.8 cut: weight up', say({ weight: cell(82, 0.4, 'bad') }).text, 'Weight +0.4 kg — wrong way for your cut')
 check('§7.9 cut: too fast', say({ weight: cell(82, -0.9, 'bad') }).text, 'Weight −0.9 kg — too fast for your cut')
 check('§7.10 maintain: a real drift', say({ weight: cell(82, 0.4, 'bad') }, 'maintain').text, 'Weight +0.4 kg — drifting off maintenance')
 check('§7.11 weight on pace and fat down', say({ weight: cell(82, -0.5, 'good'), fat: cell(23, -0.7, 'good') }).text,
-  'Weight −0.5 kg, fat −0.7 % — on track, fat down too')
+  'Weight −0.5 kg, fat −0.7% — on track, fat down too')
 check('§7.12 weight on pace but fat up → warn', say({ weight: cell(82, -0.5, 'good'), fat: cell(23, 0.7, 'bad') }),
-  { text: 'Weight −0.5 kg, fat +0.7 % — on track, but fat up', tone: 'warn' })
+  { text: 'Weight −0.5 kg, fat +0.7% — on track, but fat up', tone: 'warn' })
 check('§7.13 steady weight, fat down', say({ weight: cell(82, -0.1, 'steady'), fat: cell(23, -0.8, 'good') }).text,
-  'Weight −0.1 kg, fat −0.8 % — fat down at a steady weight')
+  'Weight −0.1 kg, fat −0.8% — fat down at a steady weight')
 check('§7.14 everything inside the noise', say({ weight: cell(82, -0.1, 'steady'), fat: cell(23, -0.2, 'steady') }),
-  { text: 'Weight −0.1 kg, fat −0.2 % — within the scale’s noise', tone: 'neutral' })
+  { text: 'Weight −0.1 kg, fat −0.2% — within the scale’s noise', tone: 'neutral' })
 check('§7.15 phase still loading → numbers only, no judgement', say({ weight: cell(82, -0.6, 'plain') }, null), { text: 'Weight −0.6 kg.', tone: 'neutral' })
 check('§7.16 the body score alone is reported, not judged', say({ score: cell(74, 2, 'plain') }).text, 'Body score +2 — the scale’s own number.')
 check('§7.17 from the rows built in §2: −0.4 kg on a cut, fat −0.5 inside the noise',
-  W.weekComment(rows[0], 'cut').text, 'Weight −0.4 kg, fat −0.5 % — on track for your cut')
+  W.weekComment(rows[0], 'cut').text, 'Weight −0.4 kg, fat −0.5% — on track for your cut')
 check('§7.18 fat and muscle held, weight too fast → the weight speaks (the line agrees with its amber)',
   say({ weight: cell(82, -1.4, 'bad'), fat: cell(23, -0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }),
-  { text: 'Weight −1.4 kg, fat −0.3 % — too fast for your cut', tone: 'warn' })
+  { text: 'Weight −1.4 kg, fat −0.3% — too fast for your cut', tone: 'warn' })
 check('§7.19 fat and muscle held, weight on pace → green, like the weight column',
   say({ weight: cell(82, -0.5, 'good'), fat: cell(23, -0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }),
-  { text: 'Weight −0.5 kg, fat −0.3 % — on track for your cut', tone: 'success' })
+  { text: 'Weight −0.5 kg, fat −0.3% — on track for your cut', tone: 'success' })
 check('§7.20 fat and muscle held, weight steady → still "within the noise"',
   say({ weight: cell(82, -0.1, 'steady'), fat: cell(23, -0.3, 'steady'), muscle: cell(40, 0.2, 'steady') }).text,
-  'Fat −0.3 % and muscle +0.2 % — right way, within the noise')
+  'Fat −0.3% and muscle +0.2% — right way, within the noise')
 check('§7.21 fat judged alongside a weight verdict drops the phase name (it is in the subtitle)',
   [say({ weight: cell(82, 0.6, 'bad'), fat: cell(23, -0.7, 'good') }).text, say({ weight: cell(82, -0.4, 'bad'), fat: cell(23, 0.7, 'bad') }, 'maintain').text],
-  ['Weight +0.6 kg, fat −0.7 % — wrong way, but fat down', 'Weight −0.4 kg, fat +0.7 % — drifting, fat up too'])
+  ['Weight +0.6 kg, fat −0.7% — wrong way, but fat down', 'Weight −0.4 kg, fat +0.7% — drifting, fat up too'])
 {
   // One phone line (402 px, text-micro) holds about 62 characters (measured
   // in the app's font, 14.10.2026); every wording with one-digit changes stays at 58 or under.

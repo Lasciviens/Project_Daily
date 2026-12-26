@@ -9,7 +9,7 @@ import type { BenchmarkContext, Classification } from './types'
 // ─── Steps ──────────────────────────────────────────────────────────────────
 
 const STEPS_EVIDENCE =
-  'Compared with about 3,500 steps a day, about 5,800 was linked to 40% lower mortality, 7,800 to 45% lower and 10,900 to 53% lower (Paluch 2022). Each extra 1,000 steps a day was linked to about 15% lower all-cause mortality (Banach 2023).'
+  'Compared with about 3\u00a0500 steps a day, about 5\u00a0800 was linked to 40% lower mortality, 7\u00a0800 to 45% lower and 10\u00a0900 to 53% lower (Paluch 2022). Each extra 1\u00a0000 steps a day was linked to about 15% lower all-cause mortality (Banach 2023).'
 
 export function classifySteps(v: number, ctx: BenchmarkContext): Classification {
   const age = adultAge(ctx.age)
@@ -17,24 +17,24 @@ export function classifySteps(v: number, ctx: BenchmarkContext): Classification 
   const plateauStart = older ? 6000 : 8000
   const plateauEnd = older ? 8000 : 10000
   const reference = age == null
-    ? 'Benefit levels off at about 8,000–10,000 steps a day under 60 and 6,000–8,000 from 60 (Paluch 2022). Add your birth year for your band.'
+    ? 'Benefit levels off at about 8\u00a0000–10\u00a0000 steps a day under 60 and 6\u00a0000–8\u00a0000 from 60 (Paluch 2022). Add your birth year for your band.'
     : older
-      ? 'From 60: the benefit keeps rising up to about 6,000–8,000 steps a day, then levels off (Paluch 2022).'
-      : 'Under 60: the benefit keeps rising up to about 8,000–10,000 steps a day, then levels off (Paluch 2022).'
+      ? 'From 60: the benefit keeps rising up to about 6\u00a0000–8\u00a0000 steps a day, then levels off (Paluch 2022).'
+      : 'Under 60: the benefit keeps rising up to about 8\u00a0000–10\u00a0000 steps a day, then levels off (Paluch 2022).'
   const sources = [SRC.paluch2022, SRC.banach2023, SRC.ding2025]
   const plateau = `${fmt(plateauStart)}–${fmt(plateauEnd)}`
 
   if (v < 4000) {
     return build('step_count', { band: 'very_low', label: 'Very low', tone: 'danger' }, {
       referenceText: reference, sources,
-      nextStep: nextStep('step_count', '4,000 steps a day', 4000, v),
-      meaning: `Under 4,000 steps a day was the highest-risk group in the cohort studies; this is where extra walking pays most. ${STEPS_EVIDENCE}`,
+      nextStep: nextStep('step_count', '4\u00a0000 steps a day', 4000, v),
+      meaning: `Under 4\u00a0000 steps a day was the highest-risk group in the cohort studies; this is where extra walking pays most. ${STEPS_EVIDENCE}`,
     })
   }
   if (v < 6000) {
     return build('step_count', { band: 'low', label: 'Low', tone: 'warn' }, {
       referenceText: reference, sources,
-      nextStep: nextStep('step_count', older ? `${fmt(plateauStart)} — start of the plateau for your age` : '6,000 steps a day', 6000, v),
+      nextStep: nextStep('step_count', older ? `${fmt(plateauStart)} — start of the plateau for your age` : '6\u00a0000 steps a day', 6000, v),
       meaning: STEPS_EVIDENCE,
     })
   }
@@ -226,23 +226,23 @@ export function classifySleepDuration(hours: number, ctx: BenchmarkContext): Cla
   const older = age != null && age >= 65
   const upper = older ? 8 : 9
   const reference =
-    `${older ? 'Adults 65+: 7–8 h' : 'Adults 18–64: 7–9 h'} a night (AASM/SRS, National Sleep Foundation). ` +
-    'Watch-measured sleep runs below self-reported sleep: healthy adults measured in a sleep lab average 6.2–6.8 h asleep.'
+    `${older ? 'Adults 65+: 7–8h' : 'Adults 18–64: 7–9h'} a night (AASM/SRS, National Sleep Foundation). ` +
+    'Watch-measured sleep runs below self-reported sleep: healthy adults measured in a sleep lab average 6.2–6.8h asleep.'
   const evidence =
     'Habitual short sleep was linked to 12% higher mortality and long sleep to 30% higher (Cappuccio 2010, self-reported; long sleep is partly a sign of illness). Regular timing matters too: the most regular sleepers had 20–30% lower mortality after full adjustment (Windred 2024).'
   const sources = [SRC.watson2015, SRC.hirshkowitz2015, SRC.cappuccio2010, SRC.windred2024, SRC.boulos2019]
   if (hours < 6) {
-    return build('sleep_duration', { band: 'short', label: 'Short (under 6 h)', tone: 'warn' }, {
+    return build('sleep_duration', { band: 'short', label: 'Short (under 6h)', tone: 'warn' }, {
       referenceText: reference, sources: [...sources, SRC.craven2022],
-      nextStep: nextStep('sleep_duration', '7 h a night', 7, hours),
-      meaning: `After nights of 6 h or less, exercise performance — strength included — drops about 7.6% on average (Craven 2022). ${evidence}`,
+      nextStep: nextStep('sleep_duration', '7h a night', 7, hours),
+      meaning: `After nights of 6h or less, exercise performance — strength included — drops about 7.6% on average (Craven 2022). ${evidence}`,
     })
   }
   if (hours < 7) {
-    return build('sleep_duration', { band: 'just_under', label: 'Just under 7 h', tone: 'neutral' }, {
+    return build('sleep_duration', { band: 'just_under', label: 'Just under 7h', tone: 'neutral' }, {
       referenceText: reference, sources,
-      nextStep: nextStep('sleep_duration', '7 h a night', 7, hours),
-      meaning: `Close to what healthy people actually sleep when measured, but under the 7 h guideline, which is based mostly on self-reported sleep. ${evidence}`,
+      nextStep: nextStep('sleep_duration', '7h a night', 7, hours),
+      meaning: `Close to what healthy people actually sleep when measured, but under the 7h guideline, which is based mostly on self-reported sleep. ${evidence}`,
     })
   }
   if (hours <= upper) {
@@ -250,7 +250,7 @@ export function classifySleepDuration(hours: number, ctx: BenchmarkContext): Cla
       referenceText: reference, sources, meaning: evidence,
     })
   }
-  return build('sleep_duration', { band: 'long', label: `Long (over ${upper} h)`, tone: 'info' }, {
+  return build('sleep_duration', { band: 'long', label: `Long (over ${upper}h)`, tone: 'info' }, {
     referenceText: reference, sources,
     meaning: `Longer sleep can be right when recovering from sleep debt, hard training or illness; otherwise it's unclear whether it carries risk. ${evidence}`,
   })
@@ -261,7 +261,7 @@ export function classifySleepRegularity(sdMinutes: number): Classification {
   const reference =
     'The most regular fifth of people in Windred 2024 fell asleep and woke within about 1-hour windows; the least regular within about 3-hour windows. The ±30 / ±60 min lines here are a heuristic reading of that.'
   const evidence =
-    'In 60,977 tracker wearers, the more regular sleepers had 20–30% lower mortality after full adjustment, and regularity predicted mortality more strongly than duration (Windred 2024).'
+    'In 60\u00a0977 tracker wearers, the more regular sleepers had 20–30% lower mortality after full adjustment, and regularity predicted mortality more strongly than duration (Windred 2024).'
   const sources = [SRC.windred2024]
   if (sdMinutes <= 30) {
     return build('sleep_regularity', { band: 'regular', label: 'Regular', tone: 'success' }, { referenceText: reference, sources, meaning: evidence })

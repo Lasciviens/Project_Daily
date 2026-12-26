@@ -4,6 +4,7 @@
 // input always gives the same list, in the same order. Every sentence is
 // population evidence phrased as an association, never a diagnosis.
 import { SRC } from './sources'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { fmt } from './classifyKit'
 import {
   classify, computeBmi, computeWaistToHeight, heartRateZones, moderateEquivalentMinutes, vo2Explain,
@@ -109,7 +110,7 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
       tone: 'info',
       title: 'Fitness is the risk marker you can move fastest',
       text:
-        'In 122,007 treadmill tests, being in the bottom quarter for fitness (5× the mortality of the fittest group) carried more risk than smoking (1.41×), diabetes (1.40×) or coronary disease (1.29×) — and VO2 max responds to training within weeks.',
+        'In 122\u00a0007 treadmill tests, being in the bottom quarter for fitness (5× the mortality of the fittest group) carried more risk than smoking (1.41×), diabetes (1.40×) or coronary disease (1.29×) — and VO2 max responds to training within weeks.',
       why:
         'Each 1 MET (3.5 ml/kg/min) more fitness is linked to about 13% lower all-cause mortality (Kodama 2009), and across 20.9 million observations high fitness went with about half the mortality of low fitness (Lang 2024, HR 0.47).',
       action: vo2 ? null : 'Do an outdoor walk, run or hike with your watch now and then — Apple only estimates VO2 max from those.',
@@ -156,7 +157,7 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
       tone: met ? 'success' : 'info',
       title: met ? 'You combine lifting and cardio — the strongest pattern' : 'Lifting plus cardio is linked to about twice the benefit',
       text:
-        `In 11 studies (370,256 people), resistance training alone was linked to 21% lower mortality and resistance plus aerobic exercise to 40% lower (Saeidifard 2019). You log about ${fmt(aerobic)} moderate-equivalent aerobic minutes a week; WHO recommends 150–300.`,
+        `In 11 studies (370\u00a0256 people), resistance training alone was linked to 21% lower mortality and resistance plus aerobic exercise to 40% lower (Saeidifard 2019). You log about ${fmt(aerobic)} moderate-equivalent aerobic minutes a week; WHO recommends 150–300.`,
       why: 'WHO 2020 recommends both. In these studies, people who did both had clearly lower mortality than people who only lifted.',
       action: met ? null : `Add about ${fmt(150 - aerobic)} min a week of brisk walking, cycling or intervals.`,
       sources: [SRC.saeidifard2019, SRC.who2020],
@@ -221,21 +222,21 @@ export function buildHealthInsights(input: HealthInsightInput): Insight[] {
     const c = classify('sleep_duration', input.avgSleepH7, ctx)!
     const short = input.avgSleepH7 < 7
     const lossEvidence =
-      'after nights of 6 h or less, performance dropped about 7.6% on average over all kinds of tasks and 2.9% in one all-out strength effort (Craven 2022), and one sleepless night cut muscle protein synthesis by 18% (Lamon 2021).'
+      'after nights of 6h or less, performance dropped about 7.6% on average over all kinds of tasks and 2.9% in one all-out strength effort (Craven 2022), and one sleepless night cut muscle protein synthesis by 18% (Lamon 2021).'
     out.push({
       id: 'sleep-duration',
       tone: c.tone,
-      title: `Sleep: ${fmt(input.avgSleepH7, 1)} h a night`,
+      title: `Sleep: ${formatDurationMinutes(input.avgSleepH7 * 60)} a night`,
       text: input.avgSleepH7 < 6
         ? `Short sleep undercuts training: ${lossEvidence}`
         : short
-          ? `Just under the 7 h guideline. Sleep protects training: ${lossEvidence}`
+          ? `Just under the 7h guideline. Sleep protects training: ${lossEvidence}`
           : `${c.label} — the recovery the evidence supports.`,
       why: short
-        ? `In a small diet study, 5.5 h instead of 8.5 h in bed meant 60% more of the weight lost came from lean mass (Nedeltcheva 2010). ${c.meaning}`
+        ? `In a small diet study, 5.5h instead of 8.5h in bed meant 60% more of the weight lost came from lean mass (Nedeltcheva 2010). ${c.meaning}`
         : c.meaning,
       action: short
-        ? 'Fix your wake time and move bedtime earlier until the average reaches 7 h. A short night is no reason to skip a session: it may feel harder, and a rep less is normal.'
+        ? 'Fix your wake time and move bedtime earlier until the average reaches 7h. A short night is no reason to skip a session: it may feel harder, and a rep less is normal.'
         : null,
       sources: short ? [...c.sources, SRC.craven2022, SRC.lamon2021, SRC.nedeltcheva2010] : c.sources,
     })

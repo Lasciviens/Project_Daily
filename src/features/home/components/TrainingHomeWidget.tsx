@@ -3,7 +3,7 @@ import { Dumbbell, ChevronRight, Flame } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
 import { Skeleton, EmptyLine, Truncate, AnimatedNumber } from '../../../shared/ui'
 import { Arrived } from '../../../shared/ui/Arrived'
-import { formatDurationSeconds } from '../../../shared/utils/formatDuration'
+import { formatDurationSeconds, formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { useTrainingWeekStreak, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
 import { useTodayStr } from '../../training/hooks/useTrainingSessions'
 import { useNextTrainingSession } from '../../training/hooks/useNextTrainingSession'
@@ -59,7 +59,7 @@ function TrainingSummary() {
         <div className="space-y-3">
           <div className="flex gap-2">
             <Stat value={stats.sessions} label="this week" />
-            {stats.minutes > 0 && <Stat value={stats.minutes} label="min" />}
+            {stats.minutes > 0 && <Stat value={formatDurationMinutes(stats.minutes)} label="trained" />}
             {stats.km > 0 && <Stat value={stats.km.toFixed(1)} label="km (Strava)" />}
           </div>
           {w && (
@@ -138,7 +138,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
             <div className="shrink-0">{streakBody}</div>
             <div className="min-w-0 flex-1 space-y-1 border-l border-line pl-3">
               <Truncate className="text-ui tabular-nums text-fg-muted">
-                <span className="font-semibold text-fg">{stats.sessions}{target ? ` of ${target}` : ''}</span> this week{stats.minutes > 0 ? ` · ${stats.minutes} min` : ''}
+                <span className="font-semibold text-fg">{stats.sessions}{target ? ` of ${target}` : ''}</span> this week{stats.minutes > 0 ? ` · ${formatDurationMinutes(stats.minutes)}` : ''}
               </Truncate>
               <Truncate className="text-meta tabular-nums text-fg-muted">
                 {next ? `Next ${nextWhen(next.date, next.startTime, today)} · ${nextLine}` : nextLine}
@@ -172,7 +172,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
       key: 'week',
       name: 'This week',
       value: <span className="flex items-baseline gap-1"><AnimatedNumber value={stats.sessions} />{target ? <span className="text-meta font-medium text-fg-muted">of {target} sessions</span> : <span className="text-meta font-medium text-fg-muted">sessions</span>}</span>,
-      hint: stats.minutes > 0 ? `${stats.minutes} min${stats.km > 0 ? ` · ${stats.km.toFixed(1)} km` : ''}` : 'Nothing logged yet this week',
+      hint: stats.minutes > 0 ? `${formatDurationMinutes(stats.minutes)}${stats.km > 0 ? ` · ${stats.km.toFixed(1)} km` : ''}` : 'Nothing logged yet this week',
     })
   }
   if (w) {

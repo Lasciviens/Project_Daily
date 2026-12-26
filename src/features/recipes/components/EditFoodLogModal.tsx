@@ -33,6 +33,7 @@ import { DecimalInput, FoodThumb, FoodTimeField } from './foodLogKit'
 import { SLOT_OPTIONS, defaultEatenTime, eatenTimeLabel } from './foodLogUtils'
 import type { EntrySave, FoodLogPatch, LoggedFood } from '../api/foodLogApi'
 import type { MealSlot } from '../types'
+import { num } from '../../../shared/utils/number'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Edit a DIARY row (food_log_entries) in place (Food point 6, 16.10.2026).
@@ -201,11 +202,11 @@ export function EditFoodLogModal({ entry, onClose }: Props) {
   const saving = save.isPending || del.busy
   const sub = kind === 'library' && lib
     ? [lib.source ? (SOURCE_LABEL[lib.source] ?? 'Your food') : 'Your food',
-       lib.calories != null && `${Math.round(lib.calories)} kcal / 100 ${amountUnit(lib.unit)}`,
+       lib.calories != null && `${num(Math.round(lib.calories))} kcal / 100 ${amountUnit(lib.unit)}`,
        proteinDensity(lib.calories, lib.protein_g) != null && `${proteinDensity(lib.calories, lib.protein_g)} g protein / 100 kcal`]
     : kind === 'recipe' && recipe
       ? [recipe.is_temp ? 'Saved meal' : 'Recipe',
-         recipe.calories != null && `${Math.round(recipe.calories)} kcal / ${portionWord(recipe.serving_label)}`,
+         recipe.calories != null && `${num(Math.round(recipe.calories))} kcal / ${portionWord(recipe.serving_label)}`,
          proteinDensity(recipe.calories, recipe.protein_g) != null && `${proteinDensity(recipe.calories, recipe.protein_g)} g protein / 100 kcal`]
       : ['One-off line']
   const check = kind === 'custom' ? checkMacroConsistency(macros.calories, macros.protein_g, macros.carbs_g, macros.fat_g) : null

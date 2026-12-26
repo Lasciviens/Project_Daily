@@ -137,9 +137,9 @@ export function formToRequest(f: SearchForm) {
 
 /** The one line Scrape shows when their servers say something is wrong; null when all is well or nothing is known. */
 export function serversLine(s: SsServers | null): { text: string; title: string } | null {
-  const cpu = s?.cpu != null ? ` Their busiest server is at ${s.cpu} % (5-minute average).` : ''
+  const cpu = s?.cpu != null ? ` Their busiest server is at ${s.cpu}% (5-minute average).` : ''
   if (s?.state === 'closed') return { text: 'ScreenScraper is partly closed — lookups may be refused.', title: `By its own status it is closed right now to accounts that only take data.${cpu}` }
-  if (s?.state === 'busy') return { text: 'ScreenScraper is very busy — lookups are slow.', title: `Over 60 % it calls its servers saturated and shuts guests out; your account still gets answers.${cpu}` }
+  if (s?.state === 'busy') return { text: 'ScreenScraper is very busy — lookups are slow.', title: `Over 60% it calls its servers saturated and shuts guests out; your account still gets answers.${cpu}` }
   return null
 }
 

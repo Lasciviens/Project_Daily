@@ -441,7 +441,7 @@ console.log('\n== 7. buildNextTargets — action-aware (§6), null on set-count 
     // BLOCKER #4 — rung 1 (explicit override) beats BOTH the equipment
     // default and any observed history.
     const tExplicit = buildNextTargets(readySess, DEFAULT_EXPECTATION(6, 10, 3), 'est1rm', 'READY_TO_INCREASE', DEFAULT_POLICY, 1, 'barbell', [5, 1.25])
-    check('#4: rung 1 (explicit override, 1kg) wins over BOTH the equipment default and observed history — S4 rounds 2.5 % of 60 kg to 2 × 1 kg', tExplicit.nextSession.loadKg === 62)
+    check('#4: rung 1 (explicit override, 1kg) wins over BOTH the equipment default and observed history — S4 rounds 2.5% of 60 kg to 2 × 1 kg', tExplicit.nextSession.loadKg === 62)
 
     // No equipment class, no observed history -> an honest non-numeric fallback, never a fabricated number.
     const tUnknown = buildNextTargets(readySess, DEFAULT_EXPECTATION(6, 10, 3), 'est1rm', 'READY_TO_INCREASE', DEFAULT_POLICY, null, null, [])
@@ -1450,7 +1450,7 @@ console.log('\n== 20. Audit round (2026-09-27) — targets, expectations, trend 
     const dur = planStayTargets([set(1, null, null, 'normal', { durationSeconds: 45 }), set(2, null, null, 'normal', { durationSeconds: 40 })], null, 'duration', DEFAULT_EXPECTATION(null, null, 2))
     check('stay plan for a timed hold: the floor is last time (45/40)', dur.targets.map(t => t.quantity).join('/') === '45/40')
     const durTarget = buildNextTargets(buildCanonicalSessions([row('w1', '2026-09-01', 'plank', 1, null, null, 'normal', { duration_seconds: 45 }), row('w1', '2026-09-01', 'plank', 2, null, null, 'normal', { duration_seconds: 40 })], 'plank')[0], DEFAULT_EXPECTATION(null, null, 2), 'duration', 'HOLD_STEADY', DEFAULT_POLICY, null, null, [])
-    check('a timed hold\'s stretch is +5 s on any set', durTarget && durTarget.nextSession.headline === 'Repeat 45s/40s = good · +5 s on any set = progress.', durTarget && durTarget.nextSession.headline)
+    check('a timed hold\'s stretch is +5s on any set', durTarget && durTarget.nextSession.headline === 'Repeat 45s/40s = good · +5s on any set = progress.', durTarget && durTarget.nextSession.headline)
     const dist = planStayTargets([set(1, null, null, 'normal', { distanceMeters: 400, durationSeconds: 90 })], null, 'distance', DEFAULT_EXPECTATION(null, null, 1))
     check('stay plan for distance is match-or-beat (no fabricated metre step)', dist.code === 'MATCH_OR_BEAT')
   }
@@ -1479,7 +1479,7 @@ console.log('\n== 20. Audit round (2026-09-27) — targets, expectations, trend 
     check('T3: a clean 5x5 after a load increase is on target -> Repeat (1 of 2 at the new load), never "below minimum"', result.currentAction === 'REPEAT_AT_TOP' && result.rangeCompliance === 'ALL_SETS_AT_TOP')
     const again = evalRows('fivebyfive', [...rows, ...uniformRows('w3', '2026-09-15', 'fivebyfive', 102.5, [5, 5, 5, 5, 5])], 'est1rm', expectation).result
     check('T3: the second clean 5x5 at 102.5 kg -> READY_TO_INCREASE', again.currentAction === 'READY_TO_INCREASE')
-    check('T3: next load 105 kg (barbell 2.5 = 2.4 %, S4)', again.nextTargets && again.nextTargets.nextSession.loadKg === 105)
+    check('T3: next load 105 kg (barbell 2.5 = 2.4%, S4)', again.nextTargets && again.nextTargets.nextSession.loadKg === 105)
 
     const dropExpectation = resolveExpectation('dropready', 'est1rm', 3, () => withDrop, () => null)
     const dropRows = [
@@ -1730,18 +1730,18 @@ console.log('\n== 23. Progression rules 3.0 — the owner\'s example (27.11.2026
     liftClassFor('quadriceps') === 'large_lower' && liftClassFor('glutes') === 'large_lower' && liftClassFor('lower_back') === 'large_lower'
     && liftClassFor('chest') === 'upper_or_small' && liftClassFor('calves') === 'upper_or_small' && liftClassFor(null) === 'upper_or_small')
   const db16 = resolveLoadStep(16, 2, 'upper_or_small', DEFAULT_POLICY)
-  check('S5: 16 → 18 kg dumbbells is +12.5 % — over the 10 % ceiling', db16.nextKg === 18 && db16.percent === 12.5 && db16.tooBig, JSON.stringify(db16))
+  check('S5: 16 → 18 kg dumbbells is +12.5% — over the 10% ceiling', db16.nextKg === 18 && db16.percent === 12.5 && db16.tooBig, JSON.stringify(db16))
   const bb60 = resolveLoadStep(60, 2.5, 'upper_or_small', DEFAULT_POLICY)
-  check('S4: barbell 60 kg upper body → +2.5 kg (+4.2 %), within the 2.5–5 % band', bb60.stepKg === 2.5 && bb60.nextKg === 62.5 && bb60.percent === 4.2 && !bb60.tooBig, JSON.stringify(bb60))
+  check('S4: barbell 60 kg upper body → +2.5 kg (+4.2%), within the 2.5–5% band', bb60.stepKg === 2.5 && bb60.nextKg === 62.5 && bb60.percent === 4.2 && !bb60.tooBig, JSON.stringify(bb60))
   const sq100 = resolveLoadStep(100, 2.5, 'large_lower', DEFAULT_POLICY)
-  check('S4: barbell 100 kg squat → +5 kg (+5 %), the large lower-body band', sq100.stepKg === 5 && sq100.nextKg === 105, JSON.stringify(sq100))
+  check('S4: barbell 100 kg squat → +5 kg (+5%), the large lower-body band', sq100.stepKg === 5 && sq100.nextKg === 105, JSON.stringify(sq100))
   const lp200 = resolveLoadStep(200, 2.5, 'large_lower', DEFAULT_POLICY)
-  check('S4: a 200 kg leg press → +10 kg (5 %), rounded to whole 2.5 kg steps', lp200.stepKg === 10 && lp200.percent === 5, JSON.stringify(lp200))
+  check('S4: a 200 kg leg press → +10 kg (5%), rounded to whole 2.5 kg steps', lp200.stepKg === 10 && lp200.percent === 5, JSON.stringify(lp200))
   const db30 = resolveLoadStep(30, 2, 'upper_or_small', DEFAULT_POLICY)
-  check('S4: never more than one step past 10 % when one step fits (30 kg dumbbell → 32 kg, +6.7 %)', db30.stepKg === 2 && !db30.tooBig, JSON.stringify(db30))
+  check('S4: never more than one step past 10% when one step fits (30 kg dumbbell → 32 kg, +6.7%)', db30.stepKg === 2 && !db30.tooBig, JSON.stringify(db30))
   check('S5: reps first = top + ceil(step % ÷ 2.5), capped at +2', repsFirstExtra(12.5, DEFAULT_POLICY) === 2 && repsFirstExtra(2, DEFAULT_POLICY) === 1)
   const exp = expectedRepsAfterStep(12, 12.5, DEFAULT_POLICY)
-  check('S5: after +12.5 % from 12 reps, expect about 6–8 reps (1 rep per 2–3 %)', exp.low === 6 && exp.high === 8, JSON.stringify(exp))
+  check('S5: after +12.5% from 12 reps, expect about 6–8 reps (1 rep per 2–3%)', exp.low === 6 && exp.high === 8, JSON.stringify(exp))
 
   // The owner's dumbbell: 16 kg × 8/7/6 in an 8–12 range.
   const first = run('ex16', [[16, [8, 7, 6]]])
@@ -1756,19 +1756,19 @@ console.log('\n== 23. Progression rules 3.0 — the owner\'s example (27.11.2026
   const twelveOnce = run('ex16', [[16, [8, 7, 6]], [16, [8, 8, 8]], [16, [10, 10, 9]], [16, [12, 12, 12]]])
   check('12/12/12 once → Repeat (1 of 2)', twelveOnce.currentAction === 'REPEAT_AT_TOP' && twelveOnce.reasons.some(r => r.code === 'AWAITING_TOP_RANGE_CONFIRMATION' && r.values.confirmations === 1 && r.values.required === 2))
   const twelveTwice = run('ex16', [[16, [8, 7, 6]], [16, [8, 8, 8]], [16, [10, 10, 9]], [16, [12, 12, 12]], [16, [12, 12, 12]]])
-  check('12/12/12 twice → Almost (16 → 18 kg is +12.5 %, over 10 %)', twelveTwice.currentAction === 'ALMOST_READY' && actionLabel(twelveTwice.currentAction) === 'Almost', twelveTwice.currentAction)
+  check('12/12/12 twice → Almost (16 → 18 kg is +12.5%, over 10%)', twelveTwice.currentAction === 'ALMOST_READY' && actionLabel(twelveTwice.currentAction) === 'Almost', twelveTwice.currentAction)
   check('Almost: the target line offers both choices, in the owner\'s words',
-    headline(twelveTwice) === '18 kg would be +12.5 % (expect about 6–8 reps there). Push reps first, up to 14 on each set — or try 18 kg × 8 now; both are progress.', headline(twelveTwice))
+    headline(twelveTwice) === '18 kg would be +12.5% (expect about 6–8 reps there). Push reps first, up to 14 on each set — or try 18 kg × 8 now; both are progress.', headline(twelveTwice))
   check('Almost: the set targets stay at 16 kg (12/12/12 = on track)', big(twelveTwice) === '16 kg × 12/12/12', big(twelveTwice))
   check('Almost: "add weight" names the reps-first goal and the jump option', twelveTwice.nextTargets.progressionRequirement.headline === 'Add weight once every set reaches 14 reps at 16 kg — or jump to 18 kg whenever you choose.', twelveTwice.nextTargets.progressionRequirement.headline)
   const fourteen = run('ex16', [[16, [8, 7, 6]], [16, [8, 8, 8]], [16, [10, 10, 9]], [16, [12, 12, 12]], [16, [12, 12, 12]], [16, [14, 14, 14]]])
   check('reps first done (14/14/14) → Add weight 18 kg', fourteen.currentAction === 'READY_TO_INCREASE' && fourteen.nextTargets.nextSession.loadKg === 18, fourteen.currentAction)
-  check('...and says what to expect at 18 kg', headline(fourteen) === 'Add weight: 18 kg (+2 kg · +12.5 %). Expect about 8–10 reps there — fewer reps after a jump are normal.', headline(fourteen))
+  check('...and says what to expect at 18 kg', headline(fourteen) === 'Add weight: 18 kg (+2 kg · +12.5%). Expect about 8–10 reps there — fewer reps after a jump are normal.', headline(fourteen))
 
   // Barbell 60 kg (upper body): Add weight +2.5 kg after 2 sessions at the top.
   const bench = run('bench60', [[60, [11, 10, 10]], [60, [12, 12, 12]], [60, [12, 12, 12]]], { equipment: 'barbell' })
   check('barbell 60 kg × 12/12/12 twice → Add weight', bench.currentAction === 'READY_TO_INCREASE' && actionLabel(bench.currentAction) === 'Add weight')
-  check('...+2.5 kg to 62.5 kg (+4.2 %), 8+ reps on each set', big(bench) === '62.5 kg × 8/8/8' && headline(bench).startsWith('Add weight: 62.5 kg (+2.5 kg · +4.2 %)'), `${big(bench)} | ${headline(bench)}`)
+  check('...+2.5 kg to 62.5 kg (+4.2%), 8+ reps on each set', big(bench) === '62.5 kg × 8/8/8' && headline(bench).startsWith('Add weight: 62.5 kg (+2.5 kg · +4.2%)'), `${big(bench)} | ${headline(bench)}`)
   const squat = run('squat100', [[100, [8, 8, 8]], [100, [8, 8, 8]]], { equipment: 'barbell', liftClass: 'large_lower', expectation: DEFAULT_EXPECTATION(5, 8, 3) })
   check('a 100 kg squat at the top twice → +5 kg (S4 large lower-body band)', squat.currentAction === 'READY_TO_INCREASE' && squat.nextTargets.nextSession.loadKg === 105)
 
@@ -1814,7 +1814,7 @@ console.log('\n== 23. Progression rules 3.0 — the owner\'s example (27.11.2026
   // Almost when even the estimate's high end is under the minimum: reps first only, said plainly.
   const tight = run('tight', [[16, [9, 9, 9]], [16, [10, 10, 10]], [16, [10, 10, 10]]], { expectation: DEFAULT_EXPECTATION(8, 10, 3) })
   check('Almost with 16 kg × 10/10/10 (8–10): 18 kg estimates 4–6 reps, under 8 → no jump offered, said plainly', tight.currentAction === 'ALMOST_READY'
-    && headline(tight) === '18 kg would be +12.5 %: expect about 4–6 reps there, under your 8 minimum. Push reps first, up to 12 on each set.'
+    && headline(tight) === '18 kg would be +12.5%: expect about 4–6 reps there, under your 8 minimum. Push reps first, up to 12 on each set.'
     && !/whenever you choose/.test(tight.nextTargets.progressionRequirement.headline), headline(tight))
   check('…and when the estimate reaches the minimum, the jump uses its high end (18 kg × 8)', /or try 18 kg × 8 now; both are progress\.$/.test(headline(twelveTwice)))
 
@@ -1822,7 +1822,7 @@ console.log('\n== 23. Progression rules 3.0 — the owner\'s example (27.11.2026
   const machine = run('cable', [[62.5, [12, 12, 12]], [62.5, [12, 12, 12]]], { equipment: 'machine' })
   check('a 62.5 kg cable at the top twice → 65 kg (never 64.75)', machine.nextTargets.nextSession.loadKg === 65, machine.nextTargets.nextSession.loadKg)
   const press = run('press', [[180, [12, 12, 12]], [180, [12, 12, 12]]], { equipment: 'machine', liftClass: 'large_lower' })
-  check('a 180 kg leg press (large lower body) → 190 kg (+5.6 %)', press.nextTargets.nextSession.loadKg === 190, press.nextTargets.nextSession.loadKg)
+  check('a 180 kg leg press (large lower body) → 190 kg (+5.6%)', press.nextTargets.nextSession.loadKg === 190, press.nextTargets.nextSession.loadKg)
   check('resolveLoadStep lands on a load already logged within half a step (62 kg logged → 62, not 62.5)', resolveLoadStep(60, 2.5, 'upper_or_small', DEFAULT_POLICY, false, [57.5, 62]).nextKg === 62 && resolveLoadStep(60, 2.5, 'upper_or_small', DEFAULT_POLICY, false, [65]).nextKg === 62.5)
   check('READY_TO_INCREASE is a product rule, low confidence (S3/S10), its ACSM range named as the moderate part', RULE_CATALOG.READY_TO_INCREASE.evidenceClass === 'product_rule' && RULE_CATALOG.READY_TO_INCREASE.confidence === 'low' && /ACSM 2009’s \(moderate\)/.test(RULE_CATALOG.READY_TO_INCREASE.shortDefinition))
 

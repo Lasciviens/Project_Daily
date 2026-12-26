@@ -10,6 +10,7 @@ import { foodEmoji, slotForNow, SLOT_OPTIONS } from './foodLogUtils'
 import { GuessAskPopover, GuessAskSheet, type AskedGuess } from './QuickGuessAsk'
 import { DescribeGuessSheet } from './DescribeGuessSheet'
 import { FailedRead } from '../../../shared/components/FailedRead'
+import { num } from '../../../shared/utils/number'
 
 type FactorValue = `${typeof GUESS_FACTORS[number]}`
 const FACTORS = GUESS_FACTORS.map(f => ({ value: String(f) as FactorValue, label: factorLabel(f), tip: `${factorLabel(f)} portion` }))
@@ -69,7 +70,7 @@ export function QuickGuessCard({ date }: { date: string }) {
     setFactor('1')
   }
   const logGuess = (title: string, base: GuessMacros) => logLine({ title: guessTitle(title, f), ...scaleGuess(base, f) })
-  const sub = (m: GuessMacros) => `${m.kcal} kcal${m.protein >= 5 ? ` · ${m.protein} g protein` : ''}`
+  const sub = (m: GuessMacros) => `${num(m.kcal)} kcal${m.protein >= 5 ? ` · ${m.protein} g protein` : ''}`
   const ask = { factor: f, slotName, onLog: logLine, onDescribe: (text: string) => setDescribing(text) }
 
   return (
@@ -86,7 +87,7 @@ export function QuickGuessCard({ date }: { date: string }) {
           const one = [f === 1 ? '' : `${factorLabel(f)} ×`, p.portion].filter(Boolean).join(' ')
           const icon = p.icon || foodEmoji(p.title)
           if (p.options?.length) {
-            const hint = `${p.title}${one ? `, ${one}` : ''}: from ${m.kcal} kcal — asks ${p.options.map(g => g.name.toLowerCase()).join(', ')} first`
+            const hint = `${p.title}${one ? `, ${one}` : ''}: from ${num(m.kcal)} kcal — asks ${p.options.map(g => g.name.toLowerCase()).join(', ')} first`
             const face = <ChipFace icon={icon} title={guessTitle(p.title, f)} sub={sub(m)} asks />
             return phone
               ? <GuessChip key={p.key} icon={icon} title={guessTitle(p.title, f)} sub={sub(m)} asks hint={hint} onClick={() => setAsking(p)} />
@@ -94,7 +95,7 @@ export function QuickGuessCard({ date }: { date: string }) {
           }
           return (
             <GuessChip key={p.key} icon={icon} title={guessTitle(p.title, f)} sub={sub(m)}
-              hint={`${p.title}${one ? `, ${one}` : ''}: ${m.kcal} kcal · ${macroText(m)}`}
+              hint={`${p.title}${one ? `, ${one}` : ''}: ${num(m.kcal)} kcal · ${macroText(m)}`}
               onClick={() => logGuess(p.title, p)} />
           )
         })}
@@ -113,7 +114,7 @@ export function QuickGuessCard({ date }: { date: string }) {
               const m = scaleGuess(r, f)
               return (
                 <GuessChip key={r.key} icon={foodEmoji(r.title)} title={guessTitle(r.title, f)} sub={sub(m)}
-                  hint={`${guessTitle(r.title, f)}: ${m.kcal} kcal · ${macroText(m)} — logged ${r.count}× in 30 days`}
+                  hint={`${guessTitle(r.title, f)}: ${num(m.kcal)} kcal · ${macroText(m)} — logged ${r.count}× in 30 days`}
                   onClick={() => logGuess(r.title, r)} />
               )
             })}

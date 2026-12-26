@@ -5,12 +5,13 @@ import { formatDate } from '../../../../shared/utils/dateFormat'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, type LibraryBucket } from '../../libraryModel'
 import type { RatingStats, YearReview } from '../../yearReview'
 import { WEEKDAYS, hours } from './statsDrill'
+import { num } from '../../../../shared/utils/number'
 
 export function StatsCard({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section className="card flex min-w-0 flex-col gap-3 p-4">
       <div>
-        <h3 className="text-body font-semibold text-fg">{title}</h3>
+        <h3 className="text-lead font-semibold text-fg">{title}</h3>
         {note && <p className="text-micro text-fg-muted">{note}</p>}
       </div>
       {children}
@@ -87,7 +88,7 @@ export function HabitsCard({ r, onWeekday }: { r: YearReview; onWeekday: (day: n
         bars={r.weekdays.map(w => ({ key: String(w.day), label: WEEKDAYS[w.day].slice(0, 2), value: w.plays, title: `${WEEKDAYS[w.day]}: ${w.plays} plays · ${hours(w.minutes)}` }))} />
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-meta">
         <Fact label="Favourite day" value={top && top.plays > 0 ? WEEKDAYS[top.day] : '—'} />
-        <Fact label="Days with something watched" value={r.activeDays.toLocaleString('en-GB')} />
+        <Fact label="Days with something watched" value={num(r.activeDays)} />
         {r.busiestDay && <Fact label="Busiest day" value={`${formatDate(r.busiestDay.date)} · ${r.busiestDay.plays} plays`} />}
         {r.longestStreak && <Fact label="Longest run" value={r.longestStreak.days === 1 ? '1 day' : `${r.longestStreak.days} days in a row`} sub={r.longestStreak.days > 1 ? `${formatDate(r.longestStreak.from)} – ${formatDate(r.longestStreak.to)}` : undefined} />}
       </dl>

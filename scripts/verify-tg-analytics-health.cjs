@@ -34,7 +34,7 @@ ok(C.coverageFix(field(), 20).name, 'Fill missing descriptions with ScreenScrape
 
 // ── coverage notes ──
 ok(C.coverageMeta(0), undefined, 'no meta without retro games')
-ok(C.coverageMeta(1030), 'retro fields over 1,030 retro games', 'meta')
+ok(C.coverageMeta(1030), 'retro fields over 1\u00a0030 retro games', 'meta')
 ok(C.coverageMeta(1), 'retro fields over 1 retro game', 'meta, singular')
 ok(C.coverageScopeNote([field({ key: 'cover', total: 1500 })], 1030) != null, true, 'cover counts more games than retro → note')
 ok(C.coverageScopeNote([field({ key: 'cover', total: 1030 })], 1030), null, 'retro-only library → no note')

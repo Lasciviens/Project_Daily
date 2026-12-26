@@ -51,6 +51,7 @@ const DIARY_PICKS = [
   // "Compared to usual" (Diary v2, owner-critic 14.12.2026: one usual): the Diary's own rules and constants, so a note
   // never contradicts the row beside it; durations in the rows' format. `workLogOf` is day-facts' checked mirror.
   ['src/features/health/healthWindowStats.ts', ['toDayNumber', 'fromDayNumber', 'addDaysIso', 'median']],
+  ['src/shared/utils/formatDuration.ts', ['formatDurationMinutes']],
   ['src/features/diary/happenedTimeline.ts', ['minutesText']],
   ['src/features/diary/dayCompare.ts', ['DiaryHistory', 'COMPARE', 'diffWords', 'sleepVsUsual', 'clockMin', 'usualWorkDay', 'workVsUsual']],
 ]

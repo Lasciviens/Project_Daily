@@ -14,8 +14,8 @@ export const FIXED: Partial<Record<FilterKind, { value: string; label: string; t
   own: [{ value: '9-10', label: '9–10' }, { value: '7-8', label: '7–8' }, { value: '1-6', label: '1–6' }, { value: 'none', label: 'Not rated' }],
   rt: [{ value: '80', label: '80% +' }, { value: '60', label: '60–79%' }, { value: '0', label: '< 60%', tip: 'Under 60%' }],
   length: [
-    { value: 'film-90', label: '< 90 min', tip: 'Under 90 minutes' }, { value: 'film-120', label: '90–120 min' }, { value: 'film-long', label: '> 2 h', tip: 'Over 2 hours' },
-    { value: 'episode-30', label: '< 30 min', tip: 'Episodes under 30 minutes' }, { value: 'episode-50', label: '30–50 min' }, { value: 'episode-long', label: '> 50 min', tip: 'Episodes over 50 minutes' },
+    { value: 'film-90', label: '< 1h 30m', tip: 'Under 90 minutes' }, { value: 'film-120', label: '1h 30m–2h' }, { value: 'film-long', label: '> 2h', tip: 'Over 2 hours' },
+    { value: 'episode-30', label: '< 30m', tip: 'Episodes under 30 minutes' }, { value: 'episode-50', label: '30–50m' }, { value: 'episode-long', label: '> 50m', tip: 'Episodes over 50 minutes' },
   ],
   marks: [{ value: 'favorite', label: 'Favorites' }, { value: 'cinema', label: 'Cinema', tip: 'Cinema — seen at a cinema' }],
 }

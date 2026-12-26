@@ -16,7 +16,7 @@ import { DEFAULT_RING_GOALS, type RingGoals } from './ringGoals'
 const RINGS = [
   { key: 'active_energy',       goal: 'move' as const,     label: 'Move',     unit: 'kcal', color: '#f43f5e' },
   { key: 'apple_exercise_time', goal: 'exercise' as const, label: 'Exercise', unit: 'min',  color: '#22c55e' },
-  { key: 'apple_stand_hour',    goal: 'stand' as const,    label: 'Stand',    unit: 'hr',   color: '#38bdf8' },
+  { key: 'apple_stand_hour',    goal: 'stand' as const,    label: 'Stand',    unit: 'h',   color: '#38bdf8' },
 ]
 
 // That day's value, or the average day of the period picked in the range bar

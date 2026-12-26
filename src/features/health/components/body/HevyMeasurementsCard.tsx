@@ -11,6 +11,7 @@ import { SectionCard } from '../sectionKit'
 import { HevyMeasurementRow } from './HevyMeasurementRow'
 import { FoldRow } from '../../../training/components/FoldRow'
 import { FailedRead } from '../../../../shared/components/FailedRead'
+import { num } from '../../../../shared/utils/number'
 
 // Health → Body, under the scale: everything typed into Hevy's body
 // measurements — weight, body fat and lean mass as Hevy has them plus the tape
@@ -21,7 +22,7 @@ import { FailedRead } from '../../../../shared/components/FailedRead'
 // day, and anything logged after it is counted, not shown.
 
 const SHOW = 5
-const fmt = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })
+const fmt = (v: number) => num(v, { max: 2 })
 
 export function HevyMeasurementsCard({ anchor }: { anchor: string }) {
   const modal = useEntityModal()

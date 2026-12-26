@@ -8,6 +8,7 @@ import { HEALTH_DISCLAIMER } from '../../benchmarks/healthGuidance'
 import { referenceLadder } from '../../benchmarks/referenceLadder'
 import { AimLine } from './AimLine'
 import { FoldRow } from '../../../training/components/FoldRow'
+import { num, withUnit } from '../../../../shared/utils/number'
 
 // The science block of a detail sheet: the metric in plain words, which way
 // is better and what to aim for, then where the value sits, the whole
@@ -93,7 +94,7 @@ export function MetricExplainer({ metric, ctx, value, cls, aim, extraSources = [
           <p className="text-meta text-fg-muted">{cls.meaning}</p>
           {cls.nextStep && (
             <p className="text-meta text-fg-2">
-              <span className="font-semibold text-fg">Next step:</span> {cls.nextStep.label} — {cls.nextStep.gap.toLocaleString('en-GB')} {info.unit} to go.
+              <span className="font-semibold text-fg">Next step:</span> {cls.nextStep.label} — {withUnit(num(cls.nextStep.gap), info.unit)} to go.
             </p>
           )}
         </div>

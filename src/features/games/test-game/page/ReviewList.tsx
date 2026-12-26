@@ -8,6 +8,7 @@ import { needsReviewList, platformInfo } from '../testGameModel'
 import { useTestGameStore } from '../testGameStore'
 import type { TestGameLibrary } from '../useTestGameLibrary'
 import { rememberDepth } from '../../../../shared/list/listDepth'
+import { num } from '../../../../shared/utils/number'
 
 /**
  * Not scraped on "No cover" — where Data health's Cover art row lands too (tgAnalyticsNav.openScrapeBatch). Written out
@@ -36,7 +37,7 @@ export function ReviewList({ lib }: { lib: TestGameLibrary }) {
   return (
     <section aria-label="Needs review" className="card">
       <div className="flex min-h-[44px] items-center gap-1.5 border-b border-line py-1 pl-3 pr-1.5 sm:pl-4">
-        <p className="text-meta text-fg-muted">{items.length.toLocaleString('en-GB')} game{items.length !== 1 ? 's' : ''} could use a closer look</p>
+        <p className="text-meta text-fg-muted">{num(items.length)} game{items.length !== 1 ? 's' : ''} could use a closer look</p>
         <span className="flex shrink-0 items-center"><InfoBubble label="What does this check?">
           A game shows up here if it's missing a cover, genres, a release year, a platform, or a chosen primary platform — or if a sync flagged it as an uncertain match. Nothing here is auto-fixed; it's just a pointer to what's incomplete.
         </InfoBubble></span>

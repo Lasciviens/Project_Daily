@@ -8,6 +8,7 @@ import {
   choiceHint, factorLabel, GUESS_FACTORS, noPicks, pickedFactor, pickedGuess, togglePick,
   type GuessMacros, type GuessPicks, type GuessPreset,
 } from '../quickGuess'
+import { num } from '../../../shared/utils/number'
 
 /** What the ask logs: one one-off line. */
 export interface AskedGuess extends GuessMacros { title: string }
@@ -75,7 +76,7 @@ function AskRows({ ask }: { ask: Ask }) {
         ))}
       </div>
       <MetaLine className="text-body tabular-nums text-fg-2"
-        items={[<strong key="k" className="font-semibold text-fg">= {r.kcal} kcal</strong>, `${r.protein} g protein`, `${r.carbs} g carbs`, `${r.fat} g fat`]} />
+        items={[<strong key="k" className="font-semibold text-fg">= {num(r.kcal)} kcal</strong>, `${r.protein} g protein`, `${r.carbs} g carbs`, `${r.fat} g fat`]} />
     </div>
   )
 }
@@ -91,7 +92,7 @@ function AskFooter({ ask, preset, onLog, onDescribe }: { ask: Ask; preset: Guess
         title="Describe it instead — type what you had: the AI estimates it and you check the numbers before logging">
         <Sparkles aria-hidden /> Describe <span className="text-fg-faint">AI</span>
       </button>
-      <Button size="sm" variant="primary" onClick={onLog}>Log {ask.result.kcal} kcal</Button>
+      <Button size="sm" variant="primary" onClick={onLog}>Log {num(ask.result.kcal)} kcal</Button>
     </div>
   )
 }

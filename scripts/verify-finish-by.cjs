@@ -19,7 +19,7 @@ console.log('a date')
 let r = finishBy(book, [ev('2026-11-20', 3600), ev('2026-11-21', 3600), ev('2026-11-22', 3600)], TODAY)
 check('7 h left at 1 h/day → in 7 days', r.kind === 'date' && r.days === 7 && r.day === '2026-11-29', JSON.stringify(r))
 check('says 60 min a day', r.minutesPerDay === 60)
-check('words', finishByText(r) === 'Finish around 29.11.2026 · 60 min/day', finishByText(r))
+check('words', finishByText(r) === 'Finish around 29.11.2026 · 1h a day', finishByText(r))
 // A gap lowers the pace: 3 reading days spread over 12 days, 1 h each → 3 600×3/12 = 900 s/day → 28 days.
 r = finishBy(book, [ev('2026-11-11', 3600), ev('2026-11-16', 3600), ev('2026-11-22', 3600)], TODAY)
 check('days without reading count: 3 h over 12 days → 28 days', r.kind === 'date' && r.days === 28, JSON.stringify(r))

@@ -12,6 +12,7 @@ import { JourneySummaryStrip } from './TripCard'
 import { fmtTime, situationTone } from './transitUtils'
 import { WorkTripButton } from './WorkTripButton'
 import { workDirectionOf, type WorkDirection } from '../../workTrip'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 const TRIP_ROWS = 3
 // Trips are planned for "now"; a new 3-minute bucket plans again, so coming
@@ -59,7 +60,7 @@ function CompactTrip({ trip, now, onOpen, work }: { trip: TripPattern; now: numb
       <span className="mt-1 flex items-center justify-between gap-2">
         <span className="min-w-0"><JourneySummaryStrip legs={trip.legs} /></span>
         <span className="shrink-0 text-micro tabular-nums text-fg-muted">
-          {durationMin} min{transfers > 0 ? ` · ${transfers} transfer${transfers === 1 ? '' : 's'}` : ''}
+          {formatDurationMinutes(durationMin)}{transfers > 0 ? ` · ${transfers} transfer${transfers === 1 ? '' : 's'}` : ''}
         </span>
       </span>
       {alert && (

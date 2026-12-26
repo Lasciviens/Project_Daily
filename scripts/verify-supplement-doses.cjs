@@ -158,10 +158,10 @@ check('doses a day: two times every day = 2; weekdays ≈ 1.43', [D.dosesPerDay(
 
 console.log('what a dose line says')
 const one = (p, n) => D.doseWhen({ ...D.dosesOn([S({ times: ['08:00'] })], p.date ?? '2026-10-16', p.facts ?? NONE, n)[0] }, n)
-check('"due now", "due 25 min ago", "due 2 h ago"', [one({}, at('2026-10-16', '08:00')), one({}, at('2026-10-16', '08:25')), one({}, at('2026-10-16', '10:59'))],
-  ['due now', 'due 25 min ago', 'due 2 h ago'])
-check('"in 40 min", "in 3 h"; a later day says nothing', [one({}, at('2026-10-16', '07:20')), one({}, at('2026-10-16', '04:30')), one({ date: '2026-10-17' }, at('2026-10-16', '09:00'))],
-  ['in 40 min', 'in 3 h', ''])
+check('"due now", "due 25m ago", "due 2h ago"', [one({}, at('2026-10-16', '08:00')), one({}, at('2026-10-16', '08:25')), one({}, at('2026-10-16', '10:59'))],
+  ['due now', 'due 25m ago', 'due 2h ago'])
+check('"in 40m", "in 3h"; a later day says nothing', [one({}, at('2026-10-16', '07:20')), one({}, at('2026-10-16', '04:30')), one({ date: '2026-10-17' }, at('2026-10-16', '09:00'))],
+  ['in 40m', 'in 3h', ''])
 check('"snoozed until 09:30"', one({ facts: st({ snoozed_until: iso('2026-10-16', '09:30') }) }, at('2026-10-16', '09:00')), 'snoozed until 09:30')
 check('"taken 08:12", "missed"', [
   one({ facts: { taken: [{ id: 't', supplement_schedule_id: 'k', date: '2026-10-16', dose_time: '08:00', created_at: iso('2026-10-16', '08:12') }], states: [] } }, at('2026-10-16', '09:00')),

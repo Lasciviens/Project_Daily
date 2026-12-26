@@ -29,6 +29,7 @@ import { FavouriteToggle } from '../components/FavouriteToggle'
 import { MatchStats } from '../components/MatchStats'
 import { SubscribeToggle } from '../components/SubscribeToggle'
 import { TeamLogo } from '../components/TeamLogo'
+import { num } from '../../../shared/utils/number'
 
 // ─── football-follow ─────────────────────────────────────────────────────────
 
@@ -291,7 +292,7 @@ export function FootballMatchModal({ request, onClose }: EntityModalProps<'footb
 
           <MetaLine className="text-meta text-fg-muted" items={[
             m.venue && (m.city ? `${m.venue}, ${m.city}` : m.venue),
-            d.attendance && `${d.attendance.toLocaleString('en-GB')} watching`,
+            d.attendance && `${num(d.attendance)} watching`,
           ]} />
 
           {stats.length > 0 && <MatchStats stats={stats} home={m.home.team.name} away={m.away.team.name} />}

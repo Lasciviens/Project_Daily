@@ -87,6 +87,8 @@ export interface BriefNextEpisode {
 export interface BriefWishlistTitle { title: string; tmdbId: number; mediaType: 'movie' | 'tv'; releaseDate: string | null }
 
 export interface BriefInput {
+  /** How a big number is written: Home's "1 035"; without it plain digits, which the phone reads aloud right. */
+  say?: (n: number) => string
   /** Local wall clock, 0–23 (+ fraction for minutes). */
   hour: number
   /** Local date, yyyy-MM-dd — air dates and the daily wishlist pick read it. */
@@ -346,12 +348,13 @@ function trainingSection(i: BriefInput): BriefSection | null {
 function nutritionSection(i: BriefInput): BriefSection | null {
   const n = i.nutrition
   if (!n || n.kcalTarget <= 0) return null
+  const say = i.say ?? ((x: number) => String(round(x)))
   const lines: BriefLine[] = []
   if (n.kcal === 0) {
-    lines.push({ text: i.hour >= 11 ? 'Nothing logged yet today.' : `Target ${round(n.kcalTarget)} kcal · ${round(n.proteinTarget)} g protein.`, tone: i.hour >= 14 ? 'warn' : undefined, href: '/recipes' })
+    lines.push({ text: i.hour >= 11 ? 'Nothing logged yet today.' : `Target ${say(round(n.kcalTarget))} kcal · ${round(n.proteinTarget)} g protein.`, tone: i.hour >= 14 ? 'warn' : undefined, href: '/recipes' })
   } else {
     const left = n.kcalTarget - n.kcal
-    const kcal = left >= 0 ? `${round(n.kcal)} / ${round(n.kcalTarget)} kcal (${round(left)} left)` : `${round(n.kcal)} kcal (${round(-left)} over target)`
+    const kcal = left >= 0 ? `${say(round(n.kcal))} / ${say(round(n.kcalTarget))} kcal (${say(round(left))} left)` : `${say(round(n.kcal))} kcal (${say(round(-left))} over target)`
     const pLeft = n.proteinTarget - n.proteinG
     const protein = n.proteinTarget > 0 ? (pLeft > 0 ? ` · protein ${round(pLeft)} g to go` : ' · protein target hit') : ''
     lines.push({ text: `${kcal}${protein}.`, tone: left < 0 ? 'warn' : undefined, href: '/recipes' })

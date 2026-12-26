@@ -9,6 +9,7 @@ import { fmtDuration } from '../progress-engine/format'
 import { isWeightBasedMetric } from '../progress-engine/metricStrategy'
 import type { CanonicalExerciseSession, ProgressMetricKind } from '../progress-engine/types'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
+import { num, withUnit } from '../../../shared/utils/number'
 
 // One exercise's session-by-session trend, drawn from the progress engine's
 // own points (the same numbers the decision table judges). A real, dated,
@@ -32,7 +33,7 @@ function unitOf(metricKind: ProgressMetricKind): { primaryLabel: string; unit: s
 
 function fmtValue(v: number, unit: string): string {
   if (unit === 's') return fmtDuration(v)
-  return `${Math.round(v * 10) / 10} ${unit}`
+  return `${withUnit(Math.round(v * 10) / 10, unit)}`
 }
 
 interface DotProps { cx?: number; cy?: number; payload?: ExerciseChartRow }
@@ -61,7 +62,7 @@ function makeTooltip(view: View, metricKind: ProgressMetricKind) {
         {view === 'primary' && row.primary != null && <p className="tabular-nums text-fg-2">{primaryLabel}: {fmtValue(row.primary, unit)}{row.loadChanged ? ' (changed)' : ''}</p>}
         {view === 'primary' && row.e1rm != null && <p className="tabular-nums text-fg-muted">Est. 1RM: {row.e1rm} kg</p>}
         {view === 'total' && row.total != null && <p className="tabular-nums text-fg-2">{totalLabel}: {fmtValue(row.total, unit === 'kg' ? 'reps' : unit)}</p>}
-        {view === 'volume' && row.volume != null && <p className="tabular-nums text-fg-2">Volume: {row.volume.toLocaleString('en-GB')} kg</p>}
+        {view === 'volume' && row.volume != null && <p className="tabular-nums text-fg-2">Volume: {num(row.volume)} kg</p>}
       </div>
     )
   }

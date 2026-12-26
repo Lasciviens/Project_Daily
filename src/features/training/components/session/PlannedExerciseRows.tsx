@@ -9,12 +9,9 @@ import type { TrainingAlert } from '../../plan/nextSession'
 import { changeReason, changeTarget, changesLabel, groupRows, stayNote } from '../../plan/sessionRows'
 import { ExerciseRow } from './ExerciseRow'
 import { TargetsInfo } from './TargetsInfo'
+import { formatSeconds } from '../../../../shared/utils/formatDuration'
 
-function fmtRest(seconds: number): string {
-  if (seconds < 60) return `${seconds}s rest`
-  const m = Math.floor(seconds / 60), s = seconds % 60
-  return s ? `${m}m ${s}s rest` : `${m} min rest`
-}
+const fmtRest = (seconds: number) => `${formatSeconds(seconds)} rest`
 
 /** The line of an exercise that stays, or has no target yet: the engine's target, else what the routine plans. */
 function stayLine(r: PlanRow): string {

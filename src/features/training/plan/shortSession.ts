@@ -13,6 +13,7 @@ import { shiftDateStr } from '../../../shared/utils/dateUtils'
 import { isWorking } from './hevyTargets'
 import { routineLoadsText, type PlanRow, type RoutineExerciseInput } from './sessionPlan'
 import { VOLUME_TARGET } from './volumeBands'
+import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 
 export interface MuscleTemplate { id: string; title: string; primary_muscle_group: string | null; secondary_muscle_groups?: string[] | null }
 
@@ -135,7 +136,7 @@ export function shortSession({ exercises, rows, templates, setsOfMuscle, usual }
 
 /** The line under the title: how long, or (not known yet) how many sets. */
 export function shortWords(s: ShortSession): string {
-  return s.minutes != null && s.usual != null ? `About ${s.minutes} min instead of ${s.usual}` : `${s.keptSets} of ${s.plannedSets} sets`
+  return s.minutes != null && s.usual != null ? `About ${formatDurationMinutes(s.minutes)} instead of ${formatDurationMinutes(s.usual)}` : `${s.keptSets} of ${s.plannedSets} sets`
 }
 
 export interface SentShort { title: string; skipped: { exercise_template_id: string; why: 'gone' | 'twice' }[] }

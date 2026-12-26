@@ -12,6 +12,7 @@ import { YearDrillList } from '../YearDrillList'
 import { drillRows, hours, type Drill } from './statsDrill'
 import { ColumnBars, HabitsCard, LibraryNowCard, RankBars, RatingsCard, StatsCard } from './StatsParts'
 import { TabTrack } from '../../../../shared/components/TabTrack'
+import { num } from '../../../../shared/utils/number'
 
 type Period = number | 'all'
 // Month names as chart labels only — the owner's exception to the date rule
@@ -19,7 +20,7 @@ type Period = number | 'all'
 // shows the longest that fits its own width.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const monthLabels = (m: number) => [MONTHS[m - 1], MONTHS[m - 1].slice(0, 3)]
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`
 
 /**
  * Stats: all time or one year, from your real watch rows — time, films,
@@ -63,7 +64,7 @@ export function MediaStatsView({ onOpenDetail }: { onOpenDetail: OpenMediaDetail
       <div className="grid grid-cols-2 gap-2 @[44rem]:grid-cols-4">
         <StatTile icon={<Clock />} label="Time watched" value={hours(r.minutes)} hint={days >= 1 ? `≈ ${plural(days, 'day')} of watching` : 'Runtime × plays'} onClick={() => setDrill({ kind: 'all' })} />
         <StatTile icon={<Clapperboard />} label="Movies" value={r.movies.length} hint={r.moviePlays > r.movies.length ? plural(r.moviePlays, 'play') : 'Watched'} onClick={() => setDrill({ kind: 'movies' })} />
-        <StatTile icon={<Tv />} label="Episodes" value={<AnimatedNumber value={r.episodeCount} format={n => Math.round(n).toLocaleString('en-GB')} />} hint={`of ${plural(r.shows.length, 'show')}`} onClick={() => setDrill({ kind: 'episodes' })} />
+        <StatTile icon={<Tv />} label="Episodes" value={<AnimatedNumber value={r.episodeCount} format={n => num(Math.round(n))} />} hint={`of ${plural(r.shows.length, 'show')}`} onClick={() => setDrill({ kind: 'episodes' })} />
         <StatTile icon={<Repeat />} label="Rewatched" value={r.rewatches.length} hint="Watched more than once" onClick={() => setDrill({ kind: 'rewatches' })} />
       </div>
 

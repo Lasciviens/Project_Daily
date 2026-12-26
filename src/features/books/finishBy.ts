@@ -1,4 +1,5 @@
 import { formatDate } from '../../shared/utils/dateFormat'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 import { addDays, daysBetween, estimateFinishSeconds, localDay } from './readingAggregate'
 import type { Book, ReadingEvent } from './types'
 
@@ -55,8 +56,8 @@ export function finishBy(book: BookFacts, events: readonly ReadingEvent[], today
 /** The words for a result: "Finish around 03.12.2026 · 25 min/day", or why there is no date. */
 export function finishByText(f: FinishBy): string {
   switch (f.kind) {
-    case 'date': return `Finish around ${formatDate(f.day)} · ${f.minutesPerDay} min/day`
-    case 'far':  return `Over a year at ${f.minutesPerDay} min/day`
+    case 'date': return `Finish around ${formatDate(f.day)} · ${formatDurationMinutes(f.minutesPerDay)} a day`
+    case 'far':  return `Over a year at ${formatDurationMinutes(f.minutesPerDay)} a day`
     default:     return f.why === 'no-pace'
       ? `No pace yet · needs ${MIN_PACE_DAYS} reading days`
       : 'Too early for a finish date'
@@ -66,7 +67,7 @@ export function finishByText(f: FinishBy): string {
 /** The same answer for a narrow fact column: "12.12.2026 · 14 min a day", "No pace yet". */
 export function finishByShort(f: FinishBy): string {
   switch (f.kind) {
-    case 'date': return `${formatDate(f.day)} · ${f.minutesPerDay} min a day`
+    case 'date': return `${formatDate(f.day)} · ${formatDurationMinutes(f.minutesPerDay)} a day`
     case 'far':  return 'Over a year away'
     default:     return f.why === 'no-pace' ? 'No pace yet' : 'Too early to tell'
   }

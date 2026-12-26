@@ -74,9 +74,9 @@ eq(M.decideMatch(target(), null, []).status, 'none', 'no results → none')
 eq(M.searchQuery('Sonic The Hedgehog (USA, Europe) [!]'), 'Sonic The Hedgehog', 'search text drops region and dump tags')
 
 // ── Display ──
-eq(M.formatLength(12 * 3600 + 900), '12 h', 'long lengths in whole hours')
-eq(M.formatLength(5400), '1.5 h', 'short lengths to the half hour')
-eq(M.formatLength(2400), '40 min', 'under an hour in minutes')
+eq(M.formatLength(12 * 3600 + 900), '12h', 'long lengths in whole hours')
+eq(M.formatLength(5400), '1h 30m', 'short lengths to the half hour')
+eq(M.formatLength(2400), '40m', 'under an hour in minutes')
 eq(M.formatLength(null), null, 'nothing → null')
 eq(M.formatLength(0), null, 'zero → null')
 eq(M.igdbImage('co1abc', 'thumb'), 'https://images.igdb.com/igdb/image/upload/t_thumb/co1abc.jpg', 'image URL follows IGDB\'s t_{size}/{id}.jpg')

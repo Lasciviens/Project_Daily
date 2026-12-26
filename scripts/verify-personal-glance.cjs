@@ -54,12 +54,12 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++ }
 }
 
 // ── 2. The day line and "≈" lengths ─────────────────────────────────────────
-eq(G.aboutMinutes(42.4), '≈ 42 min', 'under an hour: minutes')
-eq(G.aboutMinutes(60), '≈ 1 h', 'a whole hour')
-eq(G.aboutMinutes(310), '≈ 5 h 10 min', 'hours and minutes')
+eq(G.aboutMinutes(42.4), '≈ 42m', 'under an hour: minutes')
+eq(G.aboutMinutes(60), '≈ 1h', 'a whole hour')
+eq(G.aboutMinutes(310), '≈ 5h 10m', 'hours and minutes')
 eq(G.dayLineItems({
   tasks: { done: 3, total: 5 }, trainedMinutes: 41, steps: 8944.4, kcal: 1840, watched: 'Dune +2', readMinutes: 12, renewals: ['Netflix'],
-}), ['3 of 5 tasks done', 'trained 41 min', '8,944 steps', '1,840 kcal', 'watched Dune +2', 'read 12 min', 'Netflix renews'], 'the day line, in its fixed order')
+}), ['3 of 5 tasks done', 'trained 41m', '8\u00a0944 steps', '1\u00a0840 kcal', 'watched Dune +2', 'read 12m', 'Netflix renews'], 'the day line, in its fixed order')
 eq(G.dayLineItems({ tasks: { done: 0, total: 0 }, trainedMinutes: 0, steps: null, kcal: 0, watched: null, readMinutes: 0 }), [],
   'an empty day: nothing (the line says "nothing logged yet")')
 eq(G.dayLineItems({ watched: 'Severance S2E11' }), ['watched Severance S2E11'], 'what was watched by name, never a count (owner, 11.12.2026: "1 film is not a good one neither")')
@@ -127,7 +127,7 @@ eq(G.pickBySeed(['a', 'b', 'c'], '2026-10-26:0:film'), G.pickBySeed(['a', 'b', '
 }
 
 // The header's day line on one row: whole parts only — a part that doesn't fit drops with its dot, never cut inside
-// ("7,073 st…"; review, 14.12.2026); the full line is its tooltip.
+// ("7\u00a0073 st…"; review, 14.12.2026); the full line is its tooltip.
 {
   const line = fs.readFileSync(path.join(__dirname, '../src/features/daily/components/summary/DayLine.tsx'), 'utf8')
   eq(/className="flex h-\[1lh\] flex-wrap overflow-hidden tabular-nums"/.test(line) && /title=\{full\}/.test(line)

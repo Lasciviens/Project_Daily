@@ -9,6 +9,7 @@ import {
 } from '../quickGuess'
 import { DecimalInput } from './foodLogKit'
 import { Select } from '../../../shared/components/Select'
+import { num } from '../../../shared/utils/number'
 
 const PICKS: { value: GuessPick; label: string }[] = [
   { value: 'one', label: 'Pick one (adds)' },
@@ -25,7 +26,7 @@ const MACROS = [
 
 function choiceSummary(c: ChoiceDraft, pick: GuessPick): string {
   if (pick === 'size') return c.factor != null && c.factor > 0 ? factorText(c.factor) : 'no size yet'
-  const parts = [c.kcal ? `+${c.kcal} kcal` : '', c.protein ? `${c.protein} g protein` : ''].filter(Boolean)
+  const parts = [c.kcal ? `+${num(c.kcal)} kcal` : '', c.protein ? `${c.protein} g protein` : ''].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'adds nothing'
 }
 

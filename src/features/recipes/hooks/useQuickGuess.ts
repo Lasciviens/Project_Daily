@@ -18,6 +18,7 @@ import {
 import { SLOT_OPTIONS } from '../components/foodLogUtils'
 import type { MealSlot } from '../types'
 import { useRecentFoods, useRemoveFoodLogEntries } from './useFoodLog'
+import { num } from '../../../shared/utils/number'
 
 export interface GuessLog extends GuessMacros {
   date: string
@@ -66,7 +67,7 @@ export function useLogGuess() {
     invalidates: ['nutrition'],
     onSuccess: (ids, g) => {
       const slot = SLOT_OPTIONS.find(o => o.id === g.slot)?.label.toLowerCase() ?? g.slot
-      toast.undo(`Logged ${g.title} · ${g.kcal} kcal to ${slot}`, () => {
+      toast.undo(`Logged ${g.title} · ${num(g.kcal)} kcal to ${slot}`, () => {
         void remove.run(ids, { ask: false, title: `Remove “${g.title}”?`, done: `Removed ${g.title}` })
       })
     },

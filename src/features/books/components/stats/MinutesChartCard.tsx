@@ -6,6 +6,7 @@ import { addDays, dayRange, dayState, formatDuration, type DayState } from '../.
 import type { ReadingSettings } from '../../types'
 import { NoReadingData } from './statsKit'
 import { WINDOWS, type WindowValue } from './statsFormat'
+import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
 
 /** Minutes per day for the chosen window (the window also scopes "Books in this window" and "When you read"). */
 export function MinutesChartCard({ win, onWin, perDay, today, lastSeenDay, settings, empty }: {
@@ -74,7 +75,7 @@ function DayBars({ days, perDay, goal, stateOf }: {
       </div>
       <div className="flex justify-between text-micro tabular-nums text-fg-faint">
         <span>{formatDayMonth(days[0])}</span>
-        <span>Goal {goal} min</span>
+        <span>Goal {formatDurationMinutes(goal)}</span>
         <span>{formatDayMonth(days[days.length - 1])}</span>
       </div>
       <p className="text-meta tabular-nums text-fg-2" aria-live="polite">{pickedLine}</p>

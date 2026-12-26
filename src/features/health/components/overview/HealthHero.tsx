@@ -105,7 +105,7 @@ export function HealthHero({ hero, onViewDay, onOpenSection }: {
               {' · '}{sleep.wake ? <>wake {fmtClock(sleep.wake.center)} ± {Math.round(sleep.wake.sd)} min</> : 'wake-time spread needs 5 nights'}
             </>}
           change={sleepDelta != null ? { text: `${signedHm(sleepDelta)} vs ${isDay ? 'the night before' : before}`, tone: changeTone(sleepDelta, 'up', 0.25) } : null}
-          band={band(sleep.cls)} better="7–9 h is best, and a steady wake time" aim={hero.aims.sleep}
+          band={band(sleep.cls)} better="7–9h is best, and a steady wake time" aim={hero.aims.sleep}
           plain={BENCHMARKS.sleep_duration.plain} />
 
         <HeroTile id="steps" icon={<Footprints />} label="Steps" onOpen={() => setOpen('steps')} isLoading={steps.isLoading} failed={hero.failed.steps}

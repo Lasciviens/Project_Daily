@@ -5,6 +5,8 @@
 // Every number follows the day the page shows, not only today.
 
 import { currentStreakWeeks, mondayOf, sessionsInWeek, weeklySessionCounts, type DatedSession } from '../training/progressAggregate'
+import { num } from '../../shared/utils/number'
+import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 function shift(day: string, n: number): string {
@@ -75,14 +77,8 @@ export function trainingWeekGlance(input: {
   }
 }
 
-/** "≈ 5 h 10 min" / "≈ 45 min" — a length estimated from runtimes. */
-export function aboutMinutes(minutes: number): string {
-  const m = Math.round(minutes)
-  if (m < 60) return `≈ ${m} min`
-  const h = Math.floor(m / 60)
-  const rest = m % 60
-  return rest ? `≈ ${h} h ${rest} min` : `≈ ${h} h`
-}
+/** "≈ 5h 10m" / "≈ 45m" — a length estimated from runtimes. */
+export const aboutMinutes = (minutes: number): string => `≈ ${formatDurationMinutes(minutes)}`
 
 /** The day line: the facts the day has, in a fixed order, the empty ones left out. */
 export function dayLineItems(parts: {
@@ -98,13 +94,13 @@ export function dayLineItems(parts: {
   const out: string[] = []
   const t = parts.tasks
   if (t && t.total > 0) out.push(`${t.done} of ${t.total} tasks done`)
-  if (parts.trainedMinutes != null && parts.trainedMinutes > 0) out.push(`trained ${Math.round(parts.trainedMinutes)} min`)
-  if (parts.steps != null && parts.steps > 0) out.push(`${Math.round(parts.steps).toLocaleString('en-GB')} steps`)
-  if (parts.kcal != null && parts.kcal > 0) out.push(`${Math.round(parts.kcal).toLocaleString('en-GB')} kcal`)
+  if (parts.trainedMinutes != null && parts.trainedMinutes > 0) out.push(`trained ${formatDurationMinutes(parts.trainedMinutes)}`)
+  if (parts.steps != null && parts.steps > 0) out.push(`${num(Math.round(parts.steps))} steps`)
+  if (parts.kcal != null && parts.kcal > 0) out.push(`${num(Math.round(parts.kcal))} kcal`)
   // By name, never a count (owner, 11.12.2026: "1 film is not a good one neither. 1? you dont need to show count of
   // watched movie. write the name there").
   if (parts.watched) out.push(`watched ${parts.watched}`)
-  if (parts.readMinutes != null && parts.readMinutes > 0) out.push(`read ${Math.round(parts.readMinutes)} min`)
+  if (parts.readMinutes != null && parts.readMinutes > 0) out.push(`read ${formatDurationMinutes(parts.readMinutes)}`)
   for (const name of parts.renewals ?? []) out.push(`${name} renews`)
   return out
 }

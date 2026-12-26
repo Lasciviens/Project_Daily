@@ -10,6 +10,8 @@
 // draft are read here too (review-first: they only fill a form).
 // Pure and import-free; verified by scripts/verify-quick-guess.cjs.
 
+import { num } from '../../shared/utils/number'
+
 export interface GuessMacros { kcal: number; protein: number; carbs: number; fat: number; sugar: number }
 
 export interface GuessPreset extends GuessMacros {
@@ -370,7 +372,7 @@ export function choiceHint(c: GuessChoice, pick: GuessPick, mult: number): strin
   const protein = Math.round(c.protein * mult)
   if (protein >= 5) return `+${protein} g protein`
   const kcal = Math.round(c.kcal * mult)
-  return kcal > 0 ? `+${kcal} kcal` : ''
+  return kcal > 0 ? `+${num(kcal)} kcal` : ''
 }
 
 // ── The editor's options form ──────────────────────────────────────────────
@@ -419,7 +421,7 @@ export function optionsProblem(groups: readonly GroupDraft[]): string | null {
         continue
       }
       if (c.kcal != null && c.kcal < 0) return `“${cname}” can't add less than 0 kcal`
-      if (c.kcal != null && c.kcal > ADD_MAX.kcal) return `“${cname}” adds at most ${ADD_MAX.kcal} kcal`
+      if (c.kcal != null && c.kcal > ADD_MAX.kcal) return `“${cname}” adds at most ${num(ADD_MAX.kcal)} kcal`
       for (const k of ['protein', 'carbs', 'fat', 'sugar'] as const) {
         const v = c[k]
         if (v != null && v < 0) return `“${cname}”: ${MACRO_NAME[k].toLowerCase()} can't be below 0`

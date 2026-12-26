@@ -26,6 +26,7 @@ import { FailedRead } from '../../../shared/components/FailedRead'
 import { ListSearch, SortPick, type SortChoice } from '../../../shared/components/ListBar'
 import { EmptyState, ProgressBar, RefreshButton, SwitchLine } from '../../../shared/ui'
 import { SegmentedControl } from '../../../shared/components/SegmentedControl'
+import { num } from '../../../shared/utils/number'
 
 // PlayStation integration — the community npsso-cookie flow (Sony has no
 // official API; see docs/features/games.md's research note).
@@ -233,8 +234,8 @@ function ConnectedView() {
             {summary?.earnedTrophies && (
               <p className="text-meta text-fg-muted">
                 Level {summary.trophyLevel} · 🏆 {summary.earnedTrophies.platinum} platinum ·{' '}
-                {(summary.earnedTrophies.bronze + summary.earnedTrophies.silver +
-                  summary.earnedTrophies.gold + summary.earnedTrophies.platinum).toLocaleString('en-GB')} trophies
+                {num(summary.earnedTrophies.bronze + summary.earnedTrophies.silver +
+                  summary.earnedTrophies.gold + summary.earnedTrophies.platinum)} trophies
               </p>
             )}
             {(profile.data?.region || p?.aboutMe) && (

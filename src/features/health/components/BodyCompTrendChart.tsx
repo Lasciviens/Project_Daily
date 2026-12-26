@@ -8,6 +8,7 @@ import { localDayOf } from '../../../shared/utils/dateUtils'
 import { HealthTrendChart, type TrendPoint } from './HealthTrendChart'
 import { fmtAxisDate } from './healthFormat'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { withUnit } from '../../../shared/utils/number'
 
 const TREND_ARROW: Record<'up' | 'down' | 'flat', string> = { up: '↗', down: '↘', flat: '→' }
 const dayOf = (iso: string) => localDayOf(iso) ?? iso.slice(0, 10)
@@ -68,12 +69,12 @@ export function BodyCompTrendChart({ reportsInWindow, fields = BODY_COMP_FIELDS 
               : { key: 'value', label: meta.label.toLowerCase(), color: c.series[meta.series], kind: 'line' }]} />
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-meta text-fg-muted">
             {avg != null && (
-              <p>Average (period): <span className="font-semibold tabular-nums text-fg">{avg.toFixed(meta.decimals)} {meta.unit}</span></p>
+              <p>Average (period): <span className="font-semibold tabular-nums text-fg">{withUnit(avg.toFixed(meta.decimals), meta.unit)}</span></p>
             )}
             {trend && (
               <p>
                 Trend: <span className="font-semibold tabular-nums text-fg">
-                  {TREND_ARROW[trend.direction]} {trend.direction === 'flat' ? 'flat' : `${trend.perWeek > 0 ? '+' : ''}${trend.perWeek.toFixed(meta.decimals)} ${meta.unit}/week`}
+                  {TREND_ARROW[trend.direction]} {trend.direction === 'flat' ? 'flat' : `${trend.perWeek > 0 ? '+' : ''}${withUnit(trend.perWeek.toFixed(meta.decimals), meta.unit)}/week`}
                 </span>
               </p>
             )}

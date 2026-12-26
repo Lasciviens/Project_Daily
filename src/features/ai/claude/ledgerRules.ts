@@ -7,6 +7,7 @@ import {
   type AiCall, type AiCallWithText, type AiJobSettings, type AiSettings, type AiUsageRow, type CallOutcome, type CallSummary,
   DIAGNOSE_STEP_NAMES, type ClaudeReason, type Describe, type DiagnoseStep, type DescribeJob, type DescribeModelPrice, type DescribePrices,
 } from './types'
+import { formatSeconds } from '../../../shared/utils/formatDuration'
 
 // ── Values as they enter ─────────────────────────────────────────────────────
 // PostgREST sends `numeric` and `bigint` as JSON numbers, but a driver or a proxy may hand them over as
@@ -180,10 +181,10 @@ export function readDiagnoseAnswer(raw: unknown): DiagnoseAnswer {
   return { ok: false, reason: r.reason === 'busy' ? 'busy' : 'error', message: said || 'Diagnose could not run — try again in a moment.' }
 }
 
-/** The step's time in seconds, as the rows and the verdict say it: "1.2 s", "48 s". */
+/** The step's time in seconds, as the rows and the verdict say it: "1.2s", "48s". */
 export function stepSeconds(ms: number): string {
   const s = ms / 1000
-  return `${s < 10 ? s.toFixed(1) : Math.round(s)}${NBSP}s`
+  return `${s < 10 ? s.toFixed(1) : Math.round(s)}s`
 }
 
 export interface DiagnoseVerdict { tone: LedgerTone; text: string }
@@ -227,10 +228,10 @@ function diagnoseBaseVerdict(steps: readonly DiagnoseStep[]): DiagnoseVerdict {
   if (fill.ms >= SLOW_FILL_MS && slowAgainstTiny) {
     return {
       tone: 'warn',
-      text: `${works}${tinyIs}, but ✨’s request took ${stepSeconds(fill.ms)}: the answer form is the slow part.${fill.ms > FILL_LIMIT_MS ? ' That is over ✨’s 30 s limit, which is why it times out.' : ''} Run Diagnose again: a first call with a new form is slower once.`,
+      text: `${works}${tinyIs}, but ✨’s request took ${stepSeconds(fill.ms)}: the answer form is the slow part.${fill.ms > FILL_LIMIT_MS ? ' That is over ✨’s 30s limit, which is why it times out.' : ''} Run Diagnose again: a first call with a new form is slower once.`,
     }
   }
-  if (fill.ms > FILL_LIMIT_MS) return { tone: 'warn', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}, over its 30 s limit: Anthropic is slow overall right now.` }
+  if (fill.ms > FILL_LIMIT_MS) return { tone: 'warn', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}, over its 30s limit: Anthropic is slow overall right now.` }
   return { tone: 'success', text: `${works}${tinyIs}, and ✨’s request took ${stepSeconds(fill.ms)}: everything answers in time.` }
 }
 
@@ -452,11 +453,11 @@ export function formatTokens(n: unknown): string {
   return `${(v / 1_000_000).toFixed(2)}M`
 }
 
-/** "850 ms", "1.2 s", "14 s"; '' when the row has none. */
+/** "850ms", "1.2s", "14s", "2m 5s"; '' when the row has none. */
 export function formatDuration(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return ''
-  if (ms < 1000) return `${Math.round(ms)}${NBSP}ms`
-  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}${NBSP}s`
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : formatSeconds(ms / 1000)
 }
 
 // ── The month, on Oslo's clock ───────────────────────────────────────────────
@@ -725,7 +726,7 @@ export function costBreakdown(call: AiCall, prices: DescribePrices | undefined):
     ['input', 'Input', 'your text (and the instructions when too short to cache)', call.input_tokens, price.inputPerMTok],
     ['cacheRead', 'Cached read', 'the instructions, read from the cache', call.cache_read_tokens, price.cacheReadPerMTok],
     ['cacheWrite5m', 'Cache write, 5 min', 'the instructions, stored for 5 minutes', call.cache_write_5m_tokens, price.cacheWrite5mPerMTok],
-    ['cacheWrite1h', 'Cache write, 1 h', 'the instructions, stored for an hour', call.cache_write_1h_tokens, price.cacheWrite1hPerMTok],
+    ['cacheWrite1h', 'Cache write, 1h', 'the instructions, stored for an hour', call.cache_write_1h_tokens, price.cacheWrite1hPerMTok],
     ['output', 'Output', call.thinking_tokens > 0 ? `thinking and answer (${int(call.thinking_tokens)} tokens of it thinking)` : 'the answer', call.output_tokens, price.outputPerMTok],
   ]
   const lines = kinds.filter(([, , , tokens]) => tokens > 0).map(([key, label, what, tokens, perMTok]) => ({ key, label, what, tokens, perMTok, usd: round6((tokens * perMTok) / 1_000_000) }))

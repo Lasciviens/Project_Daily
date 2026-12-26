@@ -5,6 +5,7 @@ import { Truncate } from '../../../shared/ui'
 import { rankMatches } from '../foodSearch'
 import { amountUnit } from '../foodBasket'
 import type { IngredientLibraryItem } from '../types'
+import { num } from '../../../shared/utils/number'
 
 const NEW_FOOD = '__new__'
 const UNLINK = '__unlink__'
@@ -49,7 +50,7 @@ export function RecipeModalFoodLink({ value, rowName, library, onChange, onNew }
           <ComboboxOption key={l.id} value={l.id} className="menu-item min-h-[40px] data-[selected]:font-semibold">
             <Truncate className="min-w-0 flex-1">{l.name}</Truncate>
             <span className="shrink-0 text-micro tabular-nums text-fg-muted">
-              {l.calories != null ? `${Math.round(l.calories)} kcal` : '–'}{l.protein_g != null && ` · ${Math.round(l.protein_g)} g protein`}
+              {l.calories != null ? `${num(Math.round(l.calories))} kcal` : '–'}{l.protein_g != null && ` · ${Math.round(l.protein_g)} g protein`}
             </span>
           </ComboboxOption>
         ))}

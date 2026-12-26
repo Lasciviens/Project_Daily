@@ -43,7 +43,7 @@ export function PictureSources() {
   if (sources.isLoading || rows.length === 0) return null
   return (
     <section aria-label="Picture sources" className="mt-4 flex flex-col gap-1.5 border-t border-line pt-3">
-      <h3 className="text-body font-semibold text-fg">Picture sources</h3>
+      <h3 className="text-lead font-semibold text-fg">Picture sources</h3>
       <ul className="flex flex-col gap-1">
         {rows.map(s => {
           const worked = s.ok_count > 0 && s.ok_count >= s.fail_count

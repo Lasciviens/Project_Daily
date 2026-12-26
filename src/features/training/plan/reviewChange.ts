@@ -4,6 +4,8 @@
 // The stored copy is only shown and compared. What goes to Hevy is built from the review on the screen, and Undo from
 // Hevy's own answer to that write: never from a row read back.
 
+import { formatSeconds } from '../../../shared/utils/formatDuration'
+
 export type ReviewChangeKind = 'rest' | 'move' | 'set' | 'easy' | 'drop'
 
 export interface ReviewChange {
@@ -70,10 +72,7 @@ export function hevyUndoOf(done: RoutineChange, answer: RoutineChangeAnswer): Ro
   return null
 }
 
-const restWords = (seconds: number): string => {
-  const m = Math.floor(seconds / 60), s = seconds % 60
-  return m === 0 ? `${s} s` : s === 0 ? `${m} min` : `${m} min ${s} s`
-}
+const restWords = formatSeconds
 
 /** The card's big line. */
 export function changeTitle(c: ReviewChange): string {

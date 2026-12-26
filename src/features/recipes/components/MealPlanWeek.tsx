@@ -16,6 +16,7 @@ import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot, MealPlanEntry } from '../types'
 import type { RangeFood } from '../api/foodLogApi'
 import type { PlannedMeal } from '../api/mealPlanApi'
+import { num } from '../../../shared/utils/number'
 
 // The week's plan beside what was eaten (the Today diary). Each item reads the
 // same in the grid and the list: 📋 planned / ✓ eaten, the name, its kcal
@@ -36,7 +37,7 @@ function planLabelOf(entry: MealPlanEntry | null): string | null {
   return entry.servings !== 1 ? `${base} ×${entry.servings}` : base
 }
 
-const kcalText = (n: number | null | undefined) => (n ? `${Math.round(n)} kcal` : null)
+const kcalText = (n: number | null | undefined) => (n ? `${num(Math.round(n))} kcal` : null)
 
 export function MealPlanWeek() {
   const modal = useEntityModal()
@@ -124,7 +125,7 @@ export function MealPlanWeek() {
       <div className="@[64rem]:hidden">
         {/* The week's own ‹ › is the bar above, so the strip has none. */}
         <DayStrip className="mb-3" days={days} chosen={formatLocalDate(days[dayIdx])} onPick={d => setDayIdx(days.findIndex(x => formatLocalDate(x) === d))}
-          note={d => (kcalByDay.get(d) ? Math.round(kcalByDay.get(d)!) : null)} />
+          note={d => (kcalByDay.get(d) ? num(Math.round(kcalByDay.get(d)!)) : null)} />
         {/* Two column stacks once there is room (sideways phone), never a stretched row. */}
         <div data-step-view={formatLocalDate(days[dayIdx])} className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
           {SLOT_OPTIONS.map(({ id: slot, icon, label }) => {
@@ -136,7 +137,7 @@ export function MealPlanWeek() {
             return (
               <Card key={slot} padded={false} className="overflow-hidden">
                 <header className="flex items-center gap-2 border-b border-line py-1 pl-4 pr-2">
-                  <h3 className="flex flex-1 items-center gap-1.5 text-ui font-semibold text-fg"><span aria-hidden>{icon}</span>{label}</h3>
+                  <h3 className="flex flex-1 items-center gap-1.5 text-lead font-semibold text-fg"><span aria-hidden>{icon}</span>{label}</h3>
                   <button type="button" onClick={() => openAdd(dateStr, slot)} aria-label={`Add to ${label} on ${formatWeekdayDate(days[dayIdx])}`}
                     className="btn-ghost btn-sm gap-1 !px-2.5 text-accent-600">
                     <Plus aria-hidden className="h-4 w-4" />Add
@@ -185,7 +186,7 @@ export function MealPlanWeek() {
               <p className="section-label">{formatWeekday(day)}</p>
               <p className={dayCircle({ today: isToday(day) }, cx('w-7 text-ui font-bold', !isToday(day) && 'text-fg'))}>{day.getDate()}</p>
               <p className="text-micro normal-case tracking-normal tabular-nums text-fg-muted">
-                {kcalByDay.get(formatLocalDate(day)) ? `${Math.round(kcalByDay.get(formatLocalDate(day))!)} kcal` : '—'}
+                {kcalByDay.get(formatLocalDate(day)) ? `${num(Math.round(kcalByDay.get(formatLocalDate(day))!))} kcal` : '—'}
               </p>
             </div>
           ))}

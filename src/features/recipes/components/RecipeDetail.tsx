@@ -20,6 +20,7 @@ import { AmountField } from './AmountField'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import { RecipeBatchPanel } from './RecipeBatch'
 import { countLabel, portionWord, recipeAmountModel } from '../foodAmount'
+import { num } from '../../../shared/utils/number'
 
 const LOG_SLOTS: { slot: MealSlot; label: string }[] = [
   { slot: 'breakfast',  label: 'Breakfast' },
@@ -191,7 +192,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
           <AmountField model={ateModel} value={ate} onChange={setAte} batch={batch} label="Amount" id="recipe-ate" />
           {ate > 0 && recipe.calories != null && (
             <MetaLine className="text-meta text-fg-muted tabular-nums" items={[
-              <>logs <strong className="text-fg-2">{Math.round(recipe.calories * ate)}</strong> kcal</>,
+              <>logs <strong className="text-fg-2">{num(Math.round(recipe.calories * ate))}</strong> kcal</>,
               recipe.protein_g != null && <><strong className="text-fg-2">{Math.round(recipe.protein_g * ate)}</strong> g protein</>,
             ]} />
           )}
@@ -210,7 +211,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
         {/* Macros (scaled to selected servings) */}
         {totals.length > 0 && (
           <p className="-mb-2 text-meta text-fg-muted">
-            {servings === 1 ? 'For 1 serving' : <>Total for {servings} servings · <span className="tabular-nums">{Math.round(recipe.calories ?? 0)}</span> kcal and <span className="tabular-nums">{Math.round(recipe.protein_g ?? 0)}</span> g protein each</>}
+            {servings === 1 ? 'For 1 serving' : <>Total for {servings} servings · <span className="tabular-nums">{num(Math.round(recipe.calories ?? 0))}</span> kcal and <span className="tabular-nums">{Math.round(recipe.protein_g ?? 0)}</span> g protein each</>}
           </p>
         )}
         {totals.length > 0 && (

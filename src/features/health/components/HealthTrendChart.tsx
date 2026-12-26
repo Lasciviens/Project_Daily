@@ -9,6 +9,7 @@ import { ChartPin, type PinAction } from './ChartPin'
 import { useChartDrilldown } from './useChartDrilldown'
 import { fmtDayLong } from './healthFormat'
 import { useChartDrawIn } from '../../../shared/components/charts/useChartDrawIn'
+import { num } from '../../../shared/utils/number'
 
 // The Health chart: bars and/or lines over daily or hourly points, where a
 // null value is a GAP (a Watch-off day, a future hour) — never a zero bar or a
@@ -94,7 +95,7 @@ export function HealthTrendChart({
   const c = useChartColors()
   // Several sections mount it on an empty axis while their read is out: the one draw waits for the first value.
   const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn({ ready: data.some(p => series.some(s => typeof p[s.key] === 'number')) })
-  const fmt = formatValue ?? ((v: number) => Math.round(v).toLocaleString('en-GB'))
+  const fmt = formatValue ?? ((v: number) => num(Math.round(v)))
   const drillable = !!(onViewDay || extraActions)
   const { pin, close, wrapRef, onChartClick } = useChartDrilldown(drillable)
   const hasBars = series.some(s => s.kind === 'bar')

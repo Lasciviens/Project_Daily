@@ -8,13 +8,13 @@ import { TYPE_NOUN } from '../typePick'
 import type { TypePick } from '../types'
 import { MediaSearch } from './MediaSearch'
 import { MediaTypeSwitch } from './MediaTypeSwitch'
+import { num as n } from '../../../shared/utils/number'
 
 /** Each order: its name in the list, and the word a phone's button has room for. */
 const SORT: Record<LibrarySort, [name: string, word: string]> = {
   added: ['Recently added', 'Added'], title: ['Title', 'Title'], year: ['Release year', 'Year'], release: ['Release date', 'Release'],
   rating: ['Your rating', 'Rating'], rt: ['Rotten Tomatoes', 'RT'], length: ['Length', 'Length'], watched: ['Last watched', 'Watched'],
 }
-const n = (x: number) => x.toLocaleString('en-GB')
 /** The arrows are left out on a phone's card, whose second row has four controls: the words come first. */
 const ROOMY = 'hidden @[22rem]:block'
 

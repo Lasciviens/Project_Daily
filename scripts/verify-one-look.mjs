@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx$/.test(e.name) ? [`${d}/${e.name}`] : []))
+const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []))
 const files = walk('src').map(f => [f, fs.readFileSync(path.join(root, f), 'utf8').replace(/\{?\/\*[\s\S]*?\*\/\}?/g, '').replace(/(^|\s)\/\/.*$/gm, '$1')])
 let passed = 0, failed = 0
 
@@ -56,5 +56,20 @@ job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [], {
 job('Save, Cancel, Delete: FormFooter, never stacked bars', /flex-col-reverse/, [])
 job('your rating: StarRating', />★<|text-2xl text-star/, [`${C}StarRating.tsx`])
 job('a number with − and +: Stepper', /<Minus\b/, [`${UI}Stepper.tsx`], { 'src/features/devRequests/composer/ComposerFrame.tsx': 'makes the window small' })
+
+console.log('\nOne way to write it (THEME §11)')
+const U = 'src/shared/utils/'
+job('a number: num, never the browser\'s own format', /\.toLocaleString\(|Intl\.NumberFormat/, [`${U}number.ts`])
+job('a percentage: no space before the sign', /\} %[^\w(]/, [])
+job('how long: formatDuration.ts', /\}\s?h \$\{[^}]+\}\s?m/, [`${U}formatDuration.ts`], {
+  'src/features/games/gameStats.ts': 'play time rounds down: half a minute is never a whole one',
+})
+const bus = 'how long until it leaves: minutes are the unit, and past 90 it names the time', spread = 'how far a clock time moves', week = "the week's active minutes, as the guideline counts them (150 min)"
+job('minutes: "45m", unless minutes are the unit itself', /[^=]\{[^{}]*\} min\b(?!=|-|imum)/, [], {
+  'src/features/home/components/ruter/DeparturesTab.tsx': bus, 'src/features/home/components/ruter/CardTrips.tsx': bus, 'src/features/home/components/ruter/TripCard.tsx': bus,
+  'src/features/home/components/ruter/TravelProfileFields.tsx': 'a walk of 400 m', 'src/features/home/api/vehicleRules.ts': 'how late a bus is',
+  'src/features/health/components/overview/SleepTimingCard.tsx': spread, 'src/features/health/components/overview/HealthHero.tsx': week, 'src/features/health/components/overview/HeroDetailsActivity.tsx': week,
+  'src/features/health/benchmarks/aimGuidance.ts': week, 'src/features/health/benchmarks/healthGuidance.ts': week,
+})
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

@@ -557,7 +557,7 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
                     {/* Placeholders: the real dates come with the next Trakt sync. */}
                     {waitsForTrakt && <Hourglass role="img" aria-label="Waiting for Trakt's dates" className="h-3 w-3 shrink-0 text-fg-muted"><title>Waiting for Trakt's dates</title></Hourglass>}
                     {!isWatched && paused != null && (
-                      <TonePill tone="warn" className="shrink-0">Paused at {paused} %</TonePill>
+                      <TonePill tone="warn" className="shrink-0">Paused at {paused}%</TonePill>
                     )}
                   </span>
                 </span>
