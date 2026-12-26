@@ -6,6 +6,14 @@ import type { Tap } from './rules'
 
 type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)
 
+// One tap is one call: its id and time are made on the tap, before anything waits, and every step uses the same.
+const taps = new WeakMap<object, Tap>()
+function tapOf(v: object): Tap {
+  const tap = taps.get(v) ?? { id: crypto.randomUUID(), at: new Date().toISOString() }
+  taps.set(v, tap)
+  return tap
+}
+
 interface Options<V extends object, A> {
   /** The answers its `show` changes (useMutationWithFeedback's `instant`). */
   root: QueryKey
@@ -25,13 +33,6 @@ interface Options<V extends object, A> {
  */
 export function useKeptWrite<V extends object, A>(write: KeptWrite<V, A>, { root, success, waiting, onStored, onRefused, logPayload }: Options<V, A>): UseMutationResult<A | typeof WAITING, Error, V> {
   const qc = useQueryClient()
-  // One tap is one call: its id and time are made on the tap, before anything waits, and both steps below use them.
-  const taps = useMemo(() => new WeakMap<object, Tap>(), [])
-  const tapOf = (v: V): Tap => {
-    const tap = taps.get(v) ?? { id: crypto.randomUUID(), at: new Date().toISOString() }
-    taps.set(v, tap)
-    return tap
-  }
   const m = useMutationWithFeedback<A | typeof WAITING, V>({
     action: write.name,
     // It must run without a connection too: that is when it writes the tap down.

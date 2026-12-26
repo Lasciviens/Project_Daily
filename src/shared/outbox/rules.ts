@@ -17,6 +17,11 @@ export const RETRY_MS = [5_000, 15_000, 30_000, 60_000]
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
+/** The ids of `n` things one tap makes: its own, then the ones after it. The same tap always makes the same ids. */
+export function tapIds(tap: Tap, n: number): string[] {
+  const head = tap.id.slice(0, 24), tail = parseInt(tap.id.slice(24), 16)
+  return Array.from({ length: n }, (_, i) => head + ((tail + i) % 2 ** 48).toString(16).padStart(12, '0'))
+}
 /** YYYY-MM-DD, a real day. */
 export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`))
 

@@ -243,6 +243,14 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<
   if (list.length) void sendWaiting()
 }
 
+/** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */
+export async function takeTapBack(id: string): Promise<boolean> {
+  const w = list.find(x => x.id === id)
+  if (!w || running) return false
+  await forget(w)
+  return true
+}
+
 /** Before a sign-out: one more try. Answers how many are still waiting. */
 export async function settleOutbox(): Promise<number> {
   if (list.length > 0 && !isOffline()) await Promise.race([sendWaiting(), new Promise(resolve => { setTimeout(resolve, 5000) })])
