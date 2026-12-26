@@ -25,7 +25,7 @@ import { buildDayRows, carriedToToday, dayRowCounts, hourLabel, repeatDayKeys, r
 import { zoneTag } from '../../../shared/utils/timeZone'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { PHONE_LIST } from '../../todo/phoneRow'
-import { foldDay } from '../foldedDay'
+import { foldDay, FRESH_MS } from '../foldedDay'
 import {
   ContinuationRow, LinkedTaskRow, NowMarker, RepeatRow, SlotRow, TimeGutter, TrainingRow,
 } from './DayAgendaRows'
@@ -118,6 +118,8 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
     nowHour,
     isLate: r => r.kind === 'task' && r.state === 'open' && !!r.task && isOverdueOn(r.task, today, spanLast.get(r.task.id)),
     isHeld: r => held.has(r.key) || (!!r.task && held.has(r.task.id)),
+    // By the card's own minute clock (nowHour): the row goes behind "All" by itself later.
+    isFresh: r => !!r.task?.created_at && Date.now() - Date.parse(r.task.created_at) < FRESH_MS,
   }) : null
   const short = !!fold && !allShown
   // The list is one order across its reads (tasks, slots, repeats, the slots' tasks): it shows once they have all

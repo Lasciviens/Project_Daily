@@ -94,6 +94,13 @@ console.log('\n== 6. A row ticked a moment ago keeps its place (useTickHold) =='
   eq([names(fold(ticked).started), names(fold(ticked).next)], [['Office'], ['Coffee', 'Groceries', 'Card']], 'then it leaves and the next one comes in under it')
 }
 
+console.log('\n== 6b. Something just added is in sight ==')
+{
+  const more = { ...full, tasks: { ...full.tasks, open: [...full.tasks.open, task('Just typed')] } }
+  eq([names(fold(more).anytime).includes('Just typed'), names(fold(more, { isFresh: r => r.title === 'Just typed' }).anytime)], [false, ['Just typed']], 'four rows on show already: it comes under them, and nothing else does')
+  eq(names(fold(full, { isFresh: r => r.title === 'Film' }).next).at(-1), 'Film', 'one with a time late in the day too')
+}
+
 console.log('\n== 7. Yesterday\'s tail past midnight has nothing to tick ==')
 eq([0.5, 9].map(nowHour => names((fold({ ...full, prevBlocks: [{ ...block('Night shift', '23:00', 120), date: '2026-10-14' }] }, { nowHour })?.started) ?? [])), [['Night shift'], ['Office']], 'on until 01:00, gone after')
 
