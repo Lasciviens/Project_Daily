@@ -30,8 +30,8 @@ export function useFixAll(games: TgGame[], loading: boolean, choice: FixAllChoic
     queue, scope,
     /** Which games it must not ask about again has been read: starting before that would look them up all the same. */
     ready: !loading && !!known && !handBusy(inFlight, queue),
-    /** That read failed: Fix all waits for `readAgain`. */
-    unread: noMatches.isError && !known,
+    /** That read failed (from the first time on, while it is still tried again by itself): Fix all waits for it. */
+    unread: noMatches.failureCount > 0 && !known,
     readAgain: () => { void noMatches.refetch() }, reading: noMatches.isFetching,
     line: scopeLine(scope.ids.length, filter, system ? platformInfo(system).name : null),
     start: () => queueActions.start(scope.ids, filter, system),
