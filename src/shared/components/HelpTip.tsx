@@ -13,8 +13,6 @@ export function HelpTip({ children, label, className }: {
   /** What the ⓘ explains, for screen readers — e.g. "About Reconnect Wi-Fi on wake". */
   label: string
   className?: string
-  /** One size since the ⓘ is one look; kept so callers need no change. */
-  size?: 'sm' | 'md'
 }) {
   return (
     <HoverPeek

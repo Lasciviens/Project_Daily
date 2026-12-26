@@ -361,7 +361,7 @@ Use the React primitive when one exists; the CSS class is for places a component
 | Counting number | `<AnimatedNumber value decimals format ready>` (tabular; counts on first appearance and on a real change) |
 | Progress ring | `<ProgressRing value size stroke color ready ghost ghostColor>` (sweeps with "More"); `ghost` is a lighter arc (40 %) behind the value for what is still to come — Food's planned meals |
 | Menus | Headless UI `Menu` with `.menu` / `.menu-item` / `.menu-sep` / `.menu-label` |
-| Explain a term | `<InfoBubble label>` (`shared/components`) — the ⓘ popover; never a hand-rolled tooltip. `<HelpTip label>` is the "?" that also opens on hover |
+| Explain a term | `<InfoBubble label>` (`shared/components`) — the ⓘ popover; never a hand-rolled tooltip. `<HelpTip label>` is the same ⓘ, which also opens on hover |
 | Detail on demand (W5 peek) | `<HoverPeek trigger label? panelClassName>` (`shared/components`) — a button whose panel opens on hover with a mouse (and stays while the pointer moves into it), on tap, click or Enter; Esc or a press elsewhere closes. The panel renders only while open, through Headless UI's `Portal`. A value that opens one wears a dotted underline (Food's macro totals) |
 | Contain a render crash | `<ErrorBoundary label action>` around surfaces whose data shape isn't guaranteed |
 | Dates and times | `DateInput`, `DateTimeInput`, `TimeInput`, `DateNav` (‹ day ›, tap the day to pick), `WindowChips` (season chips) in `shared/components`: the one date picker (§3) |
