@@ -235,7 +235,7 @@ export const API_REGISTRY: readonly ApiEntry[] = [
     auth: 'api-key', secrets: ['HEVY_API_KEY', 'HEVY_WEBHOOK_SECRET', 'HEVY_USER_ID'],
     direction: 'both', cadence: 'Webhook on each workout + manual Sync',
     usedIn: [{ label: 'Training — Log', path: '/training?tab=log' }, { label: 'Routines', path: '/training?tab=library' }, { label: 'Exercises', path: '/training?tab=library&view=exercises' }, { label: 'Training — Results', path: '/training?tab=results' }, { label: 'Health — Body', path: '/health?section=body' }],
-    tables: ['hevy_workouts', 'hevy_routines', 'hevy_routine_folders', 'hevy_sets', 'hevy_exercise_templates', 'hevy_body_measurements', 'hevy_account', 'hevy_pinned_notes', 'hevy_workout_pictures'],
+    tables: ['hevy_workouts', 'hevy_routines', 'hevy_routine_folders', 'hevy_sets', 'hevy_exercise_templates', 'hevy_body_measurements', 'hevy_account', 'hevy_pinned_notes', 'hevy_workout_pictures', 'training_short_sends'],
     migrations: ['024', '154', '243'],
     cost: 'paid', limits: 'Needs Hevy Pro for API access. Lists page at 10 (exercises at 100).',
     caveats: ['Strict payloads: no null fields, no folder_id on update.', 'The upsert logic is copied into all four functions — change them together.', 'Its API can\'t delete a routine, a folder or a custom exercise: delete those in the Hevy app.', 'Pinned notes and pictures are read-only here; a picture is shown only from Hevy\'s own picture host, and no picture\'s address is in a table the browser can read.', 'Hevy removes a webhook that fails to answer 200 within 5 seconds: hevy-sync answers first, then stores the workout (three tries; after that, Sync reads it).'],

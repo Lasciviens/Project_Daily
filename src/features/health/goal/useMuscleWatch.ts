@@ -3,6 +3,7 @@ import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useTrainingHistory } from '../../training/hooks/useTrainingProgress'
 import { useAthleteProfile, useCurrentProgramRoutines } from '../../training/hooks/useAthleteProfile'
 import { computeLiftChanges, mainLifts } from '../../training/plan/improvement'
+import { judgedSets } from '../../training/progressAggregate'
 import { filterToCurrentProgram } from '../../training/progress-engine'
 import { analyseComposition } from './bodyGoal'
 import { neededDays } from './energyBalance'
@@ -41,7 +42,7 @@ export function useMuscleWatch(): { watch: MuscleWatch | null; isLoading: boolea
     const programIds = new Set((program ?? []).map(p => p.routine_id))
     const programSets = filterToCurrentProgram(history.sets, programIds)
     const templates = history.templates.map(t => ({ id: t.id, title: t.title, type: t.type ?? 'weight_reps' }))
-    const lifts: LiftTrend[] = mainLifts(computeLiftChanges(programSets, templates, today, 4), 5)
+    const lifts: LiftTrend[] = mainLifts(computeLiftChanges(judgedSets(programSets), templates, today, 4), 5)
       .flatMap(c => (c.changePct == null ? [] : [{ name: c.title, changePct: c.changePct }]))
 
     // Every workout (not only the current program): training frequency is about the person.

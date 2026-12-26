@@ -12,6 +12,7 @@ import { useRecoveryNotes } from './useRecoveryNotes'
 import type { RecoveryNote } from '../../plan/recovery'
 import { PlannedExerciseRows } from '../session/PlannedExerciseRows'
 import { SendToHevy } from '../session/SendToHevy'
+import { ShortVersion } from '../session/ShortVersion'
 import { SourceNote } from '../program/SourceNote'
 import { ThisWeekStrip, TodaysCall } from '../week/ThisWeekStrip'
 import { TrainingPlanMenu } from '../session/TrainingPlanActions'
@@ -79,6 +80,7 @@ function SessionHeader({ plan }: { plan: NextPlan }) {
       {routine && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <SendToHevy routine={routine} rows={plan.rows} />
+          <ShortVersion routine={routine} rows={plan.rows} />
           {pick?.source === 'least_recent' && (
             <Button icon={<CalendarPlus />} onClick={() => { void planThis({ kind: 'training', routine, date: today }) }} tip="Plan this session">Plan</Button>
           )}

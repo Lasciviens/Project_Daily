@@ -22,7 +22,7 @@ export interface HevyTargets {
   notSent: NotSent[]
 }
 
-const isWorking = (s: RoutineSet) => s.type === 'normal' || s.type === 'failure'
+export const isWorking = (s: { type: string }) => s.type === 'normal' || s.type === 'failure'
 
 /** `rows` are the routine's own (buildSessionPlan: its exercises in their order). An exercise whose target has another
  *  number of sets than the routine plans is left out, and so is one that is in the routine twice (a heavy entry and a

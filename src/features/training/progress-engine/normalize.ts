@@ -27,14 +27,15 @@ export function classifyLoadStructure(sets: readonly { order: number; weightKg: 
 /** Groups an exercise's raw sets into one CanonicalExerciseSession per
  *  workout — the session identity is `workout_id`, never date alone (a
  *  workout is the real, stable, real-world session boundary). Warmups are
- *  excluded entirely; dropset/failure sets are preserved and tagged.
+ *  excluded entirely, and so is a short session (249: fewer sets on purpose, so
+ *  not comparable); dropset/failure sets are preserved and tagged.
  *  `set_index`/`workout_title` are optional on ProgressSetRow (older
  *  callers may not fetch them) — falls back to array order / null title. */
 export function buildCanonicalSessions(sets: readonly ProgressSetRow[], exerciseTemplateId: string): CanonicalExerciseSession[] {
   const bySession = new Map<string, ProgressSetRow[]>()
   for (const s of sets) {
     if (s.exercise_template_id !== exerciseTemplateId) continue
-    if (s.set_type === 'warmup') continue
+    if (s.set_type === 'warmup' || s.is_short) continue
     const arr = bySession.get(s.workout_id)
     if (arr) arr.push(s)
     else bySession.set(s.workout_id, [s])

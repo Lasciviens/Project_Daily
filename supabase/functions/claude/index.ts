@@ -4666,7 +4666,7 @@ interface DiaryHistory {
   /** Health's daily steps of `day`'s month and week (useHealthDaily('step_count')). */
   steps?: readonly { date: string; value: number }[] | null
   /** Hevy's workouts of the weeks before `day` (useHevyWorkoutsRange): their routine and minutes. */
-  workouts?: readonly { id: string; title: string; routine_id?: string | null; start_time: string | null; minutes: number | null }[] | null
+  workouts?: readonly { id: string; title: string; routine_id?: string | null; start_time: string | null; minutes: number | null; is_short?: boolean }[] | null
   /** Repeat days' tasks of the weeks before `day` (Tasks' month reads): the job's are its logged days. */
   workDays?: readonly { schedule_block_id?: string | null; occurrence_date?: string | null; status?: string | null; details?: unknown }[] | null
 }

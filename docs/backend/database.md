@@ -747,6 +747,17 @@ Owner, 24.12.2026: "Undone yes". `merge_games(keep_id, drop_id, run_id default n
 - `scripts/db-tests/every-migration.mjs` builds a database from every migration (moved out of `verify-db-definer-path`, which
   uses it too): the way to test a function that reads many features' tables.
 
+## A short session is its real routine's (migration 249) — `training_short_sends`, `is_short`
+
+Every short session is done from one routine in Hevy that is written over each time (`docs/integrations/hevy.md` → "A short version of a session"), so a workout's `routine_id` alone doesn't say which session it was.
+
+- `training_short_sends` (account, short routine, real routine, `sent_at`): the server only, the browser reads its own rows. No audit trigger, no Undo: it is only added to.
+- `trg_hevy_workout_short` (BEFORE INSERT OR UPDATE OF `routine_id`, `is_short` on `hevy_workouts`) puts the real routine's id and `is_short` in, by the newest send at or before the workout's start (none that early: the first one after). It runs before 141/213's `trg_hevy_workout_completes_plan`, so matching, the calendar and every count see the real routine. **Decided once:** Hevy names the short routine on every later read, and the row keeps what it has. A row put back by an Undo keeps "short" only where its routine was ever sent as one.
+- `trg_hevy_routine_short` works out `hevy_routines.is_short` on every write (Sync, Import all, the browser), so no writer has to know the column.
+- Both functions run as the caller (SECURITY INVOKER, `search_path = ''`): every lookup is of the row's own account.
+- A later copy of `upsertWorkoutToDb` must not name `is_short`, and a new reader that judges progress leaves such sets out (`progressAggregate.judgedSets`).
+- **Checks:** `scripts/verify-db-short-sessions.mjs` with `scripts/db-tests/short-sessions/` (every migration, 249 twice).
+
 ## Edge Function Rules
 
 - Runtime: **Deno** — use `import` not `require`, no Node built-ins.
