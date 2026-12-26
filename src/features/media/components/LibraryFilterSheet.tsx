@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo } from 'react'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { FilterChips, FilterSheet } from '../../../shared/components/FilterSheet'
 import { Skeleton } from '../../../shared/ui'
 import type { useLibraryServices } from '../hooks/useWatchServices'
@@ -10,25 +11,21 @@ import type { FilterKind, LibraryFilters } from '../libraryPlace'
 
 type Watch = ReturnType<typeof useLibraryServices>
 
-const Again = ({ what, onClick }: { what: string; onClick: () => void }) => (
-  <span>{what} <button type="button" onClick={onClick} className="min-h-[32px] font-semibold text-accent-600">Try again</button></span>
-)
-
 /** Where to watch: the services these titles are on in Norway. A title nobody has checked yet is counted in words, never taken for one that streams nowhere. */
 function WatchGroup({ group, picked, onToggle, watch, unchecked }: {
   group: FilterGroup; picked: readonly string[]; onToggle: (value: string) => void; watch: Watch; unchecked: number
 }) {
-  const under: ReactNode[] = watch.isLoading ? [<Skeleton key="wait" className="h-9 w-2/3 [@media(pointer:coarse)]:h-11" />]
-    : watch.isError ? [<Again key="failed" what="This couldn't be read." onClick={watch.retry} />]
-    : [
-      group.choices.length === 0 && unchecked === 0 && <span key="none">Nothing here streams in Norway now</span>,
-      unchecked > 0 && <span key="unchecked" className="tabular-nums">{unchecked.toLocaleString('en-GB')} not checked yet</span>,
-      watch.mineFailed && <Again key="mine" what="Your services couldn't be read." onClick={watch.retry} />,
-      <span key="credit">{JUSTWATCH_CREDIT}</span>,
-    ]
+  const failed = watch.isLoading ? null : watch.isError ? 'where these stream' : watch.mineFailed ? 'your services' : null
   return (
     <FilterChips label={group.label} options={group.choices} picked={picked} onToggle={onToggle}>
-      <p className={`flex flex-wrap gap-x-3 gap-y-1 text-meta text-fg-muted ${group.choices.length > 0 ? 'mt-2' : ''}`}>{under}</p>
+      {failed && <FailedRead what={failed} onRetry={watch.retry} />}
+      {watch.isLoading ? <Skeleton className="h-9 w-2/3 [@media(pointer:coarse)]:h-11" /> : !watch.isError && (
+        <p className={`flex flex-wrap gap-x-3 gap-y-1 text-meta text-fg-muted ${group.choices.length > 0 ? 'mt-2' : ''}`}>
+          {group.choices.length === 0 && unchecked === 0 && <span>Nothing here streams in Norway now</span>}
+          {unchecked > 0 && <span className="tabular-nums">{unchecked.toLocaleString('en-GB')} not checked yet</span>}
+          <span>{JUSTWATCH_CREDIT}</span>
+        </p>
+      )}
     </FilterChips>
   )
 }

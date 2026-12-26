@@ -9,16 +9,16 @@ import type { MediaFollow } from '../api/followsApi'
 import { watchedProgress, withLibrary, type ListTitle } from '../listModel'
 import type { OpenMediaDetail } from '../types'
 import { ListGrid } from './ListGrid'
-import { SwitchLine } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { EmptyLine, ProgressBar, SwitchLine } from '../../../shared/ui'
 
 export function ListProgress({ titles }: { titles: ListTitle[] | undefined }) {
   const index = useLibraryIndex()
   const p = useMemo(() => watchedProgress(withLibrary(titles ?? [], index), todayStr()), [titles, index])
   if (!titles?.length || p.released === 0) return null
-  const pct = Math.round((p.watched / p.released) * 100)
   return (
     <div className="flex items-center gap-2">
-      <span className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-2"><span data-tone="success" className="tone-solid bar-fill block h-full" style={{ width: `${pct}%` }} /></span>
+      <ProgressBar value={p.watched / p.released} tone="success" label="Watched" className="w-32" />
       <span className="text-meta text-fg-muted tabular-nums">{p.watched} of {p.released} watched</span>
     </div>
   )
@@ -31,6 +31,7 @@ export function TraktListPanel({ listId, onOpen }: { listId: number; onOpen: Ope
   const titles: ListTitle[] | undefined = useMemo(() => items.data?.filter(i => i.tmdb).map((i, n) => ({
     type: i.type === 'show' ? 'tv' : 'movie', tmdbId: i.tmdb!, title: i.title, posterPath: i.posterPath, release: null, year: i.year, order: i.rank ?? n,
   })), [items.data])
+  if (items.isError && !items.data) return <FailedRead what="this list" error={items.error} where="Media → Lists" onRetry={() => { void items.refetch() }} retrying={items.isFetching} />
   return (
     <>
       <ListProgress titles={titles} />
@@ -39,7 +40,7 @@ export function TraktListPanel({ listId, onOpen }: { listId: number; onOpen: Ope
         loading={items.isLoading}
         sorts={['order', 'release', 'title', 'rt']}
         onOpen={onOpen}
-        empty={<p className="text-body text-fg-muted">Empty — add titles from their page with “Add to list”.</p>}
+        empty={<EmptyLine>Empty — add titles from their page with “Add to list”.</EmptyLine>}
         corner={r => (
           <button type="button" aria-label={`Remove ${r.title} from this list`}
             onClick={() => {
@@ -69,8 +70,8 @@ export function SmartListPanel({ follow, onOpen }: { follow: MediaFollow; onOpen
         )}
       </div>
       {q.data?.capped && <p className="text-meta text-fg-muted tabular-nums">The newest {titles?.length} of {q.data.total} films.</p>}
-      {q.error && <p className="text-body text-danger">{(q.error as Error).message}</p>}
-      <ListGrid titles={titles} loading={q.isLoading} sorts={follow.kind === 'collection' ? ['order', 'release', 'title'] : ['release', 'title']} onOpen={onOpen} />
+      {q.isError && <FailedRead what="this list" error={q.error} where="Media → Lists" onRetry={() => { void q.refetch() }} retrying={q.isFetching} />}
+      {!(q.isError && !q.data) && <ListGrid titles={titles} loading={q.isLoading} sorts={follow.kind === 'collection' ? ['order', 'release', 'title'] : ['release', 'title']} onOpen={onOpen} />}
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronLeft, Clapperboard, ListPlus } from 'lucide-react'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { Button, EmptyState, SegmentedControl, Skeleton } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -48,7 +49,7 @@ export function PersonHero({ id, onBack }: { id: number; onBack?: () => void }) 
  * here is this person's: what the page's own switch was set to stays.
  */
 export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number; places: PersonPlaces; place: string; onOpenDetail?: OpenMediaDetail }) {
-  const { data, error, isError, refetch } = usePerson(id)
+  const { data, error, isError, isFetching, refetch } = usePerson(id)
   const all = useMemo(() => filmography(data?.combined_credits), [data])
   const index = useLibraryIndex()
   const [kept] = useState(() => places.current.get(at))
@@ -83,15 +84,11 @@ export function PersonPage({ id, places, place: at, onOpenDetail }: { id: number
   return (
     <div ref={root} className="@container flex min-h-[50dvh] flex-col gap-3 p-4 sm:p-5">
       {isError ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-body text-fg-2">Couldn't load this person from TMDB.</p>
-          {error instanceof Error && <p className="text-meta text-fg-muted">{error.message}</p>}
-          <Button size="sm" onClick={() => { void refetch() }}>Try again</Button>
-        </div>
+        <FailedRead what="this person from TMDB" error={error} where="Media → person" onRetry={() => { void refetch() }} retrying={isFetching} />
       ) : !data ? (
         <div role="status" aria-label="Loading" className={POSTER_COLUMNS}>{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} rounded="rounded-md" className="aspect-[2/3] w-full" />)}</div>
       ) : !hasType(all, 'all') ? (
-        <EmptyState icon={<Clapperboard aria-hidden />} title="No films or shows" description="TMDB lists none for them." />
+        <EmptyState bordered icon={<Clapperboard />} title="No films or shows" description="TMDB lists none for them." />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">

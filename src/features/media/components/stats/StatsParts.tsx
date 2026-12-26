@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ToneDot } from '../../../../shared/ui'
+import { ProgressBar, ToneDot } from '../../../../shared/ui'
 import { useElementWidthRem } from '../../../../shared/hooks/useElementWidth'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { BUCKET_LABEL, BUCKET_ORDER, BUCKET_TONE, type LibraryBucket } from '../../libraryModel'
@@ -69,9 +69,7 @@ export function RankBars({ rows, onPick, empty }: { rows: RankRow[]; onPick: (ke
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-body font-medium text-fg">{r.label}</span>
               <span className="shrink-0 text-meta text-fg-muted tabular-nums">{r.display}{r.sub && <span className="text-fg-faint"> · {r.sub}</span>}</span>
             </span>
-            <span className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <span className="block h-full rounded-full bg-accent-500/70" style={{ width: `${(r.value / max) * 100}%` }} />
-            </span>
+            <ProgressBar value={r.value / max} label={r.label} />
           </button>
         </li>
       ))}

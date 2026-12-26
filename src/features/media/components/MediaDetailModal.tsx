@@ -1,6 +1,7 @@
 import { useCallback, useState, type ComponentProps } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, Skeleton as Bone } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Skeleton as Bone } from '../../../shared/ui'
 import { useNextEpisode } from '../hooks/useNextEpisode'
 import { useMovieFull, useTVFull } from '../hooks/useTMDB'
 import { useTitleScroll, type TitlePlaces } from '../hooks/useTitleScroll'
@@ -58,11 +59,7 @@ function TitlePage({ tmdbId, mediaType, userEntry, onRemoved, onOpenDetail, onOp
   return (
     <div ref={root}>
       {query.isError ? (
-        <div className="flex flex-col items-start gap-3 p-5">
-          <p className="text-body text-fg-2">Couldn't load this title from TMDB.</p>
-          {query.error instanceof Error && <p className="text-meta text-fg-muted">{query.error.message}</p>}
-          <Button size="sm" onClick={() => { void query.refetch() }}>Try again</Button>
-        </div>
+        <div className="p-5"><FailedRead what="this title from TMDB" error={query.error} where="Media → title" onRetry={() => { void query.refetch() }} retrying={query.isFetching} /></div>
       ) : !detail ? (
         <Skeleton />
       ) : (

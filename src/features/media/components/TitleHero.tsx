@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react'
-import { ArrowUp, ChevronLeft, ChevronRight, Repeat } from 'lucide-react'
+import { ArrowUp, ChevronLeft, Repeat } from 'lucide-react'
 import { posterUrl } from '../../../integrations/tmdb/client'
+import { TitleSteps } from '../../../shared/components/TitleSteps'
 import { useNextEpisode } from '../hooks/useNextEpisode'
 import { useMovieFull, useTVFull } from '../hooks/useTMDB'
 import { rewatchOf, rewatchingWords } from '../rewatch'
+import { cx } from '../../../shared/ui'
 import type { MediaType, UserMovieEntry, UserTVEntry } from '../types'
 import { PosterLightbox } from './PosterLightbox'
-
-const NAV_BTN = 'absolute bottom-3 z-10 grid h-11 w-11 place-items-center sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 rounded-full bg-scrim/55 text-white backdrop-blur-sm transition-colors hover:bg-scrim/80 disabled:pointer-events-none disabled:opacity-0'
 
 /** Hero height; MediaDetailBody's sticky rail subtracts it to fit under it. A short screen (a phone on its side) keeps most of it for the page. */
 const HERO_H = 'h-36 sm:h-56', HERO_MOST = '36dvh'
@@ -29,7 +29,6 @@ export function TitleHero({ tmdbId, mediaType, userEntry, onBack, onUp, nav }: P
   const again = rewatchOf(userEntry)
   const show = again && mediaType === 'tv' && userEntry && 'tv_series' in userEntry ? userEntry : null
   const round = useNextEpisode(show?.id ?? null, show ? tmdbId : null, show?.tv_series.number_of_episodes ?? null).data?.rewatch
-  // Phones: both arrows sit bottom-right, clear of the close button; sm+: one on each side.
   // ← / → step through the list, except while typing (the note, a date).
   const navRef = useRef(nav)
   useEffect(() => { navRef.current = nav })
@@ -78,30 +77,20 @@ export function TitleHero({ tmdbId, mediaType, userEntry, onBack, onUp, nav }: P
         {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover object-[center_25%]" />}
         {/* The picture loses its light from top to bottom: 90 % at the top, none at the bottom edge. */}
         <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(var(--scrim)/0.1)_0%,rgb(var(--scrim)/0.45)_55%,rgb(var(--scrim)/1)_100%)]" />
-        {nav && (
-          <>
-            <button type="button" onClick={nav.onPrev} disabled={!nav.onPrev} aria-label="Previous title" className={`${NAV_BTN} right-14 sm:left-2 sm:right-auto`}>
-              <ChevronLeft aria-hidden className="h-5 w-5" />
-            </button>
-            <button type="button" onClick={nav.onNext} disabled={!nav.onNext} aria-label="Next title" className={`${NAV_BTN} right-2`}>
-              <ChevronRight aria-hidden className="h-5 w-5" />
-            </button>
-            <span className="absolute left-3 top-3 rounded-full bg-scrim/55 px-2 py-0.5 text-micro font-semibold text-white tabular-nums">
-              {nav.position} / {nav.total}
-            </span>
-          </>
-        )}
+        {nav && <TitleSteps {...nav} what="title" />}
         {onBack && (
           <button type="button" onClick={onBack} className="absolute left-3 top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface">
             <ChevronLeft aria-hidden className="h-4 w-4" /> Back
           </button>
         )}
         {onUp && (
-          <button type="button" title="Details — back up to the facts and your controls" onClick={onUp} className="absolute right-16 top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface">
+          <button type="button" title="Details — back up to the facts and your controls" onClick={onUp} className={cx('absolute top-2 flex min-h-[44px] items-center gap-1 rounded-control bg-surface/90 px-2 text-meta font-semibold text-fg hover:bg-surface',
+            // Beside the steps; on a phone on its side their count stands there, and the left is free.
+            nav ? 'right-[9.75rem] [@media(max-height:499px)]:left-3 [@media(max-height:499px)]:right-auto' : 'right-16')}>
             <ArrowUp aria-hidden className="h-4 w-4" /> Details
           </button>
         )}
-        <div className={`absolute bottom-0 left-0 p-4 ${nav ? 'pr-28 sm:px-14' : ''}`}>
+        <div className="absolute bottom-0 left-0 p-4">
           <div className="flex items-end gap-3">
             {detail?.poster_path && (
               <button

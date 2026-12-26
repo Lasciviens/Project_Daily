@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Dices, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, FoldArrow, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
+import { Button, FoldArrow, FormFooter, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -184,14 +184,13 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
       title="Spread watched dates"
       subtitle={tvName}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={() => onClose()}>Cancel</Button>
+        <FormFooter onCancel={() => onClose()}>
           <Button variant="primary" loading={saving} disabled={!result.ok || saving} onClick={() => { void save() }}>
             {result.ok
               ? `${words.button(result.plan.length)}${onSaved ? ' & complete' : ''}`
               : onSaved ? 'Mark & complete' : words.verb}
           </Button>
-        </div>
+        </FormFooter>
       }
     >
       {loading ? (

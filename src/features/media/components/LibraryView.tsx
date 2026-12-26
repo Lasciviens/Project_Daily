@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Search, SearchX, X } from 'lucide-react'
+import { Clapperboard, Search, SearchX, X } from 'lucide-react'
 import { JUSTWATCH_CREDIT } from '../../../integrations/tmdb/client'
-import { ErrorNotice } from '../../../shared/components/ErrorNotice'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { ListPageProvider, useListPage } from '../../../shared/list/listPage'
 import { pickRandom } from '../../../shared/list/pickRandom'
 import { useRandomKey } from '../../../shared/list/useRandomKey'
@@ -166,12 +166,10 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
           everywhere={searching && shown.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" {...everywhere}>Search all{known != null && <span className="font-normal tabular-nums text-fg-muted">{n(known)}</span>}</Button>}
         />
       )}
-      {watchFailed && (
-        <p role="alert" className="text-meta text-fg-muted">Services couldn't be read, so not applied. <button type="button" onClick={watch.retry} className="font-semibold text-accent-600">Try again</button></p>
-      )}
+      {watchFailed && <FailedRead what="the services" title="Services couldn't be read, so not applied." onRetry={watch.retry} />}
       {!waiting && missing && titles.length > 0 && <TypeMissing type={missing} onRetry={onRetry} />}
       {waiting ? <LibraryGridSkeleton />
-        : error != null && titles.length === 0 ? <ErrorNotice where="Media library" title="Couldn't load your library." error={error} onRetry={onRetry} />
+        : error != null && titles.length === 0 ? <FailedRead what="your library" error={error} where="Media library" onRetry={onRetry} />
         : shown.length > 0 ? <LibraryGrid items={shown} mixed={now.type === 'all'} listKey={listKey} picked={selecting ? select.picked : null} onPress={press} onHold={tick} />
         : searching ? (
           <NothingFound
@@ -181,8 +179,8 @@ function Library({ type, onType, words, onWords, onClearWords, onEverywhere, ite
             other={other && others > 0 ? { type: other, count: others } : null} sure={known === 0} onType={onType}
           />
         )
-        : picked > 0 ? <EmptyState title="Nothing matches" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
-        : <EmptyState title="Nothing here yet" />}
+        : picked > 0 ? <EmptyState bordered icon={<SearchX />} title="Nothing matches" action={<Button tip="Clear every filter" onClick={clear}>Clear</Button>} />
+        : <EmptyState bordered icon={<Clapperboard />} title="Nothing here yet" />}
       {selecting && (
         <Suspense fallback={null}>
           <LazySelectionBar picked={select.picked} shown={waiting ? NONE : keys} onAll={select.add} onNone={select.drop} onDone={select.end} onSettle={select.settle} />
@@ -211,7 +209,7 @@ function NothingFound({ words, type, everywhere, elsewhere, closest, onElsewhere
   const yours = type === 'all' ? 'library has' : `${TYPE_NOUN[type]} have`
   return (
     <EmptyState
-      icon={<SearchX aria-hidden />} title={elsewhere > 0 ? 'Nothing matches here' : `Not in your ${type === 'all' ? 'library' : TYPE_NOUN[type]}`}
+      bordered icon={<SearchX />} title={elsewhere > 0 ? 'Nothing matches here' : `Not in your ${type === 'all' ? 'library' : TYPE_NOUN[type]}`}
       description={elsewhere > 0 ? `${closest ? `The closest match for ${quoted(words)} is` : `Your ${yours} ${n(elsewhere)} for ${quoted(words)}`} under another status or filter.` : `No title has ${quoted(words)}.`}
       action={(
         <div className="flex flex-wrap justify-center gap-2">
