@@ -11,7 +11,12 @@ const BOTH = (
     <Film className="absolute bottom-0 right-0 h-[13px] w-[13px]" strokeWidth={2.4} />
   </span>
 )
-const PICTURE: Record<TypePick, typeof BOTH> = { all: BOTH, tv: <Tv aria-hidden className={ICON} />, movie: <Film aria-hidden className={ICON} /> }
+/** Each in a box of one width, so the switch keeps its width whichever is chosen. */
+const PICTURE: Record<TypePick, typeof BOTH> = {
+  all: BOTH,
+  tv: <span aria-hidden className="grid w-[22px] shrink-0 place-items-center"><Tv className={ICON} /></span>,
+  movie: <span aria-hidden className="grid w-[22px] shrink-0 place-items-center"><Film className={ICON} /></span>,
+}
 const TIP: Record<TypePick, string> = { ...TYPE_NAME, all: `${TYPE_NAME.all} — shows and movies` }
 
 /**
@@ -33,9 +38,14 @@ export function MediaTypeSwitch({ value, onChange, counts, tight }: {
       <SegmentedControl<TypePick> label="Type" fit value={value} onChange={onChange} options={TYPE_PICKS.map(t => ({
         value: t, tip: counts ? `${TIP[t]} · ${counts[t]}` : TIP[t],
         label: t !== value ? PICTURE[t] : (
-          <span className="flex items-center gap-1.5 text-accent-700">
-            {PICTURE[t]}<span className={cx(tight && counts && 'hidden @[40rem]:inline')}>{TYPE_NAME[t]}</span>
-            {counts && <span className="-ml-0.5 font-medium tabular-nums text-fg-2">{counts[t]}</span>}
+          // As wide as the widest of the three: what stands beside the switch never moves with it (owner, 03.11.2026).
+          <span className="grid justify-items-center text-accent-700">
+            {TYPE_PICKS.map(k => (
+              <span key={k} aria-hidden={k !== t} className={cx('col-start-1 row-start-1 flex items-center gap-1.5', k !== t && 'invisible')}>
+                {PICTURE[k]}<span className={cx(tight && counts && 'hidden @[40rem]:inline')}>{TYPE_NAME[k]}</span>
+                {counts && <span className="-ml-0.5 font-medium tabular-nums text-fg-2">{counts[k]}</span>}
+              </span>
+            ))}
           </span>
         ),
       }))} />
