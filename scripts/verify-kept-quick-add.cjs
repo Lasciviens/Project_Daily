@@ -86,8 +86,24 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
   check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', 'personal'], ['src/features/work/components/WorkToolbar.tsx', 'work'], ['src/shared/components/CommandPalette.tsx', 'personal']]
     .every(([f, d]) => src(f).includes(`useQuickAdd('${d}')`) && !/useSaveItem|itemFromQuickAdd/.test(src(f))))
   const given = src('src/features/todo/hooks/useTaskActions.ts').match(/return \{\n\s*setDone[\s\S]*?\n {2}\}/)?.[0] ?? ''
-  check('a task\'s actions say that it isn\'t saved yet', ['setDone', 'cancel', 'reopen', 'setStatus', 'toggleFocus', 'edit', 'open', 'moveToDay', 'moveToToday'].every(n => given.includes(`${n}: stored(${n})`)) && given.includes('remove: stored(removeTask)'))
-  check('…and so does its screen', /isUnsent\(id\) \? \{ loadError: \{ message: UNSENT_TEXT \} \}/.test(src('src/shared/components/plan-modal/PlanEntityModals.tsx')))
+  check('a task\'s actions say that it isn\'t sent yet', ['setDone', 'cancel', 'reopen', 'setStatus', 'toggleFocus', 'moveToDay', 'moveToToday'].every(n => given.includes(`${n}: stored(${n})`)))
+  check('…but Edit and Delete change the waiting item itself', /remove: \(task: Task\) => \(isUnsent\(task\.id\) \? quietly\(unsent\.remove\(task\.id\)\) : removeTask\(task\)\), edit, open,/.test(given)
+    && /isUnsent\(id\) \? <WaitingItemModal/.test(src('src/shared/components/plan-modal/PlanEntityModals.tsx')))
+
+  console.log('6. A waiting item on the item screen')
+  const W = require('../src/shared/components/plan-modal/waitingItem.ts'), P = require('../src/shared/components/plan-modal/planForm.ts'), U = require('../src/features/items/unsentItems.ts')
+  const day = '2026-12-26', formOf = t => P.buildInitialForm({ mode: 'task', item: W.itemOfWaiting(t), today: day, nextTime: '12:00' })
+  const back = (t, change = {}, google = t.googleConnected) => W.tapOfForm({ ...formOf(t), ...change }, t, day, google)
+  const plain = t => ({ ...t, today: 0, repeat: t.repeat && { ...t.repeat, startsOn: 0 } })
+  const all = TYPED.map(x => K.tapOfItem(typed(x), false))
+  check('opened and saved as it is, every kind of quick add stays the same', all.every(t => same(plain(back(t) ?? {}), plain(t))), all.map(t => [t.title, back(t)]).filter(([, b], i) => !same(plain(b ?? {}), plain(all[i]))))
+  check('its title, day, time and length can change', (() => { const b = back(good, { title: 'Swim', date: '2026-12-28', time: '18:00', duration: 45 }); return b && b.title === 'Swim' && b.date === '2026-12-28' && b.time === '18:00' && b.durationMinutes === 45 && !!write.read(b) })())
+  check('…what a quick add can\'t hold is refused, never dropped without a word', [{ notes: 'Bring shoes' }, { priority: 'high' }, { deadlineDate: '2026-12-30' }, { url: 'https://example.com' }, { labels: ['x'], labelsTouched: true }, { googleListTitle: 'Another list' },
+    { pendingTitle: { kind: 'movie', tmdbId: 1, title: 'x' } }].every(x => back(good, x) === null))
+  const g = { ...good, google: 'calendar', googleConnected: true }
+  check('signed out of Google meanwhile (no connection): it keeps the calendar it was typed for', back(g, { title: 'Swim' }, false)?.google === 'calendar' && back(g, {}, false)?.googleConnected === true)
+  U.noteUnsent('x1', { ...good, waited: true }, tap.at)
+  check('what is put back in the outbox can be read again (no mark of its own)', !!write.read(U.unsentItem('x1').input) && U.isUnsent('x1'))
 
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

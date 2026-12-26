@@ -65,12 +65,13 @@ export function useChatInstructions() {
   return useQuery({ queryKey: qk.claude.chatInstructions(), queryFn: fetchChatInstructions, staleTime: STALE.default })
 }
 
-export function useSaveToolSettings() {
+/** One chat tool's mode, on the tap. */
+export function useSaveToolSetting() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'save_ai_tool_settings',
-    successMessage: 'Chat tools saved',
-    mutationFn: (changes: { tool: string; mode: ToolMode }[]) => saveToolSettings(changes),
+    successMessage: (_stored, v: { tool: string; mode: ToolMode; label: string }) => `${v.label}: ${v.mode === 'off' ? 'off' : v.mode === 'ask' ? 'asks first' : 'on'}`,
+    mutationFn: ({ tool, mode }: { tool: string; mode: ToolMode; label: string }) => saveToolSettings([{ tool, mode }]),
     onSuccess: stored => {
       qc.setQueryData<{ tool: string; mode: string }[]>(qk.claude.toolSettings(), rows => [...(rows ?? []).filter(r => !stored.some(s => s.tool === r.tool)), ...stored])
     },
@@ -93,8 +94,8 @@ export function useSaveAiSettings() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'save_ai_settings',
-    successMessage: 'AI settings saved',
-    mutationFn: (input: AiSettings) => saveAiSettings(input),
+    successMessage: (_stored, v: { input: AiSettings; done?: string }) => v.done ?? 'AI settings saved',
+    mutationFn: ({ input }: { input: AiSettings; /** A switch says what it did. */ done?: string }) => saveAiSettings(input),
     // The write's own answer is what is stored now.
     onSuccess: stored => { qc.setQueryData(qk.claude.settings(), stored) },
     invalidates: ['aiSettings'],
@@ -105,8 +106,8 @@ export function useSaveAiJobSettings() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'save_ai_job_settings',
-    successMessage: (_stored, v: { input: AiJobSettings; title: string }) => `${v.title}: settings saved`,
-    mutationFn: ({ input }: { input: AiJobSettings; title: string }) => saveAiJobSettings(input),
+    successMessage: (_stored, v: { input: AiJobSettings; title: string; switched?: boolean }) => (v.switched === undefined ? `${v.title}: settings saved` : `${v.title} switched ${v.switched ? 'on' : 'off'}`),
+    mutationFn: ({ input }: { input: AiJobSettings; title: string; /** Only its switch was tapped. */ switched?: boolean }) => saveAiJobSettings(input),
     onSuccess: stored => {
       qc.setQueryData<AiJobSettings[]>(qk.claude.jobSettings(), rows => [...(rows ?? []).filter(r => r.job !== stored.job), stored])
     },

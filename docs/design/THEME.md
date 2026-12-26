@@ -1239,7 +1239,11 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **A new thing starts with the cursor in its first field**, on a phone too: `autoFocus data-autofocus` on that field
   (`ModalShell` places it; Headless UI does it only with a mouse). An existing thing opens without a cursor, and so do pickers
   and the food logger, whose pictures a keyboard would cover. Whether the iPhone's keyboard comes up with it is up to iOS.
-- **A new thing** opens with the cursor in its first field; an existing one opens without.
+- **When a switch saves** (26.12.2026, the lead's rule, the owner's "Go"): on a settings page on the tap, with a toast that says what
+  it did — also in a card whose fields have a Save of their own: the tap saves the switch alone and leaves what is typed there
+  as it is. In a popup or form with a Save, everything waits for it. Two settings are such forms: a Kobo list (AutoWarmth's
+  times and warmth), which the Kobo stores as one table, and the calendar areas, where Update Apple Calendar asks first and
+  then writes to iCloud. While it saves the switch rests (`disabled`), and it goes back when the save failed.
 - **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
 
 ### Rows, lists and messages, one way

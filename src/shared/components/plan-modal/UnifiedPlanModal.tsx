@@ -810,6 +810,8 @@ import {
   repeatEndIssue, repeatOfForm, revertedForm, shapeOf, switchScope, urlProblem, type PlanForm, type QuickBase, type SheetItemInput,
 } from './planForm'
 import { nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
+import { itemOfWaiting, tapOfForm } from './waitingItem'
+import { UNSENT_MORE_TEXT } from '../../../features/items/unsentItems'
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
 
 const SCOPES: { value: 'day' | 'all'; label: string }[] = [{ value: 'day', label: 'This day' }, { value: 'all', label: 'All days' }]
@@ -851,7 +853,7 @@ function SaveLine({ line, onRetry, onUndo, idle = 'Changes save by themselves' }
 
 export function UnifiedPlanModal({
   open, onClose, mode = 'task', config, defaults, source, task, timeBlock, scheduleBlock, occurrenceDate, startScope, dayTask,
-  onSaved, loading = false, loadError, onDeleteOverride,
+  onSaved, loading = false, loadError, onDeleteOverride, waiting,
 }: UnifiedPlanModalProps) {
   const editMode = !!task || !!timeBlock || !!scheduleBlock
   // Inside another popup (itemScreenEmbed): no chrome of its own; the host closes it through the handle.
@@ -895,7 +897,7 @@ export function UnifiedPlanModal({
   const [madeBlockId, setMadeBlockId] = useState<string | null>(null)
   const seedForm = () => {
     const seeded = buildInitialForm({
-      mode, defaults, source, item,
+      mode, defaults, source, item: item ?? (waiting && itemOfWaiting(waiting.tap)),
       storedGoogle: storedGoogleTarget(task, timeBlock, scheduleBlock),
       category: timeBlock?.category ?? scheduleBlock?.category ?? null,
       startDate: task?.start_date ?? null,
@@ -1175,6 +1177,12 @@ export function UnifiedPlanModal({
     if (repeatIssue) { toast.error(repeatIssue); return }
     if (form.badEnd) { toast.error(END_PROBLEM_TEXT[form.badEnd.problem]); return }
     if (problem) { toast.error(problem); return }
+    if (waiting) {
+      const tap = tapOfForm(form, waiting.tap, today, choiceShown)
+      if (!tap) toast.info(UNSENT_MORE_TEXT)
+      else if (await waiting.onChange(tap)) onClose()
+      return
+    }
     if (!(await confirmNoTwin(form, null))) return
     setSaving(true)
     try {
@@ -1329,7 +1337,7 @@ export function UnifiedPlanModal({
     return () => { embedRef.current = null }
   })
   // One heading wherever the screen opens (owner's point 11); a caller's own heading is no longer used.
-  const heading = editMode || blocked ? 'Edit Item' : 'New Item'
+  const heading = editMode || blocked || waiting ? 'Edit Item' : 'New Item'
 
   // A repeating item opened on one of its days: which one the edit is for. Switching it changes nothing by itself:
   // with nothing waiting, the switched form is what is saved (only a change after it saves, to that scope).
@@ -1351,7 +1359,7 @@ export function UnifiedPlanModal({
       {!editMode && !blocked && (
         <Button variant="primary" size="sm" onClick={() => { void handleSave() }} loading={saving}
           disabled={!!problem} className="min-w-[4.5rem]">
-          Add
+          {waiting ? 'Save' : 'Add'}
         </Button>
       )}
     </>
@@ -1359,7 +1367,7 @@ export function UnifiedPlanModal({
 
   const saveLine = editMode && !blocked
     ? (fill.reviewing ? <FillWaitLine /> : <SaveLine line={autosave.line} onRetry={autosave.retry} onUndo={canUndo ? undoChanges : undefined} idle={phone?.header ?? undefined} />)
-    : undefined
+    : waiting ? 'Not sent yet' : undefined
   const body = (
     <>
       {loadError ? (
@@ -1382,7 +1390,7 @@ export function UnifiedPlanModal({
         <ItemForm
           form={form} patch={patch} config={config}
           typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText}
-          creating={!editMode} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
+          creating={!editMode && !waiting} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
           keptTarget={item?.google}
           occurrenceDate={scheduleBlock ? occurrenceDate : null}
           savedKind={editMode ? (scheduleBlock ? 'repeat' : 'one-off') : undefined}

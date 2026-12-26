@@ -267,6 +267,14 @@ export async function takeTapBack(id: string, unsend?: () => Promise<unknown>): 
   return true
 }
 
+/** A waiting tap with other words in it (edited before it was ever sent). False: it is on its way, may be stored, or is gone. */
+export async function changeTap(id: string, input: object): Promise<boolean> {
+  const w = list.find(x => x.id === id)
+  if (!w || running || w.tried) return false
+  await keep({ ...w, input })
+  return true
+}
+
 /** Before a sign-out: one more try, and a moment for what is on its way. Answers how many are not known to be stored. */
 export async function settleOutbox(): Promise<number> {
   const left = () => list.length + under.size

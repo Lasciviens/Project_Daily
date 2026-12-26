@@ -5,6 +5,7 @@ import { useTrainingPlanActions } from '../../training/hooks/useTrainingPlanActi
 import { useMoveItemToDay, useRepeatDay } from '../../items/useItems'
 import { useJobDayQuestion } from '../../items/useJobDayQuestion'
 import { isUnsent, UNSENT_TEXT } from '../../items/unsentItems'
+import { useUnsentItem } from '../../items/useUnsentItem'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
 import { useCancelTask, useDeleteTask, useDoneOn, useToggleTask, useUpdateTask } from './useTodos'
@@ -31,7 +32,8 @@ function repeatDayOf(task: Task): { scheduleBlockId: string; date: string } | nu
   return task.schedule_block_id && task.occurrence_date ? { scheduleBlockId: task.schedule_block_id, date: task.occurrence_date } : null
 }
 
-/** An action on a task the database has; on one added here and still on its way it only says so. */
+/** An action on a task the database has; on one added here and still on its way it only says so (Edit and Delete work there:
+ *  useUnsentItem). */
 function stored<A extends unknown[], R>(act: (task: Task, ...rest: A) => R) {
   return (task: Task, ...rest: A): R | Promise<void> => {
     if (!isUnsent(task.id)) return act(task, ...rest)
@@ -68,6 +70,7 @@ export function useTaskActions() {
   const askJob = useJobDayQuestion()
   const moveItem = useMoveItemToDay()
   const doneOn = useDoneOn()
+  const unsent = useUnsentItem()
   // An iPhone event (220): a read-only calendar's can't be moved or deleted here (IT021); an invited one's move and
   // delete ask D11's question about what waits now, and only Send sends it (useImportSend).
   const importSend = useImportSend()
@@ -195,7 +198,7 @@ export function useTaskActions() {
 
   return {
     setDone: stored(setDone), cancel: stored(cancel), reopen: stored(reopen), setStatus: stored(setStatus), toggleFocus: stored(toggleFocus),
-    remove: stored(removeTask), edit: stored(edit), open: stored(open), moveToDay: stored(moveToDay), moveToToday: stored(moveToToday), setDoneOn, readOnly,
+    remove: (task: Task) => (isUnsent(task.id) ? quietly(unsent.remove(task.id)) : removeTask(task)), edit, open, moveToDay: stored(moveToDay), moveToToday: stored(moveToToday), setDoneOn, readOnly,
     /** A training session's own: Move (asks the day and time), Skip (asks why). */
     move: (task: Task) => session.openMove(planRefForTask(task)),
     skip: (task: Task) => session.openSkip(planRefForTask(task)),

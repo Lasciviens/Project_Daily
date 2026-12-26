@@ -77,6 +77,7 @@ export function notReached(err: unknown): boolean {
 
 /** A tap that may be stored already met a later change of the same thing. */
 export const CHANGED_SINCE = 'it has changed since your tap'
+export const DELETED_SINCE = 'it was deleted since your tap'
 
 /** For a `send` that can't go yet although the server answers (a database update still missing): the tap goes on waiting, and
  *  the ones behind it don't wait for it. */

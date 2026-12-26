@@ -13,7 +13,11 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 // ── The device: one database, transactions that land whole or not at all ─────────────────────────────────────────────
 const disk = new Map()
 let writes = [], breakNext = null
-const later = fn => setTimeout(fn, 0)
+/** What the made-up store still has to answer: `settled` waits for that, never for a number of milliseconds (a busy machine). */
+let open = 0
+const later = fn => { open++; setTimeout(() => { try { fn() } finally { open-- } }, 0) }
+/** Two turns with nothing open: what a finished answer asks next is asked in its own turn. */
+const settled = async () => { for (let quiet = 0; quiet < 2;) { await tick(0); quiet = open ? 0 : quiet + 1 } }
 globalThis.indexedDB = {
   open() {
     const req = {}
@@ -55,7 +59,7 @@ async function start() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
   await persist.startQueryPersistence(qc)
   const toBackground = hide // this window's own
-  return { persist, packed, qc, save: async () => { writes = []; toBackground(); await tick(15); return writes } }
+  return { persist, packed, qc, save: async () => { writes = []; toBackground(); await settled(); return writes } }
 }
 const ME = '00000000-0000-4000-8000-000000000001', OTHER = '00000000-0000-4000-8000-000000000002'
 const GAMES = ['games', 'all'], TASKS = ['tasks', 'day', '2026-12-25']
@@ -115,7 +119,7 @@ async function main() {
   signedIn = ME; app = await start(); app.persist.confirmAnswersOwner(ME)
   app.qc.setQueryData(GAMES, games); await app.save()
   const mine = structuredClone(disk.get('bytes'))
-  signedIn = OTHER; app = await start(); await tick(15)
+  signedIn = OTHER; app = await start(); await settled()
   check('another account sees nothing of it, and it is gone', shows(app, GAMES) === undefined && !app.packed.holdsPacked(GAMES) && disk.size === 0, [...disk.keys()])
   app.qc.setQueryData(TASKS, [{ id: 'theirs' }]); app.qc.setQueryData(GAMES, games.slice(0, 5)); await app.save()
   disk.set('bytes', mine); app = await start()
@@ -134,7 +138,7 @@ async function main() {
   const DAY = 86_400_000; { const a = disk.get('answers'); a.savedAt -= 6 * DAY; for (const q of a.state.queries) q.state.dataUpdatedAt -= (q.queryKey[2] === '2026-12-13' ? 12 : 6) * DAY }
   app = await start()
   check('six days without the app: its answers show, one that was six days old already does not', shows(app, TASKS)?.[0].id === 'new' && shows(app, ['tasks', 'day', '2026-12-13']) === undefined)
-  disk.get('answers').savedAt -= 2 * DAY; app = await start(); await tick(15)
+  disk.get('answers').savedAt -= 2 * DAY; app = await start(); await settled()
   check('eight days: nothing shows, and it is gone from the device', shows(app, TASKS) === undefined && disk.size === 0, [...disk.keys()])
 
   console.log(`\n${passed} passed, ${failed} failed`)

@@ -25,7 +25,8 @@ function Field({ label, error, hint, className, children }: { label: ReactNode; 
 
 export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; stored: AiJobSettings; about: Describe }) {
   const save = useSaveAiJobSettings()
-  const [enabled, setEnabled] = useState(stored.enabled)
+  // The switch saves on the tap with the rest as it is stored; the fields below wait for Save.
+  const enabled = save.isPending ? save.variables.input.enabled : stored.enabled
   // A stored model the app offered once shows as the model that took its place: the function runs the job on that one.
   // Nothing is written by showing it; the next Save stores the offered model. Any other unlisted value shows as it is.
   const storedModel = offeredModelOf(about, stored.model) ?? stored.model
@@ -43,11 +44,11 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
   const budgetValue = readUsdInput(budget, monthlyBudgetMaxUsd)
   const valid = longestValue !== undefined && budgetValue !== undefined
   const next: AiJobSettings = {
-    job: job.name, enabled, model: model || null, effort: effort || null,
+    job: job.name, enabled: stored.enabled, model: model || null, effort: effort || null,
     thinking: thinking === 'off' ? 'off' : thinking === 'adaptive' ? 'adaptive' : null,
     max_output_tokens: longestValue ?? null, monthly_budget_usd: budgetValue ?? null,
   }
-  const dirty = next.enabled !== stored.enabled || next.model !== storedModel || next.effort !== stored.effort || next.thinking !== stored.thinking
+  const dirty = next.model !== storedModel || next.effort !== stored.effort || next.thinking !== stored.thinking
     || next.max_output_tokens !== stored.max_output_tokens || next.monthly_budget_usd !== stored.monthly_budget_usd
   const changed = model !== '' || effort !== '' || thinking !== '' || longest.trim() !== '' || budget.trim() !== ''
   // Thinking can be off only on a model that can answer without it (the function says which, and checks again): the
@@ -81,7 +82,7 @@ export function AiJobSettingsCard({ job, stored, about }: { job: DescribeJob; st
         </div>
         <span className="flex shrink-0 items-center gap-1.5 text-meta font-medium text-fg-2">
           {enabled ? 'On' : 'Off'}
-          <Switch on={enabled} onChange={setEnabled} label={`${job.title}: switched on`} />
+          <Switch on={enabled} disabled={save.isPending} onChange={on => save.mutate({ input: { ...stored, enabled: on }, title: job.title, switched: on })} label={`${job.title}: switched on`} />
         </span>
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-2.5">
