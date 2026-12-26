@@ -70,7 +70,7 @@ export function useCreateAdNote() {
 export function useDeleteAdNote() {
   const del = useRowsDelete({ table: 'shop_ad_notes', action: 'delete_shop_ad_note', invalidates: [qk.shop.adNotes()], cache: qk.shop.adNotes() })
   return {
-    run: (n: ShopAdNote) => del.run([n.id], { title: 'Delete this noted ad?', message: n.marketplace ?? undefined, done: 'Noted ad deleted' }),
+    run: (n: ShopAdNote) => del.run([n.id], { title: n.marketplace ? `Delete the noted ad on “${n.marketplace}”?` : 'Delete this noted ad?', done: 'Noted ad deleted' }),
     busy: del.busy,
   }
 }
@@ -92,7 +92,7 @@ export function useCreateTradeInQuote() {
 export function useDeleteTradeInQuote() {
   const del = useRowsDelete({ table: 'shop_trade_in_quotes', action: 'delete_shop_trade_in_quote', invalidates: [qk.shop.tradeIns()], cache: qk.shop.tradeIns() })
   return {
-    run: (q: ShopTradeInQuote) => del.run([q.id], { title: 'Delete this trade-in quote?', message: q.dealer, done: 'Trade-in quote deleted' }),
+    run: (q: ShopTradeInQuote) => del.run([q.id], { title: `Delete the trade-in quote from “${q.dealer}”?`, done: 'Trade-in quote deleted' }),
     busy: del.busy,
   }
 }

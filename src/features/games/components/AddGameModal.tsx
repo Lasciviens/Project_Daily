@@ -23,12 +23,15 @@ interface Props {
   onClose: () => void
 }
 
-/** Mounted while open, so it starts empty each time. */
+/** Each opening is a new form, so it starts empty; it stays while it closes, for its animation. */
 export function AddGameModal({ open, onClose }: Props) {
-  return open ? <Form onClose={onClose} /> : null
+  const [was, setWas] = useState(open)
+  const [opening, setOpening] = useState(0)
+  if (open !== was) { setWas(open); if (open) setOpening(n => n + 1) }
+  return <Form key={opening} open={open} onClose={onClose} />
 }
 
-function Form({ onClose }: { onClose: () => void }) {
+function Form({ open, onClose }: Props) {
   const [title, setTitle]           = useState('')
   const [year, setYear]             = useState('')
   const [publisher, setPublisher]   = useState('')
@@ -73,6 +76,7 @@ function Form({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
+      open={open}
       onClose={close}
       onSubmit={() => { void handleSave() }}
       title="New game"

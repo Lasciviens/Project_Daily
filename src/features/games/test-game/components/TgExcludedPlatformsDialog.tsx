@@ -4,21 +4,13 @@ import { Button, FormFooter } from '../../../../shared/ui'
 import { useGamesPrefs } from '../../prefs/useGamesPrefs'
 import { platformInfo, type PlatformGroup } from '../testGameModel'
 import { PlatformIcon } from './platformArt'
-import { useTgPlatformPrefs } from './tgPlatformPrefs'
 import { num } from '../../../../shared/utils/number'
 
 /**
  * Platforms left out of every count, stat and batch (synced, migration 133).
  * Their games stay in the Library. A draft until Save.
  */
-export function TgExcludedPlatformsDialog({ groups }: { groups: PlatformGroup[] }) {
-  const open = useTgPlatformPrefs(s => s.open)
-  const setOpen = useTgPlatformPrefs(s => s.setOpen)
-  if (!open) return null
-  return <Dialog groups={groups} onClose={() => setOpen(false)} />
-}
-
-function Dialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => void }) {
+export function TgExcludedPlatformsDialog({ groups, onClose }: { groups: PlatformGroup[]; onClose: () => void }) {
   const { prefs, loaded, save } = useGamesPrefs()
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const picked = draft ?? new Set(prefs.excludedPlatforms)

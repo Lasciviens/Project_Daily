@@ -92,7 +92,7 @@ function RunCard({ queue, games }: { queue: ScrapeQueue; games: TgGame[] }) {
               <Button size="sm" variant="primary" icon={<Play />} tip="Resume — go on from the same place" disabled={inFlight || manualBusy} onClick={resume}>Resume</Button>
             )}
             {!running && (
-              <Button size="sm" icon={<X />} tip="Close — end this run (what was saved stays)" disabled={inFlight} onClick={() => (c.left > 0 || c.waiting > 0 ? setConfirm('close') : end())}>Close</Button>
+              <Button size="sm" variant="ghost" icon={<X />} tip="Close — end this run (what was saved stays)" disabled={inFlight} onClick={() => (c.left > 0 || c.waiting > 0 ? setConfirm('close') : end())}>Close</Button>
             )}
           </div>
         </div>

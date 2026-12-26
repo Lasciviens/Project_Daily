@@ -76,11 +76,13 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
     against: kind === 'price_match' ? (against === 'any' ? 'any' : 'listed') : kind === 'price_protection' ? (against === 'any' ? 'any' : 'own') : null,
     against_stores: kind === 'price_match' && against !== 'any' ? (targets.length ? targets : []) : null,
   }
+  const daysMissing = n === null && kind !== 'price_match' && !(seasonal && byUntil)
+  const unfit = rulePatchProblem(facts, {})
   const windowMissing = seasonal && (!facts.window_from || !facts.window_to || (byUntil && !facts.return_until))
   const problem = windowMissing ? 'A seasonal return needs its window and its day, as DD.MM'
     : kind === 'price_match' && facts.against === 'listed' && !targets.length ? 'Pick the stores it matches, or any shop'
     : facts.source_url && facts.source_url !== start.source_url && !/^https?:\/\/\S+$/i.test(facts.source_url) ? 'Use a link that starts with https://'
-    : rulePatchProblem(facts, {})
+    : unfit && daysMissing ? 'Type how many days' : unfit
   const asked = useFormProblem(problem)
   const dirty = useDirty({ kind, label, days, tier, from, to, until, byUntil, exclusions, payout, against, targets, words, sourceUrl, readOn })
   const patch: StoreRulePatch = {}
@@ -134,7 +136,7 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {kind !== 'price_match' && !(seasonal && byUntil) && (
           <Row label="Days" htmlFor="rule-days">
-            <input id="rule-days" value={days} onChange={e => setDays(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" className="input input-sm w-[5.5rem] tabular-nums" />
+            <input id="rule-days" value={days} onChange={e => setDays(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" aria-invalid={(!!asked.shown && !!unfit && daysMissing) || undefined} className="input input-sm w-[5.5rem] tabular-nums" />
             <span className="text-meta text-fg-muted">{kind === 'price_protection' ? 'from the purchase day' : 'from the day it arrived'}</span>
           </Row>
         )}

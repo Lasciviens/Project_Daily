@@ -18,7 +18,7 @@ import { useProviderAutoSync } from './useProviderSync'
 import { pickableGames, useGamesFrame } from './useGamesPage'
 import { useTgUrlSync } from './useTgUrlSync'
 import { useTextsReadAhead } from './useTextsReadAhead'
-import { TgExcludedPlatformsDialog } from './components/TgExcludedPlatformsDialog'
+import { useTgPlatformPrefs } from './components/tgPlatformPrefs'
 import { AddGame } from './page/AddGame'
 import { ChunkFailed } from './page/GamesStates'
 import { GameScreen } from './page/GameScreen'
@@ -34,6 +34,7 @@ import { TopButton } from './page/TopButton'
 // own popup (openGame.ts), like Media's titles.
 
 const TgScrapeSettings = lazyWithReload('games-scrape-fields', () => import('./components/scrape/TgScrapeSettings').then(m => m.TgScrapeSettings), ChunkFailed)
+const TgExcludedPlatformsDialog = lazyWithReload('games-left-out', () => import('./components/TgExcludedPlatformsDialog').then(m => m.TgExcludedPlatformsDialog), ChunkFailed)
 // A Fix all run belongs to the whole page (it goes on in every section), but its code loads only when there is one:
 // a run kept on this device (tgScrapeQueueStore's key, as text — the store itself is in that code), or Fix or Scrape opened.
 // (Plain lazy: if this code cannot load there is simply no run — never a page reload for it.)
@@ -54,6 +55,7 @@ export function TestGamePage() {
   const frame = useGamesFrame(lib)
   const phone = useBreakpoint() === 'phone'
   const section = useTestGameStore(s => s.section)
+  const { open: leftOutOpen, setOpen: setLeftOutOpen } = useTgPlatformPrefs()
   const isGameSection = section === 'library' || section === 'queue'
 
   const [runner, setRunner] = useState(keptRun)
@@ -104,7 +106,7 @@ export function TestGamePage() {
         </PageContainer>
       </div>
       {section === 'library' && <TopButton />}
-      <TgExcludedPlatformsDialog groups={frame.groups} />
+      {leftOutOpen && <Suspense fallback={null}><TgExcludedPlatformsDialog groups={frame.groups} onClose={() => setLeftOutOpen(false)} /></Suspense>}
       {fieldsUsed && <Suspense fallback={null}><TgScrapeSettings open={fieldsOpen} onClose={() => setFieldsOpen(false)} /></Suspense>}
       {runner && <Suspense fallback={null}><TgScrapeQueueRunner games={retroCounted} loading={lib.isLoading} /></Suspense>}
       {known && (drawn || section === 'fix') && <Suspense fallback={null}><FixCounter games={lib.countedGames} /></Suspense>}
