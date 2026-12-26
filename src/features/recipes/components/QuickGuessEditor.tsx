@@ -80,7 +80,7 @@ export function QuickGuessSheet({ item, sortOrder, initial, onClose }: {
           </label>
           <label className="flex flex-col gap-1">
             <span className="field-label">Name</span>
-            <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60} autoFocus={!item}
+            <input value={draft.name} onChange={e => set('name', e.target.value)} maxLength={60} autoFocus={!item} data-autofocus={!item || undefined}
               aria-invalid={!!problem.shown && !draft.name.trim()}
               placeholder="e.g. Sweet" className="input w-full" />
           </label>

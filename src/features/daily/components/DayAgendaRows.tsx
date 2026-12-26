@@ -115,7 +115,7 @@ function PhoneGutter({ row, zone }: { row: DayRow; zone: string | null }) {
 export function NowMarker({ hour }: { hour: number }) {
   if (useBreakpoint() === 'phone') return (
     <div className="my-1 flex items-center" data-tone="danger" aria-label={`Now, ${hourLabel(hour)}`}>
-      <span className="tone-ink w-[52px] shrink-0 text-micro font-semibold leading-none tabular-nums">{hourLabel(hour)}</span>
+      <span className="tone-text w-[52px] shrink-0 text-micro font-semibold leading-none tabular-nums">{hourLabel(hour)}</span>
       <span className="tone-dot !h-1.5 !w-1.5" aria-hidden />
       <span className="mr-4 flex-1 border-t border-danger/40" aria-hidden />
     </div>

@@ -15,7 +15,7 @@ import { HomeHeroArt } from './HomeHeroArt'
 function Line({ line, lead, phone }: { line: BriefLine; lead?: boolean; phone: boolean }) {
   const modal = useEntityModal()
   const text = (
-    <Truncate lines={2} className={cx('min-w-0', line.tone && line.tone !== 'neutral' ? (phone ? 'tone-ink' : 'tone-text') : lead ? 'text-fg' : 'text-fg-2')}>
+    <Truncate lines={2} className={cx('min-w-0', line.tone && line.tone !== 'neutral' ? 'tone-text' : lead ? 'text-fg' : 'text-fg-2')}>
       {line.text}
     </Truncate>
   )

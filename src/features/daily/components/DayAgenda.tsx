@@ -306,7 +306,7 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
               <button type="button" onClick={() => setLateShown(v => !v)} aria-expanded={lateShown} data-tone="danger"
                 className="tone-soft flex min-h-9 w-full items-center gap-2 rounded-row px-3 text-left text-body font-semibold press-feedback">
                 <ToneDot tone="danger" />
-                <span className="tone-ink flex-1 tabular-nums">{fold.late.length} overdue</span>
+                <span className="tone-text flex-1 tabular-nums">{fold.late.length} overdue</span>
                 <FoldArrow open={lateShown} />
               </button>
               {lateShown && <div className="pt-1">{list1(fold.late)}</div>}

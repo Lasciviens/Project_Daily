@@ -53,7 +53,7 @@ function DealDaySheet({ row, taken, onClose }: { row: ShopDealDayRow | null; tak
       <div className="flex flex-col gap-2.5">
         <div>
           <label htmlFor="deal-name" className="field-label">Name</label>
-          <input id="deal-name" autoFocus={!row} aria-invalid={(!!asked.shown && (!v.name.trim() || (!row && taken.has(slug)))) || undefined} value={v.name} onChange={e => set({ name: e.target.value })} maxLength={80} placeholder="Payday sale" className="input input-sm max-w-xs" />
+          <input id="deal-name" autoFocus={!row} data-autofocus={!row || undefined} aria-invalid={(!!asked.shown && (!v.name.trim() || (!row && taken.has(slug)))) || undefined} value={v.name} onChange={e => set({ name: e.target.value })} maxLength={80} placeholder="Payday sale" className="input input-sm max-w-xs" />
         </div>
         <SegmentedControl<'fixed' | 'nth_weekday'> size="sm" value={v.rule_kind}
           onChange={k => set(k === 'fixed' ? { rule_kind: k, day: v.day ?? 1, weekday: null, nth: null } : { rule_kind: k, day: null, weekday: v.weekday ?? 4, nth: v.nth ?? 4 })}

@@ -73,8 +73,9 @@
     --ink-800: 30 41 59;
     --ink-700: 51 65 85;
     --ink-600: 71 85 105;
-    --ink-500: 107 114 128;
-    --ink-400: 148 156 170;
+    --ink-500: 90 98 114;
+    --ink-400: 103 111 126;
+    --ink-icon: 148 156 170; /* a small arrow or mark in the faint grey: a picture, not a word */
     --ink-300: 207 214 225;
     --ink-200: 227 231 238;
     --ink-100: 241 244 248;
@@ -104,7 +105,7 @@
     --warn:    217 119 6;    --warn-soft:    250 236 220;
     --danger:  220 38 38;    --danger-soft:  250 225 225;
     --on-danger: 255 255 255; /* text on a filled danger (the danger button) */
-    /* These three as plain WORDS on a pane or their own soft tint (.tone-ink): the tones above are 2.8–3.9 : 1 there, these ≥ 4.5. */
+    /* These three as WORDS (--tone-fg, text-success …): the tones above are 2.8–3.9 : 1 on a pane or their own tint, these ≥ 4.5. */
     --success-ink: 21 118 56; --warn-ink: 168 78 6; --danger-ink: 185 28 28;
     --info:    14 116 144;   --info-soft:    222 242 247;  /* cyan — never the accent hue */
     --neutral: 139 149 165;  --neutral-soft: 239 240 242;
@@ -181,6 +182,7 @@
     --ink-600: 164 174 190;
     --ink-500: 154 164 182;
     --ink-400: 128 138 157;
+    --ink-icon: 128 138 157;
     --ink-300: 48 58 75;
     --ink-200: 31 39 53;
     --ink-100: 24 31 44;
@@ -962,9 +964,9 @@ select:focus-visible,
    <span data-tone="success" class="tone-dot" />, .tone-text, .tone-pill.
    One mechanism for every status map (task priority, project status, sync
    state…): components pick a tone name, the theme picks the colour. */
-[data-tone='success'] { --tone: var(--success); --tone-soft: var(--success-soft); --tone-fg: var(--success); }
-[data-tone='warn']    { --tone: var(--warn);    --tone-soft: var(--warn-soft); --tone-fg: var(--warn); }
-[data-tone='danger']  { --tone: var(--danger);  --tone-soft: var(--danger-soft); --tone-fg: var(--danger); }
+[data-tone='success'] { --tone: var(--success); --tone-soft: var(--success-soft); --tone-fg: var(--success-ink); }
+[data-tone='warn']    { --tone: var(--warn);    --tone-soft: var(--warn-soft); --tone-fg: var(--warn-ink); }
+[data-tone='danger']  { --tone: var(--danger);  --tone-soft: var(--danger-soft); --tone-fg: var(--danger-ink); }
 [data-tone='info']    { --tone: var(--info);    --tone-soft: var(--info-soft); --tone-fg: var(--info); }
 [data-tone='neutral'] { --tone: var(--neutral); --tone-soft: var(--neutral-soft); --tone-fg: var(--neutral-fg); }
 [data-tone='highlight'] { --tone: var(--highlight); --tone-soft: var(--highlight-soft); --tone-fg: var(--highlight); }
@@ -973,12 +975,8 @@ select:focus-visible,
 [data-tone='accent']  { --tone: var(--accent-500); --tone-soft: var(--accent-50); --tone-fg: var(--accent-500); }
 .tone-dot  { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: rgb(var(--tone, var(--neutral))); flex-shrink: 0; }
 .tone-text { color: rgb(var(--tone-fg, var(--neutral-fg))); }
-/* A tone's words with no box of their own, on a pane or on the tone's soft tint: 4.5 : 1 in both themes (THEME §2.4). */
-[data-tone] { --tone-ink: initial; }
-[data-tone='success'] { --tone-ink: var(--success-ink); }
-[data-tone='warn']    { --tone-ink: var(--warn-ink); }
-[data-tone='danger']  { --tone-ink: var(--danger-ink); }
-.tone-ink { color: rgb(var(--tone-ink, var(--tone-fg, var(--neutral-fg)))); }
+/* A faint icon stays light: only words need the darker grey (THEME §2.2). One class strong, so a hover still wins. */
+:where(svg)[class~='text-fg-faint'], :where(.icon-btn:not(:hover, :active))[class~='text-fg-faint'] { color: rgb(var(--ink-icon)); }
 /* A small corner badge on a picture (how a thing left): the tone's soft fill and its ink. */
 .tone-badge { background: rgb(var(--tone-soft, var(--neutral-soft))); color: rgb(var(--tone-fg, var(--neutral-fg))); }
 .tone-pill {
@@ -998,7 +996,7 @@ select:focus-visible,
 /* The phone's task row: its pills as one line of words ("Personal · 2d overdue · # home") — the same pills, each in its
    tone, without their boxes (todo/phoneRow.ts, THEME §5). */
 .pill-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
-.pill-line > .tone-pill { padding: 0; background: none; color: rgb(var(--tone-ink, var(--tone-fg))); font-size: 12px; font-weight: 500; line-height: 16px; }
+.pill-line > .tone-pill { padding: 0; background: none; color: rgb(var(--tone-fg)); font-size: 12px; font-weight: 500; line-height: 16px; }
 .pill-line > .tone-pill[data-tone='neutral'] { color: rgb(var(--ink-500)); font-weight: 400; }
 .pill-line > :not(:last-child)::after { content: '·' / ''; color: rgb(var(--ink-400)); font-weight: 400; }
 /* A solid tone band (progress fills). */

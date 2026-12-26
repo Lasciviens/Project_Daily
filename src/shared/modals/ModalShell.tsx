@@ -1,4 +1,4 @@
-import { useCallback, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react'
 import { X } from 'lucide-react'
 import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
@@ -80,6 +80,18 @@ export function ModalShell({
   const closeByDrag = () => { grow.dragged(); return close() }
   const { setPanelEl, setBodyEl, backdropRef, handleProps } = useSheetDrag(open && mobile === 'sheet' && dismissible, closeByDrag)
   usePopupTrail(open, panelEl)
+  // A field marked `data-autofocus` takes the cursor. With a mouse the dialog does that itself; on a touch screen Headless UI
+  // puts the focus on the dialog instead, so it is asked for once the dialog has placed it.
+  useEffect(() => {
+    if (!open) return
+    const id = window.setTimeout(() => {
+      const panel = panelEl.current, at = document.activeElement
+      // Already typing in the popup: the cursor stays where it is.
+      if (at && panel?.contains(at) && at.matches('input, textarea, select')) return
+      panel?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+    }, 0)
+    return () => window.clearTimeout(id)
+  }, [open])
   const setPanel = useCallback((el: HTMLElement | null) => { panelEl.current = el; setPanelEl(el) }, [setPanelEl])
   const z: CSSProperties = { zIndex: layer === 'confirm' ? 'var(--z-confirm)' as unknown as number : `calc(var(--z-modal) + ${depth * 10})` as unknown as number }
   const full = mobile === 'fullscreen'

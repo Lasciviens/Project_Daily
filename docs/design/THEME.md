@@ -65,8 +65,8 @@ All tokens are RGB triplets (`--ink-900: 15 23 42`) so Tailwind's `/alpha` modif
 | `border-line-strong` | `border-ink-300` | `#CFD6E1` | `#303A4B` | Floating surfaces, hovered selects, scrollbar thumbs |
 | `text-fg` | `text-ink-900` | `#0F172A` | `#EEF2F7` | Headings, primary values |
 | `text-fg-2` | `text-ink-700` | `#334155` | `#C6CEDB` | Body text, nav labels, menu items |
-| `text-fg-muted` | `text-ink-500` | `#6B7280` | `#9AA4B6` | Meta, subtitles, section labels |
-| `text-fg-faint` | `text-ink-400` | `#949CAA` | `#808A9D` | Placeholders, chevrons, decoration only — never essential text |
+| `text-fg-muted` | `text-ink-500` | `#5A6272` | `#9AA4B6` | Meta, subtitles, section labels |
+| `text-fg-faint` | `text-ink-400` | `#676F7E` | `#808A9D` | Placeholders and the least important words: 4.5 : 1 on a white pane. On an `svg` or an `.icon-btn` it is the lighter `--ink-icon` (`#949CAA` in light): a small arrow is a picture, not a word |
 
 The legacy names (`cream-*`, `ink-*`, `canvas`) are kept because thousands of existing classes use
 them; they resolve to the same variables. **New code uses the semantic names.** Never use
@@ -112,10 +112,10 @@ sit in a zero-specificity `:where(.tone-pill)` rule, so utilities on a pill (`hi
 1.7:1 on white; `--star-fg` is ≥ 5:1 there, and the dot colour itself in dark). `accent` has no `-soft` Tailwind class —
 use `data-tone="accent"`.
 
-**A tone's words with no box** (on a pane, or on the tone's own soft tint) are `.tone-ink`, not `.tone-text`: in light mode
-the plain `success`, `warn` and `danger` are 2.8–3.9 : 1 there, `--success-ink` / `--warn-ink` / `--danger-ink` are at least
-4.5 (dark: the tones themselves; measured on real screens, 26.12.2026). `.pill-line` uses them. Older words in a pill or on a
-card still have `.tone-text`.
+**A tone as a word is darker than its dot in light mode** (26.12.2026): the plain `success`, `warn` and `danger` are 2.8–3.9 : 1
+on a pane or on their own soft tint, so `.tone-text`, `.tone-pill`, `.tone-badge` and the classes `text-success` / `text-warn` /
+`text-danger` use `--success-ink` / `--warn-ink` / `--danger-ink`, at least 4.5 (dark: the tones themselves). Dots, fills, rings
+and lines keep the tone.
 
 Map a domain enum to tones **once**, next to the enum (e.g. `PRIORITY_TONE: Record<TaskPriority, Tone>`),
 and import that map everywhere. No per-component colour maps.
@@ -1236,6 +1236,9 @@ The behaviour below is the lead's pick; it follows what most forms already did.
 - **Save is never grey without a word.** It stays on; tapped too early, the footer says what is missing (`useFormProblem`,
   `FormFooter problem`), the field is marked `aria-invalid` (a red edge) and takes the focus. A link
   that isn't one: `linkIsBad` (shared/utils/linkProblem), only once it was changed.
+- **A new thing starts with the cursor in its first field**, on a phone too: `autoFocus data-autofocus` on that field
+  (`ModalShell` places it; Headless UI does it only with a mouse). An existing thing opens without a cursor, and so do pickers
+  and the food logger, whose pictures a keyboard would cover. Whether the iPhone's keyboard comes up with it is up to iOS.
 - **A new thing** opens with the cursor in its first field; an existing one opens without.
 - **"New X" ends with Add, "Edit X" with Save** and has the bin on its left.
 

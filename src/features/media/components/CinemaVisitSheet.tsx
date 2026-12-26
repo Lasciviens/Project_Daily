@@ -77,7 +77,7 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Cinema</span>
-          <input className="input" autoFocus={!visit} value={cinema} onChange={e => setCinema(e.target.value)} placeholder="e.g. Colosseum Kino" />
+          <input className="input" autoFocus={!visit} data-autofocus={!visit || undefined} value={cinema} onChange={e => setCinema(e.target.value)} placeholder="e.g. Colosseum Kino" />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="field-label">Where</span>

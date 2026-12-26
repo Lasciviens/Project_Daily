@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BookOpen } from 'lucide-react'
-import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
+import { ModalShell, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter } from '../../../shared/ui'
 import { STAGE_TONE } from '../../../shared/theme/stage'
 import { DateInput } from '../../../shared/components/DateInput'
@@ -18,7 +18,7 @@ import { todayStr } from '../../../shared/utils/dateUtils'
 import type { Book, BookPatch, ReadStatus } from '../types'
 import { BookCoverEditor } from './BookCoverEditor'
 import { BookDetailsFields } from './BookDetailsFields'
-import { coverLinkBad, detailsBad, detailsDraft, detailsPatch, DETAILS_PROBLEM, type DetailsDraft, type NewCover } from './bookDetails'
+import { coverLinkBad, detailsBad, detailsDraft, detailsPatch, DETAILS_PROBLEM, type DetailsDraft, type NewCover, followBook } from './bookDetails'
 import { AskedList } from './kobo/AskedCard'
 
 const STATUS_STAGE = { want: 'planned', reading: 'active', finished: 'done', paused: 'paused', dropped: 'dropped' } as const
@@ -41,10 +41,15 @@ const draftOf = (b: Book): Draft => ({
 /** A date field stored at local noon, so no time zone moves it to another day. */
 const noon = (d: string) => (d ? new Date(`${d}T12:00:00`).toISOString() : null)
 
-// Seeded once (the request keeps the first loaded row), so a background
-// refetch never overwrites what is being typed.
+// A change of the book under the open form ("Find", a background read) comes into the fields nobody touched; what is typed stays.
 export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }) {
   const [d, setD] = useState<Draft>(() => draftOf(book))
+  const [base, setBase] = useState(d)
+  const fromBook = draftOf(book)
+  if (JSON.stringify(fromBook) !== JSON.stringify(base)) {
+    setBase(fromBook)
+    setD(x => followBook(x, base, fromBook))
+  }
   const [cover, setCover] = useState<NewCover | null>(null)
   const update = useUpdateBook()
   const upload = useUploadBookCover()
@@ -63,7 +68,7 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
   )
   const set = (p: Partial<Draft>) => setD(x => ({ ...x, ...p }))
   const news = d.kind === 'news'
-  const dirty = useDirty([d, cover ? ('file' in cover ? 'file' : cover.link.trim() || null) : null])
+  const dirty = JSON.stringify(d) !== JSON.stringify(base) || (!!cover && ('file' in cover || !!cover.link.trim()))
   const busy = update.isPending || upload.isPending || remove.busy
   const close = useGuardedClose(dirty && !busy, onClose)
   const detail = news ? null : detailsBad(d)

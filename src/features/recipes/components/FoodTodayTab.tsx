@@ -235,7 +235,7 @@ export function FoodTodayTab({ date }: { date: string }) {
     )
     const actionBtn = planned && meal.planEntry && (
       // An outline circle — a green ✓ elsewhere means "eaten" (Meal plan), never "tap to eat".
-      <IconButton label={`Mark ${name} eaten`} onClick={() => eatPlan.mutate(meal.planEntry!)} disabled={eatPlan.isPending}
+      <IconButton label={`Mark ${name} eaten`} onClick={() => eatPlan.mutate({ entry: meal.planEntry!, name })} disabled={eatPlan.isPending}
         className="text-fg-muted hover:!text-success focus-visible:!text-success disabled:opacity-50"><CircleCheck /></IconButton>
     )
     // A planned row has no "Move out": it isn't offered for one.

@@ -92,7 +92,7 @@ function Form({ open, onClose }: Props) {
       <div className="flex flex-col gap-4">
         <div>
           <label className={labelCls}>Title *</label>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chrono Trigger" className={inputCls} autoFocus aria-invalid={(!!problem.shown && !title.trim()) || undefined} />
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chrono Trigger" className={inputCls} autoFocus data-autofocus aria-invalid={(!!problem.shown && !title.trim()) || undefined} />
         </div>
 
         <div className="grid grid-cols-2 gap-2">
