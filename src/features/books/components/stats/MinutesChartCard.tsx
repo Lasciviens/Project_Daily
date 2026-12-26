@@ -15,7 +15,7 @@ export function MinutesChartCard({ win, onWin, perDay, today, lastSeenDay, setti
   const days = dayRange(addDays(today, -(Number(win) - 1)), today)
   return (
     <Card>
-      <CardHeader title="Minutes per day" variant="label" icon={<CalendarDays />} wrap
+      <CardHeader title="Minutes per day" icon={<CalendarDays />} wrap
         action={<SegmentedControl size="sm" options={[...WINDOWS]} value={win} onChange={onWin} />} />
       {empty ? <NoReadingData /> : (
         <DayBars days={days} perDay={perDay} goal={settings.daily_minutes_goal}

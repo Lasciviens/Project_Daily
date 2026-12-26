@@ -3,6 +3,7 @@ import {
   ArrowLeft, BatteryMedium, ChevronRight, Hand, Highlighter, Languages, Library, PanelBottom, Search, SunMedium, Type,
 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { ListSearch } from '../../../../shared/components/ListBar'
 import { Card, EmptyState, SegmentedControl, TonePill, cx } from '../../../../shared/ui'
 import { SETTING_GROUPS } from '../../koboSettingsCatalogue'
 import { AREAS, summarizeAreas, tint, type AreaId, type AreaSummary, type LevelFilter } from '../../kobo/settingsAreas'
@@ -19,7 +20,7 @@ const LEVELS = [
   { value: 'all', label: 'All settings' },
 ] as const
 
-/** Every KOReader setting the app can change, in eight areas, each with a plain "?" explanation. */
+/** Every KOReader setting the app can change, in eight areas, each explained behind its ⓘ. */
 export function KoboSettingsCard() {
   const s = useKoboSettings()
   const [params, setParams] = useSearchParams()
@@ -39,11 +40,7 @@ export function KoboSettingsCard() {
     <div className="flex flex-col gap-4">
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[12rem] max-w-md flex-1">
-            <span className="sr-only">Search settings</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" aria-hidden />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search, e.g. “font size” or “battery”" className="input min-h-[44px] w-full pl-9" />
-          </label>
+          <ListSearch name="kobo-settings" label="Search settings" placeholder="Search, e.g. “font size” or “battery”" value={query} onChange={setQuery} className="min-w-[12rem] max-w-md flex-1" />
           <SegmentedControl size="sm" options={[...LEVELS]} value={level} onChange={v => setLevel(v as LevelFilter)} />
           <button type="button" aria-pressed={changedOnly} onClick={() => setChangedOnly(v => !v)} title="Changed by me" className="pill-tab shrink-0">
             Changed <span className="font-medium tabular-nums">{changedTotal}</span>
@@ -53,7 +50,7 @@ export function KoboSettingsCard() {
           {level === 'basic'
             ? 'Showing the settings most readers change. Choose “All settings” to see every one.'
             : 'Showing every setting, including the technical ones.'}
-          {' '}Tap <span className="font-semibold text-fg-2">?</span> next to a setting to see what it does. Changes reach the Kobo at its next sync.
+          {' '}Tap <span className="font-semibold text-fg-2">ⓘ</span> next to a setting to see what it does. Changes reach the Kobo at its next sync.
         </p>
         {!s.hasReport && (
           <p className="text-meta text-fg-muted">The Kobo has not reported its current values yet; they appear after its next sync.</p>

@@ -151,9 +151,9 @@ function PairEditor({ def, value, onChange, disabled }: { def: SettingDef; value
       {[0, 1].map(i => {
         const [lo, hi] = rangeOf(i)
         return (
-          <label key={i} className="flex flex-col gap-0.5 text-micro text-fg-muted">
-            {spec?.labels[i]}
-            <span className="flex items-center gap-1.5">
+          <label key={i} className="flex flex-col">
+            <span className="field-label">{spec?.labels[i]}</span>
+            <span className="flex items-center gap-1.5 text-micro text-fg-muted">
               <input inputMode="numeric" className="input min-h-[44px] w-20 text-right tabular-nums" disabled={disabled}
                 value={draft[i] ?? String(value[i] ?? '')} aria-label={`${def.label}: ${spec?.labels[i]}`}
                 onChange={e => { const v = e.target.value; setDraft(d => d.map((x, j) => j === i ? v : x)) }}

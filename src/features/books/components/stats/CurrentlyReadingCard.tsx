@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { BookOpenText } from 'lucide-react'
-import { Rolling, Card, CardHeader, EmptyState, Truncate } from '../../../../shared/ui'
+import { Rolling, Card, CardHeader, EmptyLine, ProgressBar, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { currentlyReading, formatDuration, localDay, relativeDay, type CurrentBook } from '../../readingAggregate'
@@ -18,8 +18,7 @@ export function CurrentlyReadingCard({ books, events, today, lastSeenDay }: { bo
       <CardHeader title="Currently reading" icon={<BookOpenText />}
         subtitle={rows.length ? `${rows.length} ${rows.length === 1 ? 'book' : 'books'} in hand` : undefined} />
       {rows.length === 0 ? (
-        <EmptyState icon={<BookOpenText />} title="No book in hand"
-          description="Open a book on the Kobo, or mark one Reading in the Library, and it shows here with its progress." />
+        <EmptyLine>No book in hand. Open a book on the Kobo, or mark one Reading in the Library, and it shows here with its progress.</EmptyLine>
       ) : (
         <div className="@container">
           <ul className="grid grid-cols-1 gap-2 @[46rem]:grid-cols-2">
@@ -50,9 +49,7 @@ function CurrentRow({ row: r, book: b, today, events, lastSeenDay }: { row: Curr
           <Truncate as="span" className="text-ui text-fg">{b.title}</Truncate>
           {b.author && <Truncate as="span" className="text-meta text-fg-muted">{b.author}</Truncate>}
           <span className="mt-1 flex items-center gap-2">
-            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <span className="bar-fill block h-full rounded-full bg-accent-500" style={{ width: `${Math.min(100, Math.max(0, pct ?? 0))}%` }} />
-            </span>
+            <ProgressBar value={(pct ?? 0) / 100} label={`${b.title}, read`} className="flex-1" />
             <span className="w-11 text-right text-meta font-semibold tabular-nums text-fg"><Rolling>{pct != null ? `${Math.round(pct)}%` : '—'}</Rolling></span>
           </span>
           {r.page != null && (

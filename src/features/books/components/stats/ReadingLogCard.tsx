@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
-import { Button, Card, CardHeader, Truncate } from '../../../../shared/ui'
+import { Card, CardHeader, ShowMore, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatTime, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { formatDuration, relativeDay, sessionLog, type Session } from '../../readingAggregate'
@@ -34,9 +34,7 @@ export function ReadingLogCard({ sessions, byId, today, empty }: {
               </ul>
             </section>
           ))}
-          {sessions.length > limit && (
-            <Button size="sm" className="self-start" onClick={() => setLimit(l => l + STEP)}>Show more</Button>
-          )}
+          {sessions.length > limit && <ShowMore onMore={() => setLimit(l => l + STEP)} left={sessions.length - limit} what="sessions" className="self-start" />}
         </div>
       )}
     </Card>

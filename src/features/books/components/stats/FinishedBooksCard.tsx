@@ -17,7 +17,7 @@ export function FinishedBooksCard({ books, year, onYear, thisYear }: {
   const done = useMemo(() => finishedInYear(books, year), [books, year])
   return (
     <Card>
-      <CardHeader title="Finished books" variant="label" icon={<BookCheck />}
+      <CardHeader title="Finished books" icon={<BookCheck />}
         subtitle={`${done.length} in ${year}`}
         action={years.length > 1 ? (
           <Select aria-label="Year" className="select min-h-[44px] w-auto" value={year} onChange={e => onYear(Number(e.target.value))}>

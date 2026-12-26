@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ArrowLeft, BookOpen, Tablet } from 'lucide-react'
-import { Card, EmptyState, RowList, TonePill, Truncate } from '../../../../shared/ui'
+import { Card, EmptyState, ProgressBar, RowList, TonePill, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { booksWith, collectionProgress, facets, type Facet, type FacetKind } from '../../libraryFacets'
 import { matchesSearch } from '../../readingAggregate'
@@ -24,7 +24,7 @@ export function FacetView({ books, kind, open, onOpen, query }: {
   if (picked) return <FacetDetail facet={picked} kind={kind} books={booksWith(books, kind, picked.key)} onBack={() => onOpen(null)} />
   const q = query.trim().toLowerCase()
   const shown = q ? list.filter(f => f.label.toLowerCase().includes(q) || f.books.some(b => matchesSearch(b, query))) : list
-  if (list.length === 0) return <Card><EmptyState icon={<BookOpen />} title={`No ${NOUN[kind].many} yet`} description={NOUN[kind].empty} /></Card>
+  if (list.length === 0) return <EmptyState bordered icon={<BookOpen />} title={`No ${NOUN[kind].many} yet`} description={NOUN[kind].empty} />
   return (
     <Card>
       <p className="mb-3 text-meta text-fg-muted">{shown.length} {shown.length === 1 ? NOUN[kind].one.toLowerCase() : NOUN[kind].many}</p>
@@ -53,9 +53,7 @@ function FacetCard({ facet, kind, onOpen }: { facet: Facet; kind: FacetKind; onO
           {p.reading > 0 ? ` · ${p.reading} reading` : ''}
         </p>
         {kind === 'collection' && p.total > 1 && (
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-            <div className="bar-fill h-full rounded-full bg-success" style={{ width: `${(p.finished / p.total) * 100}%` }} />
-          </div>
+          <ProgressBar value={p.finished / p.total} tone="success" label={`${facet.label}, read`} className="mt-1" />
         )}
       </div>
     </button>

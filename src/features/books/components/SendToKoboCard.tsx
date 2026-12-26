@@ -66,7 +66,7 @@ export function SendToKoboCard({ waitingBytes }: { waitingBytes: number }) {
 
   return (
     <Card>
-      <CardHeader title="Send to Kobo" variant="label" icon={<Upload />}
+      <CardHeader title="Send to Kobo" icon={<Upload />}
         subtitle={`${waitingBytes ? `${megabytes(waitingBytes)} of ${megabytes(INBOX_CAP_BYTES)} waiting` : 'Nothing waiting'} · up to 50 MB per file`} />
       <div
         onDragOver={e => { e.preventDefault(); setOver(true) }}
