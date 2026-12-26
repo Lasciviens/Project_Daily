@@ -240,14 +240,23 @@ check('until its first real value a counted tile keeps only the room — never a
 // looked at and added here.
 const TILE_CALLERS = {
   'src/features/ai/components/WeeklyReportView.tsx': [/value=\{t\.value\}/, 'its values are text (ReportTile.value: string), never counted'],
+  'src/features/developer/components/ai/AiOverview.tsx': [/value=\{loading \? <Wait/, 'its values are text, a skeleton while they load, never counted'],
   'src/features/books/components/stats/StatsKpis.tsx': [/label="Streak"[^\n]*ready=\{streakReady\}[\s\S]*label="Finished"[^\n]*ready=\{booksReady\}/, 'the two tiles that depend on a second read say `ready`'],
   'src/features/games/test-game/components/TgAnalyticsKpis.tsx': [/value=\{value\} ready=\{ready\}/, 'they hold their place until Steam and PlayStation are read'],
+  'src/features/health/components/BodyCompStatGrid.tsx': [/value=\{value\.toFixed\(meta\.decimals\)\}/, 'its values are text, never counted'],
+  'src/features/health/components/body/HevyMeasurementsCard.tsx': [/value=\{<>\{fmt\(l\.value\)\}<\/>\}/, 'shown as given, never counted'],
+  'src/features/health/components/workout/WorkoutStat.tsx': [/value=\{<>\{value\}<\/>\}/, 'shown as given, never counted'],
+  'src/features/health/goal/EnergyGrid.tsx': [/value=\{<>\{value\}<\/>\}/, 'shown as given, never counted'],
+  'src/features/recipes/components/EditFoodLogModal.tsx': [/value=\{String\(Math\.round\(nextExact\[t\.key\]\)\)\}/, 'its values are text (worked out from the entry), never counted'],
+  'src/features/recipes/components/RecipeDetail.tsx': [/value=\{String\(t\.v\)\}/, 'its values are text from the recipe, never counted'],
+  'src/features/shop/components/record/RecordStrip.tsx': [/value=\{children\}/, 'its values are amounts in words (AmountText, money), never a bare number that counts'],
   'src/features/media/components/stats/MediaStatsView.tsx': [/if \(loading\) return <Skeleton/, 'tiles only after the year review is read'],
   'src/features/shop/components/stats/StatsTiles.tsx': [/value=\{owned\.things\}/, 'rendered by ShopStatsView after its items are read'],
   'src/features/training/components/StravaTab.tsx': [/\{activities\.length > 0 && \(/, 'tiles only when there are activities'],
+  'src/features/training/components/log/SessionStat.tsx': [/value=\{<>\{value\}<\/>\}/, 'shown as given, never counted'],
 }
 const tileCallers = using(/<StatTile\b/).filter(f => f !== 'src/shared/ui/StatTile.tsx')
-check('every StatTile caller is known (6 files)', tileCallers.length === Object.keys(TILE_CALLERS).length && tileCallers.every(f => f in TILE_CALLERS), tileCallers.join(', '))
+check(`every StatTile caller is known (${Object.keys(TILE_CALLERS).length} files)`, tileCallers.length === Object.keys(TILE_CALLERS).length && tileCallers.every(f => f in TILE_CALLERS), tileCallers.join(', '))
 for (const [f, [re, why]] of Object.entries(TILE_CALLERS)) check(`${path.basename(f)}: no placeholder number while loading — ${why}`, re.test(code(f)))
 check('Books\' tiles show after the reading events are read; the streak waits for the Kobo\'s sync and the saved goal, Finished for the library',
   /if \(events\.isLoading\) return <SkeletonCard \/>/.test(code('src/features/books/components/StatsTab.tsx'))

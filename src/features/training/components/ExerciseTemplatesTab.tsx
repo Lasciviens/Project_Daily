@@ -4,9 +4,10 @@ import { ExerciseThumb, ExerciseGifPicker } from '../exerciseMedia'
 import { exerciseTypeLabel } from '../hevyEnums'
 import { CreateExerciseModal } from './CreateExerciseModal'
 import type { HevyExerciseTemplate } from '../types.hevy'
-import { ChevronDown, Dumbbell, Plus } from 'lucide-react'
+import { Dumbbell, Plus } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, EmptyState, Skeleton } from '../../../shared/ui'
+import { Button, EmptyState, Skeleton, FoldArrow } from '../../../shared/ui'
+import { ListSearch } from '../../../shared/components/ListBar'
 
 // Friendly labels for Hevy's exercise types live in hevyEnums.ts (the
 // New exercise form uses the same ones).
@@ -61,7 +62,7 @@ function MuscleGroup({ name, templates, forceOpen }: { name: string; templates: 
           <span className="text-body font-semibold capitalize text-fg">{name}</span>
           <span className="count-badge">{templates.length}</span>
         </div>
-        <ChevronDown aria-hidden className={`h-4 w-4 text-fg-faint transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <FoldArrow open={isOpen} />
       </button>
       {isOpen && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,22rem))] justify-start gap-2.5 border-t border-line bg-surface-2 p-2.5">
@@ -101,14 +102,7 @@ export function ExerciseTemplatesTab() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <input
-          type="search"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search exercises…"
-          aria-label="Search exercises"
-          className="input min-w-0 flex-1 sm:max-w-md"
-        />
+        <ListSearch value={search} onChange={setSearch} label="Search exercises" placeholder="Search exercises…" name="exercise-search" className="min-w-0 flex-1 sm:max-w-md" />
         <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)} className="shrink-0">New exercise</Button>
       </div>
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button } from '../../../../shared/ui'
+import { FormFooter, Button } from '../../../../shared/ui'
 import { costNote } from '../../../ai/claude/featureRules'
 import { useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import { useAddBatchToQuickList } from '../../hooks/useQuickBatch'
@@ -109,10 +109,9 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
   return (
     <ModalShell open={open} onClose={onClose} title="Sort out a list" size="sm" dismissible={!busy}
       footer={
-        <div className="flex items-center gap-2">
+        <FormFooter onCancel={writing ? onClose : undefined} busy={busy}>
           {writing ? (
             <>
-              <Button onClick={onClose} className="ml-auto" disabled={busy}>Cancel</Button>
               <Button variant="primary" icon={plan?.kind === 'ai' ? <Sparkles /> : undefined} onClick={go} loading={parse.isPending}
                 disabled={!plan || plan.kind === 'empty' || plan.kind === 'toomany' || (plan.kind === 'ai' && !costKnown)}>
                 {plan?.kind === 'code' ? 'Split' : worst !== null ? `Sort out · ${upTo(worst)}` : 'Sort out'}
@@ -120,13 +119,13 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
             </>
           ) : (
             <>
-              <Button onClick={() => { setRows(null); setSource(null); setBase(null) }} disabled={busy} tip="Edit the text again">Edit text</Button>
-              <Button variant="primary" className="ml-auto" onClick={save} loading={add.isPending} disabled={ticked.length === 0}>
+              <Button variant="ghost" onClick={() => { setRows(null); setSource(null); setBase(null) }} disabled={busy} tip="Edit the text again">Edit text</Button>
+              <Button variant="primary" onClick={save} loading={add.isPending} disabled={ticked.length === 0}>
                 Add {ticked.length}
               </Button>
             </>
           )}
-        </div>
+        </FormFooter>
       }>
       {writing ? (
         <div className="flex flex-col gap-2">

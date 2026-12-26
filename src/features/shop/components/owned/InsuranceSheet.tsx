@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Printer } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, EmptyState, MetaLine, Truncate } from '../../../../shared/ui'
+import { EmptyLine, Button, MetaLine, Truncate } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { toast } from '../../../../app/store'
@@ -106,7 +106,7 @@ export function InsuranceSheet({ onClose }: { onClose: () => void }) {
         </div>
       )}>
       {isLoading ? <p className="px-2 py-6 text-center text-body text-fg-muted">Loading…</p>
-        : rows.length === 0 ? <EmptyState title="Nothing is yours yet" description="What you own lands here with what it cost — mark a wish bought, or add something you own." />
+        : rows.length === 0 ? <EmptyLine className="px-2">Nothing is yours yet. What you own lands here with what it cost — mark a wish bought, or add something you own.</EmptyLine>
         : (
           <ul className="flex flex-col">
             {rows.map(r => (

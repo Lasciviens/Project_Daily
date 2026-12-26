@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, History } from 'lucide-react'
-import { Button, EmptyState, PageBoard, Skeleton, useBoardStep } from '../../../shared/ui'
+import { History } from 'lucide-react'
+import { EmptyState, PageBoard, Skeleton, useBoardStep } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useAuditLogs, useClearAuditLogs, type AuditLog } from '../hooks/useLogs'
 import { CascadeBlock, LogRow } from './ActivityLogRows'
 import { ActivityLogDetail } from './ActivityLogDetail'
@@ -56,8 +57,6 @@ export function ActivityLogTab() {
   // device (an empty log's bar lost it when the data landed: THEME.md §5).
   const clearRoom = useRememberedFlag('developer:log', logs.length > 0, !isLoading && !error) && isLoading
 
-  const tables = useMemo(() => [...new Set(logs.map(l => l.table_name))].sort(), [logs])
-
   const filtered = useMemo(() => logs.filter(l =>
     (tableFilter === 'all' || l.table_name === tableFilter) &&
     (opFilter === 'all' || l.operation === opFilter) &&
@@ -90,15 +89,7 @@ export function ActivityLogTab() {
       </div>
     )
   } else if (error) {
-    list = (
-      <EmptyState
-        bordered
-        icon={<AlertTriangle />}
-        title="Couldn't load the activity log"
-        description={(error as Error).message}
-        action={<Button size="sm" onClick={() => { void refetch() }}>Try again</Button>}
-      />
-    )
+    list = <FailedRead what="the activity log" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
   } else if (filtered.length === 0) {
     list = <EmptyState bordered icon={<History />} title="No activity in this window" description={logs.length > 0 ? 'Loosen the filters to see more.' : undefined} />
   } else {
@@ -110,7 +101,8 @@ export function ActivityLogTab() {
       <ActivityLogFilters
         {...filters}
         set={patch => setFilters(f => ({ ...f, ...patch }))}
-        tables={tables}
+        logs={logs}
+        shown={filtered.length}
         hasLogs={logs.length > 0}
         clearRoom={clearRoom}
         isFetching={isFetching}

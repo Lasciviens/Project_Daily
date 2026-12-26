@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { SideDrawer } from '../../../../shared/modals/SideDrawer'
-import { RowList, SegmentedControl, Skeleton, cx } from '../../../../shared/ui'
+import { FoldArrow, RowList, SegmentedControl, Skeleton } from '../../../../shared/ui'
 import { useShopStores, useSitePolicyHosts, useStoreRules } from '../../hooks/useShopStores'
 import { StoreRow } from './StoreRow'
 import { RuleSheet } from './RuleSheet'
 import { DealDaysList } from './DealDaysList'
 import { PictureSources } from './PictureSources'
 import type { ShopStore, ShopStoreKind, ShopStoreRule } from '../../types'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 const KIND_ORDER: Record<ShopStoreKind, number> = { shop: 0, refurbisher: 1, marketplace: 2, price_site: 3 }
 const byKindName = (a: ShopStore, b: ShopStore) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name, 'en')
@@ -29,10 +29,7 @@ function StoresList() {
   }
   if (storesQ.isError || rulesQ.isError) {
     return (
-      <p className="text-body text-fg-muted">
-        Couldn't load the stores.{' '}
-        <button type="button" onClick={() => { void storesQ.refetch(); void rulesQ.refetch() }} className="font-semibold text-accent-600 hover:underline">Try again</button>
-      </p>
+      <FailedRead what="the stores" retrying={storesQ.isFetching || rulesQ.isFetching} onRetry={() => { void storesQ.refetch(); void rulesQ.refetch() }} />
     )
   }
   const row = (s: ShopStore) => (
@@ -47,9 +44,9 @@ function StoresList() {
       {hidden.length > 0 && (
         <div>
           <button type="button" aria-expanded={showHidden} onClick={() => setShowHidden(v => !v)}
-            className="flex min-h-[36px] items-center gap-1 text-meta font-medium text-fg-muted hover:text-fg-2">
-            <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', showHidden && 'rotate-180')} />
-            {hidden.length} hidden
+            className="flex min-h-[36px] w-full items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg-2">
+            Hidden <span className="count-badge">{hidden.length}</span>
+            <FoldArrow open={showHidden} className="ml-auto" />
           </button>
           {showHidden && <RowList as="ul" className="-mx-2 flex flex-col">{hidden.map(row)}</RowList>}
         </div>

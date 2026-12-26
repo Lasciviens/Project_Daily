@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { todayStr, shiftDateStr } from '../../../shared/utils/dateUtils'
 import { collapsedPoints } from '../healthAggregate'
@@ -11,6 +10,7 @@ import { miniCardSummary } from './miniCardSummary'
 import { MiniCardHistory } from './MiniCardHistory'
 import { fmtDayMonth } from './healthFormat'
 import type { MiniMetricConfig, MiniMetricWindow } from './miniMetrics'
+import { FoldArrow } from '../../../shared/ui'
 
 interface Props {
   config: MiniMetricConfig
@@ -71,10 +71,10 @@ export function MetricMiniCard({ config, window, points, daily, latest, onViewDa
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="flex min-h-[44px] items-center gap-1 border-t border-line px-3 text-micro font-semibold text-accent-600"
+        className="flex min-h-[44px] items-center justify-between gap-1 border-t border-line px-3 text-micro font-semibold text-accent-600"
       >
-        <ChevronDown aria-hidden className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         {open ? 'Hide history' : 'History'}
+        <FoldArrow open={open} />
       </button>}
       {open && canExpand && (
         <div className="px-3 pb-3">

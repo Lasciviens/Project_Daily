@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, Dumbbell } from 'lucide-react'
-import { Truncate, cx } from '../../../../shared/ui'
+import { Dumbbell } from 'lucide-react'
+import { Truncate, FoldArrow } from '../../../../shared/ui'
 import { ExerciseThumb } from '../../exerciseMedia'
 
 /** A 44px GIF slot that keeps every row aligned: a quiet placeholder under
@@ -51,7 +51,7 @@ export function ExerciseRow({ title, templateId, order, meta, sub, trailing, ope
             {sub && <span className="block text-meta text-fg-muted">{sub}</span>}
           </span>
           {trailing}
-          <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform duration-150', open && 'rotate-180')} />
+          <FoldArrow open={open} />
         </button>
       </div>
       {open && <div className="pb-3 pl-[54px]">{children}</div>}

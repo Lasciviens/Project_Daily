@@ -48,14 +48,14 @@ function ChoiceRow({ choice, pick, open, onToggle, onChange, onRemove }: {
       </div>
       {open && (
         <div className="flex flex-col gap-2 px-2 pt-1">
-          <label className="flex flex-col gap-1">
-            <span className="text-micro font-semibold text-fg-muted">Name</span>
+          <label className="flex flex-col">
+            <span className="field-label">Name</span>
             <input value={choice.name} onChange={e => set('name', e.target.value)} maxLength={OPTION_LIMITS.name}
               placeholder={pick === 'size' ? 'e.g. Large' : 'e.g. Chicken'} className="input input-sm w-full" />
           </label>
           {pick === 'size' ? (
-            <label className="flex flex-col gap-1">
-              <span className="text-micro font-semibold text-fg-muted">Portions (×)</span>
+            <label className="flex flex-col">
+              <span className="field-label">Portions (×)</span>
               <DecimalInput value={choice.factor} onValue={v => set('factor', v)} aria-label="Portions (×)" placeholder="e.g. 1.5"
                 className="input input-sm w-24 text-right tabular-nums" />
             </label>
@@ -64,8 +64,8 @@ function ChoiceRow({ choice, pick, open, onToggle, onChange, onRemove }: {
               <p className="mb-1 text-micro text-fg-muted">What it adds to one portion (kcal, then grams)</p>
               <div className="grid grid-cols-5 gap-1.5">
                 {MACROS.map(m => (
-                  <label key={m.key} className="flex min-w-0 flex-col gap-1">
-                    <span className="text-micro font-semibold text-fg-muted">{m.label}</span>
+                  <label key={m.key} className="flex min-w-0 flex-col">
+                    <span className="field-label">{m.label}</span>
                     <DecimalInput value={choice[m.key]} onValue={v => set(m.key, v)} aria-label={`${choice.name.trim() || 'Choice'}: ${m.key === 'kcal' ? 'kcal' : `${m.label.toLowerCase()} (g)`}`}
                       className="input input-sm w-full px-1.5 text-right tabular-nums" />
                   </label>

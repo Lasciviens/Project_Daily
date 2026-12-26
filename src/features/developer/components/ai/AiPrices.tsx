@@ -6,7 +6,8 @@ import { useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import { callCost, formatCount, formatPrice, formatUsd, modelNameOf, priceSourceUrl } from '../../../ai/claude/ledgerRules'
 import type { Describe, DescribeModelPrice } from '../../../ai/claude/types'
 import { AI_PRICES_BOARD, type AiPricesSection } from '../../developerBoards'
-import { ReadFailed, Term } from './aiBits'
+import { Term } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Developer → AI → Prices: the function's own price table (`describe`), the day it was checked against
 // Anthropic's page, and one call worked out by hand. Read-only: the budget wall is worked out from these numbers.
@@ -25,7 +26,7 @@ function PriceTable({ about }: { about: Describe }) {
   const past = about.pastModels.filter(p => prices.models.some(m => m.model === p.id))
   return (
     <Card>
-      <CardHeader variant="label" title={<Term term="MTok">Dollars per million tokens</Term>} />
+      <CardHeader title={<Term term="MTok">Dollars per million tokens</Term>} />
       {prices.models.length === 0
         ? <p className="text-body text-fg-muted">The function lists no prices.</p>
         : (
@@ -77,7 +78,7 @@ function WorkedExample({ about }: { about: Describe }) {
   const input = callCost(price, { input: EXAMPLE.input }), output = callCost(price, { output: EXAMPLE.output })
   return (
     <Card>
-      <CardHeader variant="label" title="One call, worked out" />
+      <CardHeader title="One call, worked out" />
       <p className="text-body text-fg-2">
         A call with {formatCount(EXAMPLE.input)} input and {formatCount(EXAMPLE.output)} output tokens on {modelNameOf(about.models, price.model)} costs{' '}
         <span className="font-semibold tabular-nums text-fg">{formatUsd(callCost(price, EXAMPLE), { fine: true })}</span>:
@@ -103,7 +104,7 @@ function WorkedExample({ about }: { about: Describe }) {
 export function AiPrices() {
   const about = useClaudeDescribe()
   if (about.isError) {
-    return <ReadFailed what="the price table" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
+    return <FailedRead what="the price table" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
   }
   const d = about.data
   const sections: Record<AiPricesSection, ReactNode> = {

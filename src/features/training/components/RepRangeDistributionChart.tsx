@@ -3,7 +3,7 @@ import { daysAgoStr } from '../../../shared/utils/dateUtils'
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
 import { computeRepRangeDistribution } from '../progressAggregate'
 import { slugForHevyGroup, labelForSlug, MAJOR_MUSCLES } from '../muscleMap'
-import { SegmentedControl, Skeleton, useChartColors } from '../../../shared/ui'
+import { SegmentedControl, Skeleton, useChartColors, EmptyLine } from '../../../shared/ui'
 import { ChartCard, ChartNote } from './ChartCard'
 import { TabTrack } from '../../../shared/components/TabTrack'
 
@@ -90,7 +90,7 @@ export function RepRangeDistributionChart() {
       </TabTrack>
 
       {totalSets === 0 ? (
-        <p className="py-8 text-center text-body text-fg-muted">No working sets with a rep count logged in this window{muscle ? ` for ${labelForSlug(muscle)}` : ''}.</p>
+        <EmptyLine>No working sets with a rep count logged in this window{muscle ? ` for ${labelForSlug(muscle)}` : ''}.</EmptyLine>
       ) : (
         <>
           <p className="text-meta tabular-nums text-fg-2">{totalSets} working sets in this window</p>

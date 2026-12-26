@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Pencil, Search, X } from 'lucide-react'
-import { Card, EmptyState, IconButton, MetaLine, RowList, SkeletonText, TonePill, Truncate, cx } from '../../../shared/ui'
+import { MenuItem, MenuItems } from '@headlessui/react'
+import { Apple, Pencil, SearchX, Trash2 } from 'lucide-react'
+import { Button, Card, EmptyState, MetaLine, RowList, ShowMore, SkeletonText, TonePill, Truncate, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
+import { ListSearch, SortPick } from '../../../shared/components/ListBar'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { useRecipes } from '../hooks/useRecipes'
 import { USAGE_DAYS, useFoodUsage } from '../hooks/useFoodUsage'
@@ -13,7 +16,6 @@ import type { IngredientLibraryItem } from '../types'
 import { FoodThumb } from './foodLogKit'
 import { MacroLine } from './MacroLine'
 import { MacroWarningBadge } from './MacroWarningBadge'
-import { Select } from '../../../shared/components/Select'
 import { TabTrack } from '../../../shared/components/TabTrack'
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -80,20 +82,17 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
         <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
           <p className="section-label mr-auto">Your foods <span className="count-badge ml-1 normal-case tracking-normal">{shown.length}{narrowed ? ` / ${library.length}` : ''}</span></p>
           {/* Narrow card: label + sort on one row, search under them at full width. */}
-          <label className="relative order-last w-full @[30rem]:order-none @[30rem]:w-52">
-            <span className="sr-only">Search your foods</span>
-            <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-            <input value={query} onChange={e => { setLimit(PAGE); setQuery(e.target.value) }} placeholder="Search" className="input pl-8" />
-          </label>
-          <Select aria-label="Sort foods" className="input w-auto max-w-[9.5rem] @[30rem]:max-w-none" value={sort} onChange={e => setSort(e.target.value as FoodSort)}>
-            {FOOD_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </Select>
+          <ListSearch value={query} onChange={q => { setLimit(PAGE); setQuery(q) }} label="Search your foods" placeholder="Search" name="your-foods" className="order-last w-full @[30rem]:order-none @[30rem]:w-52" />
+          <SortPick value={sort} options={FOOD_SORTS} onChange={setSort} label="Sort foods" />
         </header>
         {isLoading ? (
           <div className="p-4"><SkeletonText lines={5} /></div>
         ) : shown.length === 0 ? (
-          <EmptyState title={narrowed ? 'No match' : 'No foods yet'}
-            description={narrowed ? 'Nothing matches these filters.' : 'Add your basics (chicken, rice, oats, whey…) with the form.'} />
+          <div className="p-3">
+            <EmptyState bordered icon={narrowed ? <SearchX /> : <Apple />} title={narrowed ? 'No match' : 'No foods yet'}
+              description={narrowed ? 'Nothing matches these filters.' : 'Add your basics (chicken, rice, oats, whey…) with the form.'}
+              action={narrowed ? <Button onClick={() => { setQuery(''); setGroup(null); setFlags([]); setLimit(PAGE) }}>Clear filters</Button> : undefined} />
+          </div>
         ) : (
           // CSS columns, not a grid, so the order reads DOWN each column.
           <RowList as="ul" scope={JSON.stringify([query, group, flags, sort, limit])} className="-mb-px @[68rem]:columns-2 @[68rem]:gap-x-6 @[100rem]:columns-3">
@@ -105,10 +104,9 @@ export function IngredientList({ library, isLoading, onEdit, onDelete, editingId
           </RowList>
         )}
         {shown.length > limit && (
-          <button title={`More — show ${Math.min(PAGE, shown.length - limit)} more (${shown.length - limit} left)`} type="button" onClick={() => setLimit(l => l + PAGE)}
-            className="min-h-[44px] w-full border-t border-line px-4 text-meta font-medium text-accent-600 hover:bg-surface-hover">
-            More · {shown.length - limit}
-          </button>
+          <div className="flex justify-center border-t border-line py-1">
+            <ShowMore onMore={() => setLimit(l => l + PAGE)} left={shown.length - limit} what="foods" />
+          </div>
         )}
       </Card>
       <p className="max-w-2xl text-meta text-fg-muted">
@@ -161,11 +159,15 @@ function FoodRow({ ing, eaten, usedIn, editing, onEdit, onDelete }: {
           usedIn > 0 && `in ${usedIn} recipe${usedIn === 1 ? '' : 's'}`,
         ]} />
       </div>
-      {/* Stacked on a phone so the text column keeps its width. */}
-      <div className="flex shrink-0 flex-col @[30rem]:flex-row">
-        <IconButton label={`Edit ${ing.name}`} onClick={onEdit}><Pencil /></IconButton>
-        <IconButton label={`Delete ${ing.name}`} onClick={onDelete} className="text-fg-faint hover:!text-danger"><X /></IconButton>
-      </div>
+      <RowMenu label={`${ing.name}: more`} className="shrink-0">
+        {() => (
+          <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className="menu w-40">
+            <MenuItem><button type="button" className="menu-item" onClick={onEdit}><Pencil aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />Edit</button></MenuItem>
+            <div className="menu-sep" />
+            <MenuItem><button type="button" className="menu-item is-danger" onClick={onDelete}><Trash2 aria-hidden className="h-4 w-4 shrink-0" />Delete</button></MenuItem>
+          </MenuItems>
+        )}
+      </RowMenu>
     </li>
   )
 }

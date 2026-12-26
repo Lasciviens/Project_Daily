@@ -1,6 +1,6 @@
 import { SkipForward } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, Skeleton, TonePill, Truncate } from '../../../../shared/ui'
+import { FormFooter, Button, Skeleton, TonePill, Truncate } from '../../../../shared/ui'
 import { useShopCategories } from '../../hooks/useShop'
 import { RecordBody } from './RecordBody'
 import { useCreateRecord } from './useCreateRecord'
@@ -33,20 +33,17 @@ function CreateFrame(props: { spec: CreateSpec; batch?: CreateBatch; onSaved?: (
   const c = useCreateRecord(props)
   const { st, missing, saving, count } = c
   const footer = (
-    <div className="flex items-center gap-2">
-      <span className="min-w-0 flex-1 text-meta text-fg-muted">
-        {st.savedId ? <span className="text-success">✓ Saved</span>
-          : c.added.length > 0 ? <>Added: <Truncate as="span">{c.added.join(', ')}</Truncate></>
-          : missing ? `Needs ${missing}` : null}
-      </span>
+    <FormFooter busy={saving} onCancel={() => { void c.close() }} cancelLabel={c.added.length || st.savedId ? 'Done' : 'Cancel'}
+      note={st.savedId ? <span className="text-success">✓ Saved</span>
+        : c.added.length > 0 ? <>Added: <Truncate as="span">{c.added.join(', ')}</Truncate></>
+        : missing ? `Needs ${missing}` : null}>
       {count > 1 && !st.savedId && <Button icon={<SkipForward />} onClick={c.skip} disabled={saving} tip="Skip this line">Skip</Button>}
-      <Button onClick={() => { void c.close() }} disabled={saving}>{c.added.length || st.savedId ? 'Done' : 'Cancel'}</Button>
       {c.spec.preset === 'accessory' && <Button onClick={() => { void c.save(true) }} disabled={!!missing} loading={saving} tip="Another — save and add another accessory">Another</Button>}
       <Button variant="primary" onClick={() => { void c.save() }} disabled={!!missing || !!st.savedId || !!newCategoryMissing(st.draft)} loading={saving || c.categoryBusy}
         tip={c.hasNext ? 'Save and go to the next line' : undefined}>
         {c.hasNext ? 'Save, next' : 'Save'}
       </Button>
-    </div>
+    </FormFooter>
   )
   return (
     <ModalShell onClose={c.close} title={c.title} subtitle={c.subtitle} wrapTitle size="xl" mobile="fullscreen" dismissible={!saving}

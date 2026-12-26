@@ -14,6 +14,7 @@ import { ImportCalendarsCard } from '../../calendar/imports/ImportCalendarsCard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { CALENDAR_SETTINGS_BOARD, type CalendarSettingsSection } from '../settingsBoards'
 import { Select } from '../../../shared/components/Select'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // Settings → Calendar (owner, 29.10.2026: "Add those to the settings as well,
 // and other settings that you are coding but I couldn't change without asking
@@ -221,10 +222,7 @@ function AreasCard() {
     <Card>
       <CardHeader icon={<CalendarDays />} title="The app's calendars" subtitle="In Apple Calendar through iCloud, one per area." />
       {failed ? (
-        <div className="flex items-center gap-2">
-          <p role="alert" className="text-meta text-danger">The calendar settings could not be loaded.</p>
-          <Button size="sm" onClick={() => retry()}>Retry</Button>
-        </div>
+        <FailedRead what="the calendar settings" onRetry={() => retry()} />
       ) : (
         <>
           <ul className="flex flex-col">
@@ -242,10 +240,7 @@ function AreasCard() {
             </Button>
             {status.isError ? (
               // Never "connect again" on a failed read: Apple shows a password only once.
-              <span className="flex items-center gap-2">
-                <span role="alert" className="text-meta text-danger">The iCloud connection could not be read.</span>
-                <Button size="sm" onClick={() => status.refetch()}>Retry</Button>
-              </span>
+              <FailedRead className="!w-auto min-w-0 flex-1" what="the iCloud connection" onRetry={() => status.refetch()} />
             ) : status.data?.connected === false && (
               <p role="status" className="text-meta text-warn">
                 iCloud not connected: nothing reaches Apple Calendar, and items in an area in use wait in the app. Connect iCloud in <Link to={{ search: '?tab=subscriptions' }} className="text-accent-600 underline">Settings → Subscriptions</Link>.

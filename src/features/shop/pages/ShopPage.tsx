@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { FileText, ListChecks, MoreHorizontal, Plus, Receipt, Sparkles, Tag, Waypoints } from 'lucide-react'
+import { FileText, ListChecks, Plus, Receipt, Sparkles, Tag, Waypoints } from 'lucide-react'
 import { Button, PageContainer, PageHeader, SegmentedControl, SkeletonTab } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
@@ -17,6 +17,7 @@ import type { RecordFact } from '../shopSuggestions'
 import { ShopHeroArt } from '../components/ShopHeroArt'
 import { useAddSuggestedCategories } from '../hooks/useAddSuggestedCategories'
 import type { StatsScope } from '../statsModel'
+import { MoreButton } from '../../../shared/ui/RowMenu'
 
 // The Quick list (its grocery prices, Buy again and the scanner), Owned's Things
 // (its rows) and Stats (the only charts on the page)
@@ -93,9 +94,7 @@ export function ShopPage() {
   // there are any, the money chains, and on Owned the insurance list.
   const moreMenu = (
     <Menu as="div">
-      <MenuButton className="icon-btn-bordered h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label="More in Shop" title="More in Shop">
-        <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-      </MenuButton>
+      <MenuButton as={MoreButton} label="More in Shop" className="icon-btn-bordered h-9 w-9 !text-fg-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" />
       <MenuItems anchor="bottom end" className="menu w-72 [--anchor-gap:4px]">
         <MenuItem><button type="button" onClick={() => modal.open({ kind: 'shop-receipt' })} title="Receipts — read a receipt" className="menu-item"><Receipt aria-hidden className="h-4 w-4" /> Receipts</button></MenuItem>
         <MenuItem><button type="button" onClick={() => modal.open({ kind: 'shop-tidy' })} title="Tidy up product info (AI)" className="menu-item"><Sparkles aria-hidden className="h-4 w-4" /> Tidy up</button></MenuItem>

@@ -10,6 +10,7 @@ import { useImportList } from '../imports/useImport'
 import { FreshSignInNote } from './FreshSignInNote'
 import type { ICloudChanges, ICloudCheck, ICloudRead, ICloudReadRow, ICloudStatus } from './icloudApi'
 import { useConnectICloud, useDisconnectICloud, useICloudChanges, useICloudStatus, useReadICloud, useRemoveICloudTest, useRunICloudCheck, useSignedInFreshly } from './useICloud'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // Settings → Subscriptions → Apple Calendar (iCloud), Phase 1 (owner,
 // 29.10.2026: "I have to be sure that iCloud Calendar would work as good as
@@ -280,10 +281,7 @@ export function ICloudCard() {
       ]}>
       {status.isLoading ? null : status.isError ? (
         // Never the Connect form on a failed read: Apple shows a password only once.
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-meta text-danger">{status.error instanceof Error ? status.error.message : 'The iCloud connection could not be read'}</p>
-          <Button size="sm" onClick={() => status.refetch()}>Retry</Button>
-        </div>
+        <FailedRead what="the iCloud connection" error={status.error} onRetry={() => { void status.refetch() }} retrying={status.isFetching} />
       ) : !connected ? <ConnectForm /> : (
         <>
           <div className="flex flex-wrap items-center gap-2">

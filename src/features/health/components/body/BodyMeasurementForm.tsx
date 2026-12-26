@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Droplet, Scale } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
-import { Button } from '../../../../shared/ui'
+import { Button, FormFooter } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { DateInput } from '../../../../shared/components/DateInput'
@@ -87,12 +87,9 @@ export function BodyMeasurementForm({ fixedDate, onClose }: { fixedDate?: string
       size="md"
       dismissible={!upsert.isPending}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
-          <Button variant="primary" onClick={handleSave} loading={upsert.isPending} disabled={!date || (!storedReady && !storedQ.isError)} className="w-full sm:w-auto">
-            Save measurement
-          </Button>
-        </div>
+        <FormFooter onCancel={onClose}>
+          <Button variant="primary" onClick={handleSave} loading={upsert.isPending} disabled={!date || (!storedReady && !storedQ.isError)}>Save</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-4">

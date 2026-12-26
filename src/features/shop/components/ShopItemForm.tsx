@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { SegmentedControl, cx } from '../../../shared/ui'
+import { FoldArrow, SegmentedControl } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { defaultCurrencyFor } from '../shopModel'
 import type { Fact } from '../autofillModel'
@@ -163,8 +162,8 @@ export function ShopItemForm({ draft, onChange, categories, editing, onWish }: {
 
       <div>
         <button type="button" aria-expanded={more} onClick={() => setMore(m => !m)}
-          className="flex min-h-[44px] items-center gap-1 text-meta font-medium text-fg-muted transition-colors hover:text-fg-2">
-          <ChevronDown aria-hidden className={cx('h-4 w-4 transition-transform', more && 'rotate-180')} /> More details
+          className="flex min-h-[44px] w-full items-center gap-1 text-meta font-medium text-fg-muted transition-colors hover:text-fg-2">
+          More details<FoldArrow open={more} className="ml-auto" />
         </button>
         {more && (
           <div className="mt-1 flex flex-col gap-3 rounded-row border border-line bg-surface-2 p-3">

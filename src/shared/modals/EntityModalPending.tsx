@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ModalShell, type ModalSize } from './ModalShell'
-import { Button, SkeletonText } from '../ui'
+import { SkeletonText } from '../ui'
+import { FailedRead } from '../components/FailedRead'
 
 // Shared loading pieces for entity-modal adapters (THEME.md §9): the popup
 // loads its row by id, shows its own chrome with a skeleton while loading,
@@ -20,10 +21,7 @@ export function EntityModalPending({ query, what, title, size = 'md', onClose }:
   return (
     <ModalShell onClose={onClose} title={title ?? (failed || missing ? `Can't open this ${what}` : 'Loading…')} size={size}>
       {failed ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-body text-fg-2">Couldn't load this {what}.</p>
-          <Button size="sm" onClick={() => { void query.refetch() }}>Try again</Button>
-        </div>
+        <FailedRead what={`this ${what}`} onRetry={() => { void query.refetch() }} />
       ) : missing ? (
         <p className="text-body text-fg-2">This {what} no longer exists.</p>
       ) : (

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
-import { Button, Card, SectionLabel, Switch } from '../../../../shared/ui'
+
+import { Button, Card, SectionLabel, Switch, FoldArrow } from '../../../../shared/ui'
 import { useSaveChatInstructions, useSaveToolSettings } from '../../../ai/claude/hooks/useClaude'
 import type { ToolMode } from '../../../ai/claude/ledgerApi'
 import { chatToolModes } from '../../../ai/claude/ledgerRules'
@@ -50,8 +50,8 @@ export function ChatToolsCard({ about, stored }: { about: Describe; stored: read
   return (
     <Card className="flex flex-col gap-3">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left">
-        <SectionLabel>Chat tools ({onCount} on)</SectionLabel>
-        <ChevronRight className={`h-4 w-4 shrink-0 text-fg-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} aria-hidden />
+        <span className="flex items-center gap-1.5"><SectionLabel>Chat tools</SectionLabel><span className="count-badge">{onCount}<span className="sr-only"> on</span></span></span>
+        <FoldArrow open={open} />
       </button>
       <p className="text-meta text-fg-muted">
         What Ask AI, the coach and the phone’s question may look up or propose. Off stops a tool at once, even in a chat that is already open.

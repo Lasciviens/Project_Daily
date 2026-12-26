@@ -53,7 +53,7 @@ export function ManualSleepForm({ initialDate, initialHours, suggestedHours = nu
           value={hours} onChange={e => setHours(e.target.value)} className="input w-24" />
       </div>
       <Button type="submit" variant="primary" loading={add.isPending}>
-        {correcting ? 'Save correction' : 'Save sleep'}
+        Save
       </Button>
       <p className="basis-full pr-6 text-meta text-fg-muted">
         {correcting

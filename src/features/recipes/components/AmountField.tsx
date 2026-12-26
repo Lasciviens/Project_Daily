@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Minus, Plus } from 'lucide-react'
-import { IconButton, cx } from '../../../shared/ui'
-import { sanitizeDecimal } from './foodLogUtils'
+import { Stepper, cx } from '../../../shared/ui'
 import { choiceClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import {
@@ -33,22 +31,7 @@ interface Props {
 export function AmountField({ model, value, onChange, last, batch, label, id = 'amount-field' }: Props) {
   const [unitId, setUnitId] = useState<AmountUnitId>(model.start)
   const unit = unitOf(model, unitId)
-  // What is typed, kept as typed ("1." / "0.") while it means `textFor`.
-  const [text, setText] = useState(() => amountText(toUnit(unit, value)))
-  const [textFor, setTextFor] = useState({ value, unit: unit.id })
-  if (textFor.value !== value || textFor.unit !== unit.id) {
-    setTextFor({ value, unit: unit.id })
-    setText(amountText(toUnit(unit, value)))
-  }
-
-  function type(raw: string) {
-    const t = sanitizeDecimal(raw)
-    const base = t === '' ? 0 : fromUnit(unit, Number(t) || 0)
-    setText(t)
-    setTextFor({ value: base, unit: unit.id })
-    onChange(base)
-  }
-  const step = (dir: 1 | -1) => onChange(fromUnit(unit, stepValue(unit, toUnit(unit, value), dir)))
+  const shown = amountText(toUnit(unit, value))
 
   const chips = amountChips(model, unit.id, { last, batch })
   const hint = amountHint(model, unit.id, value)
@@ -59,17 +42,13 @@ export function AmountField({ model, value, onChange, last, batch, label, id = '
       {/* One row; the "= …" hint drops under it only when the row has no room. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {label && <label htmlFor={id} className="field-label mb-0 w-14 shrink-0 max-sm:sr-only">{label}</label>}
-        <div className="flex shrink-0 items-center gap-1">
-          <IconButton label={`Less (${unit.label})`} bordered className="h-8 w-8 [&_svg]:!h-4 [&_svg]:!w-4" onClick={() => step(-1)} disabled={invalid}><Minus /></IconButton>
-          <input id={id} value={text} onChange={e => type(e.target.value)} inputMode="decimal" aria-invalid={invalid}
-            aria-label={label ? undefined : `Amount in ${unit.label}`}
-            className={cx('input input-sm h-8 w-16 px-1.5 text-right tabular-nums', invalid && 'border-danger')} />
-          {/* The unit as a chip over an invisible native select (THEME §8): sized to the choice, the phone's own picker. */}
-          {model.units.length > 1
+        {/* The unit as a chip over an invisible native select (THEME §8): sized to the choice, the phone's own picker. */}
+        <Stepper small id={id} label={`Amount in ${unit.label}`} decimals={2} emptyIs={0} invalid={invalid}
+          value={shown === '' ? null : Number(shown)} onChange={n => onChange(fromUnit(unit, n ?? 0))}
+          next={(now, dir) => stepValue(unit, now, dir)}
+          unit={model.units.length > 1
             ? <ChipSelect label="Unit" value={unit.id} options={model.units.map(u => ({ value: u.id, label: u.label }))} onChange={setUnitId} />
-            : <span className="px-1 text-body text-fg-muted">{unit.label}</span>}
-          <IconButton label={`More (${unit.label})`} bordered className="h-8 w-8 [&_svg]:!h-4 [&_svg]:!w-4" onClick={() => step(1)}><Plus /></IconButton>
-        </div>
+            : <span className="px-1 text-body text-fg-muted">{unit.label}</span>} />
         {hint && <span className="ml-auto whitespace-nowrap text-meta text-fg-muted tabular-nums">{hint}</span>}
       </div>
       {chips.length > 0 && (

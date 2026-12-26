@@ -3,6 +3,7 @@ import { CalendarRange } from 'lucide-react'
 import { Card, CardHeader, MetaLine, SegmentedControl, ToneDot, cx } from '../../../shared/ui'
 import { formatDateRange, formatDayMonth, formatWeekday, formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { periodWord } from '../../../shared/utils/periodWord'
 import { useEatenMacros } from '../hooks/useEatenMacros'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { MACRO_COLOR } from '../macroColors'
@@ -10,10 +11,7 @@ import { periodEnd, PERIOD_DAYS, summarizePeriod, ON_TARGET_SHARE, type Macros, 
 import { buildFindings, type Finding } from '../nutritionStats'
 
 type PeriodValue = `${PeriodDays}`
-// Bare numbers on a phone-width card (the title already says "days"), so the
-// date range beside the switch isn't cut off.
-const span = (n: number) => <>{n}<span className="hidden @[26rem]:inline"> days</span></>
-const PERIODS = PERIOD_DAYS.map(n => ({ value: String(n) as PeriodValue, label: span(n) }))
+const PERIODS = PERIOD_DAYS.map(n => ({ value: String(n) as PeriodValue, label: periodWord(n) }))
 
 // Bar heights; taller when the card is wide (findings beside the chart). The
 // protein row starts under the kcal row plus the column's gap-2.
@@ -142,8 +140,10 @@ export function RecentDaysCard({ date, weightKg }: { date: string; weightKg: num
 
   return (
     <Card className="@container">
-      <CardHeader title={`Last ${n} days`} variant="label" icon={<CalendarRange />} subtitle={formatDateRange(s.from, s.to)}
-        action={<SegmentedControl size="sm" options={PERIODS} value={period} onChange={pickPeriod} />} />
+      {/* A phone-width card has no room for "7 days · 14 days · 28 days" beside the heading: the switch stands under it. */}
+      <CardHeader title={`Last ${n} days`} icon={<CalendarRange />} subtitle={formatDateRange(s.from, s.to)}
+        action={<div className="hidden @[26rem]:block"><SegmentedControl size="sm" options={PERIODS} value={period} onChange={pickPeriod} /></div>} />
+      <div className="mb-3 @[26rem]:hidden"><SegmentedControl size="sm" fullWidth options={PERIODS} value={period} onChange={pickPeriod} /></div>
       {isLoading ? (
         <p className="text-meta text-fg-muted">Loading…</p>
       ) : s.loggedDays === 0 ? (

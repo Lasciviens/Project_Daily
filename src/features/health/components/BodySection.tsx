@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { scaleOnly } from '../bodyweight'
 import { useBodyweightSeries } from '../hooks/useBodyweight'
 import { BodyCompositionPanel } from './BodyCompositionPanel'
@@ -7,6 +6,7 @@ import { BodyweightCharts } from './BodyweightCharts'
 import { useRangeWindow } from './dateNavModel'
 import type { HealthRange } from './sectionTypes'
 import { SectionCard } from './sectionKit'
+import { FoldRow } from '../../training/components/FoldRow'
 
 // The smart scale only (owner: "Body: only show the scale… Apple Health gets
 // data from the scale anyway"). The charts span the period picked in the
@@ -35,10 +35,7 @@ export function BodyScaleCard({ range }: { range: HealthRange }) {
         ? <div className="h-[220px] rounded-row skeleton" aria-hidden />
         : <BodyweightCharts days={days} latest={latest} from={win.from} to={anchor} onViewDay={viewDay} />}
       <div className="border-t border-line pt-2">
-        <button title="Scale details — more from the scale" type="button" aria-expanded={scaleOpen} onClick={() => setScaleOpen(o => !o)} className="btn-ghost btn-sm -ml-2 gap-1 px-2 text-meta">
-          <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${scaleOpen ? 'rotate-180' : ''}`} />
-          Scale details
-        </button>
+        <FoldRow open={scaleOpen} onClick={() => setScaleOpen(o => !o)} tip="Scale details — more from the scale">Scale details</FoldRow>
         {scaleOpen && <BodyCompositionPanel from={win.from} to={anchor} />}
       </div>
     </SectionCard>

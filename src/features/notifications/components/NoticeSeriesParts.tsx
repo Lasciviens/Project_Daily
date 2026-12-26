@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ChevronDown, ChevronUp, X } from 'lucide-react'
-import { Button, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { Check, X } from 'lucide-react'
+import { Button, FoldArrow, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useListMotion } from '../../../shared/hooks/useListMotion'
 import { useSeriesAnswer } from '../../calendar/imports/useSeriesAnswer'
 import { useImportList } from '../../calendar/imports/useImport'
@@ -54,17 +55,14 @@ export function CalendarSeriesList({ calendarId, onDone }: { calendarId: string;
   const more = waiting.length - shown.length
   return (
     <div className="ml-[2.875rem] mr-2 flex flex-col pb-2">
-      <Button size="sm" variant="ghost" className="self-start" icon={open ? <ChevronUp /> : <ChevronDown />} aria-expanded={open}
+      <Button size="sm" variant="ghost" className="self-start" aria-expanded={open}
         tip={open ? 'Hide the repeating events' : 'Answer here: each repeating event with its own Accept and Decline'} onClick={() => setOpen(o => !o)}>
-        {open ? 'Hide' : 'Answer here'}
+        {open ? 'Hide' : 'Answer here'}<FoldArrow open={open} />
       </Button>
       {open && (
         q.isLoading ? <Skeleton className="mt-1 h-10 w-full rounded-row" />
           : q.isError ? (
-            <p role="alert" className="flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">
-              {q.error instanceof Error ? q.error.message : 'The repeating events could not be read'}
-              <Button size="sm" variant="ghost" onClick={() => void q.refetch()}>Try again</Button>
-            </p>
+            <FailedRead what="the repeating events" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
           ) : waiting.length === 0 ? <p className="px-1 py-1 text-meta text-fg-muted">None wait any more</p>
           : (
             <>

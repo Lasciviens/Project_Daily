@@ -158,7 +158,7 @@ export function SubscriptionSummary() {
         </p>
       </div>
       {attention > 0 && <TonePill tone="warn">{attention} required {attention === 1 ? 'subscription needs' : 'subscriptions need'} attention</TonePill>}
-      <Button size="sm" className="ml-auto" icon={<Plus />} onClick={() => edit({ sub: null })}>Add subscription</Button>
+      <Button size="sm" className="ml-auto" icon={<Plus />} onClick={() => edit({ sub: null })}>New subscription</Button>
       {sheet}
     </Card>
   )
@@ -178,7 +178,7 @@ export function OtherSubscriptions({ cardKeys }: { cardKeys: readonly string[] }
         {other.length === 0
           ? <p className="text-meta text-fg-muted">Services without an integration here (ScreenScraper, Supabase…) are listed once you add one.</p>
           : <RowList as="ul" className="space-y-0.5">{other.map(s => <SubscriptionRow key={s.id} sub={s} today={today} rates={rates} showService onEdit={() => edit({ sub: s })} />)}</RowList>}
-        <Button size="sm" variant="ghost" className="mt-1" icon={<Plus />} onClick={() => edit({ sub: null })}>Add subscription</Button>
+        <Button size="sm" variant="ghost" className="mt-1" icon={<Plus />} onClick={() => edit({ sub: null })}>New subscription</Button>
       </Card>
       {sheet}
     </section>

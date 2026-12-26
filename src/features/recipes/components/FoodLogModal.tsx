@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ChevronRight, Pencil, PenLine, Plus, Save, Star } from 'lucide-react'
+import { Pencil, Plus, Save, Star } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { entityModal } from '../../../shared/modals/useEntityModal'
-import { Button, RowList, Truncate, SwitchLine } from '../../../shared/ui'
+import { FoldArrow, Button, RowList, Truncate, SwitchLine } from '../../../shared/ui'
 import { cx } from '../../../shared/ui/cx'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useAddFoodFavorite, useFoodFavorites, useHideRecentFood, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
@@ -307,9 +307,9 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
 
   const sectionToggle = (isOpen: boolean, onToggle: () => void, label: ReactNode) => (
     <button type="button" onClick={onToggle} aria-expanded={isOpen}
-      className="mb-2 flex min-h-[32px] items-center gap-1.5 section-label hover:text-fg-2">
-      <ChevronRight className={cx('h-3.5 w-3.5 transition-transform', isOpen && 'rotate-90')} aria-hidden />
+      className="mb-2 flex min-h-[32px] w-full items-center gap-1.5 section-label hover:text-fg-2">
       {label}
+      <FoldArrow open={isOpen} className="ml-auto" />
     </button>
   )
 
@@ -323,7 +323,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   const customEntry = plan
     ? (
       <button type="button" onClick={handlePlanTyped} disabled={write.isPending} className="row row-interactive min-h-[52px] px-1 text-left">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent-50 text-accent-600"><PenLine className="h-4 w-4" aria-hidden /></span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent-50 text-accent-600"><Pencil className="h-4 w-4" aria-hidden /></span>
         <span className="min-w-0 flex-1">
           <Truncate className="text-body font-medium text-accent-700">{`Plan “${quickParsed.title}” as typed`}</Truncate>
           <span className="block text-meta text-fg-muted tabular-nums">
@@ -356,7 +356,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
           {basket.length > 0 && (
             <div className="-mx-4 -mt-3 max-h-56 overflow-y-auto border-b border-line bg-surface-2 px-4 py-2 sm:-mx-5 sm:px-5">
               <div className="flex min-h-[32px] items-center justify-between gap-2">
-                <p className="section-label shrink-0">This meal · {basket.length}</p>
+                <p className="section-label flex shrink-0 items-center gap-1.5">This meal <span className="count-badge">{basket.length}</span></p>
                 <div className="flex shrink-0 items-center gap-2">
                   {!dish && !plan && basket.length > 1 && (
                     <SwitchLine dense on={asMeal} onChange={setAsMeal} label="As meal" tip="Log these items as one compact line in the day view — tap it later to see each item's own details." />

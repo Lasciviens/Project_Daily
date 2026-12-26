@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, Clock, Loader2, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Clock, Loader2, RefreshCw, X } from 'lucide-react'
 import { Button, IconButton, Truncate } from '../../../../shared/ui'
 import { costNote } from '../../../ai/claude/featureRules'
 import type { FileKind } from '../../receiptBatch'
@@ -50,7 +50,7 @@ export function ReceiptFiles({ rows, dupes, running, onRetry, onDrop, worstOf }:
                 {r.status === 'waiting' ? 'Waiting' : r.status === 'stopped' ? 'Not read' : r.status === 'reading' ? 'Reading…'
                   : r.status === 'done' ? [`${lines} ${lines === 1 ? 'line' : 'lines'}`, cost].filter(Boolean).join(' · ') : r.status === 'refused' ? 'Skipped' : 'Failed'}
               </span>
-              {r.status === 'failed' && <Button size="sm" disabled={running} onClick={() => onRetry(r.id)}>Try again</Button>}
+              {r.status === 'failed' && <Button size="sm" icon={<RefreshCw />} disabled={running} onClick={() => onRetry(r.id)}>Try again</Button>}
               {r.status === 'stopped' && <Button size="sm" disabled={running} onClick={() => onRetry(r.id)}>Read</Button>}
               {(r.status === 'waiting' || r.status === 'stopped' || r.status === 'failed' || r.status === 'refused') && (
                 <IconButton size="sm" label={`Take ${r.name} off the list`} disabled={running} onClick={() => onDrop(r.id)}><X aria-hidden /></IconButton>

@@ -75,7 +75,7 @@ function ExplainSheet({ log, onClose }: { log: ErrorLog; onClose: () => void }) 
         {!answer && explain.isPending && (
           <div className="flex flex-col gap-2" aria-busy="true"><Skeleton className="h-4" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /></div>
         )}
-        {!answer && explain.isError && <Button size="sm" onClick={run}>Try again</Button>}
+        {!answer && explain.isError && <Button size="sm" icon={<RefreshCw />} className="self-start" onClick={run}>Try again</Button>}
         {answer && (
           <>
             <p className="whitespace-pre-line break-words text-body text-fg">{answer.explanation}</p>

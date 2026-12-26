@@ -12,7 +12,7 @@ export const LIST_PICK = 'input flex cursor-pointer items-center justify-between
 export const PickChevron = ({ className }: { className?: string }) => <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint', className)} />
 
 /** The search field. "/" jumps to it (⌘K / Ctrl+K is the app's own search, over everything). */
-export function ListSearch({ value, onChange, onClear, onEnter, label, placeholder, name, slash = true, autoFocus, className = 'min-w-0 flex-1 @[40rem]:max-w-md' }: {
+export function ListSearch({ value, onChange, onClear, onEnter, label, placeholder, name, slash = true, autoFocus, bar, className = 'min-w-0 flex-1 @[40rem]:max-w-md' }: {
   value: string; onChange: (value: string) => void
   /** ✕ and Escape, when they do more than empty the field; the field then keeps the focus only if it had it. */
   onClear?: () => void
@@ -22,6 +22,8 @@ export function ListSearch({ value, onChange, onClear, onEnter, label, placehold
   /** "/" jumps to it; off where a page has two of them, or in a popup. */
   slash?: boolean
   autoFocus?: boolean
+  /** 36 px (44 on touch): in a bar of small controls (`.input-bar`). */
+  bar?: boolean
   className?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -49,7 +51,7 @@ export function ListSearch({ value, onChange, onClear, onEnter, label, placehold
           e.preventDefault()
           if (value) clear(); else e.currentTarget.blur()
         }}
-        className={cx('input text-ellipsis pl-9', value && 'pr-10')}
+        className={cx('input text-ellipsis pl-9', bar && 'input-bar', value && 'pr-10')}
       />
       {value && (
         <button
@@ -68,10 +70,12 @@ export function ListSearch({ value, onChange, onClear, onEnter, label, placehold
 export const LIST_ICON = '!h-10 !w-10 !rounded-input [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11'
 
 /** Opens the filters; its number says how many are picked. `label` starts with "Filters". */
-export function FiltersButton({ picked, label, onClick }: { picked: number; label: string; onClick: () => void }) {
+export function FiltersButton({ picked, label, onClick, bar }: { picked: number; label: string; onClick: () => void
+  /** As high as a bar of small controls: 36 px (44 on touch). */
+  bar?: boolean }) {
   return (
     <span className="relative shrink-0">
-      <IconButton bordered label={label} onClick={onClick} className={LIST_ICON}><SlidersHorizontal aria-hidden /></IconButton>
+      <IconButton bordered size={bar ? 'sm' : 'md'} label={label} onClick={onClick} className={bar ? undefined : LIST_ICON}><SlidersHorizontal aria-hidden /></IconButton>
       {picked > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-500 px-1 text-micro font-bold tabular-nums text-on-accent ring-2 ring-surface">{picked}</span>}
     </span>
   )

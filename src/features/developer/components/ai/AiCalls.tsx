@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ReceiptText, RefreshCw } from 'lucide-react'
-import { Button, EmptyState, IconButton, PageBoard, Skeleton } from '../../../../shared/ui'
+import { ChevronLeft, ChevronRight, ReceiptText } from 'lucide-react'
+import { Button, EmptyState, PageBoard, Skeleton, RefreshButton } from '../../../../shared/ui'
 import { useAiCalls, useClaudeDescribe } from '../../../ai/claude/hooks/useClaude'
 import { CALLS_PAGE_SIZE } from '../../../ai/claude/ledgerApi'
 import { OUTCOME_META, STOPPED_FILTER, formatCount } from '../../../ai/claude/ledgerRules'
@@ -9,7 +9,7 @@ import { CALL_OUTCOMES, type AiCallsFilter } from '../../../ai/claude/types'
 import { LIST_DETAIL_BOARD, paneSelection, type ListDetailSection } from '../../developerBoards'
 import { AiCallDetail } from './AiCallDetail'
 import { AiCallList } from './AiCallRows'
-import { ReadFailed } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { Select } from '../../../../shared/components/Select'
 
 // Developer → AI → Calls: the ledger (ai_calls), newest first, a page at a time. The two filters are plain
@@ -51,7 +51,7 @@ export function AiCalls() {
   if (isLoading) {
     list = <div className="flex flex-col gap-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} rounded="rounded-row" className="h-[3.75rem]" />)}</div>
   } else if (error) {
-    list = <ReadFailed what="the calls" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
+    list = <FailedRead what="the calls" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
   } else if (calls.length === 0) {
     list = (
       <EmptyState bordered icon={<ReceiptText />} title={filtering ? 'No calls match these filters' : 'No calls yet'}
@@ -74,9 +74,7 @@ export function AiCalls() {
           <option value={STOPPED_FILTER}>Stopped</option>
         </Select>
         {filter.runId && <div className="basis-full"><Button size="sm" onClick={clearRun} tip="Show all — this shows one answer">Show all</Button></div>}
-        <IconButton label="Refresh" className="ml-auto" onClick={() => { void refetch() }} disabled={isFetching}>
-          <RefreshCw aria-hidden className={isFetching ? 'animate-spin' : undefined} />
-        </IconButton>
+        <RefreshButton what="the calls" className="ml-auto" onClick={() => { void refetch() }} busy={isFetching} />
       </div>
     ),
     list: (

@@ -1,6 +1,7 @@
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
-import { IconButton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { MenuItem, MenuItems } from '@headlessui/react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { TonePill, Truncate, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { relativeTime } from '../../../shared/utils/relativeTime'
 import { KIND_LABEL, KIND_TONE, SOURCE_LABEL } from './memoryMeta'
 import type { AiMemory } from '../../ai/api/memoryApi'
@@ -29,9 +30,7 @@ function Body({ memory }: { memory: AiMemory }) {
   )
 }
 
-// Touch: one 44px overflow menu. Mouse: hover-revealed icon buttons, with the
-// menu as the always-reachable fallback below lg. Pane mode has neither: the
-// editor beside the list holds Save and Delete.
+// One ⋯ at every width (Edit, Delete). Pane mode has none: the editor beside the list holds Save and Delete.
 export function MemoryRow({ memory, onEdit, onDelete, onSelect, selected = false }: Props) {
   if (onSelect) {
     return (
@@ -51,27 +50,23 @@ export function MemoryRow({ memory, onEdit, onDelete, onSelect, selected = false
     )
   }
   return (
-    <li className="group flex min-h-[44px] items-start gap-2.5 py-3 pl-4 pr-2">
+    <li className="flex min-h-[44px] items-start gap-2.5 py-3 pl-4 pr-2">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Body memory={memory} />
       </div>
 
-      <Menu as="div" className="shrink-0 lg:hidden">
-        <MenuButton as={IconButton} label="More actions"><MoreHorizontal /></MenuButton>
-        <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
-          <MenuItem>
-            <button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button>
-          </MenuItem>
-          <MenuItem>
-            <button type="button" onClick={onDelete} className="menu-item is-danger"><Trash2 aria-hidden className="h-4 w-4" /> Delete</button>
-          </MenuItem>
-        </MenuItems>
-      </Menu>
-
-      <div className="hidden shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 lg:flex">
-        <IconButton label="Edit memory" onClick={onEdit}><Pencil /></IconButton>
-        <IconButton label="Delete memory" onClick={onDelete} className="hover:!text-danger"><Trash2 /></IconButton>
-      </div>
+      <RowMenu className="shrink-0">
+        {() => (
+          <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
+            <MenuItem>
+              <button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button>
+            </MenuItem>
+            <MenuItem>
+              <button type="button" onClick={onDelete} className="menu-item is-danger"><Trash2 aria-hidden className="h-4 w-4" /> Delete</button>
+            </MenuItem>
+          </MenuItems>
+        )}
+      </RowMenu>
     </li>
   )
 }

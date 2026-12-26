@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { Check, Search } from 'lucide-react'
+import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { ModalShell } from '../../../../shared/modals'
 import { Button, MetaLine, Skeleton, Truncate } from '../../../../shared/ui'
 import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue'
@@ -10,6 +10,8 @@ import { KassalQuotaError } from '../../kassalQuota'
 import { chainName, matchPatch, scanMatch, unmatchPatch, type GroceryHit, type GroceryPrice } from '../../groceryModel'
 import { ItemThumb } from '../shopKit'
 import type { ShopItem, UpdateShopItemInput } from '../../types'
+import { ListSearch } from '../../../../shared/components/ListBar'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 interface Props {
   item: ShopItem | null
@@ -38,7 +40,6 @@ export function FindPriceSheet({ item, open, current, onClose }: Props) {
 }
 
 function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: GroceryPrice; onDone: () => void }) {
-  const id = useId()
   const update = useUpdateShopItem()
   const lookUp = useScanLookup()
   const [query, setQuery] = useState(item.title)
@@ -69,10 +70,9 @@ function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: Gr
 
   const results = q.length < SEARCH_MIN_CHARS ? <p className="text-body text-fg-muted">Type at least three letters.</p>
     : search.isError ? (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-body text-danger">{search.error.message || 'The search failed.'}</p>
-        {!(search.error instanceof KassalQuotaError) && <Button size="sm" onClick={() => void search.refetch()}>Try again</Button>}
-      </div>
+      // The month's quota is used up: asking again is no answer, so there is no button.
+      search.error instanceof KassalQuotaError ? <p className="text-body text-danger">{search.error.message}</p>
+        : <FailedRead what="the search results" error={search.error} retrying={search.isFetching} onRetry={() => void search.refetch()} />
     )
     : search.isPending ? (
       <div className="flex flex-col gap-2" aria-busy>{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} rounded="rounded-row" className="h-14 w-full" />)}</div>
@@ -105,11 +105,7 @@ function FindPriceBody({ item, current, onDone }: { item: ShopItem; current?: Gr
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <label htmlFor={`${id}-q`} className="sr-only">Search products</label>
-        <div className="relative max-w-md">
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint" />
-          <input id={`${id}-q`} type="search" value={query} onChange={e => setQuery(e.target.value)} className="input pl-9" enterKeyHint="search" />
-        </div>
+        <ListSearch value={query} onChange={setQuery} label="Search products" placeholder="Search products" name="find-price" slash={false} className="max-w-md" />
         <p className="mt-1.5 text-meta text-fg-muted">Pick the product you buy — its price is then compared across the chains.</p>
       </div>
       {item.ean && (

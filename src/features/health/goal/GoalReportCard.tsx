@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Target } from 'lucide-react'
-import { Card, CardHeader, PageBoard, SkeletonText, cx, useBoardStep } from '../../../shared/ui'
+import { Target } from 'lucide-react'
+import { Card, CardHeader, PageBoard, SkeletonText, cx, useBoardStep, FoldArrow } from '../../../shared/ui'
 import { keysAt } from '../../../shared/ui/pageBoardRules'
 import { GOAL_BOARD } from '../healthBoards'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
@@ -23,6 +23,7 @@ import { WeightTrendChart } from './WeightTrendChart'
 import { EnergyVerdict } from './EnergyVerdict'
 import { EnergyGrid } from './EnergyGrid'
 import { MuscleWatchCard } from './MuscleWatchCard'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 type GoalData = ReturnType<typeof useGoalReport>
 
@@ -77,7 +78,7 @@ function GoalReportBody({ d, withBlocks }: { d: GoalData; withBlocks: boolean })
   const { targets } = useDayTargets()
   const coach = useNutritionCoach(targets)
   if (d.isLoading && !d.report) return <SkeletonText lines={6} />
-  if (d.isError && !d.report) return <p className="text-body text-fg-muted">Couldn&apos;t load the diary, energy or weight data. Pull to refresh or try again later.</p>
+  if (d.isError && !d.report) return <FailedRead what="the diary, energy or weight data" />
   const r = d.report
   if (!r) return null
   const phase = r.phase
@@ -133,7 +134,7 @@ function EnergyDisclosure({ d, card = false }: { d: GoalData; card?: boolean }) 
           <span className="block text-body font-medium text-fg">Calories vs the scale</span>
           <span className="block text-meta text-fg-muted">{verdict}</span>
         </span>
-        <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-muted transition-transform', showEnergy && 'rotate-180')} />
+        <FoldArrow open={showEnergy} />
       </button>
       {showEnergy && (
         <div className={cx('@container flex flex-col gap-3 border-t border-line', card ? 'p-4 sm:p-5' : 'p-3')}>

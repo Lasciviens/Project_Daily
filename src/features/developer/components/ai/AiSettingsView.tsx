@@ -7,7 +7,8 @@ import type { AiSettings, Describe } from '../../../ai/claude/types'
 import { AI_SETTINGS_BOARD, type AiSettingsSection } from '../../developerBoards'
 import { AiJobSettingsCard } from './AiJobSettingsCard'
 import { ChatInstructionsCard, ChatToolsCard } from './AiChatControls'
-import { ReadFailed, Term } from './aiBits'
+import { Term } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 
 // Developer → AI → Settings: the master switch, the total monthly budget, the text log, and each job's own settings. Every choice
 // and limit comes from the function (`describe`), never a list of the app's own; what is saved here is input to
@@ -99,28 +100,28 @@ export function AiSettingsView() {
 
   // The choices and limits come from the function: without its answer there is nothing to choose from.
   if (about.isError) {
-    return <ReadFailed what="the function’s models and limits" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
+    return <FailedRead what="the function’s models and limits" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
   }
 
   const stored = about.data && settings.isSuccess ? readSettings(settings.data, about.data.defaults) : null
   const sections: Record<AiSettingsSection, ReactNode> = {
     general: settings.isError
-      ? <ReadFailed what="your AI settings" error={settings.error} onRetry={() => { void settings.refetch() }} retrying={settings.isFetching} />
+      ? <FailedRead what="your AI settings" error={settings.error} onRetry={() => { void settings.refetch() }} retrying={settings.isFetching} />
       : !about.data || !stored
         ? <Skeleton rounded="rounded-card" className="h-[26rem] w-full" />
         : <GeneralForm key={`${stored.monthly_budget_usd}|${stored.log_text}|${stored.log_days}|${stored.ai_enabled}`} stored={stored} about={about.data} />,
     tools: toolSettings.isError
-      ? <ReadFailed what="your chat tool settings" error={toolSettings.error} onRetry={() => { void toolSettings.refetch() }} retrying={toolSettings.isFetching} />
+      ? <FailedRead what="your chat tool settings" error={toolSettings.error} onRetry={() => { void toolSettings.refetch() }} retrying={toolSettings.isFetching} />
       : !about.data || !toolSettings.isSuccess
         ? <Skeleton rounded="rounded-card" className="h-[30rem] w-full" />
         : <ChatToolsCard key={JSON.stringify(toolSettings.data)} about={about.data} stored={toolSettings.data} />,
     words: instructions.isError
-      ? <ReadFailed what="your instructions" error={instructions.error} onRetry={() => { void instructions.refetch() }} retrying={instructions.isFetching} />
+      ? <FailedRead what="your instructions" error={instructions.error} onRetry={() => { void instructions.refetch() }} retrying={instructions.isFetching} />
       : !about.data || !instructions.isSuccess
         ? <Skeleton rounded="rounded-card" className="h-[14rem] w-full" />
         : <ChatInstructionsCard key={instructions.data} about={about.data} stored={instructions.data} />,
     jobs: jobSettings.isError
-      ? <ReadFailed what="the jobs’ settings" error={jobSettings.error} onRetry={() => { void jobSettings.refetch() }} retrying={jobSettings.isFetching} />
+      ? <FailedRead what="the jobs’ settings" error={jobSettings.error} onRetry={() => { void jobSettings.refetch() }} retrying={jobSettings.isFetching} />
       : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-3">
           {!about.data || !jobSettings.isSuccess

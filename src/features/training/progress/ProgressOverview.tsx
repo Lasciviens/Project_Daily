@@ -97,7 +97,7 @@ export function ProgressOverview() {
 
   return (
     <Card className="@container flex flex-col gap-4">
-      <CardHeader variant="label" title="Program verdict" className="!mb-0" action={<ProgramSettingsButton label="Plan" />} />
+      <CardHeader title="Program verdict" className="!mb-0" action={<ProgramSettingsButton label="Plan" />} />
 
       <div className="grid grid-cols-1 gap-4 @[34rem]:grid-cols-2">
         <div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { IconButton } from './Button'
 import { cx } from './cx'
@@ -10,35 +10,47 @@ const read = (text: string) => { const n = Number(text.replace(',', '.')); retur
  * A number with − and +: it can be typed, and its unit stands in the box. − and + go by `step` from the number shown
  * (`from` while the field is empty, which is then its placeholder). `null` is only sent when `from` is given.
  */
-export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small }: {
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small, next, emptyIs, invalid, id, tight }: {
   label: string
   value: number | null
   onChange: (value: number | null) => void
   step?: number
   min?: number
   max?: number
-  /** "kcal", "days", "×". */
-  unit?: string
+  /** "kcal", "days", "×" — in the box; or a picker of the unit, which stands after it. */
+  unit?: ReactNode
   /** The field may be empty: what counts then ("worked out for you"). */
   from?: number
   decimals?: number
   disabled?: boolean
   /** 36 px instead of 40 (44 on touch), for a row of its own small controls. */
   small?: boolean
+  /** Where − and + go, when it is not `step` from the number (a portion, a count's halves). */
+  next?: (now: number, dir: -1 | 1) => number
+  /** What an emptied field means (0: no amount), where `from` doesn't apply. */
+  emptyIs?: number
+  /** The number can't be used as it is: the box says so. */
+  invalid?: boolean
+  /** The field's id, for a label beside it. */
+  id?: string
+  /** Narrower, for a one-line row beside a name. */
+  tight?: boolean
 }) {
   // What is being typed ("1," on the way to "1,5"); the number itself decides again once the field is left.
   const [typed, setTyped] = useState<string | null>(null)
   const now = value ?? from ?? min
+  const word = typeof unit === 'string' ? unit : ''
   const round = (n: number) => Number(n.toFixed(decimals))
-  const go = (dir: -1 | 1) => { setTyped(null); onChange(clamp(round(now + dir * step), min, max)) }
+  const go = (dir: -1 | 1) => { setTyped(null); onChange(clamp(round(next ? next(now, dir) : now + dir * step), min, max)) }
   const type = (text: string) => {
     setTyped(text)
     const n = read(text)
     if (n !== null) onChange(clamp(round(n), min, max))
     else if (text.trim() === '' && from !== undefined) onChange(null)
+    else if (text.trim() === '' && emptyIs !== undefined) onChange(emptyIs)
   }
   const button = (dir: -1 | 1) => (
-    <IconButton bordered size={small ? 'sm' : 'md'} label={`${label} ${dir < 0 ? '−' : '+'}${step}`} disabled={disabled || (dir < 0 ? now <= min : now >= max)} onClick={() => go(dir)}>
+    <IconButton bordered size={small ? 'sm' : 'md'} label={next ? `${dir < 0 ? 'Less' : 'More'} (${label})` : `${label} ${dir < 0 ? '−' : '+'}${step}`} disabled={disabled || (dir < 0 ? now <= min : now >= max)} onClick={() => go(dir)} className={tight ? '!w-8' : undefined}>
       {dir < 0 ? <Minus aria-hidden /> : <Plus aria-hidden />}
     </IconButton>
   )
@@ -47,15 +59,16 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
       {button(-1)}
       <span className="relative">
         <input
-          type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" disabled={disabled}
-          aria-label={from !== undefined ? `${label} (empty: ${from}${unit ? ` ${unit}` : ''}, worked out)` : label}
+          id={id} type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" disabled={disabled} aria-invalid={invalid}
+          aria-label={from !== undefined ? `${label} (empty: ${from}${word ? ` ${word}` : ''}, worked out)` : label}
           value={typed ?? (value === null ? '' : String(value).replace('.', ','))} placeholder={from !== undefined ? String(from) : undefined}
           onChange={e => type(e.target.value.replace(decimals ? /[^\d.,]/g : /\D/g, ''))}
           onBlur={() => setTyped(null)}
-          className={cx('input text-center tabular-nums', small && 'input-sm', !unit ? 'w-16' : small ? 'w-20 pr-9' : 'w-[6.5rem] pr-11')}
+          className={cx('input text-center tabular-nums', small && 'input-sm', !word ? 'w-16' : tight ? 'w-[4.5rem] !pl-1.5 pr-6' : small ? 'w-20 pr-9' : 'w-[6.5rem] pr-11', invalid && 'border-danger')}
         />
-        {unit && <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{unit}</span>}
+        {word && <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{word}</span>}
       </span>
+      {typeof unit !== 'string' && unit}
       {button(1)}
     </span>
   )

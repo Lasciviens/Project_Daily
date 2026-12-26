@@ -39,9 +39,9 @@ export function HeadlineStat({ label, value, unit, sub, trend }: {
 /** A secondary figure beside the headline. */
 export function SideStat({ value, label }: { value: ReactNode; label: ReactNode }) {
   return (
-    <div className="text-center">
+    <div className="min-w-0">
+      <p className="section-label">{label}</p>
       <p className="text-lead font-bold tabular-nums text-fg">{value}</p>
-      <p className="text-micro font-normal text-fg-muted">{label}</p>
     </div>
   )
 }

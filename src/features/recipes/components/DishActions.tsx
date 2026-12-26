@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowRightLeft, BookmarkPlus, CornerUpLeft, Copy, MoreHorizontal, Pencil, PenLine, Trash2, Ungroup } from 'lucide-react'
+import { ArrowRightLeft, BookmarkPlus, CornerUpLeft, Copy, Pencil, Trash2, Ungroup } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { Button, cx } from '../../../shared/ui'
+import { MoreButton, RowMenu } from '../../../shared/ui/RowMenu'
 import { DateInput } from '../../../shared/components/DateInput'
 import { choiceClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
@@ -19,8 +20,8 @@ import type { MealSlot } from '../types'
 import type { MealGroupRow } from '../../daily/api/dayNutritionApi'
 
 // A dish's ⋯ (Food point 5): Edit meal · Move to · Copy to · Save as saved
-// meal · Rename · Ungroup · Delete meal — and an item's ⋯ inside a dish
-// (Edit · Move out of meal). Every move, copy and ungroup says what it did
+// meal · Rename · Ungroup · Delete meal — and a diary line's ⋯
+// (Edit · Move out of meal · Delete). Every move, copy and ungroup says what it did
 // with Undo; Delete meal asks, then Undo (the diary's one delete).
 
 const MENU = 'menu w-[min(15rem,calc(100vw-24px))]'
@@ -59,19 +60,17 @@ export function DishMenu({ group, date, slot }: { group: MealGroupRow; date: str
   return (
     <>
       <Menu>
-        <MenuButton aria-label={`${name}: more`} title="More" className="icon-btn h-9 w-9 text-fg-muted [&_svg]:h-[18px] [&_svg]:w-[18px]">
-          <MoreHorizontal aria-hidden />
-        </MenuButton>
+        <MenuButton as={MoreButton} label={`${name}: more`} />
         <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
           {item('Edit meal', <Pencil className={ICON} aria-hidden />, () => modal.open({ kind: 'food-log', date, slot, groupId: group.groupId }))}
           {item('Move to…', <ArrowRightLeft className={ICON} aria-hidden />, () => setSheet('move'))}
           {item('Copy to…', <Copy className={ICON} aria-hidden />, () => setSheet('copy'))}
           {item('Save as saved meal', <BookmarkPlus className={ICON} aria-hidden />, saveAsMeal)}
-          {item('Rename', <PenLine className={ICON} aria-hidden />, () => setSheet('rename'))}
+          {item('Rename', <Pencil className={ICON} aria-hidden />, () => setSheet('rename'))}
           {item('Ungroup', <Ungroup className={ICON} aria-hidden />, () => ungroup.mutate({ groupId: group.groupId, name }))}
           <div className="menu-sep" />
           {item('Delete meal', <Trash2 className="h-4 w-4 shrink-0" aria-hidden />,
-            () => void remove.run(ids, { title: `Delete “${name}”?`, message: `The whole meal: ${group.items.length} items.`, confirmLabel: 'Delete meal', done: `Removed ${name}` }), true)}
+            () => void remove.run(ids, { title: `Delete “${name}”?`, message: `The whole meal: ${group.items.length} items.`, confirmLabel: 'Delete meal', done: `${name} deleted` }), true)}
         </MenuItems>
       </Menu>
       {(sheet === 'move' || sheet === 'copy') && (
@@ -168,27 +167,33 @@ function DishRenameSheet({ group, onClose }: { group: MealGroupRow; onClose: () 
   )
 }
 
-/** An item's ⋯ inside a dish: Edit (its own popup) · Move out of meal. */
-export function DishItemMenu({ entryId, item, dish, date }: { entryId: string; item: string; dish: string; date: string }) {
-  const modal = useEntityModal()
-  const moveOut = useMoveOutOfDish()
+/** A diary line's ⋯: Edit (its own popup) · Move out of meal (inside a dish) · Delete (asks, then Undo). */
+export function LineMenu({ name, onEdit, moveOut, onDelete }: { name: string; onEdit: () => void; moveOut?: { entryId: string; dish: string }; onDelete: () => void }) {
+  const out = useMoveOutOfDish()
   return (
-    <Menu>
-      <MenuButton aria-label={`${item}: more`} title="More" className="icon-btn h-9 w-9 text-fg-muted [&_svg]:h-[18px] [&_svg]:w-[18px]">
-        <MoreHorizontal aria-hidden />
-      </MenuButton>
-      <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
-        <MenuItem>
-          <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'food-log-edit', entryId, date })}>
-            <Pencil className={ICON} aria-hidden />Edit
-          </button>
-        </MenuItem>
-        <MenuItem>
-          <button title="Move out of the meal" type="button" className="menu-item" onClick={() => moveOut.mutate({ entryId, item, dish })}>
-            <CornerUpLeft className={ICON} aria-hidden />Move out
-          </button>
-        </MenuItem>
-      </MenuItems>
-    </Menu>
+    <RowMenu label={`${name}: more`}>
+      {() => (
+        <MenuItems anchor={{ to: 'bottom end', gap: 4, padding: 12 }} className={MENU}>
+          <MenuItem>
+            <button type="button" className="menu-item" onClick={onEdit}>
+              <Pencil className={ICON} aria-hidden />Edit
+            </button>
+          </MenuItem>
+          {moveOut && (
+            <MenuItem>
+              <button title="Move out of the meal" type="button" className="menu-item" onClick={() => out.mutate({ ...moveOut, item: name })}>
+                <CornerUpLeft className={ICON} aria-hidden />Move out
+              </button>
+            </MenuItem>
+          )}
+          <div className="menu-sep" />
+          <MenuItem>
+            <button type="button" className="menu-item is-danger" onClick={onDelete}>
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden />Delete
+            </button>
+          </MenuItem>
+        </MenuItems>
+      )}
+    </RowMenu>
   )
 }

@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, Brain, Plus } from 'lucide-react'
+import { Brain, Plus } from 'lucide-react'
 import { entityModal } from '../../../shared/modals'
 import { Button, EmptyState, PageBoard, RowList, Skeleton, useBoardStep } from '../../../shared/ui'
 import { useMemories, useCreateMemory, useDeleteMemory } from '../../ai/hooks/useMemory'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { MemoryRow } from './MemoryRow'
 import { MemoryDetail } from './MemoryDetail'
 import { KIND_LABEL, KINDS } from './memoryMeta'
@@ -39,7 +40,7 @@ function QuickAdd() {
       <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" className="input sm:flex-1" />
       <input value={content} onChange={e => setContent(e.target.value)} placeholder="What should the AI remember?" aria-label="Content" className="input sm:flex-[2]" />
       <Button type="submit" variant="primary" icon={<Plus />} loading={create.isPending} disabled={!title.trim() || !content.trim()}>
-        Add memory
+        Add
       </Button>
     </form>
   )
@@ -121,15 +122,7 @@ export function MemoryTab() {
       </div>
     )
   } else if (error) {
-    list = (
-      <EmptyState
-        bordered
-        icon={<AlertTriangle />}
-        title="Couldn't load memories"
-        description={(error as Error).message}
-        action={<Button size="sm" onClick={() => { void refetch() }}>Try again</Button>}
-      />
-    )
+    list = <FailedRead what="memories" error={error} onRetry={() => { void refetch() }} />
   } else if (filtered.length === 0) {
     list = (
       <EmptyState

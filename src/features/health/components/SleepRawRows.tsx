@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ChevronDown, Search } from 'lucide-react'
 import { formatSleepHours as fmtHrs } from '../healthAggregate'
 import type { HealthMetric } from '../api/healthApi'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { FoldRow } from '../../training/components/FoldRow'
 
 // The raw health_metrics rows behind the visible nights, so what the webhook
 // received can be checked against iPhone Health directly.
@@ -11,10 +11,9 @@ export function SleepRawRows({ points }: { points: HealthMetric[] }) {
   const hhmm = (s: unknown) => (typeof s === 'string' && s.length >= 16 ? s.slice(11, 16) : '?')
   return (
     <div className="border-t border-line pt-2">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="btn-ghost btn-sm gap-1 px-2 text-meta">
-        {open ? <ChevronDown className="h-3.5 w-3.5 rotate-180" aria-hidden /> : <Search className="h-3.5 w-3.5" aria-hidden />}
-        {open ? 'Hide raw' : `Raw · ${points.length}`}
-      </button>
+      <FoldRow open={open} onClick={() => setOpen(v => !v)}>
+        {open ? 'Hide raw' : <>Raw <span className="count-badge">{points.length}</span></>}
+      </FoldRow>
       {open && (
         <div className="mt-1 flex max-h-64 flex-col gap-1 overflow-y-auto">
           {[...points]

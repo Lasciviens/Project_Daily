@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { Brain, ChevronRight, CircleCheck, Copy, Plus, X } from 'lucide-react'
+import { Brain, CircleCheck, Copy, Plus } from 'lucide-react'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
 import { useDayTargets } from '../../daily/hooks/useDayTargets'
 import { GoalSummary } from '../../daily/components/GoalSummary'
@@ -20,7 +20,7 @@ import { MacroLine } from './MacroLine'
 import { MacroFigure } from './MacroTotalPeek'
 import { eatenTotals, plannedTotals, splitTitleQty, withPlannedTotals } from '../foodIngredients'
 import { WaterTracker } from '../../daily/components/summary/WaterTracker'
-import { AnimatedNumber, Button, Card, CardHeader, IconButton, MetaLine, PageBoard, ProgressRing, Rolling, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
+import { AnimatedNumber, Card, CardHeader, FoldArrow, IconButton, MetaLine, PageBoard, ProgressRing, Rolling, RowList, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { MACRO_COLOR } from '../macroColors'
@@ -28,13 +28,14 @@ import type { MealSlot } from '../types'
 import { groupDayMeals, type DayMeal, type MealGroupRow } from '../../daily/api/dayNutritionApi'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { FOOD_TODAY_BOARD } from '../foodBoards'
-import { DishItemMenu, DishMenu } from './DishActions'
+import { DishMenu, LineMenu } from './DishActions'
 import { GUESS_MARK, isGuessLine } from '../quickGuess'
 import { SupplementDosesCard } from '../../supplements/components/SupplementDosesCard'
 import { SLOT_OPTIONS, eatenTimeLabel } from './foodLogUtils'
 import { MealNameLine } from './MealNameLine'
 import { useMealNames } from '../hooks/useMealNames'
 import { slotSittings } from '../mealNames'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 // The wide meal-row grid: name · amount · kcal · protein · carbs · fat · fiber · ✓ · ✕.
 // Shared by the rows, their column-heading row and the meal's header totals,
@@ -199,7 +200,7 @@ export function FoodTodayTab({ date }: { date: string }) {
   // One logged/planned item, standalone or indented inside an expanded dish.
   // Two markups (stacked phone vs aligned desktop grid) because the column
   // count would otherwise change under one fixed set of children. Inside a
-  // dish the ⋯ column offers Edit and "Move out of meal".
+  // ⋯ offers Edit and Delete, and inside a dish "Move out of meal".
   function mealLine(meal: DayMeal, dish?: MealGroupRow) {
     const indent = !!dish
     const planned = meal.source === 'plan'
@@ -211,7 +212,7 @@ export function FoodTodayTab({ date }: { date: string }) {
         modal.open({ kind: 'food-log-edit', entryId: meal.id, date })
       }
     }
-    const onDelete = () => void remove.run([meal.id], { title: `Remove “${name}”?`, done: `Removed ${name}` })
+    const onDelete = () => void remove.run([meal.id], { title: `Delete “${name}”?`, done: `${name} deleted` })
     const approx = isGuessLine(meal.logEntry ?? meal.planEntry, meal.calories) ? GUESS_MARK : ''
     const macroLine = [
       qty,
@@ -230,21 +231,20 @@ export function FoodTodayTab({ date }: { date: string }) {
         {planned && PLANNED_PILL}
       </button>
     )
-    const actionBtn = planned && meal.planEntry ? (
+    const actionBtn = planned && meal.planEntry && (
       // An outline circle — a green ✓ elsewhere means "eaten" (Meal plan), never "tap to eat".
       <IconButton label={`Mark ${name} eaten`} onClick={() => eatPlan.mutate(meal.planEntry!)} disabled={eatPlan.isPending}
         className="text-fg-muted hover:!text-success focus-visible:!text-success disabled:opacity-50"><CircleCheck /></IconButton>
-    ) : dish ? <DishItemMenu entryId={meal.id} item={name} dish={dish.title} date={date} /> : null
-    const delBtn = (
-      <IconButton label={`Remove ${name}`} onClick={onDelete} className="text-fg-faint hover:!text-danger"><X /></IconButton>
     )
+    // A planned row has no "Move out": it isn't offered for one.
+    const menu = <LineMenu name={name} onEdit={onOpen} onDelete={onDelete} moveOut={dish && !planned ? { entryId: meal.id, dish: dish.title } : undefined} />
     const num = 'text-meta tabular-nums text-right text-fg-muted'
     return (
       <li key={meal.id} className={indent ? 'bg-surface-2/60' : undefined}>
         {/* Narrow card: name + actions, macro line underneath */}
         <div className="@[40rem]:hidden">
           <div className={cx('flex items-center gap-1 text-body', indent ? 'pl-9 pr-2' : 'pl-4 pr-2')}>
-            {nameBtn}{actionBtn}{delBtn}
+            {nameBtn}{actionBtn}{menu}
           </div>
           <MetaLine items={macroLine} className={cx('-mt-1.5 pb-2 text-meta tabular-nums text-fg-muted', indent ? 'pl-9 pr-4' : 'px-4')} />
         </div>
@@ -259,7 +259,7 @@ export function FoodTodayTab({ date }: { date: string }) {
           <span className={num}>{grams(meal.fat_g)}</span>
           <span className={num}>{grams(meal.fiber_g)}</span>
           <span className="grid place-items-center">{actionBtn}</span>
-          {delBtn}
+          {menu}
         </div>
       </li>
     )
@@ -267,7 +267,7 @@ export function FoodTodayTab({ date }: { date: string }) {
 
   // A dish (rows sharing a meal_group_id) as ONE row on the same columns as
   // the single rows: its name and item count, the summed amount and macros,
-  // ⋯ (DishMenu) and ×; tap to expand into its items.
+  // ⋯ (DishMenu, Delete meal last); tap to expand into its items.
   function dishLine(group: MealGroupRow, slot: MealSlot) {
     const expanded = expandedGroups.has(group.groupId)
     const n = group.items.length
@@ -287,21 +287,17 @@ export function FoodTodayTab({ date }: { date: string }) {
     const nameBtn = (
       <button type="button" onClick={() => toggleGroup(group.groupId)} aria-expanded={expanded}
         className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5 text-left transition-colors hover:text-accent-600">
-        <ChevronRight aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', expanded && 'rotate-90')} />
         {dishAt && <span className="shrink-0 text-meta font-normal tabular-nums text-fg-muted" title="When it was eaten">{dishAt}</span>}
         <Truncate className="font-medium text-fg">{group.title}</Truncate>
         <span className="count-badge shrink-0" title={`${n} items`}>{n}<span className="sr-only"> items</span></span>
+        <FoldArrow open={expanded} className="ml-auto" />
       </button>
     )
     const menu = <DishMenu group={group} date={date} slot={slot} />
-    const delBtn = (
-      <IconButton label={`Delete ${group.title} (${n} items)`} className="text-fg-faint hover:!text-danger"
-        onClick={() => void remove.run(group.items.map(m => m.id), { title: `Delete “${group.title}”?`, message: `The whole meal: ${n} items.`, confirmLabel: 'Delete meal', done: `Removed ${group.title}` })}><X /></IconButton>
-    )
     return (
       <li key={group.groupId}>
         <div className="@[40rem]:hidden">
-          <div className="flex items-center gap-1 pl-3 pr-2 text-body">{nameBtn}{menu}{delBtn}</div>
+          <div className="flex items-center gap-1 pl-3 pr-2 text-body">{nameBtn}{menu}</div>
           <MetaLine items={totals} className="-mt-1.5 pb-2 px-4 text-meta tabular-nums text-fg-muted" />
         </div>
         <div className={cx(MACRO_GRID, 'pl-3 pr-2 text-body')}>
@@ -312,8 +308,8 @@ export function FoodTodayTab({ date }: { date: string }) {
           <span className={num}>{grams(group.carbs_g)}</span>
           <span className={num}>{grams(group.fat_g)}</span>
           <span className={num}>{grams(group.fiber_g)}</span>
-          <span className="grid place-items-center">{menu}</span>
-          {delBtn}
+          <span />
+          {menu}
         </div>
         {expanded && (
           <RowList as="ul" className="divide-y divide-line border-t border-line">
@@ -387,13 +383,10 @@ export function FoodTodayTab({ date }: { date: string }) {
     <PageBoard layout={FOOD_TODAY_BOARD} stackGap="gap-3 sm:gap-4" sections={{
       nutrition: (
         <Card>
-          <CardHeader title="Nutrition" variant="label" />
+          <CardHeader title="Nutrition" />
           <GoalSummary date={date} className="-mt-2 mb-2" />
           {failed ? (
-            <p className="flex flex-wrap items-center gap-2 text-body text-fg-muted">
-              Couldn't load the day's food.
-              <Button variant="ghost" size="sm" loading={nutFetching} onClick={() => void refetchNut()}>Try again</Button>
-            </p>
+            <FailedRead what="the day's food" retrying={nutFetching} onRetry={() => void refetchNut()} />
           ) : (
             <div className="flex flex-wrap items-center gap-4 sm:gap-5">
               <Ring consumed={consumed} withPlanned={withPlanned.calories} target={targets.calories} size={134} stroke={11} color={MACRO_COLOR.calories}
@@ -453,11 +446,11 @@ export function FoodTodayTab({ date }: { date: string }) {
           <button type="button" onClick={() => setCoachOpen(o => !o)} aria-expanded={coachOpen}
             className="-my-2 flex min-h-[44px] w-full items-center gap-2.5 text-left sm:hidden">
             <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-control bg-accent-50 text-accent-600"><Brain className="h-4 w-4" /></span>
-            <span className="section-label flex-1">Coach</span>
+            <span className="flex-1 text-lead font-semibold text-fg">Coach</span>
             <Truncate className="text-meta tabular-nums text-fg-muted">{coachSummary}</Truncate>
-            <ChevronRight aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', coachOpen && 'rotate-90')} />
+            <FoldArrow open={coachOpen} />
           </button>
-          <CardHeader title="Coach" variant="label" icon={<Brain />} className="hidden sm:flex" />
+          <CardHeader title="Coach" icon={<Brain />} className="hidden sm:flex" />
           <div className={cx(coachOpen ? 'mt-3 block' : 'hidden', 'text-body sm:mt-0 sm:block')}>
             <CoachDecisionView coach={coach} currentProtein={targets.protein}
               onApplyCalories={kcal => applyCalories(kcal, formatLocalDate(new Date()))}

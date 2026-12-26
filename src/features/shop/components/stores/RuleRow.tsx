@@ -1,5 +1,5 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { MoreHorizontal, Pencil, Power, RotateCcw } from 'lucide-react'
+import { Pencil, Power, RotateCcw } from 'lucide-react'
 import { MetaLine, TonePill, Truncate, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { useEditStoreRule, useResetStoreRule } from '../../hooks/useShopStores'
@@ -7,6 +7,7 @@ import { ruleName, sourceConflict, sourceWords, unchecked } from '../../storeRul
 import { ruleFacts, ruleOrigin, ruleTitle } from '../../storeWords'
 import { SourceLink } from '../purchase/purchaseKit'
 import type { ShopStore, ShopStoreRule } from '../../types'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 
 /**
  * One rule of a store: its name and facts, where they come from (its source, link and read date — "you edited
@@ -37,9 +38,7 @@ export function RuleRow({ rule, store, stores, onEdit }: { rule: ShopStoreRule; 
         </div>
         {rule.off ? <TonePill tone="neutral" className="mt-0.5 shrink-0">Off</TonePill> : origin.tone !== 'neutral' && <TonePill tone={origin.tone} className="mt-0.5 shrink-0">{origin.words}</TonePill>}
         <Menu as="div" className="shrink-0">
-          <MenuButton className="icon-btn h-8 w-8 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Rule actions: ${name}`} title="Edit, reset or turn off">
-            <MoreHorizontal aria-hidden className="h-[18px] w-[18px]" />
-          </MenuButton>
+          <MenuButton as={MoreButton} label={`Rule actions: ${name}`} />
           <MenuItems anchor="bottom end" className="menu z-toast w-56 [--anchor-gap:4px]">
             <MenuItem><button type="button" onClick={onEdit} className="menu-item"><Pencil aria-hidden className="h-4 w-4" /> Edit</button></MenuItem>
             {canReset && (

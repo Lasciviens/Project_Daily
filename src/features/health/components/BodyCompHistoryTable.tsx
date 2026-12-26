@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { BodyCompositionReport } from '../api/bodyCompositionApi'
 import { BODY_COMP_FIELDS } from '../bodyCompositionAggregate'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
-import { ChevronDown } from 'lucide-react'
+import { FoldRow } from '../../training/components/FoldRow'
 
 // Every scan, every field — collapsed by default (Width Standard's "detail on
 // demand" rule: secondary/raw detail lives behind a tap, not permanent screen
@@ -19,15 +19,9 @@ export function BodyCompHistoryTable({ reports }: { reports: BodyCompositionRepo
 
   return (
     <div className="flex flex-col gap-2">
-      <button title={`Scans — ${open ? 'hide' : 'show'} all scans`}
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
-        className="btn-ghost btn-sm gap-1 self-start px-2 text-meta"
-      >
-        <ChevronDown aria-hidden className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
-        Scans · {reports.length}
-      </button>
+      <FoldRow open={open} onClick={() => setOpen(o => !o)} tip={`Scans — ${open ? 'hide' : 'show'} all scans`}>
+        Scans <span className="count-badge">{reports.length}</span>
+      </FoldRow>
       {open && (
         <div className="overflow-x-auto -mx-3 sm:mx-0">
           <table className="w-full border-collapse text-meta">

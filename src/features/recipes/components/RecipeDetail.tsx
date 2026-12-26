@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Check, ChefHat, Flame, Minus, Plus, ShoppingBag, UtensilsCrossed, ExternalLink } from 'lucide-react'
+import { Check, ChefHat, Flame, ShoppingBag, UtensilsCrossed, ExternalLink } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { entityModal } from '../../../shared/modals/useEntityModal'
-import { Button, MetaLine, Truncate } from '../../../shared/ui'
+import { StatTile, Stepper, FormFooter, Button, MetaLine, Truncate } from '../../../shared/ui'
 import { cx } from '../../../shared/ui/cx'
 import { useDeleteRecipe, useIncrementTimesCooked, useRecipeBatch } from '../hooks/useRecipes'
 import { useAddMissingIngredientsToShop } from '../hooks/useShopIntegration'
@@ -133,8 +133,6 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
 
   const hasImage = !!recipe.image_url && !imgError
 
-  const stepper = 'icon-btn-bordered'
-
   return (
     <ModalShell
       onClose={onClose}
@@ -158,22 +156,17 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
         </div>
       ) : undefined}
       footer={
-        <div className="flex gap-2">
-          <Button variant="ghost" className="text-danger" onClick={handleDelete} loading={remove.busy}>Delete</Button>
+        <FormFooter onDelete={handleDelete} deleteLabel="Delete recipe" busy={remove.busy}>
           {/* "I ate this" is the one primary action here (THEME §5). */}
-          <Button block onClick={handleEdit}>Edit recipe</Button>
-        </div>
+          <Button onClick={handleEdit}>Edit recipe</Button>
+        </FormFooter>
       }
     >
       <div className="flex flex-col gap-4">
         {/* Serving scaler + cook actions on one row (Cook mode is icon-only below sm). */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="section-label">Servings</span>
-          <div className="flex items-center gap-1">
-            <button type="button" aria-label="Fewer servings" onClick={() => setServings(s => Math.max(1, s - 1))} className={stepper}><Minus className="h-4 w-4" aria-hidden /></button>
-            <span className="w-10 text-center text-ui font-bold text-fg tabular-nums">{servings}</span>
-            <button type="button" aria-label="More servings" onClick={() => setServings(s => s + 1)} className={stepper}><Plus className="h-4 w-4" aria-hidden /></button>
-          </div>
+          <Stepper small label="Servings" min={1} value={servings} emptyIs={1} onChange={n => setServings(n ?? 1)} />
           {servings !== recipe.servings && (
             <button type="button" onClick={() => setServings(recipe.servings)} className="min-h-[44px] px-1 text-meta font-semibold text-accent-600">Reset</button>
           )}
@@ -221,12 +214,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
         )}
         {totals.length > 0 && (
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {totals.map(t => (
-              <div key={t.label} className="rounded-row bg-surface-2 py-2 text-center">
-                <div className="text-ui font-bold text-fg tabular-nums">{t.v}{t.suffix ?? ''}</div>
-                <div className="text-micro text-fg-muted">{t.label}</div>
-              </div>
-            ))}
+            {totals.map(t => <StatTile key={t.label} inset label={t.label} value={String(t.v)} unit={t.suffix?.trim()} />)}
           </div>
         )}
         {totals.length > 0 && <MacroBar protein={macro(recipe.protein_g)} carbs={macro(recipe.carbs_g)} fat={macro(recipe.fat_g)} />}

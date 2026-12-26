@@ -1158,10 +1158,10 @@ and a file that moves comes off its list. **Migration backlog** — today's scre
 time"):
 - raw `ComboboxOptions` / `ListboxOptions`: `StopSearchInput`, `WhatField`, `AssignMealModal`, `RecipeModalFoodLink`,
   `RoutineFormParts`, `CommandPalette` (#667's To do later), `PropertyPills` (Dev Requests' fixed-position list),
-  `CurrencyConverter`, `LibraryTabFilters`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
+  `CurrencyConverter`, `foodLogKit`, `ExerciseProgressChart`, `RelativeStrengthChart`;
 - native `<select>`: done 25.12.2026. A plain list is `<Select value onChange>` with `<option>`s
   (`shared/components/Select.tsx`), written like the browser's own; it opens the shared field list, and stays the browser's
-  own while its code isn't there (offline). Left: the invisible select over a chip (`plan-modal/fields.tsx`, `shopKit`);
+  own while its code isn't there (offline). Left: the invisible select over a chip (`plan-modal/fields.tsx`);
 - action menus (`MenuItems`, 32 files): decide with the owner when the move is planned.
 
 Reference files: `src/shared/modals/ModalShell.tsx` + `SideDrawer.tsx`,

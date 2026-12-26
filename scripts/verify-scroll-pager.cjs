@@ -127,7 +127,7 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
   // `.scroll-x` shows a thin bar with a mouse: kept only for chip and tab rows (and two non-rows).
   const THIN_BAR_OK = [
     'src/features/projects/components/SectionChips.tsx',
-    'src/shared/components/TabTrack.tsx', 'src/features/recipes/components/IngredientList.tsx', 'src/features/recipes/components/MealPlanWeek.tsx',
+    'src/shared/components/TabTrack.tsx', 'src/features/recipes/components/IngredientList.tsx',
     'src/features/recipes/components/LibraryTabFilters.tsx', 'src/features/recipes/components/CookMode.tsx',
     'src/features/media/components/EpisodesPanel.tsx', 'src/features/media/components/PeopleRow.tsx', 'src/features/devRequests/components/DevRequestsDrawer.tsx',
     'src/features/settings/components/ApisTab.tsx',

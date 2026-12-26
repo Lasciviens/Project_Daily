@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { UserRound } from 'lucide-react'
-import { Button, Card, CardHeader, TonePill, Truncate, type Tone } from '../../../../shared/ui'
+import { Button, Card, CardHeader, TonePill, Truncate, type Tone, EmptyLine } from '../../../../shared/ui'
 import { useAthleteProfile, useAthleteLimitations, useMusclePreferences } from '../../hooks/useAthleteProfile'
 import { labelForSlug, movementPatternLabel } from '../../muscleMap'
 import type { LimitationSeverity } from '../../types.athlete'
@@ -39,7 +39,7 @@ export function ProfileSummaryCard() {
       </dl>
       <div className="mt-3 border-t border-line pt-3">
         <p className="section-label mb-1.5">Active limitations</p>
-        {limitations.length === 0 ? <p className="text-meta text-fg-muted">None.</p> : (
+        {limitations.length === 0 ? <EmptyLine>None.</EmptyLine> : (
           <ul className="flex flex-col gap-1">
             {limitations.map(l => (
               <li key={l.id} className="flex items-center gap-2 text-body text-fg-2">
@@ -52,7 +52,7 @@ export function ProfileSummaryCard() {
       </div>
       <div className="mt-3 border-t border-line pt-3">
         <p className="section-label mb-1.5">Muscle preferences</p>
-        {prefs.length === 0 ? <p className="text-meta text-fg-muted">None — every muscle is read the same way.</p> : (
+        {prefs.length === 0 ? <EmptyLine>None — every muscle is read the same way.</EmptyLine> : (
           <ul className="flex flex-wrap gap-1.5">
             {prefs.map(p => (
               <li key={p.id}><TonePill tone={p.preference === 'priority' ? 'star' : 'neutral'}>{labelForSlug(p.muscle_slug)} · {p.preference === 'priority' ? 'priority' : 'no direct work'}</TonePill></li>

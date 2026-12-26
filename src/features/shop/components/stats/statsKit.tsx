@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Card, CardHeader, SegmentedControl, cx, type SegmentedOption } from '../../../../shared/ui'
+import { ProgressBar, Card, CardHeader, SegmentedControl, cx, type SegmentedOption } from '../../../../shared/ui'
 
 // The Stats screen's shared pieces: a card, legend swatches and thin bars.
 
@@ -23,14 +23,10 @@ export function Swatch({ color, className, label }: { color?: string; className?
   )
 }
 
-/** A thin horizontal bar, `value` of `max`; nothing drawn for 0. */
-export function HBar({ value, max, color, className }: { value: number; max: number; color?: string; className?: string }) {
+/** A horizontal bar, `value` of `max`; nothing drawn for 0. */
+export function HBar({ value, max, color }: { value: number; max: number; color?: string }) {
   const pct = max > 0 && value > 0 ? Math.max(1.5, Math.min(100, (value / max) * 100)) : 0
-  return (
-    <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-      {pct > 0 && <span className={cx('bar-fill block h-full rounded-full', className)} style={{ width: `${pct}%`, ...(color ? { background: color } : {}) }} />}
-    </span>
-  )
+  return <ProgressBar value={pct / 100} label="Share of the largest" color={color} />
 }
 
 /** A card's own filter: a small segmented control under its header. */

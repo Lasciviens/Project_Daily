@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useStravaActivities } from '../hooks/useStravaActivities'
 import { useStravaStatus } from '../hooks/useTrainingSessions'
 import { formatDurationSeconds as formatDuration } from '../../../shared/utils/formatDuration'
@@ -10,11 +9,14 @@ import { STRAVA_ORANGE, STRAVA_TYPE_LABEL } from '../stravaMeta'
 import { StravaTypeIcon } from './StravaIcons'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { TabTrack } from '../../../shared/components/TabTrack'
+import { HeadingLink } from '../../../shared/components/HeadingLink'
+import { periodWord } from '../../../shared/utils/periodWord'
 
 type ActivityType = 'all' | 'run' | 'cycling' | 'walk' | 'swim' | 'other'
 type Window = '30' | '90' | '365'
 
-const WINDOW_LABEL: Record<Window, string> = { '30': 'Last 30 days', '90': 'Last 90 days', '365': 'Last 12 months' }
+const WINDOWS: Window[] = ['30', '90', '365']
+const windowWord = (w: Window) => periodWord(Number(w))
 
 const TYPE_FILTERS: ActivityType[] = ['all', 'run', 'cycling', 'walk', 'swim', 'other']
 
@@ -90,14 +92,14 @@ export function StravaTab() {
         size="sm"
         value={period}
         onChange={setPeriod}
-        options={(Object.keys(WINDOW_LABEL) as Window[]).map(w => ({ value: w, label: WINDOW_LABEL[w] }))}
+        options={WINDOWS.map(w => ({ value: w, label: windowWord(w) }))}
       />
 
       {activities.length > 0 && (
         <div className="grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-          <StatTile label="Activities" value={activities.length} hint={WINDOW_LABEL[period]} />
-          <StatTile label="Distance" value={totalDistanceKm.toFixed(1)} unit="km" hint={WINDOW_LABEL[period]} />
-          <StatTile label="Duration" value={formatDuration(totalDurationSec)} hint={WINDOW_LABEL[period]} />
+          <StatTile label="Activities" value={activities.length} hint={windowWord(period)} />
+          <StatTile label="Distance" value={totalDistanceKm.toFixed(1)} unit="km" hint={windowWord(period)} />
+          <StatTile label="Duration" value={formatDuration(totalDurationSec)} hint={windowWord(period)} />
         </div>
       )}
 
@@ -127,9 +129,9 @@ export function StravaTab() {
         <EmptyState
           bordered
           icon={<Activity />}
-          title={`No Strava activities · ${WINDOW_LABEL[period].toLowerCase()}`}
+          title={`No Strava activities · last ${period === '365' ? '12 months' : windowWord(period)}`}
           description={status?.connected ? 'Pick a longer window, or sync from Settings → Subscriptions.' : 'Connect Strava in Settings → Subscriptions.'}
-          action={<Link to="/settings?tab=subscriptions" className="text-meta font-semibold text-accent-600">Open Subscriptions</Link>}
+          action={<HeadingLink to="/settings?tab=subscriptions">Subscriptions</HeadingLink>}
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,24rem))] items-start justify-start gap-2">

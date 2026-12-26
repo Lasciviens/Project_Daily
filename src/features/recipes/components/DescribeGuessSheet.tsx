@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
 import { Button, TonePill } from '../../../shared/ui'
-import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { useDescribeGuess, useLogGuess } from '../hooks/useQuickGuess'
 import { PhotoButton } from '../../ai/claude/components/PhotoButton'
 import { usePhotoGuess } from '../../ai/claude/hooks/useAiFeatures'
@@ -119,10 +118,10 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
               Photo
             </PhotoButton>
             {draft && (
-              <button type="button" className={chipClass('quiet', '-my-1.5 -mr-1.5')} disabled={describe.isPending} aria-busy={describe.isPending || undefined}
+              <Button size="sm" variant="ghost" className="-my-1.5 -mr-1.5" icon={<Sparkles />} loading={describe.isPending}
                 onClick={() => { void estimate() }}>
-                <Sparkles aria-hidden /> {describe.isPending ? 'Estimating…' : 'Estimate again'}
-              </button>
+                Estimate again
+              </Button>
             )}
           </div>
           <textarea id={textId} value={text} onChange={e => { setText(e.target.value); setProblem(null) }} rows={2} maxLength={500} autoFocus={!initialText}
@@ -142,8 +141,8 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
               <p className="field-label mb-1">{draft.portion ? `For ${draft.portion}` : 'All of it'} (kcal, then grams)</p>
               <div className="grid grid-cols-5 gap-2">
                 {MACROS.map(m => (
-                  <label key={m.key} className="flex min-w-0 flex-col gap-1">
-                    <span className="text-micro font-semibold text-fg-muted">{m.label}</span>
+                  <label key={m.key} className="flex min-w-0 flex-col">
+                    <span className="field-label">{m.label}</span>
                     <DecimalInput value={draft[m.key]} onValue={v => set(m.key, v)} aria-label={m.key === 'kcal' ? 'Kcal' : `${m.label} (g)`}
                       className="input w-full px-2 text-right tabular-nums" />
                   </label>

@@ -10,6 +10,7 @@ import { useExerciseMedia } from '../hooks/useExerciseMedia'
 import { ExerciseHevyHistory } from '../components/ExerciseHevyHistory'
 import { ExercisePinnedNotes } from '../components/ExercisePinnedNotes'
 import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
+import { FailedRead } from '../../../shared/components/FailedRead'
 
 /**
  * `exercise`: one exercise, opened from any of its pictures (Exercises,
@@ -57,14 +58,14 @@ export function ExerciseEntityModal({ request, onClose }: EntityModalProps<'exer
             {secondary.map(m => <span key={m} className="chip text-fg-muted">{muscleLabel(m)}</span>)}
             {t.is_custom && <span className="chip text-fg-muted">Custom</span>}
           </div>
+        ) : template.isError ? (
+          <FailedRead what="this exercise's details" onRetry={() => { void template.refetch() }} retrying={template.isFetching} />
         ) : (
-          <p className="text-meta text-fg-muted">
-            {template.isError ? "Couldn't load this exercise's details." : 'Not in the exercise library here yet — it comes with the next Sync.'}
-          </p>
+          <p className="text-meta text-fg-muted">Not in the exercise library here yet — it comes with the next Sync.</p>
         )}
         <KeepRoom ids={`exNotes:${templateId}`} loading={notes.isPending} remember={!notes.isError} first="none" skeleton={<SkeletonText lines={2} />}>
           {notes.isError
-            ? <p className="text-meta text-fg-muted">Couldn’t load the notes pinned in Hevy.</p>
+            ? <FailedRead what="the notes pinned in Hevy" onRetry={() => { void notes.refetch() }} retrying={notes.isFetching} />
             : <ExercisePinnedNotes notes={notes.data ?? []} />}
         </KeepRoom>
         <ExerciseHevyHistory templateId={templateId} exerciseType={t?.type} />

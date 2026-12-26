@@ -6,7 +6,8 @@ import { useBenchCount, useBenchRun, useClaudeDescribe } from '../../../ai/claud
 import { callCost, formatCount, formatDuration, formatTokens, formatUsd, modelNameOf, thinkingOffOn } from '../../../ai/claude/ledgerRules'
 import type { Describe } from '../../../ai/claude/types'
 import { AI_BENCH_BOARD, type AiBenchSection } from '../../developerBoards'
-import { ReadFailed, Term } from './aiBits'
+import { Term, Fold } from './aiBits'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { Select } from '../../../../shared/components/Select'
 
 // Developer → AI → Test bench: send any question to the model with the model, effort and thinking you pick, to learn
@@ -58,10 +59,9 @@ function AnswerCard({ a, about }: { a: BenchAnswer; about: Describe }) {
         </p>
       )}
       {a.thinking && (
-        <details className="text-meta text-fg-2">
-          <summary className="cursor-pointer select-none font-medium">Thinking summary</summary>
+        <Fold title="Thinking summary" className="text-meta text-fg-2">
           <p className="mt-1 whitespace-pre-wrap break-words">{a.thinking}</p>
-        </details>
+        </Fold>
       )}
     </Card>
   )
@@ -80,7 +80,7 @@ export function AiTestBench() {
   const [answers, setAnswers] = useState<BenchAnswer[]>([])
   const [comparing, setComparing] = useState(false)
 
-  if (about.isError) return <ReadFailed what="the Test bench" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
+  if (about.isError) return <FailedRead what="the Test bench" error={about.error} onRetry={() => { void about.refetch() }} retrying={about.isFetching} />
   if (!about.data || !job) return <Skeleton rounded="rounded-card" className="h-72 w-full max-w-3xl" />
   const d = about.data
   const max = d.limits.benchTextMax
@@ -104,7 +104,7 @@ export function AiTestBench() {
   const sections: Record<AiBenchSection, ReactNode> = {
     ask: (
       <Card className="flex flex-col gap-3">
-        <CardHeader variant="label" title="Ask the model anything" />
+        <CardHeader title="Ask the model anything" />
         <p className="text-body text-fg-2">
           Pick a model, an effort and whether it thinks, count what the question will cost for free, then send it. It has no tools and sees none of your data. A real call costs a fraction of a cent on Haiku.
         </p>

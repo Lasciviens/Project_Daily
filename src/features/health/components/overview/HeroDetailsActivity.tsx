@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { EmptyState, useChartColors } from '../../../../shared/ui'
+import { useChartColors, EmptyLine } from '../../../../shared/ui'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { buildTrendStats, clockRows, fmtClock } from '../../healthTrendStats'
 import { SRC } from '../../benchmarks/sources'
@@ -97,7 +97,7 @@ export function WeeklyBars({ data, refY, refLabel, label, unit, ariaLabel, color
   /** What the chart's place says when no week has data (its heading stays). */
   empty: { title: string; description: string }
 }) {
-  if (!data.length) return <EmptyState bordered title={empty.title} description={empty.description} className="py-6" />
+  if (!data.length) return <EmptyLine>{`${empty.title}. ${empty.description}`}</EmptyLine>
   return (
     <HealthTrendChart
       data={data.map(w => ({ label: weekRangeLabel(w.weekStart), title: weekRangeLabel(w.weekStart, todayStr()), value: w.value }))}
