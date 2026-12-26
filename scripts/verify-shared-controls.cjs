@@ -70,7 +70,7 @@ console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
   const pane = css.slice(css.indexOf('.card, .card-interactive {'), css.indexOf('.bg-pane-solid'))
   check('a card is a pane: lit, without a grey outline, and never blurred (a blur per card makes scrolling heavy)', /--pane-top/.test(pane) && /border border-transparent/.test(pane) && !/backdrop-filter/.test(pane) && !/border-line/.test(pane.slice(0, 700)))
   check('what sticks, floats or is lifted inside a pane is solid', /\[class~='sticky'\], \[class~='absolute'\], \[class~='fixed'\], \[class~='shadow-menu'\]/.test(pane))
-  check('popups and drawers are the same pane, the coloured ground stands still on the shell', /'panel-pane relative/.test(read('src/shared/modals/ModalShell.tsx')) && /'panel-pane fixed/.test(read('src/shared/modals/SideDrawer.tsx')) && /className="page-ground flex h-full overflow-hidden"/.test(read('src/app/shell/AppShell.tsx')))
+  check('popups and drawers are the same pane, the coloured ground stands still on the shell', /'panel-pane relative/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/shared/modals/ModalShell.tsx'), 'utf8')) && /'panel-pane fixed/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/shared/modals/SideDrawer.tsx'), 'utf8')) && /className="page-ground flex h-full overflow-hidden"/.test(fs.readFileSync(require('path').join(__dirname, '..', 'src/app/shell/AppShell.tsx'), 'utf8')))
 }
 
 console.log('\n1b. The tap first, the view after it (useViewTap)')
