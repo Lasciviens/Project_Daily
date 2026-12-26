@@ -24,9 +24,11 @@
 -- (shared/outbox/rules.ts, KEEP_MS). The caller's own rights are enough —
 -- app_save_item runs as the caller, and its triggers tell writers apart by
 -- that — so the browser may read, add and delete its own rows here. A row
--- forged by a script that holds the owner's session could only make an add
--- come to nothing, less than the session itself allows; the answer's ids name
--- rows the caller can reach already, never an address.
+-- forged by a script that holds the owner's session can make an add come to
+-- nothing, or name another of the owner's own items for what follows a save
+-- (its Google Tasks sync): never more than that session can do by itself. The
+-- app blanks the answer's "drop" and "replace" ids (saveItemOnce), and an id
+-- is a row the caller can reach already, never an address.
 --
 -- No trg_audit: a key is no change of the owner's. With it every quick add
 -- would show a second change in Developer → Activity, and "Undo this save"
@@ -53,7 +55,8 @@ end $$;
 create index if not exists item_save_keys_user_created_idx on public.item_save_keys (user_id, created_at);
 
 revoke all on public.item_save_keys from anon, authenticated;
-grant select, insert, delete on public.item_save_keys to authenticated;
+-- Not created_at: a key dated in the future would never be swept.
+grant select, delete, insert (user_id, key, answer) on public.item_save_keys to authenticated;
 grant select, insert, update, delete on public.item_save_keys to service_role;
 
 select public.owner_lock_apply('public.item_save_keys');

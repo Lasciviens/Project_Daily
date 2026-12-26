@@ -37,9 +37,12 @@ select public.t_ok((select relrowsecurity from pg_class where oid = 'public.item
 select public.t_ok((select count(*) = 2 and count(*) filter (where policyname = 'app_owner_lock') = 1 from pg_policies where tablename = 'item_save_keys'),
   'two policies: the owner''s own rows and the owner lock');
 select public.t_ok(not exists (select 1 from pg_trigger where tgrelid = 'public.item_save_keys'::regclass and not tgisinternal), 'not audited: no trigger on it');
-select public.t_ok((select bool_and(has_table_privilege('authenticated', 'public.item_save_keys', p)) from unnest(array['select', 'insert', 'delete']) p)
-  and (select not bool_or(has_table_privilege('authenticated', 'public.item_save_keys', p)) from unnest(array['update', 'truncate', 'references', 'trigger']) p),
-  'the app reads, adds and deletes keys, and changes none');
+select public.t_ok((select bool_and(has_table_privilege('authenticated', 'public.item_save_keys', p)) from unnest(array['select', 'delete']) p)
+  and (select not bool_or(has_table_privilege('authenticated', 'public.item_save_keys', p)) from unnest(array['insert', 'update', 'truncate', 'references', 'trigger']) p),
+  'the app reads and deletes keys, and changes none');
+select public.t_ok((select bool_and(has_column_privilege('authenticated', 'public.item_save_keys', c, 'insert')) from unnest(array['user_id', 'key', 'answer']) c)
+  and not has_column_privilege('authenticated', 'public.item_save_keys', 'created_at', 'insert'),
+  'it adds a key and its answer, never its date: one dated in the future would never be swept');
 select public.t_ok((select not bool_or(has_table_privilege('anon', 'public.item_save_keys', p))
                     from unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) p), 'anon has no right on it');
 select public.t_ok(has_function_privilege('authenticated', 'public.app_save_item_once(uuid, jsonb)', 'execute')

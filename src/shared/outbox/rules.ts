@@ -3,7 +3,7 @@
 import { NOT_RENEWED } from '../net/notRenewed'
 
 /** One tap: its own id — which is also the id of what it makes, so sending it twice makes it once — and when it was. */
-export interface Tap { id: string; at: string }
+export interface Tap { id: string; at: string; /** It was on its way before: it may be stored, only its answer never came. */ tried?: true }
 
 /** A tap waiting on this device. What the device gives back is input: read by `readWaiting`, its `input` by its own write. */
 export interface Waiting extends Tap { name: string; userId: string; input: unknown }
@@ -37,10 +37,10 @@ export function fieldsOf(raw: unknown, allowed: readonly string[]): Record<strin
 
 /** A record of this device as one of this account's waiting taps; null when it is anything else. */
 export function readWaiting(raw: unknown, userId: string, names: ReadonlySet<string>): Waiting | null {
-  const r = fieldsOf(raw, ['id', 'at', 'name', 'userId', 'input'])
+  const r = fieldsOf(raw, ['id', 'at', 'name', 'userId', 'input', 'tried'])
   if (!r || !isUuid(r.id) || r.userId !== userId || typeof r.name !== 'string' || !names.has(r.name)) return null
-  if (typeof r.at !== 'string' || Number.isNaN(Date.parse(r.at))) return null
-  return { id: r.id, at: new Date(r.at).toISOString(), name: r.name, userId, input: r.input }
+  if (typeof r.at !== 'string' || Number.isNaN(Date.parse(r.at)) || Date.parse(r.at) > Date.now() + 24 * 60 * 60_000) return null
+  return { id: r.id, at: new Date(r.at).toISOString(), name: r.name, userId, input: r.input, ...(r.tried === true && { tried: true }) }
 }
 
 /** Sent a while after the tap: a time the database would stamp itself is the tap's, not the sending's. */
@@ -52,19 +52,24 @@ export const tooOld = (w: Tap, now: number): boolean => now - Date.parse(w.at) >
 export const inTapOrder = (list: readonly Waiting[]): Waiting[] => [...list].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 
 const NO_LINE = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline|fetch failed|the request timed out/i
-/** PostgREST has no connection to the database (000–003); the sign-in could not be renewed (integrations/supabase/client.ts). */
-const NOT_NOW = new Set(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', 'not_renewed'])
+/** PostgREST has no connection to the database (000–003); the database stopped it for time, a lock or a restart; the sign-in
+ *  could not be renewed, or a gateway answered (integrations/supabase/client.ts). */
+const NOT_NOW = new Set(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', '57014', '55P03', '40001', '40P01', '53300', '57P01', '57P02', '57P03', 'not_renewed', 'not_reached'])
+
+/** No connection at all, for any call. */
+export const noLine = (err: unknown): boolean => NO_LINE.test(String((err as { message?: unknown } | null)?.message ?? '')) || (err as { message?: unknown } | null)?.message === NOT_RENEWED
 
 /** Whether a failure means that nobody answered — it is sent again later. Anything else is the server's own no. */
 export function notReached(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false
-  const e = err as { message?: unknown; code?: unknown; name?: unknown; status?: unknown }
+  const e = err as { message?: unknown; code?: unknown; name?: unknown }
   if (e.name === 'OutboxTimeout' || e.name === 'AuthRetryableFetchError') return true
   if (typeof e.code === 'string' && NOT_NOW.has(e.code)) return true
-  if (e.status === 502 || e.status === 503 || e.status === 504) return true
-  const said = typeof e.message === 'string' ? e.message : ''
-  return said === NOT_RENEWED || NO_LINE.test(said)
+  return noLine(e)
 }
+
+/** A tap that may be stored already met a later change of the same thing. */
+export const CHANGED_SINCE = 'it has changed since your tap'
 
 /** For a `send` that can't go yet although the server answers (a database update still missing): the tap goes on waiting, and
  *  the ones behind it don't wait for it. */
@@ -81,7 +86,7 @@ export function lineOf(s: { online: boolean; back: boolean; kept: number; paused
   const success = (text: string): Line => ({ tone: 'success', text })
   if (!s.online) {
     if (s.paused > 0) return danger(`You're offline — ${changes(s.paused + s.kept)} waiting. Keep the app open`)
-    return danger(s.kept > 0 ? `You're offline — ${changes(s.kept)} kept, sent later` : 'You\'re offline — ticks and logs are kept, sent later')
+    return danger(s.kept > 0 ? `You're offline — ${changes(s.kept)} kept, sent later` : 'You\'re offline — ticks, shopping and food are kept')
   }
   const lead = s.back ? 'Back online — ' : ''
   const cap = (text: string) => (lead ? lead + text : text[0].toUpperCase() + text.slice(1))

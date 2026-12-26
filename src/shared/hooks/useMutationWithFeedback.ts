@@ -3,7 +3,7 @@ import { toast } from '../../app/store'
 import { logError } from '../utils/logError'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
 import { dueNow, inOrder, showTap, takeBack } from '../query/instantWrites'
-import { sendWaiting } from '../outbox/door'
+import { afterWaiting } from '../outbox/door'
 
 // THE mutation primitive (THEME.md §10). Every failure is GUARANTEED to be
 // toasted and logged to app_error_logs — forgetting an onError no longer means
@@ -97,7 +97,7 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
     mutationFn: mutationFn && (async (variables, ctx) => {
       // What was tapped before and still waits on this device goes first (shared/outbox): this write may be about one of them —
       // a delete of a line that is not stored yet would find nothing, and the line would come after it.
-      if (rest.networkMode !== 'always') await sendWaiting()
+      if (rest.networkMode !== 'always') await afterWaiting()
       const label = resolve(loadingMessage, variables)
       const tid = label ? toast.loading(label) : undefined
       try {

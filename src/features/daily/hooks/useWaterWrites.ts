@@ -65,11 +65,12 @@ export function useUndoWater(date: string) {
       out(id)
     },
     mutationFn: async ({ id, ml }) => {
-      if (await takeTapBack(id)) return ml
+      const unsend = () => removeWaterMl(id)
+      if (await takeTapBack(id, unsend)) return ml
       // On its way: once it is through, it is stored, or it waits here after all.
       await Promise.allSettled([...adding])
       await sendWaiting()
-      return await takeTapBack(id) ? ml : removeWaterMl(id)
+      return await takeTapBack(id, unsend) ? ml : removeWaterMl(id)
     },
     onSuccess: (_ml, { id }) => out(id),
     onError: (_e, a) => patchWaterDay(qc, date, day => (day.some(x => x.id === a.id) ? day : [...day, a])),

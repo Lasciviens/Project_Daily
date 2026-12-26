@@ -132,6 +132,13 @@ const COLUMNS_191 = ['bought_channel', 'arrived_on', 'extra_warranty_until', 're
 export const NEEDS_203_ITEM = 'Not saved — migration 203 is not applied (the receipt\'s discount)'
 export const NEEDS_191_ITEM = 'Not saved — migration 191 is not applied (how it was bought, Arrived, extra warranty, receipt, search opened, autofill\'s facts)'
 
+/** Where one row stands now, or null when it is gone. */
+export async function fetchShopState(id: string): Promise<Pick<ShopItem, 'status' | 'updated_at'> | null> {
+  const { data, error } = await supabase.from('shop_items').select('status, updated_at').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data as Pick<ShopItem, 'status' | 'updated_at'> | null
+}
+
 export async function updateShopItem(id: string, patch: UpdateShopItemInput): Promise<ShopItem> {
   const user = await requireUser()
   const { data, error } = await supabase

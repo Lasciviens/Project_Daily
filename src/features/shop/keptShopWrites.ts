@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { qk } from '../../shared/query'
 import { mapRowsInCache } from '../../shared/query/cachePatch'
 import { fieldsOf, isUuid, sentLate, type KeptWrite } from '../../shared/outbox'
-import { createShopItem, updateShopItem, type ShopQuickRow } from './api/shopApi'
+import { CHANGED_SINCE } from '../../shared/outbox/rules'
+import { createShopItem, fetchShopState, updateShopItem, type ShopQuickRow } from './api/shopApi'
 import { quickAddInput } from './shopModel'
 import type { ShopItem, UpdateShopItemInput } from './types'
 
@@ -24,7 +25,7 @@ export const keptShopTick: KeptWrite<{ id: string; bought: boolean; title: strin
   name: 'shop_tick',
   read: raw => {
     const v = fieldsOf(raw, ['id', 'bought', 'title'])
-    return v && isUuid(v.id) && typeof v.bought === 'boolean' && typeof v.title === 'string' ? { id: v.id, bought: v.bought, title: v.title } : null
+    return v && isUuid(v.id) && typeof v.bought === 'boolean' && typeof v.title === 'string' ? { id: v.id, bought: v.bought, title: v.title.slice(0, 300) } : null
   },
   label: v => v.title,
   show: (qc, { id, bought }, tap) => {
@@ -32,8 +33,14 @@ export const keptShopTick: KeptWrite<{ id: string; bought: boolean; title: strin
     if (row) qc.setQueryData<ShopQuickRow[]>(qk.shop.quick(), rows => (rows && !rows.some(r => r.id === id) ? [...rows, row] : rows))
     mapRowsInCache<ShopItem>(qc, qk.shop.items(), new Set([id]), r => applyShopPatch(r, { status: bought ? 'bought' : 'wishlist' }, tap.at))
   },
-  // Sent later, it was bought at the moment of the tap.
-  send: ({ id, bought }, tap) => updateShopItem(id, bought ? { status: 'bought', ...(sentLate(tap) ? { bought_at: tap.at } : {}) } : { status: 'wishlist' }),
+  // Sent later, it was bought at the moment of the tap. One whose first try may be stored never undoes a later change (as keptToggle).
+  send: async ({ id, bought }, tap) => {
+    if (tap.tried) {
+      const now = await fetchShopState(id)
+      if (now && (now.status === 'bought') !== bought && Date.parse(now.updated_at) > Date.parse(tap.at)) throw new Error(CHANGED_SINCE)
+    }
+    return updateShopItem(id, bought ? { status: 'bought', ...(sentLate(tap) ? { bought_at: tap.at } : {}) } : { status: 'wishlist' })
+  },
   invalidates: [qk.shop.items()],
 }
 

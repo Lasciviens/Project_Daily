@@ -53,15 +53,16 @@ export const keptRepeatDay: KeptWrite<RepeatDayInput, RepeatDayTick> = {
   read: raw => {
     const v = fieldsOf(raw, ['scheduleBlockId', 'date', 'action', 'title'])
     if (!v || !isUuid(v.scheduleBlockId) || !isDay(v.date) || !(v.action === 'done' || v.action === 'skip' || v.action === 'undo')) return null
-    return { scheduleBlockId: v.scheduleBlockId, date: v.date, action: v.action, ...(typeof v.title === 'string' ? { title: v.title } : {}) }
+    return { scheduleBlockId: v.scheduleBlockId, date: v.date, action: v.action, ...(typeof v.title === 'string' ? { title: v.title.slice(0, 300) } : {}) }
   },
   label: v => v.title || `The day ${formatDate(v.date)}`,
   show: showDay,
   send: async (v, tap) => {
     const late = sentLate(tap)
     const a = await sendRepeatDay(v, late ? localDayOf(tap.at) ?? todayStr() : todayStr())
-    // Sent later, it is done at the moment of the tap.
-    if (late && v.action === 'done' && a.changed && a.taskId) await updateTask(a.taskId, { completed_at: tap.at })
+    // Sent later, it is done at the moment of the tap — also when an earlier try of this tap made it done and only its answer,
+    // or this second step, got lost.
+    if (late && v.action === 'done' && (a.changed || tap.tried) && a.taskId) await updateTask(a.taskId, { completed_at: tap.at })
     const today = todayStr()
     // Only a late tick reads its task back (its close time and when it was made: Done on's limits).
     const task = v.action === 'done' && a.changed && a.taskId && v.date < today ? await fetchTaskById(a.taskId).catch(() => null) : null

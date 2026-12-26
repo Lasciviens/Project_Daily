@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { InvalidationGroup } from '../query/invalidate'
 import { notReached, type Tap } from './rules'
-import { mayHoldTaps, putTap } from './store'
+import { dropAllTaps, mayHoldTaps, putTap, readTaps } from './store'
 
 // The way into the outbox (outbox.ts says what it is). Only this small part is in the app's first download; the engine comes
 // when something waits on the device, with the first tap, or once the page is quiet — the installed app has it on the device.
@@ -68,7 +68,16 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites, signedInA
 
 /** A tap, the moment it is made (outbox.ts → expect): what it waits behind may take a while, and the app may be closed first. */
 export const expect = <V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): void => { void ready().then(e => e.expect(write, input, tap), () => undefined) }
-/** Everything that waits, sent now: what is written next may be about one of them (useMutationWithFeedback). */
+/** Said when the account changed while a save waited: it is not the new one's. */
+export const SIGNED_OUT = 'Signed out meanwhile — nothing was saved'
+/** For a write that isn't kept: what was tapped before it goes first, and it is only sent for the account that asked for it. */
+export async function afterWaiting(): Promise<void> {
+  if (state.kept + state.loose === 0) return
+  const who = signedIn()
+  await sendWaiting()
+  if (signedIn() !== who) throw new Error(SIGNED_OUT)
+}
+/** Everything that waits, sent now. */
 export const sendWaiting = (): Promise<void> => (state.kept + state.loose > 0 ? ready().then(e => e.sendWaiting(), () => undefined) : Promise.resolve())
 
 /**
@@ -81,16 +90,28 @@ export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, in
   const userId = signedIn()
   try { return await write.send(input, tap) } catch (err) {
     if (!userId || !notReached(err)) throw err
-    await putTap({ ...tap, name: write.name, userId, input })
+    await putTap({ ...tap, name: write.name, userId, input, tried: true })
     say({ kept: state.kept + 1 })
     window.addEventListener('online', () => { void ready().catch(() => undefined) }, { once: true })
     return WAITING
   }
 }
 
-/** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */
-export const takeTapBack = (id: string): Promise<boolean> => ready().then(e => e.takeTapBack(id), () => false)
-/** Before a sign-out: one more try. Answers how many are still waiting. */
-export const settleOutbox = (): Promise<number> => (engine || mayHoldTaps() ? ready().then(e => e.settleOutbox(), () => 0) : Promise.resolve(0))
-/** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. */
-export const forgetOutbox = async (): Promise<void> => { if (engine || mayHoldTaps()) await ready().then(e => e.forgetOutbox()) }
+/** Takes a waiting tap back (outbox.ts → takeTapBack). */
+export const takeTapBack = async (id: string, unsend?: () => Promise<unknown>): Promise<boolean> => {
+  const e = await ready().catch(() => null)
+  return e ? e.takeTapBack(id, unsend) : false
+}
+/** Before a sign-out: one more try. Answers how many are not known to be stored (without the engine: what the device holds). */
+export async function settleOutbox(): Promise<number> {
+  if (!engine && !mayHoldTaps()) return 0
+  const e = await ready().catch(() => null)
+  return e ? e.settleOutbox() : readTaps().then(t => t.length, () => 0)
+}
+/** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. The device is emptied in
+ *  any case, also when the engine can't be loaded. */
+export async function forgetOutbox(): Promise<void> {
+  if (engine) await engine.then(e => e.forgetOutbox()).catch(() => undefined)
+  say({ kept: 0, loose: 0, sending: 0, saved: 0, unreached: false })
+  await dropAllTaps()
+}

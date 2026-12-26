@@ -126,7 +126,7 @@ export function DescribeGuessSheet({ initialText = '', date, slot, onClose }: { 
               </Button>
             )}
           </div>
-          <textarea id={textId} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={500} autoFocus={!initialText}
+          <textarea id={textId} value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={500} autoFocus={!initialText} data-autofocus={!initialText || undefined}
             aria-invalid={!!words.shown}
             placeholder="e.g. two slices of pepperoni pizza and a 0.5 L cola" className="input min-h-[3.5rem] w-full resize-y py-2" />
         </div>

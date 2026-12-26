@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query'
 import { useMutationWithFeedback } from '../hooks/useMutationWithFeedback'
-import { expect, sendOrKeep, WAITING, type KeptWrite } from './door'
+import { toast } from '../../app/store'
+import { takeBack } from '../query/instantWrites'
+import { expect, sendOrKeep, takeTapBack, WAITING, type KeptWrite } from './door'
 import type { Tap } from './rules'
 
 type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)
@@ -24,7 +26,7 @@ interface Options<V extends object, A> {
   root: QueryKey
   /** What the owner is told when the database answered; a hook that says it itself (an Undo toast) leaves it out. */
   success?: Said<A, V>
-  /** What is said when it waits: "Milk added". The line over the page counts it either way; left out, that is all. */
+  /** What is said when it waits, with an Undo: "Milk added". The line over the page counts it either way; left out, that is all. */
   waiting?: (v: V) => string | undefined
   /** Only with an answer of the database. */
   onStored?: (answer: A, v: V) => void
@@ -43,14 +45,20 @@ export function useKeptWrite<V extends object, A>(write: KeptWrite<V, A>, { root
     // It must run without a connection too: that is when it writes the tap down.
     networkMode: 'always',
     logPayload,
-    successMessage: (r, v) => {
-      if (r === WAITING) { const said = waiting?.(v); return said && `${said} · sent later` }
-      return typeof success === 'function' ? success(r, v) : success
-    },
+    successMessage: (r, v) => (r === WAITING ? undefined : typeof success === 'function' ? success(r, v) : success),
     instant: { root, patch: (c: QueryClient, v: V) => write.show(c, v, tapOf(v)), ...(write.alone && { lane: (v: V) => tapOf(v).id }) },
     mutationFn: v => sendOrKeep(write, v, tapOf(v)),
-    onSuccess: (r, v) => {
-      if (r === WAITING) return
+    onSuccess: (r, v, before) => {
+      if (r === WAITING) {
+        const said = waiting?.(v)
+        // Undo before it was ever sent: it goes from the device and from the screen, and nothing is asked of the server.
+        if (said) {
+          toast.undo(`${said} · sent later`, () => {
+            void takeTapBack(tapOf(v).id).then(gone => (gone ? takeBack(before) : toast.info('It may be stored already — undo it once you are back online')))
+          })
+        }
+        return
+      }
       write.after?.(qc, r, v)
       onStored?.(r, v)
     },

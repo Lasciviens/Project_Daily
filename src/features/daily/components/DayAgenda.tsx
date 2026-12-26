@@ -220,7 +220,8 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
   const sharedZone = rowZones.length > 0 && rowZones.every(z => z !== null && z === rowZones[0]) ? rowZones[0] : null
   const timedRow = (r: DayRow) => (
     <div className={cx('flex min-w-0 items-stretch', phone ? '[--tick-w:36px]' : 'gap-1.5')}>
-      <TimeGutter row={r} hideZone={!!sharedZone} />
+      {/* Folded, the list has no heading that says the zone. */}
+      <TimeGutter row={r} hideZone={!!sharedZone && !short} />
       <div className="min-w-0 flex-1">{renderRow(r)}</div>
     </div>
   )

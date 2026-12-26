@@ -43,8 +43,9 @@ export async function dropTap(id: string): Promise<void> {
   await ask('readwrite', s => s.delete(id))
   if (await ask('readonly', s => s.count()) === 0) mark(false)
 }
+/** Whatever the mark says: a tap being written this moment has set none yet. */
 export async function dropAllTaps(): Promise<void> {
-  if (!mayHoldTaps()) return
+  if (typeof indexedDB === 'undefined') return
   await ask('readwrite', s => s.clear())
   mark(false)
 }

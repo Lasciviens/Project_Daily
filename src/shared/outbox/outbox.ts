@@ -3,8 +3,8 @@ import { toast } from '../../app/store'
 import { storedSessionUserId } from '../../security/storedSession'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
 import { logError } from '../utils/logError'
-import { say, WAITING, type AnyWrite, type KeptWrite, type KeptWrites, type OutboxState } from './door'
-import { inTapOrder, isNotYet, notReached, readWaiting, RETRY_MS, SEND_MS, tooOld, type Tap, type Waiting } from './rules'
+import { say, SIGNED_OUT, WAITING, type AnyWrite, type KeptWrite, type KeptWrites, type OutboxState } from './door'
+import { inTapOrder, isNotYet, noLine, notReached, readWaiting, RETRY_MS, SEND_MS, tooOld, type Tap, type Waiting } from './rules'
 import { dropAllTaps, dropTap, holdsTap, mayHoldTaps, putTap, readTaps } from './store'
 
 // The outbox's engine, loaded through its door (door.ts).
@@ -56,13 +56,14 @@ async function writeOf(name: string): Promise<AnyWrite | null> {
 }
 
 async function keep(w: Waiting): Promise<void> {
-  if (!list.some(x => x.id === w.id)) list = inTapOrder([...list, w])
+  list = inTapOrder([...list.filter(x => x.id !== w.id), w])
   try { await putTap(w) } catch { loose.add(w.id) }
   tell({})
 }
 async function forget(w: Waiting): Promise<void> {
   list = list.filter(x => x.id !== w.id)
   loose.delete(w.id)
+  misses.delete(w.id)
   tell({})
   await dropTap(w.id).catch(() => undefined)
 }
@@ -83,7 +84,8 @@ export function expect<V extends object, A>(write: KeptWrite<V, A>, input: V, ta
   loaded.set(write.name, write as unknown as AnyWrite)
   const w: Waiting = { ...tap, name: write.name, userId, input }
   const noted: { put?: Promise<void> } = {}
-  const note = () => { noted.put ??= putTap(w).catch(() => undefined) }
+  // Whether it is stored is not known then: it may have arrived.
+  const note = () => { noted.put ??= putTap({ ...w, tried: true }).catch(() => undefined) }
   const timer = setTimeout(note, NOTE_MS)
   const mine: Expected = {
     w, note,
@@ -99,20 +101,23 @@ export function expect<V extends object, A>(write: KeptWrite<V, A>, input: V, ta
 
 /**
  * One tap of a kept write: sent now, or written down when nobody answers (`WAITING`). A refusal of the server is thrown,
- * as from any mutation. Behind taps that wait it waits its turn, so what was tapped last is what is stored.
+ * as from any mutation. Behind taps that wait it waits its turn, so of this device's taps the last is what is stored.
  */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
   const mine = expect(write, input, tap)
   if (!mine) return write.send(input, tap)
-  const wait = async (): Promise<typeof WAITING> => { await keep(mine.w); mine.done({ kept: true }); retryLater(); return WAITING }
+  // A sign-out while it waited or was on its way: it belongs to the account that is gone, and is neither sent nor written down.
+  const still = () => { if (under.get(tap.id) !== mine || storedSessionUserId() !== mine.w.userId) throw new Error(SIGNED_OUT) }
+  const wait = async (tried?: true): Promise<typeof WAITING> => { still(); await keep(tried ? { ...mine.w, tried } : mine.w); mine.done({ kept: true }); retryLater(); return WAITING }
   if (!isOffline() && queued()) await sendWaiting()
+  still()
   if (isOffline() || queued()) return wait()
   try {
     const answer = await within(write.send(input, tap))
     mine.done()
     return answer
   } catch (err) {
-    if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); return wait() }
+    if (notReached(err) || isNotYet(err)) { tell({ unreached: !isOffline() && !isNotYet(err) }); return wait(isNotYet(err) ? undefined : true) }
     mine.done()
     throw err
   }
@@ -131,6 +136,8 @@ function refuse(name: string, label: string, why: string): void {
   logError(`outbox ${name}: ${why}`, { action: name })
 }
 
+/** How often a waiting tap got no answer, in this window. */
+const misses = new Map<string, number>()
 let running: Promise<void> | null = null
 /** Sends what waits, in the order of the taps. One window at a time; ends at the first one nobody answers. */
 export function sendWaiting(): Promise<void> {
@@ -154,12 +161,14 @@ async function run(): Promise<void> {
     for (let w = list[0]; w; w = list.find(x => !later.has(x.id))!) {
       if (storedSessionUserId() !== w.userId) return
       // Another window sent it.
-      if (!loose.has(w.id) && !await holdsTap(w.id).catch(() => true)) { list = list.filter(x => x !== w); tell({}); continue }
+      if (!loose.has(w.id) && !await holdsTap(w.id).catch(() => true)) { list = list.filter(x => x.id !== w.id); tell({}); continue }
       let write: AnyWrite | null
       try { write = await writeOf(w.name) } catch { tell({ unreached: true }); return }
       const input = write?.read(w.input) ?? null
       if (!write || !input) { await forget(w); refuse(w.name, 'a change from earlier', 'this version of the app can’t read it'); continue }
       if (tooOld(w, Date.now())) { await forget(w); refuse(w.name, write.label(input), 'it waited more than 30 days'); touched.push(...write.invalidates); continue }
+      // Asked again right before it goes: the steps above take their time, and a sign-out may have come between.
+      if (storedSessionUserId() !== w.userId || !list.some(x => x.id === w.id)) return
       try {
         const answer = await within(write.send(input, w))
         await forget(w)
@@ -168,7 +177,15 @@ async function run(): Promise<void> {
         tell({ unreached: false, sending: list.length - later.size, saved })
         if (client) write.after?.(client, answer, input)
       } catch (err) {
-        if (notReached(err)) { tell({ unreached: !isOffline() }); return }
+        if (notReached(err)) {
+          if (!w.tried) await keep({ ...w, tried: true })
+          // The server answers others but never this one (it takes too long, a lock): the ones behind it go, it stays for later.
+          const missed = (misses.get(w.id) ?? 0) + 1
+          misses.set(w.id, missed)
+          if (missed >= 3 && !noLine(err)) { later.add(w.id); continue }
+          tell({ unreached: !isOffline() })
+          return
+        }
         if (isNotYet(err)) { later.add(w.id); tell({ unreached: false }); continue }
         await forget(w)
         refuse(w.name, write.label(input), err instanceof Error ? err.message : String((err as { message?: unknown })?.message ?? 'the server said no'))
@@ -227,19 +244,31 @@ export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<
   if (list.length) void sendWaiting()
 }
 
-/** Takes a waiting tap back before it was ever sent (an Undo). False: it is not waiting — it was sent, or is on its way. */
-export async function takeTapBack(id: string): Promise<boolean> {
+/**
+ * Takes a waiting tap back (an Undo). One that was on its way may be stored all the same: it is only taken back when `unsend`
+ * takes that away too — its failure is thrown, and the tap goes on waiting. False: it is not waiting (it was sent, or is on
+ * its way), or it may be stored and there is no `unsend`.
+ */
+export async function takeTapBack(id: string, unsend?: () => Promise<unknown>): Promise<boolean> {
   const w = list.find(x => x.id === id)
-  if (!w || running) return false
+  if (!w || running || (w.tried && !unsend)) return false
+  if (w.tried) {
+    try { await unsend!() } catch (err) { throw notReached(err) ? new Error('It may be stored already — undo it once you are back online') : err }
+  }
   await forget(w)
   if (list.length === 0) tell({ unreached: false })
   return true
 }
 
-/** Before a sign-out: one more try. Answers how many are still waiting. */
+/** Before a sign-out: one more try, and a moment for what is on its way. Answers how many are not known to be stored. */
 export async function settleOutbox(): Promise<number> {
-  if (list.length > 0 && !isOffline()) await Promise.race([sendWaiting(), new Promise(resolve => { setTimeout(resolve, 5000) })])
-  return list.length
+  const left = () => list.length + under.size
+  if (left() > 0 && !isOffline()) {
+    const end = Date.now() + 5000
+    if (list.length > 0) await Promise.race([sendWaiting(), new Promise(resolve => { setTimeout(resolve, 5000) })])
+    while (under.size > 0 && Date.now() < end) await new Promise(resolve => { setTimeout(resolve, 100) })
+  }
+  return left()
 }
 
 /** Sign-out, here or elsewhere (accountState.ts): what waited belongs to the account that is gone. */

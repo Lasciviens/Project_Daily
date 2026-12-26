@@ -232,7 +232,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
     const send = () => {
       if (action === 'done') holdTick(row.key)
       else releaseTick(row.key)
-      const write = repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action })
+      const write = repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action, title: row.title })
       if (action === 'skip') void write.catch(() => {})
       else asked.ask(action === 'done' ? 'done' : repeatState(null, r.date, todayStr()), write)
     }
@@ -245,7 +245,7 @@ export function RepeatRow({ row, active }: { row: DayRow; active: boolean }) {
   const skip = () => {
     void importSend.run({ scheduleBlockId: r.scheduleBlockId, taskId: row.task?.id }, {
       title: `Skip “${row.title}” on ${formatDate(r.date)}?`,
-      change: () => repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action: 'skip' }),
+      change: () => repeatDay.mutateAsync({ scheduleBlockId: r.scheduleBlockId, date: r.date, action: 'skip', title: row.title }),
     })
   }
   // A day already acted on is its own task + slot (142): the sheet opens it
