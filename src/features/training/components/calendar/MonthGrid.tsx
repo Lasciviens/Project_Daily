@@ -53,7 +53,7 @@ export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, o
         const days = week.cells.map(c => dayByDate.get(c.date))
         const current = week.weekStart === currentWeek
         return (
-          <div key={week.weekStart} className={cx(COLS, 'rounded-row', current && 'bg-accent-50')}>
+          <div key={week.weekStart} className={cx(COLS, 'rounded-row', current && 'bg-accent-50/50')}>
             {week.cells.map((cell, i) => {
               const day = days[i]
               const mark = day ? dayMarkOf(day) : null
@@ -70,7 +70,7 @@ export function MonthGrid({ weeks, dayByDate, todayStr, currentWeek, selected, o
                   aria-current={isToday ? 'date' : undefined}
                   aria-label={[name, mark ? DAY_MARK_LABEL[mark] : null, strava ? 'Strava activity' : null].filter(Boolean).join(', ')}
                   onClick={() => onSelect(cell.date)}
-                  className="flex min-h-[48px] flex-col items-center justify-start gap-1 rounded-row pb-1.5 pt-1 transition-colors duration-100 hover:bg-surface-hover"
+                  className="flex min-h-[48px] flex-col items-center justify-start gap-1 rounded-row pb-1.5 pt-1 transition-colors duration-100 [@media(hover:hover)]:hover:bg-surface-hover"
                 >
                   <span className={dayCircle(shownAs, cx(
                     'h-7 w-7 text-body',

@@ -7,7 +7,8 @@ import { kcal, signed } from './goalCopy'
 function Fact({ label, value, unit, hint, info }: {
   label: ReactNode; value: ReactNode; unit?: string; hint?: ReactNode; info?: ReactNode
 }) {
-  return <StatTile inset wrapHint label={<>{label}{info && <InfoBubble>{info}</InfoBubble>}</>} value={<>{value}</>} unit={unit} hint={hint} />
+  // `group-box`: the grid stands in a tinted box, where a tile is the plain surface (index.css).
+  return <StatTile inset wrapHint className="group-box" label={<span>{label}{info && <> <InfoBubble>{info}</InfoBubble></>}</span>} value={<>{value}</>} unit={unit} hint={hint} />
 }
 
 /** The raw numbers behind the verdict, each with its own coverage. */
