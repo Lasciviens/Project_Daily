@@ -20,7 +20,7 @@ const NEXT_SHOWN = 3
 
 function RailStat({ value, label }: { value: number | string; label: string }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-row border border-line bg-surface py-2">
+    <div className="flex flex-col items-center justify-center group-box py-2">
       <span className="text-lead font-bold leading-none tabular-nums text-fg">{value}</span>
       <span className="mt-1 text-micro text-fg-muted">{label}</span>
     </div>
@@ -51,7 +51,7 @@ export function DayQuickRail({ date, onOpenTasks }: { date: Date; onOpenTasks?: 
           {nextItems.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {nextItems.map(i => (
-                <li key={i.key} className="flex items-center gap-3 rounded-row border border-line bg-surface px-3 py-2.5">
+                <li key={i.key} className="flex items-center gap-3 group-box px-3 py-2.5">
                   <span className="shrink-0 text-ui font-bold tabular-nums text-accent-600">{i.inProgress ? 'Now' : i.startLabel}</span>
                   <Truncate className="text-body text-fg-2">{i.title}</Truncate>
                 </li>

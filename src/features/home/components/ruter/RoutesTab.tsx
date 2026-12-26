@@ -493,7 +493,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
           <div className="w-full max-w-2xl space-y-3">
 
             {/* FROM + TO — grouped in a single card with a swap divider */}
-            <div ref={placesCard} className="rounded-row border border-line bg-surface overflow-hidden divide-y divide-line">
+            <div ref={placesCard} className="group-box overflow-hidden divide-y divide-line">
 
               {/* FROM field */}
               <div className="px-3 pt-3 pb-3">
@@ -717,7 +717,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                       onClick={() => planGpsToStop(s)}
                       title={tip}
                       aria-label={tip}
-                      className="flex min-h-[44px] min-w-0 items-center gap-1.5 rounded-row border border-line px-2.5 py-1 text-left text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+                      className="flex min-h-[44px] min-w-0 items-center gap-1.5 group-box px-2.5 py-1 text-left text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
                     >
                       <LocateFixed aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
                       <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -743,7 +743,7 @@ export function RoutesTab({ active, now, pendingRouteId, onRouteConsumed, pendin
                     key={r.id}
                     type="button"
                     onClick={() => planFromRecent(r)}
-                    className="flex min-h-[44px] max-w-full items-center gap-1.5 rounded-row border border-line px-3 py-1.5 text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+                    className="flex min-h-[44px] max-w-full items-center gap-1.5 group-box px-3 py-1.5 text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
                   >
                     <Truncate className="max-w-[100px]">{r.from_stop_name.split(',')[0]}</Truncate>
                     <span aria-hidden className="text-fg-faint">→</span>

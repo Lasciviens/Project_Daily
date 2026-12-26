@@ -162,7 +162,7 @@ export function ShopTidyModal({ request, onClose }: EntityModalProps<'shop-tidy'
                     <label key={c.key} className="flex items-start gap-2 text-body text-fg-2">
                       <input type="checkbox" checked={!off.has(key)} aria-label={`${c.label} of ${item.title}`}
                         onChange={e => setOff(s => { const n = new Set(s); if (e.target.checked) n.delete(key); else n.add(key); return n })}
-                        className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-accent-500" />
+                        className="mt-0.5" />
                       <span className="w-14 shrink-0 text-meta text-fg-muted">{c.label}</span>
                       <span className="min-w-0 flex-1 break-words">
                         <span className="text-fg-muted">{c.before}</span>

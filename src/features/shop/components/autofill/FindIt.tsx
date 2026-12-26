@@ -21,7 +21,7 @@ export function FindIt({ stores, words, open, onOpen }: {
         Find it
       </Button>
       {open && (
-        <div className="mt-1 rounded-row border border-line p-2.5" data-testid="shop-find-it">
+        <div className="mt-1 group-box p-2.5" data-testid="shop-find-it">
           <p className="mb-1 flex min-w-0 gap-1 text-meta text-fg-muted">
             <span className="shrink-0">Searching for</span><Truncate className="min-w-0 font-medium text-fg-2">{`“${words}”`}</Truncate>
           </p>

@@ -52,7 +52,7 @@ export function BottomTabBar() {
                 onClick={onNav(entry.path, { active, direction: activeIndex >= 0 && index < activeIndex ? 'back' : 'forward' })}
                 className={cx(
                   'tabbar-item relative flex flex-1 flex-col items-center justify-center gap-[2px] rounded-full text-[10.5px] leading-none transition-colors duration-150',
-                  active ? 'font-semibold text-accent-600' : 'font-medium text-fg-2',
+                  active ? 'font-semibold text-accent-600 dark:text-accent-700' : 'font-medium text-fg-2',
                 )}
               >
                 <span className={cx('grid h-6 place-items-center', active && 'animate-tabPop')}>
@@ -70,7 +70,7 @@ export function BottomTabBar() {
             aria-current={moreActive ? 'page' : undefined}
             className={cx(
               'tabbar-item relative flex flex-1 flex-col items-center justify-center gap-[2px] rounded-full text-[10.5px] leading-none transition-colors duration-150',
-              moreActive ? 'font-semibold text-accent-600' : 'font-medium text-fg-2',
+              moreActive ? 'font-semibold text-accent-600 dark:text-accent-700' : 'font-medium text-fg-2',
             )}
           >
             <span className="grid h-6 place-items-center">

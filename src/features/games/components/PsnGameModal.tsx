@@ -25,9 +25,9 @@ const fmtDate = (iso?: string | null) => (iso ? formatDate(iso) : '—')
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-ink-50 rounded-lg px-2.5 py-2">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">{label}</p>
-      <p className="text-sm font-semibold text-ink-800 mt-0.5">{value}</p>
+    <div className="group-box px-2.5 py-2">
+      <p className="section-label">{label}</p>
+      <p className="text-body font-semibold text-fg mt-0.5">{value}</p>
     </div>
   )
 }
@@ -89,17 +89,17 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
             <h2 className="text-white text-lg font-bold leading-tight drop-shadow">{name}</h2>
             <div className="flex items-center gap-1.5 mt-1 flex-wrap">
               {game?.category && (
-                <span className="text-[10px] font-semibold bg-white/20 text-white px-1.5 py-0.5 rounded">
+                <span className="text-micro font-semibold bg-white/20 text-white px-1.5 py-0.5 rounded">
                   {CATEGORY_LABEL[game.category] ?? game.category}
                 </span>
               )}
               {title?.trophyTitlePlatform && !game && (
-                <span className="text-[10px] font-semibold bg-white/20 text-white px-1.5 py-0.5 rounded">
+                <span className="text-micro font-semibold bg-white/20 text-white px-1.5 py-0.5 rounded">
                   {title.trophyTitlePlatform}
                 </span>
               )}
               {owned && (
-                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded text-white ${
+                <span className={`text-micro font-semibold px-1.5 py-0.5 rounded text-white ${
                   owned === 'both' ? 'bg-violet-600/90' : owned === 'plus' ? 'bg-blue-500/90' : 'bg-white/25'
                 }`}>{OWNERSHIP_LABEL[owned]}</span>
               )}
@@ -129,7 +129,7 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
         {genres.length > 0 && (
           <div className="flex items-center gap-1.5 flex-wrap">
             {genres.slice(0, 5).map(g => (
-              <span key={g} className="text-[11px] bg-ink-50 text-ink-600 border border-ink-200 px-2 py-0.5 rounded-full">
+              <span key={g} className="chip">
                 {g.toLowerCase()}
               </span>
             ))}
@@ -137,25 +137,25 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
         )}
 
         {title && (
-          <div className="flex items-center gap-3 flex-wrap text-sm text-ink-600">
+          <div className="flex items-center gap-3 flex-wrap text-body text-fg-2">
             <span>🏆 {earnedT.platinum}</span>
             <span>🥇 {earnedT.gold}/{definedT.gold}</span>
             <span>🥈 {earnedT.silver}/{definedT.silver}</span>
             <span>🥉 {earnedT.bronze}/{definedT.bronze}</span>
-            {title.progress != null && <span className="text-ink-400">· {title.progress}%</span>}
+            {title.progress != null && <span className="text-fg-muted">· {title.progress}%</span>}
           </div>
         )}
 
-        <div className="pt-1 border-t border-ink-100">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mt-3 mb-2">Trophies</h3>
-          {bridged.isLoading && <p className="text-sm text-ink-400 py-2">Looking up the trophy set…</p>}
+        <div className="pt-1 border-t border-line">
+          <h3 className="section-label mb-2 mt-3">Trophies</h3>
+          {bridged.isLoading && <p className="text-body text-fg-muted py-2">Looking up the trophy set…</p>}
           {bridged.error && (
-            <p className="text-sm text-danger py-2">
+            <p className="text-body text-danger py-2">
               Couldn't look up the trophy set: {(bridged.error as Error).message}
             </p>
           )}
           {!bridged.isLoading && !bridged.error && !trophyTitle && (
-            <p className="text-sm text-ink-400 py-2">
+            <p className="text-body text-fg-muted py-2">
               No trophy set found for this game — it may not support trophies, or none have synced to your account yet.
             </p>
           )}
@@ -169,9 +169,9 @@ export function PsnGameModal({ game, title, purchased, ownership, onClose }: Pro
         </div>
 
         {game?.media?.screenshotUrl && (
-          <div className="pt-1 border-t border-ink-100">
+          <div className="pt-1 border-t border-line">
             <img src={game.media.screenshotUrl} alt="" loading="lazy"
-              className="w-full rounded-lg border border-ink-200 mt-3" />
+              className="w-full rounded-control border border-line mt-3" />
           </div>
         )}
       </div>

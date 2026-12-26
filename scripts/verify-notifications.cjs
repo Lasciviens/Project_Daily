@@ -976,7 +976,7 @@ async function removedDeviceRuns() {
   check('5. …a computer that removed itself says so in its own words', r.did.find(x => x[0] === 'toast')?.[1], 'Removed from the devices list — no pushes here.')
   const menu = read('src/shared/components/SettingsMenu.tsx'), settingsTab = read('src/features/notifications/components/NotificationSettings.tsx')
   check('the push switch is one shared component: Settings → Notifications renders its switch mode ("This device" with a Switch), the avatar menu and the More sheet its menu line; a computer keeps "Pushes go to mobile devices only"',
-    [/<NotificationsControl mode="switch" \/>/.test(settingsTab), /<NotificationsControl \/>/.test(menu), /<NotificationsControl className=\{cx\(ROW, ROW_IDLE\)\} \/>/.test(read('src/app/shell/MoreSheet.tsx')),
+    [/<NotificationsControl mode="switch" \/>/.test(settingsTab), /<NotificationsControl \/>/.test(menu), /<NotificationsControl className=\{cx\(ROW, ROW_IDLE\)\} tile=\{icon => <RowIcon icon=\{icon\} tint=\{4\} \/>\} \/>/.test(read('src/app/shell/MoreSheet.tsx')),
       /if \(push\.mobile === false\) \{\n\s+return <p className=\{cx\(pad, 'text-meta text-fg-muted'\)\}>Pushes go to mobile devices only<\/p>/.test(menu),
       menu.indexOf('if (push.mobile === false)') < menu.indexOf("if (mode === 'switch')"), /<p className="text-body font-medium text-fg">This device<\/p>/.test(menu),
       /<Switch on=\{push\.enabled\} disabled=\{push\.busy\} label="Notifications on this device"/.test(menu)],

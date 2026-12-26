@@ -126,7 +126,7 @@ function EnergyDisclosure({ d, card = false }: { d: GoalData; card?: boolean }) 
   const e = r.energy
   const verdict = e.verdict ? verdictCopy(e.verdict, phase).title : 'not enough data yet'
   return (
-    <section className={card ? 'card overflow-hidden' : 'rounded-row border border-line'}>
+    <section className={card ? 'card overflow-hidden' : 'group-box'}>
       <button type="button" aria-expanded={showEnergy} onClick={() => setShowEnergy(v => !v)}
         className={cx('flex min-h-[44px] w-full items-center gap-2 text-left', card ? 'px-4 py-3 sm:px-5' : 'px-3 py-2.5')}>
         <span className="min-w-0 flex-1">

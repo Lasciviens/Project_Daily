@@ -94,7 +94,7 @@ export function LibraryTab() {
           <TabTrack role="group" aria-label="Filter by status">
             {(['all', ...READ_STATUSES] as const).map(s => (
               <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className="pill-tab shrink-0">
-                {s === 'all' ? 'Any status' : READ_STATUS_LABEL[s]} <span className="tabular-nums opacity-70">{counts[s] ?? 0}</span>
+                {s === 'all' ? 'Any status' : READ_STATUS_LABEL[s]} <span className="font-medium tabular-nums">{counts[s] ?? 0}</span>
               </button>
             ))}
           </TabTrack>
@@ -148,7 +148,7 @@ export function LibraryTab() {
 function ViewPill({ id, label, count, view, onSelect }: { id: View; label: string; count: number; view: View; onSelect: (v: View) => void }) {
   return (
     <button type="button" aria-pressed={view === id} onClick={() => onSelect(id)} className="pill-tab shrink-0">
-      {label} <span className="tabular-nums opacity-70">{count}</span>
+      {label} <span className="font-medium tabular-nums">{count}</span>
     </button>
   )
 }

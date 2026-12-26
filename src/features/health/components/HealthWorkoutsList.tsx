@@ -25,7 +25,7 @@ function HealthWorkoutRow({ workout, hevyTitle, onOpen }: { workout: HealthWorko
       type="button"
       onClick={onOpen}
       aria-haspopup="dialog"
-      className="flex min-h-[60px] w-full items-center gap-2 rounded-row border border-line bg-surface py-2.5 pl-3 pr-2 text-left transition-colors hover:bg-surface-hover"
+      className="flex min-h-[60px] w-full items-center gap-2 group-box py-2.5 pl-3 pr-2 text-left transition-colors hover:bg-surface-hover"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-start justify-between gap-3">

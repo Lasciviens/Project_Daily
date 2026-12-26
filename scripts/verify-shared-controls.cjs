@@ -42,7 +42,30 @@ console.log('\n1. Tabs')
   const trackSrc = code('src/shared/components/TabTrack.tsx')
   check('…the track is written in one place, and where its tabs fit a finger drags the pill', app.every(([f, s]) => /^(TabTrack|controlMotionEngine)/.test(nameOf(f)) || !/tab-track/.test(s))
     && /toggleAttribute\('data-fits', el\.scrollWidth <= el\.clientWidth \+ 1\)/.test(trackSrc) && /\.tab-track\[data-fits\] \{ touch-action: pan-y; \}/.test(css))
-  check('the glass is solid where the device asks for less see-through or more contrast', /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*:root \{ --glass: 255 255 255 \/ 0\.98; \}/.test(css))
+  check('the glass is solid where the device asks for less see-through or more contrast', /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*:root \{ --glass: 255 255 255 \/ 0\.98; --glass-menu: 255 255 255 \/ 0\.98; --glass-text: 255 255 255 \/ 0\.98; \}/.test(css))
+}
+
+console.log('\n1a. Words on a tint, boxes, yes/no (THEME §4 "The Apple look")')
+{
+  // sRGB contrast of a token's colour on a ground, the tint (ink-500 at `well`) laid over it.
+  const block = theme => css.slice(css.indexOf(theme), css.indexOf('}', css.indexOf(theme)))
+  const light = block(':root {'), token = (n, src) => (src.match(new RegExp(`--${n}:\\s*(\\d+) (\\d+) (\\d+)`)) ?? []).slice(1).map(Number)
+  const lum = c => { const f = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2] }
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  const over = (c, g, a) => c.map((v, i) => v * a + g[i] * (1 - a))
+  const tw = fs.readFileSync(path.join(root, 'tailwind.config.js'), 'utf8'), fg2 = token(tw.match(/fg: \{[\s\S]*?\b2:\s*rgb\('([\w-]+)'\)/)?.[1] ?? 'ink-700', light)
+  const well = Number(light.match(/--seg-well: ([\d.]+)/)?.[1]), worst = ratio(fg2, over(token('ink-500', light), token('canvas', light), well))
+  check(`an unselected tab's words are dark enough on their track, also on the grey page (${worst.toFixed(1)} : 1, at least 4.5)`, worst >= 4.5)
+  check('…and they are that colour, in the switch and in a tab track', /\.seg-btn \{\s*@apply [^;]*text-fg-2/.test(css) && /\.tab-track > \.pill-tab, [^{]*\{ @apply [^;]*text-fg-2/.test(css)
+    && app.every(([, s]) => !/pill-tab[\s\S]{0,400}opacity-70/.test(s)))
+  check('a panel to read in lets almost nothing through', /\.glass-text \{ background-color: rgb\(var\(--glass-text\)\); \}/.test(css) && Number(light.match(/--glass-text: [\d ]+\/ ([\d.]+)/)?.[1]) >= 0.94)
+  const TICKS = ['Checkbox', 'HapticInput', 'CurrentProgramPicker', 'ReleaseReminderButton', 'DiscoverFilters', 'ReceiptChainBlock', 'ReceiptLines', 'RuleSheet', 'ScopeChecklist', 'SellSheet', 'QuickAiSheet', 'shopEditors',
+    'HandoverChecklist', 'FactList', 'ShopTidyModal', 'TgExcludedPlatformsDialog', 'ScrapeByHand', 'TgIgdbRow']
+  const boxes = all.filter(([, s]) => /type="checkbox"/.test(s)).map(([f]) => f.replace(/"/g, '').split('/').pop().replace('.tsx', ''))
+  check('a checkbox only ticks things in a list; a yes/no is a SwitchLine', boxes.every(n => TICKS.includes(n)), boxes.filter(n => !TICKS.includes(n)).join(', '))
+  const line = code('src/shared/ui/SwitchLine.tsx')
+  check('a tap on a switch line\'s words reaches the switch, not a help bubble among them', /<label htmlFor=\{id\}/.test(line) && /<Switch id=\{id\}/.test(line) && /<input ref=\{input\} id=\{id\}/.test(code('src/shared/ui/HapticInput.tsx')))
+  check('a box in a card or a popup is a tint, not a line (.group-box), white again inside another', /:where\(\[class~='card'\], \[role='dialog'\]\) \.group-box \{/.test(css) && /:where\(\[class~='card'\], \[role='dialog'\]\) \.group-box \.group-box \{ background-color: rgb\(var\(--cream-50\)\); \}/.test(css))
 }
 
 console.log('\n1b. The tap first, the view after it (useViewTap)')

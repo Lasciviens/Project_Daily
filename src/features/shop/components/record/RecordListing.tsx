@@ -49,7 +49,7 @@ export function RecordListing({ r }: { r: ShopRecordModel }) {
         <p className="text-meta text-fg-muted">Write the ad from your template for the marketplace, copy it and post it yourself — the app never posts anything. Then mark it listed here.</p>
       )}
       {open && (
-        <div className="flex flex-col gap-2 rounded-row border border-line px-3 py-2">
+        <div className="flex flex-col gap-2 group-box px-3 py-2">
           <div className="flex items-center gap-2">
             {tag && <TonePill tone={tag.tone} className="shrink-0 tabular-nums">{tag.text}</TonePill>}
             <Truncate as="span" className="min-w-0 flex-1 text-meta text-fg-muted">{open.marketplace ?? 'Another place'}</Truncate>

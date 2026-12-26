@@ -46,7 +46,7 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
 
   return (
     <Disclosure as="section" defaultOpen={current || !!focusAdd} {...row.rowProps}
-      className={cx(row.rowClassName, 'rounded-card border', current ? 'border-accent-200 bg-accent-50/40' : 'border-line bg-surface', row.dragging && 'shadow-menu')}>
+      className={cx(row.rowClassName, current ? 'rounded-card border border-transparent bg-accent-50 dark:border-accent-200' : 'group-box rounded-card', row.dragging && 'shadow-menu')}>
       {({ open }) => (
         <>
           <div {...row.handleProps} className={cx(row.handleClassName, 'flex items-center gap-2 py-1.5 pl-2 pr-1')}>

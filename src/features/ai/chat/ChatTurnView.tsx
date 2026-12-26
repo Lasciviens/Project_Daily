@@ -38,7 +38,7 @@ function CitationLink({ citation }: { citation: ChatCitation }) {
   }
   const Icon = citation.kind === 'task' ? ListChecks : FileText
   return (
-    <button type="button" onClick={open} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
+    <button type="button" onClick={open} className="inline-flex max-w-full items-center gap-1.5 group-box rounded-full px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
       <Truncate as="span" className="min-w-0">{citation.title}{citation.day ? ` · ${formatDate(citation.day)}` : ''}</Truncate>
     </button>
@@ -65,7 +65,7 @@ function WebLine({ web }: { web: ChatWeb }) {
           {sources.map(s => (
             <li key={s.url} className="min-w-0 max-w-full">
               <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${s.title} (${s.host}), opens in a new tab`}
-                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
+                className="inline-flex max-w-full items-center gap-1.5 group-box rounded-full px-2.5 py-1.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-strong [@media(hover:hover)]:hover:text-fg">
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 <Truncate as="span" className="min-w-0">{s.title}</Truncate>
                 <span className="shrink-0 text-fg-faint" title={s.host}>{shownHost(s.host)}</span>

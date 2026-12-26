@@ -55,7 +55,7 @@ export function TgIgdbRow({ game: g, row, ticked, tickRoom, busy, open, onToggle
         <Row className={`flex min-w-0 flex-1 items-center gap-3 ${tickable ? 'cursor-pointer' : ''}`}>
           {tickable ? (
             <input id={tickId} type="checkbox" checked={ticked} onChange={e => set({ ticked: { ...useIgdbBatch.getState().ticked, [g.id]: e.target.checked } })}
-              aria-label={`Save ${row?.pick?.name ?? 'match'} for ${g.title}`} className="h-5 w-5 shrink-0 accent-accent-500" />
+              aria-label={`Save ${row?.pick?.name ?? 'match'} for ${g.title}`} />
           ) : tickRoom && <span aria-hidden className="w-5 shrink-0" />}
           <GameThumb game={g} fit="contain" className="h-12 w-9" />
           <span className="min-w-0 flex-1">

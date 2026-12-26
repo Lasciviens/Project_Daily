@@ -15,7 +15,7 @@ const FACTORS = GUESS_FACTORS.map(f => ({ value: String(f) as FactorValue, label
 
 const macroText = (m: GuessMacros) => [`${m.protein} g protein`, `${m.carbs} g carbs`, `${m.fat} g fat`].join(' · ')
 
-const CHIP_CLASS = 'press-feedback flex min-w-0 items-center gap-2 rounded-control border border-line bg-surface px-2.5 py-1 text-left transition-colors hover:border-accent-500/40 hover:bg-surface-hover'
+const CHIP_CLASS = 'press-feedback flex min-w-0 items-center gap-2 group-box rounded-control px-2.5 py-1 text-left transition-colors hover:border-accent-500/40 hover:bg-surface-hover'
 
 /** A chip's face: icon, title, the small line under it, and a mark when it asks first. */
 function ChipFace({ icon, title, sub, asks }: { icon: ReactNode; title: string; sub: string; asks?: boolean }) {

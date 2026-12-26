@@ -24,7 +24,7 @@ export function BoughtBeforeCard({ rows }: { rows: readonly BuyAgain[] }) {
             className="chip max-w-full gap-1 hover:bg-surface-hover">
             <RotateCcw aria-hidden className="h-3 w-3 shrink-0 text-fg-faint" />
             <Truncate as="span" className="min-w-0">{r.title}</Truncate>
-            {r.count > 1 && <span className="shrink-0 text-fg-muted tabular-nums">×{r.count}</span>}
+            {r.count > 1 && <span className="shrink-0 tabular-nums">×{r.count}</span>}
           </button>
         ))}
       </RowList>
@@ -45,7 +45,7 @@ export function PickedUpToday({ items }: { items: readonly ShopItem[] }) {
         Picked up <span className="count-badge"><Rolling>{items.length}</Rolling></span>
       </button>
       {open && (
-        <RowList as="ul" className="mt-1 divide-y divide-line rounded-card border border-line bg-surface empty:hidden">
+        <RowList as="ul" className="mt-1 divide-y divide-line group-box rounded-card empty:hidden">
           {items.filter(i => !held.has(i.id)).map(item => (
             <li key={item.id} className="flex items-center gap-1 pr-1">
               <Tick shape="box" checked onToggle={() => update.mutate({ id: item.id, patch: { status: 'wishlist' }, quiet: true })}

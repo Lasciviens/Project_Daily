@@ -62,7 +62,7 @@ export function RecordCosts({ itemId, costs = [], drafts, onDrafts, canAdd = tru
         <ul aria-label="Extra costs to save" className="flex flex-col">
           {drafts.map(c => (
             <li key={c.id} className="flex items-center gap-2">
-              <Toggle checked={c.on} onChange={x => onDrafts?.(drafts.map(k => (k.id === c.id ? { ...k, on: x } : k)))}>
+              <Toggle list checked={c.on} onChange={x => onDrafts?.(drafts.map(k => (k.id === c.id ? { ...k, on: x } : k)))}>
                 <span className="min-w-0">{c.label} · <span className={cx('tabular-nums', c.amount < 0 && 'text-success')}>{formatMoney(c.amount, c.currency)}</span></span>
               </Toggle>
               {moveTo && moveTo.options.length > 1 && (

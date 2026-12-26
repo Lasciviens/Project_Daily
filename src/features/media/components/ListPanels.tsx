@@ -9,6 +9,7 @@ import type { MediaFollow } from '../api/followsApi'
 import { watchedProgress, withLibrary, type ListTitle } from '../listModel'
 import type { OpenMediaDetail } from '../types'
 import { ListGrid } from './ListGrid'
+import { SwitchLine } from '../../../shared/ui'
 
 export function ListProgress({ titles }: { titles: ListTitle[] | undefined }) {
   const index = useLibraryIndex()
@@ -64,10 +65,7 @@ export function SmartListPanel({ follow, onOpen }: { follow: MediaFollow; onOpen
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <ListProgress titles={titles} />
         {follow.kind !== 'collection' && (
-          <label className="flex min-h-[44px] items-center gap-2 text-meta text-fg-2 sm:min-h-[36px]">
-            <input type="checkbox" checked={hideExtras} onChange={e => setHideExtras(e.target.checked)} />
-            Hide documentaries and TV movies
-          </label>
+          <SwitchLine dense on={hideExtras} onChange={setHideExtras} label="Hide documentaries and TV movies" />
         )}
       </div>
       {q.data?.capped && <p className="text-meta text-fg-muted tabular-nums">The newest {titles?.length} of {q.data.total} films.</p>}

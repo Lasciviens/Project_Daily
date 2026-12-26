@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HERO_BAND_BLEED, PageBoard, PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
+import { PageBoard, PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { BooksHeroArt } from '../components/BooksHeroArt'
@@ -39,7 +39,7 @@ export function BooksPage() {
   return (
     <PageContainer>
       <PageHeader title="Books" art={<BooksHeroArt />}>
-        <PageTabs label="Books sections" tabs={TABS} value={tab} onChange={select} className={HERO_BAND_BLEED} />
+        <PageTabs label="Books sections" tabs={TABS} value={tab} onChange={select} />
       </PageHeader>
       <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'library' && <LibraryTab />}

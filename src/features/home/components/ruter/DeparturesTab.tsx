@@ -4,7 +4,7 @@ import type { Departure, StopResult } from '../../api/ruterApi'
 import { useTransitStops, DuplicateStopError } from '../../hooks/useTransitStops'
 import { useDepartures, useNearbyStops } from '../../hooks/useTransitQueries'
 import { useEntityModal } from '../../../../shared/modals'
-import { IconButton, SectionLabel, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { IconButton, SectionLabel, Skeleton, Truncate, cx, SwitchLine } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
 import { VehicleSlot } from './VehicleSlot'
@@ -251,7 +251,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
               <button
                 key={n.id}
                 onClick={() => handleSearchSelect({ id: n.id, name: n.name, layer: 'venue' })}
-                className="min-h-[44px] shrink-0 rounded-control border border-line px-3 py-1.5 text-left text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+                className="min-h-[44px] shrink-0 group-box rounded-control px-3 py-1.5 text-left text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
               >
                 <span className="block whitespace-nowrap">{n.name}</span>
                 <span className="block whitespace-nowrap text-micro opacity-70">{n.distance} m</span>
@@ -264,15 +264,9 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
       {/* ── Search any stop ── */}
       <div className="mb-3 sm:max-w-md">
         <StopSearchInput placeholder="Search any stop…" onSelect={handleSearchSelect} stopsOnly={!includeAddresses} />
-        <label className="flex min-h-[44px] items-center gap-2 text-meta text-fg-muted">
-          <input
-            type="checkbox"
-            checked={includeAddresses}
-            onChange={e => setIncludeAddresses(e.target.checked)}
-            className="rounded border-line-strong"
-          />
+        <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
           Include addresses (to save for trips)
-        </label>
+        </SwitchLine>
       </div>
 
       {/* ── Active stop header + refresh ── */}

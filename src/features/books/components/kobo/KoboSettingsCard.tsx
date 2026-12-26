@@ -46,7 +46,7 @@ export function KoboSettingsCard() {
           </label>
           <SegmentedControl size="sm" options={[...LEVELS]} value={level} onChange={v => setLevel(v as LevelFilter)} />
           <button type="button" aria-pressed={changedOnly} onClick={() => setChangedOnly(v => !v)} title="Changed by me" className="pill-tab shrink-0">
-            Changed <span className="tabular-nums opacity-70">{changedTotal}</span>
+            Changed <span className="font-medium tabular-nums">{changedTotal}</span>
           </button>
         </div>
         <p className="text-meta text-fg-muted">

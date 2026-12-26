@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, Sparkles, X } from 'lucide-react'
 import { toast } from '../../../app/store'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, SegmentedControl } from '../../../shared/ui'
+import { Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
 import { useCreateRecipe, useDeleteRecipe, useUpdateRecipe } from '../hooks/useRecipes'
 import { useIngredientLibrary, useCreateIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { parseRecipeText, parseRecipeFromLink, estimateRecipeMacros, type ParsedRecipe } from '../../ai/claude/recipeJobs'
@@ -297,10 +297,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
         <div className="flex flex-col gap-2">
           {editMode && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex min-h-[44px] items-center gap-2 text-meta text-fg-2">
-                <input type="checkbox" className="h-4 w-4" checked={!isTemp} onChange={e => setIsTemp(!e.target.checked)} />
-                Show in Library
-              </label>
+              <SwitchLine dense on={!isTemp} onChange={on => setIsTemp(!on)} label="Show in Library" />
               <Button variant="ghost" size="sm" className="text-danger" onClick={handleDelete} loading={remove.busy} disabled={saving}>
                 Delete
               </Button>

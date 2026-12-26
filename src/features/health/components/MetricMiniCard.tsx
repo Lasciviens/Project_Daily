@@ -40,7 +40,7 @@ export function MetricMiniCard({ config, window, points, daily, latest, onViewDa
   const dayTimes = showTodayTimes ? [...new Set(dayRows.map(p => clock(p.recorded_at)))].sort() : []
 
   return (
-    <div className="flex flex-col rounded-row border border-line bg-surface">
+    <div className="flex flex-col group-box">
       <div className="flex flex-col gap-1.5 p-3">
         <div className="flex items-start justify-between gap-1">
           <p className="section-label flex items-center gap-1 leading-tight">

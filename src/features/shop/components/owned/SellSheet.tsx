@@ -168,12 +168,12 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
         {accessories.length > 0 && (
           <div>
             <span className="field-label">{money ? 'Sold with it' : 'Going with it'}</span>
-            <ul className="flex flex-col divide-y divide-line rounded-row border border-line">
+            <ul className="flex flex-col divide-y divide-line group-box">
               {accessories.map(a => (
                 <li key={a.id} className="flex flex-wrap items-center gap-x-2 px-2 py-1">
                   <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2">
                     <input type="checkbox" checked={ticked.has(a.id)} onChange={e => setTicked(s => { const n = new Set(s); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n })}
-                      className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
+                      />
                     <Truncate as="span" className="min-w-0 text-body text-fg-2">{a.title}</Truncate>
                   </label>
                   <span className="shrink-0 text-meta tabular-nums text-fg-muted">

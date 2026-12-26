@@ -177,7 +177,7 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
             {recent.length === 0 ? (
               <p className="flex items-center gap-2 text-meta text-fg-muted"><BookOpen className="h-4 w-4" aria-hidden />No reading synced for this book yet.</p>
             ) : (
-              <ul className="divide-y divide-line rounded-control border border-line">
+              <ul className="divide-y divide-line group-box rounded-control">
                 {recent.map(s => (
                   <li key={s.start} className="flex items-center gap-3 px-3 py-2 text-meta tabular-nums">
                     <span className="text-fg">{formatDateTime(new Date(s.start * 1000).toISOString())}</span>

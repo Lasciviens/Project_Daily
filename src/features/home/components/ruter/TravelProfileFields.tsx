@@ -1,5 +1,5 @@
 import { useTravelProfile, WALK_SPEED_MPS, type WalkPace } from '../../hooks/useTravelProfile'
-import { SegmentedControl } from '../../../../shared/ui'
+import { SegmentedControl, SwitchLine } from '../../../../shared/ui'
 
 /** "about 4.7 km/h — a 400 m walk takes about 5 min" for a pace. */
 function paceEffect(pace: WalkPace): string {
@@ -28,15 +28,7 @@ export function TravelProfileFields() {
         <SegmentedControl fullWidth label="Maximum transfers" value={String(profile.maximumTransfers ?? 'any')} onChange={v => updateProfile({ maximumTransfers: v === 'any' ? null : Number(v) })}
           options={[{ value: 'any', label: 'No limit' }, { value: '0', label: '0' }, { value: '1', label: '1' }, { value: '2', label: '2' }]} />
       </div>
-      <label className="flex min-h-[44px] items-center gap-2 text-body text-fg-2">
-        <input
-          type="checkbox"
-          checked={profile.wheelchairAccessible}
-          onChange={e => updateProfile({ wheelchairAccessible: e.target.checked })}
-          className="rounded border-line-strong"
-        />
-        Wheelchair-accessible routes only
-      </label>
+      <SwitchLine on={profile.wheelchairAccessible} onChange={on => updateProfile({ wheelchairAccessible: on })} label="Wheelchair-accessible routes only" />
     </div>
   )
 }

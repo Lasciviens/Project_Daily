@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { EntityModalPending, ModalShell } from '../../../shared/modals'
-import { Button, Checkbox, SkeletonText } from '../../../shared/ui'
+import { Button, SkeletonText, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { FieldSelect } from '../../../shared/components/FieldSelect'
 import { dateInputToIso, diffPatch, isoToDateInput } from '../api/gameEdit'
@@ -103,9 +103,9 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
           <Field label="Started"><DateInput value={f.started_at} onChange={v => set('started_at', v)} aria-label="Started" className={TEXT} /></Field>
           <Field label="Finished"><DateInput value={f.finished_at} onChange={v => set('finished_at', v)} aria-label="Finished" className={TEXT} /></Field>
           <div className="flex flex-wrap gap-x-5 sm:col-span-2">
-            <Checkbox checked={f.is_iconic} onChange={v => set('is_iconic', v)} label="Iconic" />
-            <Checkbox checked={f.is_coop} onChange={v => set('is_coop', v)} label="Co-op" tip="Co-op — two can play it together" />
-            <Checkbox checked={f.needs_review} onChange={v => set('needs_review', v)} label="Needs review" tip="Needs review — it shows under Fix → Needs review until you clear it" />
+            <SwitchLine dense on={f.is_iconic} onChange={v => set('is_iconic', v)} label="Iconic" />
+            <SwitchLine dense on={f.is_coop} onChange={v => set('is_coop', v)} label="Co-op" tip="Co-op — two can play it together" />
+            <SwitchLine dense on={f.needs_review} onChange={v => set('needs_review', v)} label="Needs review" tip="Needs review — it shows under Fix → Needs review until you clear it" />
           </div>
           {f.is_coop && <Field label="Co-op notes" wide>{text('coop_notes')}</Field>}
           <Field label="My notes" wide>{area('play_notes', 3, 'Your thoughts…')}</Field>

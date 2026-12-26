@@ -1,7 +1,7 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { useState } from 'react'
 import { ChevronDown, EyeOff, Search } from 'lucide-react'
-import { Button, Skeleton } from '../../../shared/ui'
+import { Button, Skeleton, SwitchLine } from '../../../shared/ui'
 import { JUSTWATCH_CREDIT, posterUrl } from '../../../integrations/tmdb/client'
 import { useGenres } from '../hooks/useDiscover'
 import { useWatchProviders } from '../hooks/useTMDB'
@@ -52,7 +52,7 @@ function HideChecklist<T extends string | number>({ label, options, picked, onCh
         {label}{picked.length ? ` · ${picked.length}` : ''}
         <ChevronDown aria-hidden className="h-3.5 w-3.5" />
       </PopoverButton>
-      <PopoverPanel anchor="bottom start" className="z-popover mt-1 max-h-80 w-60 overflow-y-auto glass rounded-menu p-1.5">
+      <PopoverPanel anchor="bottom start" className="z-popover mt-1 max-h-80 w-60 overflow-y-auto glass glass-text rounded-menu p-1.5">
         {picked.length > 0 && (
           <button title="Show all again" type="button" onClick={() => onChange([])} className="mb-1 min-h-[40px] w-full rounded-control px-2 text-left text-meta font-semibold text-accent-600 hover:bg-surface-hover">
             Show all
@@ -109,10 +109,7 @@ export function FilterRow({ type, filters, onApply, tab, trending }: { type: Med
             {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </Select>
         )}
-        <label title="Hide titles already in my library" className="flex min-h-[44px] items-center gap-1.5 px-1 text-meta text-fg-2 sm:min-h-[36px]">
-          <input type="checkbox" checked={draft.hideLibrary} onChange={e => set({ hideLibrary: e.target.checked })} />
-          Not in library
-        </label>
+        <SwitchLine dense on={draft.hideLibrary} onChange={on => set({ hideLibrary: on })} label="Not in library" tip="Hide titles already in my library" />
         <HideChecklist label="Genres" options={genres.map(g => ({ value: g.id, label: g.name }))} picked={draft.hideGenres} onChange={hideGenres => set({ hideGenres })} />
         <HideChecklist label="Languages" options={DISCOVER_LANGUAGES.map(l => ({ value: l.code, label: l.label }))} picked={draft.hideLanguages} onChange={hideLanguages => set({ hideLanguages })} />
         <Button type="submit" size="sm" variant="primary" icon={<Search />} disabled={!dirty}>Search</Button>
@@ -138,7 +135,7 @@ export function ServicesPicker({ type, onDone }: { type: MediaType; onDone?: () 
         <div className="flex flex-wrap gap-2">
           {(providers.data ?? []).slice(0, 24).map(p => (
             <button key={p.provider_id} type="button" aria-pressed={services.includes(p.provider_id)} onClick={() => toggleService(p.provider_id)}
-              className="press-feedback flex min-h-[44px] items-center gap-2 rounded-control border border-line px-2 aria-pressed:border-accent-500 aria-pressed:bg-accent-50">
+              className="press-feedback flex min-h-[44px] items-center gap-2 group-box rounded-control px-2 aria-pressed:border-accent-500 aria-pressed:bg-accent-50">
               <img src={posterUrl(p.logo_path, 'w92')} alt="" className="h-7 w-7 rounded-md" />
               <span className="text-meta font-medium text-fg">{p.provider_name}</span>
             </button>

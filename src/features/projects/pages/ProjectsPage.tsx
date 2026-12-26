@@ -89,7 +89,7 @@ export function ProjectsPage() {
                 options={STATUS_ORDER.map(s => ({
                   value: s,
                   // The open status keeps its count too: a label that changed on a switch moved every tab.
-                  label: <>{STATUS_LABEL[s]}{tally[s] > 0 && <span className="ml-1 text-fg-faint tabular-nums">{tally[s]}</span>}</>,
+                  label: <>{STATUS_LABEL[s]}{tally[s] > 0 && <span className="ml-1 font-medium tabular-nums">{tally[s]}</span>}</>,
                 }))}
               />
             )}

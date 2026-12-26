@@ -75,7 +75,7 @@ export function OnlineFoodSearch({ initialQuery = '', onPick }: {
             // <button> can never contain another <button>.
             return (
             <div key={`${p.code}-${i}`}
-              className="flex min-h-[44px] items-center gap-2 rounded-row border border-line bg-surface px-2.5 py-1.5 transition-colors hover:border-accent-500/60">
+              className="flex min-h-[44px] items-center gap-2 group-box px-2.5 py-1.5 transition-colors hover:border-accent-500/60">
               <button type="button" onClick={() => onPick(p)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 {p.image_url && <img src={p.image_url} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />}
                 <span className="min-w-0 flex-1">

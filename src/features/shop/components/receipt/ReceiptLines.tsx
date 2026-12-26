@@ -64,7 +64,7 @@ function LineRow({ m, flow }: { m: MergedLine; flow: Flow }) {
   return (
     <li className={`rounded-row border border-line bg-surface-2 px-3 py-2 ${i.included ? '' : 'opacity-70'}`}>
       <div className="flex items-center gap-2">
-        <input type="checkbox" checked={i.included} disabled={done} aria-label={`Include “${name}”`} onChange={e => flow.setIncluded(m.key, e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
+        <input type="checkbox" checked={i.included} disabled={done} aria-label={`Include “${name}”`} onChange={e => flow.setIncluded(m.key, e.target.checked)} />
         <span className="min-w-0 flex-1 text-body font-medium"><Truncate>{name}</Truncate></span>
         <span className="shrink-0 text-meta tabular-nums text-fg-muted">{price}</span>
       </div>

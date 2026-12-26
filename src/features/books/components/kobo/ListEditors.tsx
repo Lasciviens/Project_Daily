@@ -55,7 +55,7 @@ function ScheduleEditor({ def, value, simple, onChange, disabled }: { def: Setti
   }
   return (
     <div className="flex w-full flex-col gap-1">
-      <ul className="flex flex-col divide-y divide-line rounded-control border border-line">
+      <ul className="flex flex-col divide-y divide-line group-box rounded-control">
         {visibleTimes(simple).map(i => {
           const x = times[i] ?? null
           // Turning a time back on starts from KOReader's own default for it.
@@ -102,7 +102,7 @@ function WarmthEditor({ def, value, simple, warmth, night, onChange, disabled }:
   const set = (i: number, percent: number, nightOn: boolean) => setDraft(withWarmth(current, i, percent, nightOn))
   return (
     <div className="flex w-full flex-col gap-1">
-      <ul className="flex flex-col divide-y divide-line rounded-control border border-line">
+      <ul className="flex flex-col divide-y divide-line group-box rounded-control">
         {WARMTH_ROWS.filter(r => !simple || !r.expert).map(r => {
           const { percent, night: nightOn } = splitWarmth(current[r.index])
           return (

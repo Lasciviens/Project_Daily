@@ -140,7 +140,7 @@ export function QuickGuessOptionsField({ draft, onChange }: { draft: GuessDraft;
         <p className="text-meta text-fg-muted">None: a tap logs it at once. Add a group (e.g. “On it”, “Extra”, “Size”) to be asked first.</p>
       )}
       {groups.map((g, gi) => (
-        <section key={gi} aria-label={g.name.trim() || `Option group ${gi + 1}`} className="rounded-row border border-line p-1.5">
+        <section key={gi} aria-label={g.name.trim() || `Option group ${gi + 1}`} className="group-box p-1.5">
           <div className="flex items-center gap-1.5">
             <input value={g.name} onChange={e => setGroup(gi, { ...g, name: e.target.value })} maxLength={OPTION_LIMITS.name}
               placeholder="e.g. On it" aria-label={`Option group ${gi + 1} name`} className="input input-sm min-w-0 flex-1" />

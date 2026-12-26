@@ -69,7 +69,7 @@ export function ImportProviderButton({ library, source, games }: {
       title={newCount === 0
         ? `All ${games.length} are already in your library. Running again refreshes playtime and last-played, fills a missing title, cover, genres or year, and never touches your status, rating, notes or anything you corrected.`
         : `Adds ${newCount ?? games.length} new game${newCount === 1 ? '' : 's'} to your library and refreshes the rest. It never overwrites your status, rating, notes or anything you corrected — it only fills what is empty.`}
-      className="min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-ink-200 bg-cream-50 text-ink-600 hover:border-accent-300 hover:text-accent-700 disabled:opacity-40 transition-colors">
+      className="btn-secondary btn-sm">
       {label}
     </button>
   )

@@ -11,7 +11,7 @@ export function GoalBlock({ title, info, action, children, className, card = fal
   card?: boolean
 }) {
   return (
-    <section className={cx('flex min-w-0 flex-col gap-2', card ? '@container card p-4 sm:p-5' : 'rounded-row border border-line p-3', className)}>
+    <section className={cx('flex min-w-0 flex-col gap-2', card ? '@container card p-4 sm:p-5' : 'group-box p-3', className)}>
       <div className="flex min-h-[28px] items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <h4 className="section-label">{title}</h4>

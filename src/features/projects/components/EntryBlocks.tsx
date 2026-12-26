@@ -122,7 +122,7 @@ export function PagesBody({ block, entries, onAdd }: BodyProps) {
       {ordered.map(e => (
         <li key={e.id}>
           <button type="button" onClick={() => openEntry(e)}
-            className="flex min-h-[44px] w-full items-center gap-2 rounded-row border border-line px-3 py-2 text-left transition-colors hover:bg-surface-hover">
+            className="flex min-h-[44px] w-full items-center gap-2 group-box px-3 py-2 text-left transition-colors hover:bg-surface-hover">
             <Truncate className="min-w-0 flex-1 text-body font-medium text-fg">{e.title || 'Untitled page'}</Truncate>
             <ChevronDown aria-hidden className="h-4 w-4 shrink-0 -rotate-90 text-fg-faint" />
           </button>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useCreateGame } from '../hooks/useGames'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { Button, SwitchLine } from '../../../shared/ui'
 import { STATUS_LABEL, STATUSES } from '../gamesMeta'
 import type { PlayStatus } from '../types'
 import { Select } from '../../../shared/components/Select'
@@ -15,8 +15,8 @@ import { Select } from '../../../shared/components/Select'
 // more — description, genres, cover art etc. can now all be set at
 // creation time instead of requiring an immediate follow-up edit.
 
-const inputCls = 'w-full min-h-[44px] px-3 text-sm border border-ink-200 rounded-xl bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400'
-const labelCls = 'text-[11px] font-semibold uppercase tracking-wider text-ink-400 mb-1 block'
+const inputCls = 'input'
+const labelCls = 'field-label'
 
 interface Props {
   open: boolean
@@ -130,14 +130,8 @@ export function AddGameModal({ open, onClose }: Props) {
           </Select>
         </div>
         <div className="flex items-center gap-4">
-          <label className="flex items-center gap-2 cursor-pointer min-h-[32px]">
-            <input type="checkbox" checked={iconic} onChange={e => setIconic(e.target.checked)} className="rounded accent-star" />
-            <span className="text-sm text-ink-700">⭐ Iconic</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer min-h-[32px]">
-            <input type="checkbox" checked={coop} onChange={e => setCoop(e.target.checked)} className="rounded accent-info" />
-            <span className="text-sm text-ink-700">2P Co-op</span>
-          </label>
+          <SwitchLine on={iconic} onChange={setIconic} label="⭐ Iconic" />
+          <SwitchLine on={coop} onChange={setCoop} label="2P Co-op" />
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -155,7 +149,7 @@ export function AddGameModal({ open, onClose }: Props) {
             <input value={emulator} onChange={e => setEmulator(e.target.value)} placeholder="optional" className={inputCls} />
           </div>
         </div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-micro text-fg-muted">
           Everything else (screenshots, play notes, start/finish dates…) can be filled in from the game's detail page afterward.
         </p>
       </div>

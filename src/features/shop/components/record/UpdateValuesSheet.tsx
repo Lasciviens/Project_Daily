@@ -51,7 +51,7 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
         </div>
         {wrong.length > 0 && <p className="text-meta text-danger">An estimate is from 0 below a billion: {wrong.map(i => i.title).join(', ')}.</p>}
         {rows.length === 0 ? <p className="text-body text-fg-muted">No estimate is over six months old.</p> : (
-          <ul className="flex flex-col divide-y divide-line rounded-row border border-line">
+          <ul className="flex flex-col divide-y divide-line group-box">
             {rows.map(i => {
               const cur = i.value_currency ?? 'NOK'
               const v = next[i.id] ?? null

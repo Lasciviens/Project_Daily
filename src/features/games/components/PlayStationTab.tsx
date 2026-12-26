@@ -22,6 +22,8 @@ import type { ProviderGameInput } from '../api/gamesApi'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { Select } from '../../../shared/components/Select'
+import { SwitchLine } from '../../../shared/ui'
+import { SegmentedControl } from '../../../shared/components/SegmentedControl'
 
 // PlayStation integration — the community npsso-cookie flow (Sony has no
 // official API; see docs/features/games.md's research note).
@@ -64,8 +66,8 @@ function GameCard({ game, ownership, onOpen }: {
   const last = relativeDay(game.lastPlayedDateTime)
   return (
     <button onClick={onOpen}
-      className="bg-cream-50 rounded-xl border border-ink-200 shadow-sm overflow-hidden flex flex-col text-left hover:border-accent-300 hover:shadow-md transition-all duration-150 press-feedback">
-      <div className="bg-ink-100 relative" style={{ aspectRatio: '1/1' }}>
+      className="card-interactive press-feedback flex flex-col overflow-hidden text-left">
+      <div className="bg-surface-2 relative" style={{ aspectRatio: '1/1' }}>
         {game.imageUrl && imgOk
           ? <img src={game.imageUrl} alt={game.name} loading="lazy" onError={() => setImgOk(false)}
                  className="w-full h-full object-cover" />
@@ -74,14 +76,14 @@ function GameCard({ game, ownership, onOpen }: {
             rows for one title — showing only one of them makes a game you
             paid for read as a rental. */}
         {ownership && (
-          <span className={`absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded text-white ${
+          <span className={`absolute top-1.5 right-1.5 text-micro font-bold px-1.5 py-0.5 rounded text-white ${
             ownership === 'both' ? 'bg-violet-600/90' : ownership === 'plus' ? 'bg-blue-500/90' : 'bg-ink-600/90'
           }`}>{OWNERSHIP_LABEL[ownership]}</span>
         )}
       </div>
       <div className="p-2 flex-1">
-        <Truncate as="p" lines={2} className="text-xs font-semibold text-ink-800 leading-snug">{game.name}</Truncate>
-        <p className="text-[10px] text-ink-400 mt-1">
+        <Truncate as="p" lines={2} className="text-meta font-semibold text-fg leading-snug">{game.name}</Truncate>
+        <p className="text-micro text-fg-muted mt-1">
           {minutes > 0 ? formatPlaytime(minutes) : '—'}{last ? ` · ${last}` : ''}
         </p>
       </div>
@@ -96,21 +98,21 @@ function TrophyCard({ title, onOpen }: { title: PsnTrophyTitle; onOpen: () => vo
   const t = title.earnedTrophies ?? { bronze: 0, silver: 0, gold: 0, platinum: 0 }
   return (
     <button onClick={onOpen}
-      className="bg-cream-50 rounded-xl border border-ink-200 shadow-sm overflow-hidden flex flex-col text-left hover:border-accent-300 hover:shadow-md transition-all duration-150 press-feedback">
-      <div className="bg-ink-100" style={{ aspectRatio: '1/1' }}>
+      className="card-interactive press-feedback flex flex-col overflow-hidden text-left">
+      <div className="bg-surface-2" style={{ aspectRatio: '1/1' }}>
         {title.trophyTitleIconUrl && imgOk
           ? <img src={title.trophyTitleIconUrl} alt={title.trophyTitleName} loading="lazy"
                  onError={() => setImgOk(false)} className="w-full h-full object-cover" />
           : <div className="w-full h-full flex items-center justify-center text-2xl">🏆</div>}
       </div>
       <div className="p-2 flex-1">
-        <Truncate as="p" lines={2} className="text-xs font-semibold text-ink-800 leading-snug">{title.trophyTitleName}</Truncate>
-        <div className="flex items-center gap-1.5 mt-1 text-[10px] text-ink-500">
+        <Truncate as="p" lines={2} className="text-meta font-semibold text-fg leading-snug">{title.trophyTitleName}</Truncate>
+        <div className="flex items-center gap-1.5 mt-1 text-micro text-fg-muted">
           {t.platinum > 0 && <span title="Platinum">🏆{t.platinum}</span>}
           <span>🥇{t.gold}</span><span>🥈{t.silver}</span><span>🥉{t.bronze}</span>
         </div>
-        <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden mt-1.5">
-          <div className="h-full bg-green-500" style={{ width: `${title.progress}%` }} />
+        <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden mt-1.5">
+          <div className="h-full bg-success" style={{ width: `${title.progress}%` }} />
         </div>
       </div>
     </button>
@@ -125,15 +127,15 @@ function LoadError({ error, what }: { error: unknown; what: string }) {
   if (isPsnReauthRequired(error)) {
     return (
       <div className="max-w-md mx-auto py-8">
-        <p className="text-sm text-ink-500 text-center mb-3">Your PlayStation session expired.</p>
-        <div className="rounded-2xl border border-ink-200 bg-cream-50 p-4">
+        <p className="text-body text-fg-muted text-center mb-3">Your PlayStation session expired.</p>
+        <div className="group-box p-4">
           <PsnNpssoForm />
         </div>
       </div>
     )
   }
   return (
-    <div className="text-sm text-red-600 py-8 text-center">Couldn't load {what}: {(error as Error).message}</div>
+    <div className="text-body text-danger py-8 text-center">Couldn't load {what}: {(error as Error).message}</div>
   )
 }
 
@@ -220,23 +222,23 @@ function ConnectedView() {
     <div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div className="flex items-center gap-3">
-          {avatar && <img src={avatar} alt="" className="w-11 h-11 rounded-lg border border-ink-200" />}
+          {avatar && <img src={avatar} alt="" className="w-11 h-11 rounded-control border border-line" />}
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-bold text-ink-900">{p?.onlineId ?? (profile.isLoading ? 'Loading…' : 'PlayStation')}</p>
+              <p className="text-body font-bold text-fg">{p?.onlineId ?? (profile.isLoading ? 'Loading…' : 'PlayStation')}</p>
               {p?.isPlus && (
-                <span className="text-[10px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/30 px-1.5 py-0.5 rounded dark:text-blue-400">PS Plus</span>
+                <span className="chip">PS Plus</span>
               )}
             </div>
             {summary?.earnedTrophies && (
-              <p className="text-xs text-ink-500">
+              <p className="text-meta text-fg-muted">
                 Level {summary.trophyLevel} · 🏆 {summary.earnedTrophies.platinum} platinum ·{' '}
                 {(summary.earnedTrophies.bronze + summary.earnedTrophies.silver +
                   summary.earnedTrophies.gold + summary.earnedTrophies.platinum).toLocaleString('en-GB')} trophies
               </p>
             )}
             {(profile.data?.region || p?.aboutMe) && (
-              <p className="text-[11px] text-ink-400">
+              <p className="text-micro text-fg-muted">
                 {[profile.data?.region?.name, p?.aboutMe].filter(Boolean).join(' · ')}
               </p>
             )}
@@ -245,22 +247,13 @@ function ConnectedView() {
         <div className="flex items-center gap-2">
           <ImportProviderButton library="playstation" source="psn" games={importRows} />
           <button onClick={() => qc.invalidateQueries({ queryKey: ['psn'] })}
-            className="min-h-[44px] px-3 text-sm rounded-lg border border-ink-200 bg-ink-50 text-ink-600 hover:border-accent-300 transition-colors">
+            className="btn-secondary btn-sm">
             🔄 Refresh
           </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 mb-4">
-        <button onClick={() => setView('library')}
-          className={`min-h-[44px] px-4 text-sm font-semibold rounded-xl border transition-colors ${view === 'library' ? 'bg-ink-900 text-cream-50 border-ink-900' : 'bg-cream-50 text-ink-600 border-ink-200'}`}>
-          📚 Library
-        </button>
-        <button onClick={() => setView('trophies')}
-          className={`min-h-[44px] px-4 text-sm font-semibold rounded-xl border transition-colors ${view === 'trophies' ? 'bg-ink-900 text-cream-50 border-ink-900' : 'bg-cream-50 text-ink-600 border-ink-200'}`}>
-          🏆 Trophies
-        </button>
-      </div>
+      <div className="mb-4"><SegmentedControl view fit label="PlayStation views" value={view} onChange={setView} options={[{ value: 'library', label: 'Library' }, { value: 'trophies', label: 'Trophies' }]} /></div>
 
       {view === 'library' && (
         <>
@@ -268,23 +261,23 @@ function ConnectedView() {
               saved library the grid paints immediately and the refresh runs
               behind it. */}
           {played.isLoading && sourceGames.length === 0 && (
-            <div className="text-sm text-ink-400 py-8 text-center">Loading library…</div>
+            <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>
           )}
           {played.error && sourceGames.length === 0 && <LoadError error={played.error} what="games" />}
           {!played.isLoading && !played.error && games.length === 0 && sourceGames.length === 0 && (
-            <div className="text-center py-12 text-ink-400 text-sm">No played games found.</div>
+            <div className="text-center py-12 text-fg-muted text-body">No played games found.</div>
           )}
           {sourceGames.length > 0 && (
             <>
               {usingSavedLibrary && (
-                <p className="text-[11px] text-ink-400 mb-2">
+                <p className="text-micro text-fg-muted mb-2">
                   Showing your saved library{played.isLoading ? ' — refreshing from PlayStation…' : ''}
                   {played.error ? ' — PlayStation could not be reached just now.' : ''}
                 </p>
               )}
               {recentGames.length > 0 && !search.trim() && (
                 <div className="mb-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mb-2">
+                  <h3 className="section-label mb-2">
                     Last 2 weeks
                     <InfoBubble label="Why no hours?">
                       PlayStation only reports a game's LIFETIME total and the date of its last
@@ -296,15 +289,15 @@ function ConnectedView() {
                   <PagedStrip noun="games" className="flex gap-2 pb-1">
                     {recentGames.map(g => (
                       <button key={g.titleId} onClick={() => setOpenGame(g)}
-                        className="flex-shrink-0 w-32 rounded-xl border border-ink-200 bg-cream-50 overflow-hidden text-left hover:border-accent-300 transition-colors press-feedback">
-                        <div className="bg-ink-100 aspect-square">
+                        className="group-box press-feedback w-32 shrink-0 [@media(hover:hover)]:hover:bg-surface-hover overflow-hidden text-left">
+                        <div className="bg-surface-2 aspect-square">
                           {g.imageUrl
                             ? <img src={g.imageUrl} alt={g.name} loading="lazy" className="w-full h-full object-cover" />
                             : <div className="w-full h-full flex items-center justify-center text-2xl">🎮</div>}
                         </div>
                         <div className="p-2">
-                          <Truncate as="p" className="text-[11px] font-semibold text-ink-800">{g.localizedName || g.name}</Truncate>
-                          <p className="text-[10px] text-accent-600 font-medium">{relativeDay(g.lastPlayedDateTime) ?? '—'}</p>
+                          <Truncate as="p" className="text-micro font-semibold text-fg">{g.localizedName || g.name}</Truncate>
+                          <p className="text-micro text-accent-600 font-medium">{relativeDay(g.lastPlayedDateTime) ?? '—'}</p>
                         </div>
                       </button>
                     ))}
@@ -313,17 +306,15 @@ function ConnectedView() {
               )}
               <div className="flex items-center gap-2 mb-3 flex-wrap">
                 <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
-                  className="min-h-[44px] px-3 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400 max-w-xs flex-1" />
+                  className="input min-w-[9rem] max-w-xs flex-1" />
                 <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
-                  className="min-h-[44px] px-2 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400">
+                  className="select w-auto">
                   {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
                 </Select>
                 {/* Only offered when Sony actually flagged something as not a
                     game — a toggle that would change nothing is noise. */}
                 {hiddenCount > 0 && (
-                  <label className="flex items-center gap-1.5 text-xs text-ink-600 min-h-[44px] cursor-pointer">
-                    <input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)}
-                      className="w-4 h-4 accent-current text-accent-500" />
+                  <SwitchLine dense on={showHidden} onChange={setShowHidden} label="Show hidden">
                     Show hidden ({hiddenCount})
                     <InfoBubble label="What counts as hidden?">
                       Entries Sony's own category says are apps or media players rather than games,
@@ -331,9 +322,9 @@ function ConnectedView() {
                       does not classify stays visible — hiding what is merely unclassified would
                       look like the app losing your library.
                     </InfoBubble>
-                  </label>
+                  </SwitchLine>
                 )}
-                <p className="text-xs text-ink-400 ml-auto">
+                <p className="text-meta text-fg-muted ml-auto">
                   {games.length} games · {formatPlaytime(totalMinutes)} played
                 </p>
               </div>
@@ -341,7 +332,7 @@ function ConnectedView() {
                   it came back empty or partial, say so — otherwise a missing
                   PS Plus badge reads as "this game isn't from PS Plus". */}
               {(purchased.data?.note || purchased.error) && (
-                <p className="text-xs text-ink-400 mb-2">
+                <p className="text-meta text-fg-muted mb-2">
                   ⚠ PS Plus data {purchased.data?.note?.startsWith('partial') ? 'loaded only partially' : 'could not be loaded'} — badges may be missing.
                 </p>
               )}
@@ -358,11 +349,11 @@ function ConnectedView() {
 
       {view === 'trophies' && (
         <>
-          {titles.isLoading && <div className="text-sm text-ink-400 py-8 text-center">Loading trophies…</div>}
+          {titles.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading trophies…</div>}
           {titles.error && <LoadError error={titles.error} what="trophies" />}
           {(titles.data?.length ?? 0) > 0 && (
             <>
-              <p className="text-xs text-ink-400 mb-3">{titles.data!.length} games</p>
+              <p className="text-meta text-fg-muted mb-3">{titles.data!.length} games</p>
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
                 {titles.data!.map(t => (
                   <TrophyCard key={t.npCommunicationId} title={t} onOpen={() => setOpenTitle(t)} />
@@ -398,28 +389,28 @@ function NotConnected({ expired, detail }: { expired?: boolean; detail?: string 
     <div className="max-w-md mx-auto py-12 px-4">
       <div className="text-center">
         <p className="text-4xl mb-3">🎮</p>
-        <h2 className="text-base font-bold text-ink-900 mb-1">
+        <h2 className="text-lead font-bold text-fg mb-1">
           {expired ? 'PlayStation session expired' : 'PlayStation is not connected'}
         </h2>
       </div>
       {expired ? (
         <>
-          <p className="text-sm text-ink-500 text-center">
+          <p className="text-body text-fg-muted text-center">
             Sony stopped accepting the stored session{detail ? ` (“${detail}”)` : ''}. This is expected
             rather than a fault: Sony guards its login with a reCAPTCHA, so the token behind this
             integration cannot be renewed automatically and has to be pasted again every month or two.
           </p>
-          <div className="mt-4 rounded-2xl border border-ink-200 bg-cream-50 p-4">
+          <div className="mt-4 group-box p-4">
             <PsnNpssoForm />
           </div>
-          <p className="text-[11px] text-ink-400 mt-3 text-center">
+          <p className="text-micro text-fg-muted mt-3 text-center">
             Also available in{' '}
             <Link to="/settings?tab=subscriptions" className="text-accent-600 underline">Settings → Subscriptions</Link>,
             along with every other integration.
           </p>
         </>
       ) : (
-        <p className="text-sm text-ink-500 text-center">
+        <p className="text-body text-fg-muted text-center">
           Connect it in{' '}
           <Link to="/settings?tab=subscriptions" className="text-accent-600 underline">Settings → Subscriptions</Link>,
           where every integration is managed.
@@ -436,18 +427,18 @@ function NotConnected({ expired, detail }: { expired?: boolean; detail?: string 
 function ExpiringSoonBanner({ label }: { label: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+    <div data-tone="warn" className="mb-3 tone-soft rounded-row px-3 py-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-xs text-amber-700">
+        <p className="text-meta text-warn">
           PSN token expires in {label}. Renewing early replaces it — nothing else changes.
         </p>
         <button type="button" onClick={() => setOpen(o => !o)}
-          className="text-xs font-semibold text-accent-600 underline min-h-[44px] px-1">
+          className="text-meta font-semibold text-accent-600 underline min-h-[44px] px-1">
           {open ? 'Hide' : 'Renew now'}
         </button>
       </div>
       {open && (
-        <div className="mt-2 rounded-lg border border-ink-200 bg-cream-50 p-3">
+        <div className="mt-2 group-box p-3">
           <PsnNpssoForm onConnected={() => setOpen(false)} />
         </div>
       )}
@@ -461,19 +452,19 @@ function ExpiringSoonBanner({ label }: { label: string }) {
 function ExpiredBanner({ detail }: { detail?: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="mb-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2">
+    <div data-tone="danger" className="mb-3 tone-soft rounded-row px-3 py-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-xs text-red-700">
+        <p className="text-meta text-danger">
           PSN token expired{detail ? ` (“${detail}”)` : ''} — this library is your last saved copy
           and will not refresh until you paste a fresh token.
         </p>
         <button type="button" onClick={() => setOpen(o => !o)}
-          className="text-xs font-semibold text-accent-600 underline min-h-[44px] px-1">
+          className="text-meta font-semibold text-accent-600 underline min-h-[44px] px-1">
           {open ? 'Hide' : 'Reconnect'}
         </button>
       </div>
       {open && (
-        <div className="mt-2 rounded-lg border border-ink-200 bg-cream-50 p-3">
+        <div className="mt-2 group-box p-3">
           <PsnNpssoForm onConnected={() => setOpen(false)} />
         </div>
       )}
@@ -495,7 +486,7 @@ export function PlayStationTab() {
   const hasSaved = dbGames.length > 0
 
   if (!hasSaved) {
-    if (status.isLoading || dbLoading) return <div className="text-sm text-ink-400 py-12 text-center">Checking connection…</div>
+    if (status.isLoading || dbLoading) return <div className="text-body text-fg-muted py-12 text-center">Checking connection…</div>
     if (!status.data?.connected) return <NotConnected />
     if (isPsnReauthRequired(profile.error)) {
       return <NotConnected expired detail={profile.error.sonyMessage} />

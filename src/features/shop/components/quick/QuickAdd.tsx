@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { Plus, ScanBarcode, Sparkles } from 'lucide-react'
-import { Button, Card, IconButton } from '../../../../shared/ui'
+import { Button, Card, IconButton, SwitchLine } from '../../../../shared/ui'
 import { toast } from '../../../../app/store'
 import { BarcodeScanner } from '../../../recipes/components/BarcodeScanner'
 import { useCreateShopItem, useScanAdd } from '../../hooks/useShop'
@@ -92,11 +92,7 @@ export function QuickAdd({ stores }: { stores: readonly string[] }) {
         <div className="flex max-w-md items-center gap-2">
           <input list={`${id}-stores`} value={store} onChange={e => setStore(e.target.value)} aria-label="Store (optional)"
             placeholder="Store (optional)" title="Kept for the next item, so a run for one shop goes in quickly" className="input min-w-0 flex-1" />
-          <label className="flex min-h-[44px] shrink-0 cursor-pointer select-none items-center gap-2 pl-1 pr-0.5 text-body text-fg-muted"
-            title="Sorted last in its store and left off Daily">
-            <input type="checkbox" checked={noRush} onChange={e => setNoRush(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-            No rush
-          </label>
+          <SwitchLine dense on={noRush} onChange={setNoRush} label="No rush" tip="Sorted last in its store and left off Daily" className="shrink-0 !min-h-[44px]" />
         </div>
         <datalist id={`${id}-stores`}>{stores.map(s => <option key={s} value={s} />)}</datalist>
       </form>

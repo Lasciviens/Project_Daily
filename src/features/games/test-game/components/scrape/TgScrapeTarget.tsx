@@ -108,7 +108,7 @@ function GamePicker({ onClose, games, currentId, onPick }: {
         <PagedStrip noun="filters" role="group" aria-label="Show" wrapClassName="mt-2" className="flex gap-1.5">
           {FILTERS.map(f => (
             <button key={f.key} type="button" data-tone="accent" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className="stage-option shrink-0 whitespace-nowrap">
-              {f.label} <span className="tabular-nums opacity-70">{counts[f.key].toLocaleString('en-GB')}</span>
+              {f.label} <span className="font-medium tabular-nums">{counts[f.key].toLocaleString('en-GB')}</span>
             </button>
           ))}
         </PagedStrip>

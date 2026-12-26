@@ -72,7 +72,7 @@ export function DateNav({
           max={pickerMax}
           onChange={v => v && onPick(pickerMax && v > pickerMax ? pickerMax : v)}
           aria-label="Jump to date"
-          className="min-h-[44px] w-[104px] rounded-input border border-line bg-transparent px-1 text-meta text-fg-muted sm:w-[84px]"
+          className="min-h-[44px] w-[104px] rounded-input input-ground border border-transparent px-1 text-meta text-fg-muted sm:w-[84px]"
         />
       )}
     </div>

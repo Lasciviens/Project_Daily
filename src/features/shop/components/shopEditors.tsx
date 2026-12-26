@@ -3,6 +3,7 @@ import { DecimalInput } from '../../recipes/components/foodLogKit'
 import { SHOP_CURRENCIES } from '../shopModel'
 import type { ShopCurrency } from '../types'
 import { Select } from '../../../shared/components/Select'
+import { SwitchLine } from '../../../shared/ui'
 
 // The Shop's two small editors every sheet uses (the record's facts, Sell, a money chain's steps, the errand sheet):
 // an amount with its currency and a yes/no line. The record's own fact parts are `record/factKit.tsx`.
@@ -31,12 +32,15 @@ export function MoneyEditor({ amount, currency, onAmount, onCurrency, label, aut
   )
 }
 
-/** A yes/no fact as a checkbox line. */
-export function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
-  return (
-    <label className="flex min-h-[44px] items-center gap-2 text-body text-fg-2">
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
-      <span>{children}</span>
-    </label>
-  )
+/** A yes/no fact (the switch), or with `list` one line of a list that is ticked. */
+export function Toggle({ checked, onChange, list = false, children }: { checked: boolean; onChange: (v: boolean) => void; list?: boolean; children: ReactNode }) {
+  if (list) {
+    return (
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-body text-fg-2">
+        <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+        <span>{children}</span>
+      </label>
+    )
+  }
+  return <SwitchLine on={checked} onChange={onChange}>{children}</SwitchLine>
 }

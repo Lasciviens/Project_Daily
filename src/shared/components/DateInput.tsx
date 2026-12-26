@@ -169,7 +169,7 @@ export function DateInput({ value, onChange, className, placeholder, min, max, '
   const full = /(^|\s)w-full(\s|$)/.test(className ?? '')
   const panel = (close: () => void) => (
     <PopoverPanel anchor="bottom start" modal={false}
-      className="z-toast glass rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
+      className="z-toast glass glass-text rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
       <DateCalendar value={value} min={min} max={max} onPick={iso => { setSlots(isoToSlots(iso)); onChange(iso); close() }} />
     </PopoverPanel>
   )

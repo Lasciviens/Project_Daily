@@ -100,7 +100,7 @@ function ConvertPreviewBody({ preview, loading, error, onRetry }: {
       {preview.examples.length > 0 && (
         <div>
           <p className="section-label mb-1">For example</p>
-          <ul className="flex flex-col divide-y divide-line rounded-row border border-line">
+          <ul className="flex flex-col divide-y divide-line group-box">
             {preview.examples.map(e => (
               <li key={`${e.date}-${e.title}`} className="flex items-center gap-3 px-3 py-2 text-body">
                 <span className="shrink-0 text-meta tabular-nums text-fg-muted">{formatDate(e.date)}</span>

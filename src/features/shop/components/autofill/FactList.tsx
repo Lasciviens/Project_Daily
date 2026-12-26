@@ -66,7 +66,7 @@ function FactRow({ fact, fields, editing, onToggle, onEditStart, onEditEnd }: {
   return (
     <li className="py-1">
       <div className="flex min-h-[32px] items-center gap-2">
-        <input id={id} type="checkbox" checked={kept} onChange={onToggle} className="h-4 w-4 shrink-0 accent-accent-500" />
+        <input id={id} type="checkbox" checked={kept} onChange={onToggle} />
         <label htmlFor={id} className="w-[4.5rem] shrink-0 text-meta font-medium text-fg-muted">{FACT_LABEL[fact.key]}</label>
         <span className={cx('min-w-0 flex-1 text-body', kept ? 'text-fg' : 'text-fg-muted line-through decoration-fg-faint')}>
           {fact.key === 'image'

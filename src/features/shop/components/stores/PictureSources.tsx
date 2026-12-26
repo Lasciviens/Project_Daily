@@ -48,7 +48,7 @@ export function PictureSources() {
         {rows.map(s => {
           const worked = s.ok_count > 0 && s.ok_count >= s.fail_count
           return (
-            <li key={s.id} className="flex items-center gap-2 rounded-row border border-line bg-surface px-3 py-1.5">
+            <li key={s.id} className="flex items-center gap-2 group-box px-3 py-1.5">
               {worked ? <Check aria-hidden className="h-4 w-4 shrink-0 text-success" /> : <X aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />}
               <div className="min-w-0 flex-1">
                 <p className="text-body font-medium text-fg"><Truncate>{s.host}</Truncate></p>

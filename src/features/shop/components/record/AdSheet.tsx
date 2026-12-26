@@ -131,7 +131,7 @@ export function AdSheet({ r, listing, onClose }: { r: ShopRecordModel; listing: 
         <div className="flex flex-col">
           {boughtOn(item) && <Toggle checked={bought} onChange={v => { setBought(v); resetText() }}>Say when it was bought ({item.approx_dates ? 'ca. ' : ''}{formatDate(boughtOn(item))})</Toggle>}
           {mine.map(a => (
-            <Toggle key={a.id} checked={withIt.has(a.id)} onChange={v => { setWithIt(s => { const n = new Set(s); if (v) n.add(a.id); else n.delete(a.id); return n }); resetText() }}>
+            <Toggle list key={a.id} checked={withIt.has(a.id)} onChange={v => { setWithIt(s => { const n = new Set(s); if (v) n.add(a.id); else n.delete(a.id); return n }); resetText() }}>
               With it: {a.title}
             </Toggle>
           ))}

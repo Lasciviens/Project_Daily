@@ -19,11 +19,11 @@ export function FoodDateNav({ value, onChange }: { value: string; onChange: (iso
         {({ close }) => (
           <>
             <PopoverButton aria-label={`Pick a day (${formatDate(value)})`}
-              className="min-h-[36px] min-w-[7rem] rounded-control border border-line bg-surface px-3 [@media(pointer:coarse)]:min-h-[44px] text-ui font-semibold tabular-nums text-fg hover:border-line-strong">
+              className="min-h-[36px] min-w-[7rem] rounded-control input-ground border border-transparent px-3 [@media(pointer:coarse)]:min-h-[44px] text-ui font-semibold tabular-nums text-fg hover:border-line-strong">
               {isToday ? 'Today' : formatDate(value)}
             </PopoverButton>
             <PopoverPanel anchor="bottom start" modal={false}
-              className="z-toast glass rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
+              className="z-toast glass glass-text rounded-menu p-2 [--anchor-gap:6px] [--anchor-padding:8px]">
               <DateCalendar value={value} onPick={iso => { onChange(iso); close() }} />
               {!isToday && (
                 <button title="Today — back to today" type="button" onClick={() => { onChange(todayStr()); close() }}

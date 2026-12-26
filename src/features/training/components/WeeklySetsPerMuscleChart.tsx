@@ -49,7 +49,7 @@ function MuscleSparkline({ card }: { card: MuscleCardData }) {
   const { key: drawKey, attach: drawRef, series: draw } = useChartDrawIn()
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-row border border-line bg-surface p-2.5">
+    <div className="flex flex-col gap-1.5 group-box p-2.5">
       <div className="flex items-center justify-between gap-1">
         <Truncate as="p" className="min-w-0 text-meta font-semibold text-fg">{label}</Truncate>
         {latest != null && (

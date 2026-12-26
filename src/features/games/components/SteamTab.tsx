@@ -14,6 +14,7 @@ import { useLibraryGames } from '../hooks/useGames'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
 import { Select } from '../../../shared/components/Select'
+import { SwitchLine } from '../../../shared/ui'
 
 // Steam integration — read-only proxy through the `steam-api` edge function
 // (personal Web API key + SteamID64 in Vault). Everything about the user is a
@@ -48,8 +49,8 @@ function NotConfigured() {
   return (
     <div className="max-w-2xl mx-auto text-center py-12 px-4">
       <p className="text-4xl mb-3">🖥️</p>
-      <h2 className="text-base font-bold text-ink-900 mb-1">Steam — not configured yet</h2>
-      <p className="text-sm text-ink-500">
+      <h2 className="text-lead font-bold text-fg mb-1">Steam — not configured yet</h2>
+      <p className="text-body text-fg-muted">
         Steam is configured server-side. See <Link to="/settings?tab=subscriptions" className="text-accent-600 underline">Settings → Subscriptions</Link> for its status and setup steps.
       </p>
     </div>
@@ -62,20 +63,20 @@ function GameCard({ game, onOpen }: { game: SteamGame; onOpen: () => void }) {
   const deck = game.playtime_deck_forever ?? 0
   return (
     <button onClick={onOpen}
-      className="bg-cream-50 rounded-xl border border-ink-200 shadow-sm overflow-hidden flex flex-col text-left hover:border-accent-300 hover:shadow-md transition-all duration-150 press-feedback">
-      <div className="bg-ink-100 relative" style={{ aspectRatio: '460/215' }}>
+      className="card-interactive press-feedback flex flex-col overflow-hidden text-left">
+      <div className="bg-surface-2 relative" style={{ aspectRatio: '460/215' }}>
         {imgOk
           ? <img src={steamGameHeaderUrl(game.appid)} alt={game.name} loading="lazy"
                  onError={() => setImgOk(false)} className="w-full h-full object-cover" />
           : <div className="w-full h-full flex items-center justify-center text-2xl">🎮</div>}
         {deck > 0 && (
-          <span className="absolute top-1.5 right-1.5 text-[10px] font-bold bg-black/70 text-white px-1.5 py-0.5 rounded"
+          <span className="absolute top-1.5 right-1.5 text-micro font-bold bg-black/70 text-white px-1.5 py-0.5 rounded"
             title={`${formatPlaytime(deck)} on Steam Deck`}>🎮 {formatPlaytime(deck)}</span>
         )}
       </div>
       <div className="p-2 flex-1">
-        <Truncate as="p" lines={2} className="text-xs font-semibold text-ink-800 leading-snug">{game.name}</Truncate>
-        <p className="text-[10px] text-ink-400 mt-1">
+        <Truncate as="p" lines={2} className="text-meta font-semibold text-fg leading-snug">{game.name}</Truncate>
+        <p className="text-micro text-fg-muted mt-1">
           {formatPlaytime(game.playtime_forever)}
           {game.playtime_2weeks ? ` · ${formatPlaytime(game.playtime_2weeks)} last 2 weeks` : last ? ` · ${last}` : ''}
         </p>
@@ -88,17 +89,17 @@ function RecentStrip({ games, onOpen }: { games: SteamGame[]; onOpen: (g: SteamG
   if (!games.length) return null
   return (
     <div className="mb-5">
-      <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mb-2">Last 2 weeks</h3>
+      <h3 className="section-label mb-2">Last 2 weeks</h3>
       <PagedStrip noun="games" className="flex gap-2 pb-1">
         {games.map(g => (
           <button key={g.appid} onClick={() => onOpen(g)}
-            className="flex-shrink-0 w-44 rounded-xl border border-ink-200 bg-cream-50 overflow-hidden text-left hover:border-accent-300 transition-colors press-feedback">
-            <div className="bg-ink-100" style={{ aspectRatio: '460/215' }}>
+            className="group-box press-feedback w-44 shrink-0 [@media(hover:hover)]:hover:bg-surface-hover overflow-hidden text-left">
+            <div className="bg-surface-2" style={{ aspectRatio: '460/215' }}>
               <img src={steamGameHeaderUrl(g.appid)} alt={g.name} loading="lazy" className="w-full h-full object-cover" />
             </div>
             <div className="p-2">
-              <Truncate as="p" className="text-[11px] font-semibold text-ink-800">{g.name}</Truncate>
-              <p className="text-[10px] text-accent-600 font-medium">{formatPlaytime(g.playtime_2weeks ?? 0)} this period</p>
+              <Truncate as="p" className="text-micro font-semibold text-fg">{g.name}</Truncate>
+              <p className="text-micro text-accent-600 font-medium">{formatPlaytime(g.playtime_2weeks ?? 0)} this period</p>
             </div>
           </button>
         ))}
@@ -181,17 +182,17 @@ export function SteamTab() {
     <div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div className="flex items-center gap-3">
-          {player?.avatarfull && <img src={player.avatarfull} alt="" className="w-11 h-11 rounded-lg border border-ink-200" />}
+          {player?.avatarfull && <img src={player.avatarfull} alt="" className="w-11 h-11 rounded-control border border-line" />}
           <div>
-            <p className="text-sm font-bold text-ink-900">{player?.personaname ?? (profile.isLoading ? 'Loading…' : 'Steam')}</p>
+            <p className="text-body font-bold text-fg">{player?.personaname ?? (profile.isLoading ? 'Loading…' : 'Steam')}</p>
             {player && (
-              <p className="text-xs text-ink-500">
+              <p className="text-meta text-fg-muted">
                 {player.gameextrainfo ? `▶ Playing ${player.gameextrainfo}` : (PERSONA_STATE[player.personastate] ?? '—')}
                 {levelBadges.data?.level != null && ` · Level ${levelBadges.data.level}`}
               </p>
             )}
             {player && (player.loccountrycode || player.timecreated) && (
-              <p className="text-[11px] text-ink-400">
+              <p className="text-micro text-fg-muted">
                 {[
                   player.loccountrycode,
                   player.timecreated ? `since ${new Date(player.timecreated * 1000).getFullYear()}` : null,
@@ -206,7 +207,7 @@ export function SteamTab() {
         <div className="flex items-center gap-2">
           <ImportProviderButton library="steam" source="steam" games={importRows} />
           <button onClick={() => qc.invalidateQueries({ queryKey: ['steam'] })}
-            className="min-h-[44px] px-3 text-sm rounded-lg border border-ink-200 bg-ink-50 text-ink-600 hover:border-accent-300 transition-colors">
+            className="btn-secondary btn-sm">
             🔄 Refresh
           </button>
         </div>
@@ -214,12 +215,12 @@ export function SteamTab() {
 
       {recentGames.length > 0 && <RecentStrip games={recentGames} onOpen={setOpenGame} />}
 
-      {owned.isLoading && <div className="text-sm text-ink-400 py-8 text-center">Loading library…</div>}
+      {owned.isLoading && <div className="text-body text-fg-muted py-8 text-center">Loading library…</div>}
       {owned.error && (owned.error as Error).message !== 'not_configured' && (
-        <div className="text-sm text-red-600 py-8 text-center">Couldn't load games: {(owned.error as Error).message}</div>
+        <div className="text-body text-danger py-8 text-center">Couldn't load games: {(owned.error as Error).message}</div>
       )}
       {!owned.isLoading && !owned.error && (owned.data?.games.length ?? 0) === 0 && (
-        <div className="text-center py-12 text-ink-400 text-sm">
+        <div className="text-center py-12 text-fg-muted text-body">
           No games found — "Game details" may be private on your Steam profile.
         </div>
       )}
@@ -228,17 +229,15 @@ export function SteamTab() {
         <>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search games…"
-              className="min-h-[44px] px-3 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400 max-w-xs flex-1" />
+              className="input min-w-[9rem] max-w-xs flex-1" />
             <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}
-              className="min-h-[44px] px-2 text-sm rounded-xl border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400">
+              className="select w-auto">
               {SORTS.map(s => <option key={s.v} value={s.v}>{s.label}</option>)}
             </Select>
             {/* Only offered once something is actually hidden: a toggle that
                 would change nothing is noise. */}
             {hiddenCount > 0 && (
-              <label className="flex items-center gap-1.5 text-xs text-ink-600 min-h-[44px] cursor-pointer">
-                <input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)}
-                  className="w-4 h-4 accent-current text-accent-500" />
+              <SwitchLine dense on={showHidden} onChange={setShowHidden} label="Show hidden">
                 Show hidden ({hiddenCount})
                 <InfoBubble label="What counts as hidden?">
                   Entries whose Steam store page says they are DLC, a demo, a soundtrack, a video
@@ -247,9 +246,9 @@ export function SteamTab() {
                   that hard — and anything unclassified stays visible, because hiding it would
                   look like the app losing your library.
                 </InfoBubble>
-              </label>
+              </SwitchLine>
             )}
-            <p className="text-xs text-ink-400 ml-auto">
+            <p className="text-meta text-fg-muted ml-auto">
               {games.length} games · {formatPlaytime(totalMinutes)} played
             </p>
           </div>

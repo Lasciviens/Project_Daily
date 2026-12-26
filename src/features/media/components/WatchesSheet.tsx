@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, RowList } from '../../../shared/ui'
+import { Button, IconButton, RowList, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { isUnknownWatchedAt } from '../trakt/traktDates'
@@ -32,10 +32,7 @@ function WatchDateEditor({ start, target, saveLabel, onSave, onCancel }: {
   return (
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-row bg-surface-2 px-2 py-1">
       {!unknown && <DateInput value={day} max={todayStr()} onChange={setDay} aria-label="Watched on" className="input w-[8rem] tabular-nums" />}
-      <label className="flex min-h-[36px] items-center gap-1.5 whitespace-nowrap text-meta text-fg-2">
-        <input type="checkbox" checked={unknown} onChange={e => setUnknown(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-        Date unknown
-      </label>
+      <SwitchLine dense on={unknown} onChange={setUnknown} label="Unknown" tip="Unknown date — watched, but not when" className="whitespace-nowrap" />
       <span className="ml-auto flex items-center gap-1">
         <IconButton label="Cancel" onClick={onCancel}><X /></IconButton>
         <Button size="sm" variant="primary" icon={<Check />} disabled={!valid} aria-label={saveLabel} title={saveLabel} className="px-2.5"

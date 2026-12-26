@@ -116,7 +116,7 @@ export function ModalShell({
           {hero != null ? (
             <div {...(heroToEdge && !full ? handleProps : {})} className="relative shrink-0">
               {hero}
-              <div className={cx('absolute right-3 top-2', heroToEdge ? 'rounded-full bg-scrim/55 [&>button]:mr-0 [&>button]:rounded-full [&>button]:!text-white [&>button]:hover:!bg-white/15' : 'rounded-control bg-surface/90')}>{closeBtn}</div>
+              <div className={cx('absolute right-3 top-2', heroToEdge ? 'rounded-full bg-scrim/55 [&>button]:mr-0 [&>button]:rounded-full [&>button]:!text-white [&>button]:hover:!bg-white/15' : 'rounded-full bg-surface/90 [&>button]:mr-0')}>{closeBtn}</div>
             </div>
           ) : title != null && (
             <header

@@ -57,7 +57,7 @@ export function CurrentProgramPicker({ onSaved }: { onSaved?: () => void } = {})
         {routines.map(r => (
           <li key={r.id}>
             <label className="row cursor-pointer border border-line">
-              <input type="checkbox" checked={checked.has(r.id)} onChange={() => toggle(r.id)} className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
+              <input type="checkbox" checked={checked.has(r.id)} onChange={() => toggle(r.id)} />
               <span className="min-w-0 flex-1 break-words py-2 text-body text-fg">{r.title}</span>
               {savedIds.size === 0 && suggested.has(r.id) && (
                 <span className="chip shrink-0 border-accent-200 bg-accent-50 text-accent-700" title={`Trained in the last ${SUGGESTION_WINDOW_DAYS} days`}>Recently trained</span>

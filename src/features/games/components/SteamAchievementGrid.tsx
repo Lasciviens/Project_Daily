@@ -22,30 +22,30 @@ function rarityLabel(p: number | null): { text: string; cls: string } | null {
   if (p == null) return null
   if (p < 5)  return { text: `${p.toFixed(1)}% · ultra rare`, cls: 'text-purple-600 dark:text-purple-400' }
   if (p < 20) return { text: `${p.toFixed(1)}% · rare`,       cls: 'text-blue-600 dark:text-blue-400' }
-  return { text: `${p.toFixed(0)}%`, cls: 'text-ink-400' }
+  return { text: `${p.toFixed(0)}%`, cls: 'text-fg-muted' }
 }
 
 function AchievementRow({ a }: { a: SteamAchievement }) {
   const rarity = rarityLabel(a.globalPercent)
   const icon = a.achieved ? a.icon : (a.icongray ?? a.icon)
   return (
-    <div className={`flex items-start gap-2.5 p-2 rounded-lg border ${a.achieved ? 'border-ink-200 bg-cream-50' : 'border-ink-100 bg-ink-50/50'}`}>
+    <div className="group-box flex items-start gap-2.5 p-2">
       {icon
         ? <img src={icon} alt="" className={`w-9 h-9 rounded flex-shrink-0 ${a.achieved ? '' : 'opacity-45 grayscale'}`} />
-        : <div className="w-9 h-9 rounded bg-ink-100 flex-shrink-0" />}
+        : <div className="w-9 h-9 rounded bg-surface-2 flex-shrink-0" />}
       <div className="min-w-0 flex-1">
-        <p className={`text-xs font-semibold leading-snug ${a.achieved ? 'text-ink-800' : 'text-ink-500'}`}>
+        <p className={`text-meta font-semibold leading-snug ${a.achieved ? 'text-fg' : 'text-fg-muted'}`}>
           {a.displayName}
         </p>
         {a.description
-          ? <Truncate as="p" lines={2} className="text-[11px] text-ink-400 leading-snug">{a.description}</Truncate>
+          ? <Truncate as="p" lines={2} className="text-micro text-fg-muted leading-snug">{a.description}</Truncate>
           : a.hidden && !a.achieved
-            ? <p className="text-[11px] text-ink-300 italic">Hidden achievement</p>
+            ? <p className="text-micro text-fg-faint italic">Hidden achievement</p>
             : null}
         <div className="flex items-center gap-2 mt-0.5">
-          {rarity && <span className={`text-[10px] font-medium ${rarity.cls}`}>{rarity.text}</span>}
+          {rarity && <span className={`text-micro font-medium ${rarity.cls}`}>{rarity.text}</span>}
           {a.achieved && a.unlocktime && (
-            <span className="text-[10px] text-ink-400">
+            <span className="text-micro text-fg-muted">
               {formatDate(a.unlocktime * 1000)}
             </span>
           )}
@@ -74,12 +74,12 @@ export function SteamAchievementGrid({ appid }: { appid: number }) {
   const { data, isLoading, error } = useSteamAchievements(inView ? appid : null)
 
   if (!inView) return <div ref={anchor} className="h-16" />
-  if (isLoading) return <div ref={anchor}><p className="text-sm text-ink-400 py-4">Loading achievements…</p></div>
-  if (error) return <div ref={anchor}><p className="text-sm text-red-600 py-4">Couldn't load achievements: {(error as Error).message}</p></div>
+  if (isLoading) return <div ref={anchor}><p className="text-body text-fg-muted py-4">Loading achievements…</p></div>
+  if (error) return <div ref={anchor}><p className="text-body text-danger py-4">Couldn't load achievements: {(error as Error).message}</p></div>
 
   const all = data?.achievements ?? []
   if (!all.length) {
-    return <div ref={anchor}><p className="text-sm text-ink-400 py-4">{data?.note ?? 'This game has no achievements.'}</p></div>
+    return <div ref={anchor}><p className="text-body text-fg-muted py-4">{data?.note ?? 'This game has no achievements.'}</p></div>
   }
 
   const unlocked = all.filter(a => a.achieved)
@@ -95,15 +95,15 @@ export function SteamAchievementGrid({ appid }: { appid: number }) {
       <div className="flex items-center gap-3 mb-2 flex-wrap">
         <div className="flex-1 min-w-[140px]">
           <div className="flex items-baseline gap-2">
-            <span className="text-sm font-bold text-ink-900">{unlocked.length}/{all.length}</span>
-            <span className="text-xs text-ink-400">{pct}% complete</span>
+            <span className="text-body font-bold text-fg">{unlocked.length}/{all.length}</span>
+            <span className="text-meta text-fg-muted">{pct}% complete</span>
           </div>
-          <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden mt-1">
-            <div className="h-full bg-green-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden mt-1">
+            <div className="h-full bg-success rounded-full transition-all" style={{ width: `${pct}%` }} />
           </div>
         </div>
         <button onClick={() => setShowLocked(v => !v)}
-          className="min-h-[44px] px-3 text-xs rounded-lg border border-ink-200 bg-cream-50 text-ink-600 hover:border-accent-300 transition-colors">
+          className="btn-secondary btn-sm">
           {showLocked ? 'Unlocked only' : 'Show all'}
         </button>
       </div>

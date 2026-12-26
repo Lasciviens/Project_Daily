@@ -115,7 +115,7 @@ export function VitalsDetail({ hero, onViewDay }: Props) {
     <div className="flex flex-col gap-5">
       <Summary>{v.summary.text}. Each reading is compared with your own usual range, not a population norm, and nothing is added up into a score.</Summary>
       <PlainAim plain={TILE_PLAIN.vitals} better="Inside your own usual range is best" aim={hero.aims.vitals} />
-      <ul className="flex flex-col divide-y divide-line rounded-row border border-line">
+      <ul className="flex flex-col divide-y divide-line group-box">
         {v.items.map(i => (
           <li key={i.key} className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
             <div className="min-w-0 flex-1">

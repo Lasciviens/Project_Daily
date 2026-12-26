@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { Button } from '../../../shared/ui'
+import { Button, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { useDeleteSubscription, useSaveSubscription } from '../hooks/useSubscriptions'
 import {
@@ -130,10 +130,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
           <span className="field-label">Notes</span>
           <textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} rows={2} className="input w-full py-2" />
         </label>
-        <label className="flex min-h-[44px] items-center gap-2 text-body text-fg-2">
-          <input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} className="rounded border-line-strong" />
-          Active
-        </label>
+        <SwitchLine on={form.active} onChange={on => set('active', on)} label="Active" />
       </form>
     </ModalShell>
   )

@@ -11,7 +11,7 @@ export function PageContextToggle({ start, checked, onChange }: {
 }) {
   return (
     // A label: the whole row switches it.
-    <label className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-row border border-line bg-surface px-3 py-2 text-left transition-colors [@media(hover:hover)]:hover:bg-surface-hover">
+    <label className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 group-box px-3 py-2 text-left transition-colors [@media(hover:hover)]:hover:bg-surface-hover">
       <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-control', checked ? 'bg-accent-50 text-accent-600' : 'bg-surface-2 text-fg-faint')}>
         <MapPinned aria-hidden className="h-4 w-4" />
       </span>

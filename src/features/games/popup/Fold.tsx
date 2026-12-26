@@ -21,7 +21,7 @@ export function Fold({ id, title, hint, open: start = false, card = false, child
   const [open, setOpen] = useState(() => left.get(id) ?? start)
   const toggle = () => { left.set(id, !open); setOpen(!open) }
   return (
-    <section aria-label={title} className={card ? 'card' : 'rounded-row border border-line'}>
+    <section aria-label={title} className={card ? 'card' : 'group-box'}>
       <h3>
         <button type="button" onClick={toggle} aria-expanded={open} className={cx('flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-surface-hover', card ? 'rounded-card sm:px-4' : 'rounded-row')}>
           <span className={cx('shrink-0 font-semibold text-fg', card ? 'text-lead' : 'text-body')}>{title}</span>

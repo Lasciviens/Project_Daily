@@ -133,7 +133,7 @@ export function GuessAskPopover({ buttonClassName, buttonTitle, children, ...pro
   return (
     <Popover className="relative min-w-0">
       <PopoverButton className={cx(buttonClassName, 'w-full')} title={buttonTitle}>{children}</PopoverButton>
-      <PopoverPanel anchor="bottom start" className="z-popover w-[min(26rem,calc(100vw-24px))] glass rounded-menu p-3 [--anchor-gap:6px] [--anchor-padding:8px]">
+      <PopoverPanel anchor="bottom start" className="z-popover w-[min(26rem,calc(100vw-24px))] glass glass-text rounded-menu p-3 [--anchor-gap:6px] [--anchor-padding:8px]">
         {({ close }) => <AskPanel {...props} close={close} />}
       </PopoverPanel>
     </Popover>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HERO_BAND_BLEED, PageContainer, PageHeader } from '../../../shared/ui'
+import { PageContainer, PageHeader } from '../../../shared/ui'
 import { ConnectionsTab } from '../../developer/components/ConnectionsTab'
 import { PlacesTab } from '../components/PlacesTab'
 import { AppearanceTab } from '../components/AppearanceTab'
@@ -66,7 +66,7 @@ export function SettingsPage() {
     <PageContainer>
       {/* The header band is the page's width, like every page's (THEME §6.3): it never resizes between tabs. */}
       <PageHeader title="Settings" art={<SettingsHeroArt />}>
-            <PageTabs label="Settings sections" tabs={TABS} value={tab} onChange={selectTab} className={HERO_BAND_BLEED} />
+            <PageTabs label="Settings sections" tabs={TABS} value={tab} onChange={selectTab} />
       </PageHeader>
 
       {tab === 'places' && <PlacesTab />}

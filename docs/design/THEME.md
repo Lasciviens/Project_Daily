@@ -269,8 +269,16 @@ the app"; what follows is the lead's design, shown to the owner in pictures firs
 - **Glass is for what floats over the page**, never for the page's own content: the phone's tab bar and the group of icons
   in its header, menus, lists, small panels and messages — all one class, `.glass` (`--glass*` colours; `.menu` has it built
   in). Cards, sheets and popups stay solid. Where the device asks for less see-through or more contrast it is solid too.
+  Bars are the clearest (`--glass`), menus and lists thicker (`--glass-menu`), and a panel to read in (the bell's list, a
+  calendar, a hint, a message) lets only a breath through (`.glass-text`): colours behind it never sit under its words.
 - **No thin borders in light mode** on a card, a button, a field, a chip or a box with a colour of its own: it is told apart by
-  its colour and a soft shadow; dark mode keeps a hairline. A white box on white keeps its line — it is all there is to see.
+  its colour and a soft shadow; dark mode keeps a hairline.
+- **A box inside a card or a popup is `.group-box`**, as the iPhone's grouped lists: a soft tint instead of a line around it;
+  on the page itself, and in another box, it is white. A list of places or settings (the phone's More) is white groups on a
+  `grouped` sheet, each row with its icon on a colour (`.tint-tile`).
+- **A yes/no is a switch, ticking things in a list is a round tick**: `<SwitchLine>`, or a checkbox (its look is one rule in
+  `index.css`).
+- **Words on a tint are `text-fg-2` or darker** (an unselected tab, a count in a pill): `text-fg-muted` there is under 4.5 : 1.
 - **A glass element that must stay put while the page slides carries its `vt-pin-*` itself** (a named element around it would
   cut its blur off from the page).
 - **One look for a choice**: a row of pills where one is always on (a page's or a card's tabs, a filter with "All") is
@@ -315,8 +323,9 @@ Use the React primitive when one exists; the CSS class is for places a component
 | A failed read | Nothing to add: `ReadTrouble` (`app/shell/`) shows one line over the page while a read of the owner's data on it failed with nothing to show instead — "Some data didn't load. What looks empty may not be." with Try again. Where the whole page is one list, its own "Couldn't load …" with Try again stands there too |
 | List row | `<ListRow leading title subtitle meta trailing onClick />` (`.row`, `.row-interactive`) |
 | An ordered list (the owner's order) | `<DragReorderList ids onMove label nameOf as layout disabled>` + `useDragReorderRow(id, { handle })` + `<ReorderControls>` (`shared/ui/dragReorder/`), saved through `useOrderSave` (`shared/hooks/`) — the one drag to reorder (owner, 25.11.2026: "Yes, all lists"); see "Drag to reorder" below |
-| On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day) |
-| Tick a choice | `<Checkbox checked onChange label tip tint mark>` (`shared/ui`): the browser's checkbox with its word, the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour, and `mark` the emoji before the word when it is the key to that emoji (Personal → Month's kinds; not read aloud) |
+| On / off | `<Switch on onChange label size>` (`shared/ui`): the accent track when on; `md` keeps a 44px row of its own, `sm` sits in a row that is already the target (the item screen's All-day), `xs` in a row of small text |
+| A yes/no with its words | `<SwitchLine on onChange label dense tip>` (`shared/ui`): the words, then the switch; the whole line switches it. On a line of its own the switch stands at the right edge, in a row of controls after its words; `dense` is the small one |
+| Tick a choice | `<Checkbox checked onChange label tip tint mark>` (`shared/ui`): a round tick with its word, only for things ticked in a list or a key (a yes/no is `SwitchLine`), the whole label the target — 36px, no 44px step on touch; the accent, or a category tint (`tint`, §2.5) when the box is the key to that colour, and `mark` the emoji before the word when it is the key to that emoji (Personal → Month's kinds; not read aloud) |
 | Copy something | `<CopyButton text label>` or with words; in a page's first download `<CopyLater>` (§7 "Finishing touches") |
 | Text tabs (2–5 views) | `<SegmentedControl>` (`.seg` / `.seg-btn`), the glass switch (§7 "Shared controls"); `size="xs"` is a 28px pill row for a compact popup header (This day \| All days); `fit` sizes each segment to its own label, with tighter sides at every size (`.seg-fit`), instead of equal shares (five views with one long name on a phone: Developer → AI; six with three counts: AI → Learned), `label` names the group for screen readers; an option may be `disabled` (dimmed, not pickable: say why in a line beside the control, since a disabled button shows no tip on touch — the Test bench's Thinking → Off on a model that always thinks) |
 | A page's own tabs as pills | `<PageTabs label tabs value onChange follow>` (`shared/components/PageTabs.tsx`): Training, Books, Settings, Developer; `follow` keeps the lit pill in sight on a phone |

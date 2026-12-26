@@ -30,11 +30,11 @@ export function ApisTab() {
       </label>
       <div role="group" aria-label="Filter by category" className="scroll-x -mx-4 flex gap-1 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         <button type="button" className="pill-tab" aria-pressed={picked.length === 0} onClick={() => setPicked([])}>
-          All <span className="tabular-nums opacity-70">{API_REGISTRY.length}</span>
+          All <span className="font-medium tabular-nums">{API_REGISTRY.length}</span>
         </button>
         {COUNTS.map(({ category, count }) => (
           <button key={category} type="button" className="pill-tab" aria-pressed={picked.includes(category)} onClick={() => toggle(category)}>
-            {category} <span className="tabular-nums opacity-70">{count}</span>
+            {category} <span className="font-medium tabular-nums">{count}</span>
           </button>
         ))}
       </div>
