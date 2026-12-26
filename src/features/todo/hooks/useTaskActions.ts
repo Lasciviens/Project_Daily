@@ -77,7 +77,7 @@ export function useTaskActions() {
     if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id },
       () => { void quietly(repeatDay.mutateAsync({ ...day, action: 'done', title: task.title })) })) return Promise.resolve()
     if (day) return quietly(repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo', title: task.title }))
-    return quietly(toggle.mutateAsync({ id: task.id, isDone: done }))
+    return quietly(toggle.mutateAsync({ id: task.id, isDone: done, title: task.title }))
   }
 
   /** Cancel keeps a record (unlike Delete) — a done task too; a training

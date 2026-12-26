@@ -1,0 +1,11 @@
+import type { KeptWrites } from '../shared/outbox'
+
+/**
+ * The taps that are never lost (shared/outbox): sent later when there is no connection, also after the app was closed.
+ * Each is loaded only when one waits. A write belongs here only when the same tap sent twice counts once and its input is
+ * read field by field (KeptWrite.read) — verify-outbox checks the list.
+ */
+export const KEPT_WRITES: KeptWrites = {
+  toggle_task: () => import('../features/todo/hooks/keptTaskWrites').then(m => m.keptToggle),
+  repeat_day: () => import('../features/items/keptRepeatDay').then(m => m.keptRepeatDay),
+}

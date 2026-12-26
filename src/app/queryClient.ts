@@ -1,6 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import { STALE } from '../shared/query'
+import { startOutbox } from '../shared/outbox/outbox'
 import { startQueryPersistence } from '../shared/query/persist'
+import { KEPT_WRITES } from './keptWrites'
 
 // The app's one query client and the gate its reads wait behind. Its own module, so the start can use both
 // before React has drawn anything (openedPageReads.ts) and the providers read the same ones.
@@ -25,7 +27,10 @@ let answersIn = false
  * long). It also opens on a sign-out, so a caller outside React asks who is signed in before it reads
  * (startReadsRules.ts).
  */
-export const answersRestored: Promise<void> = startQueryPersistence(queryClient).then(() => { answersIn = true })
+export const answersRestored: Promise<void> = startQueryPersistence(queryClient)
+  // What was tapped without a connection is shown on the kept answers before anything is read, and sent (shared/outbox).
+  .then(() => startOutbox(queryClient, KEPT_WRITES))
+  .then(() => { answersIn = true })
 
 /** Whether the gate has opened (the providers' first render). */
 export const answersAreIn = (): boolean => answersIn

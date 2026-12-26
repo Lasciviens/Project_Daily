@@ -1,0 +1,62 @@
+import { useMemo } from 'react'
+import { useQueryClient, type QueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query'
+import { useMutationWithFeedback } from '../hooks/useMutationWithFeedback'
+import { sendOrKeep, WAITING, type KeptWrite } from './outbox'
+import type { Tap } from './rules'
+
+type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)
+
+interface Options<V extends object, A> {
+  /** The answers its `show` changes (useMutationWithFeedback's `instant`). */
+  root: QueryKey
+  /** What the owner is told when the database answered; a hook that says it itself (an Undo toast) leaves it out. */
+  success?: Said<A, V>
+  /** What is said when it waits: "Milk added". The line over the page counts it either way; left out, that is all. */
+  waiting?: (v: V) => string | undefined
+  /** Only with an answer of the database. */
+  onStored?: (answer: A, v: V) => void
+  onRefused?: (v: V) => void
+  logPayload?: boolean
+}
+
+/**
+ * A tap that is never lost (outbox.ts): useMutationWithFeedback for a write that can wait on this device. It shows at once;
+ * with a connection it ends like any other mutation, without one it ends as `WAITING` — done for the screen, sent later.
+ */
+export function useKeptWrite<V extends object, A>(write: KeptWrite<V, A>, { root, success, waiting, onStored, onRefused, logPayload }: Options<V, A>): UseMutationResult<A | typeof WAITING, Error, V> {
+  const qc = useQueryClient()
+  // One tap is one call: its id and time are made on the tap, before anything waits, and both steps below use them.
+  const taps = useMemo(() => new WeakMap<object, Tap>(), [])
+  const tapOf = (v: V): Tap => {
+    const tap = taps.get(v) ?? { id: crypto.randomUUID(), at: new Date().toISOString() }
+    taps.set(v, tap)
+    return tap
+  }
+  const m = useMutationWithFeedback<A | typeof WAITING, V>({
+    action: write.name,
+    // It must run without a connection too: that is when it writes the tap down.
+    networkMode: 'always',
+    logPayload,
+    successMessage: (r, v) => {
+      if (r === WAITING) { const said = waiting?.(v); return said && `${said} · sent later` }
+      return typeof success === 'function' ? success(r, v) : success
+    },
+    instant: { root, patch: (c: QueryClient, v: V) => write.show(c, v, tapOf(v)) },
+    mutationFn: v => sendOrKeep(write, v, tapOf(v)),
+    onSuccess: (r, v) => {
+      if (r === WAITING) return
+      write.after?.(qc, r, v)
+      onStored?.(r, v)
+    },
+    onError: (_e, v) => onRefused?.(v),
+    // Without an answer there is nothing to read again; what waits is read once it is sent.
+    invalidates: r => (r === WAITING ? [] : write.invalidates),
+  })
+  const { mutate, mutateAsync } = m
+  // A copy for each call: the same object tapped twice is two taps.
+  return useMemo(() => ({
+    ...m,
+    mutate: (v: V, o?: Parameters<typeof mutate>[1]) => mutate({ ...v }, o),
+    mutateAsync: (v: V, o?: Parameters<typeof mutateAsync>[1]) => mutateAsync({ ...v }, o),
+  }) as typeof m, [m, mutate, mutateAsync])
+}

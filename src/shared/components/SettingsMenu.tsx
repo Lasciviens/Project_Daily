@@ -4,7 +4,7 @@ import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/react'
 import { Sun, Moon, Monitor, Check, Bell, BellOff, Plug, Code2, LogOut, UserRound, Settings } from 'lucide-react'
 import { useThemeStore, DISPLAY_SCALES, type ThemePreference } from '../../app/store'
 import { ACCENTS, type AccentName } from '../theme/accent'
-import { signOut } from '../../security/supabaseClient'
+import { askSignOut } from '../../app/askSignOut'
 import { usePushNotifications } from '../hooks/usePushNotifications'
 import { useAuth } from '../hooks/useAuth'
 import { cx } from '../ui/cx'
@@ -240,7 +240,7 @@ export function SettingsMenu() {
         </MenuItem>
         <div className="menu-sep" />
         <MenuItem>
-          <button type="button" onClick={() => signOut()} className="menu-item">
+          <button type="button" onClick={() => { void askSignOut() }} className="menu-item">
             <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />Sign out
           </button>
         </MenuItem>
