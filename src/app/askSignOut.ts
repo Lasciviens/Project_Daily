@@ -8,7 +8,7 @@ export async function askSignOut(): Promise<void> {
   const left = await settleOutbox()
   if (left > 0 && !await entityModal.confirm({
     title: `Sign out and lose ${changes(left)}?`,
-    message: 'They were made without a connection and could not be sent yet. Signed in, they are sent once you are back online.',
+    message: 'Made without a connection and not sent yet. Stay signed in, and the app sends what is left once you are back online.',
     confirmLabel: 'Sign out', destructive: true,
   })) return
   await signOut()

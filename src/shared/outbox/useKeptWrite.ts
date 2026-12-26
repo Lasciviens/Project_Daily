@@ -8,8 +8,13 @@ type Said<A, V> = string | undefined | ((answer: A, v: V) => string | undefined)
 
 // One tap is one call: its id and time are made on the tap, before anything waits, and every step uses the same.
 const taps = new WeakMap<object, Tap>()
+let last = 0
 function tapOf(v: object): Tap {
-  const tap = taps.get(v) ?? { id: crypto.randomUUID(), at: new Date().toISOString() }
+  const have = taps.get(v)
+  if (have) return have
+  // Never the same moment twice: the order of the taps is read from it after a restart.
+  last = Math.max(Date.now(), last + 1)
+  const tap = { id: crypto.randomUUID(), at: new Date(last).toISOString() }
   taps.set(v, tap)
   return tap
 }

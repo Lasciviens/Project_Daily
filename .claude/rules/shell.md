@@ -5,6 +5,7 @@ paths:
   - "index.html"
   - "vite.config.ts"
   - "public/**"
+  - "src/shared/outbox/**"
 ---
 # Shell and platform rules
 
@@ -35,3 +36,4 @@ Background: `docs/platform-shell.md`.
 - The service worker precaches every chunk on purpose (a late chunk after a deploy never 404s); never trim it to "what the shell needs".
 - Back closes only the top overlay; entries left behind are passed over (`historyEntries.ts`).
 - `iosViewportFix.ts` measures the standalone short-viewport gap with a fixed probe, never `innerHeight`.
+- The outbox (`shared/outbox`, 26.12.2026): a tap without a connection waits on the device and is sent later. A write joins `src/app/keptWrites.ts` only when the same tap sent twice counts once (its rows carry the tap's id) and a time it stores is the tap's. What the device gives back is input: `read` takes known fields one by one, never a spread. Never kept: a delete, money, anything sent to another person or an outside account.

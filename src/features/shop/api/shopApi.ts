@@ -60,11 +60,13 @@ export async function fetchShopItems(): Promise<ShopItem[]> {
     .range(from, to))
 }
 
-export async function createShopItem(input: CreateShopItemInput): Promise<ShopItem> {
+/** `own`: the id (and, when it is sent later, the time) of a tap that waited on the device: sent twice, it is one row. */
+export async function createShopItem(input: CreateShopItemInput, own: { id?: string; created_at?: string } = {}): Promise<ShopItem> {
   const user = await requireUser()
   const { title, price, region, ...rest } = input
   const row = {
       ...rest,
+      ...own,
       user_id:      user.id,
       category_id:  input.category_id ?? null,
       title,
@@ -81,6 +83,10 @@ export async function createShopItem(input: CreateShopItemInput): Promise<ShopIt
       currency:     price != null ? input.currency ?? defaultCurrencyFor(region) : input.currency ?? null,
   }
   const { data, error } = await supabase.from('shop_items').insert(row).select().single()
+  if (own.id && error?.code === '23505') {
+    const there = await supabase.from('shop_items').select().eq('id', own.id).eq('user_id', user.id).maybeSingle()
+    if (there.data) return there.data as ShopItem
+  }
   // A schema from before migration 203 has no discount columns: said by name, never a quiet save without them.
   if (error && (error.code === 'PGRST204' || error.code === '42703') && ('discount_amount' in rest || 'discount_reason' in rest)) throw new Error(NEEDS_203_ITEM)
   if (error && (error.code === 'PGRST204' || error.code === '42703') && COLUMNS_191.some(c => c in input)) throw new Error(NEEDS_191_ITEM)
