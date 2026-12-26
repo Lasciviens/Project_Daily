@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDownUp, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
 import { dialogIsOpen, isTypingTarget } from '../list/shortcutKeys'
 import { IconButton, cx } from '../ui'
-import { FieldSelect } from './FieldSelect'
+import { useIdlePreload } from '../hooks/useIdlePreload'
+import { lazyPart } from '../utils/lazyPage'
+import type { FieldChoice } from './FieldSelect'
 
 // The parts of the bar over a list, one look on every page: the search, the look of a choice's button, the order (SortPick)
 // and the way to the filters (FiltersButton → FilterSheet). Which choices stand in it is the page's own.
@@ -89,21 +91,33 @@ export interface SortChoice<T extends string> {
   short?: string
 }
 
+// The choices' list is only built at the first tap (as a row's ⋯ menu): a page with a search doesn't carry it from the start.
+const Choices = lazyPart('field-select', () => import('./FieldSelect').then(m => m.FieldSelect<string>))
+const LIST = [Choices]
+
 /** The order of a list: ⇅ and its name; the choices open in the shared list. One place for it, right of the search or the list's name. */
 export function SortPick<T extends string>({ value, options, onChange, label = 'Sort', className }: {
   value: T; options: readonly SortChoice<T>[]; onChange: (value: T) => void; label?: string; className?: string
 }) {
+  const [built, setBuilt] = useState(false)
+  useIdlePreload(LIST)
   const now = options.find(o => o.value === value)
+  const look = cx(LIST_PICK, '!w-auto shrink-0', className)
+  const inside = (
+    <>
+      <ArrowDownUp aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
+      {now?.short
+        ? <><span className="whitespace-nowrap @[40rem]:hidden">{now.short}</span><span className="hidden whitespace-nowrap @[40rem]:inline">{now.label}</span></>
+        : <span className="whitespace-nowrap">{now?.label}</span>}
+    </>
+  )
+  const plain = <button type="button" aria-haspopup="listbox" aria-expanded={false} aria-label={`${label}: ${now?.label ?? value}`} onClick={() => setBuilt(true)} className={look}>{inside}</button>
+  if (!built) return plain
   return (
-    <FieldSelect value={value} options={options.map(o => ({ value: o.value, label: o.label }))} onChange={onChange} label={label} align="end" long buttonClassName={cx(LIST_PICK, '!w-auto shrink-0', className)}>
-      {() => (
-        <>
-          <ArrowDownUp aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
-          {now?.short
-            ? <><span className="whitespace-nowrap @[40rem]:hidden">{now.short}</span><span className="hidden whitespace-nowrap @[40rem]:inline">{now.label}</span></>
-            : <span className="whitespace-nowrap">{now?.label}</span>}
-        </>
-      )}
-    </FieldSelect>
+    <Suspense fallback={plain}>
+      <Choices value={value} options={options.map((o): FieldChoice<string> => ({ value: o.value, label: o.label }))} onChange={v => onChange(v as T)} label={label} align="end" long openOnMount="now" buttonClassName={look}>
+        {() => inside}
+      </Choices>
+    </Suspense>
   )
 }

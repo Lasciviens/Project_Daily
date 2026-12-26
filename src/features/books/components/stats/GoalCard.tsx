@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Target } from 'lucide-react'
-import { Button, Card, CardHeader, Stepper } from '../../../../shared/ui'
+import { Button, Card, CardHeader } from '../../../../shared/ui'
+import { Stepper } from '../../../../shared/ui/Stepper'
 import { useSaveReadingSettings } from '../../hooks/useLibrary'
 import type { ReadingSettings } from '../../types'
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Stepper, cx } from '../../../shared/ui'
+import { cx } from '../../../shared/ui'
+import { Stepper } from '../../../shared/ui/Stepper'
 import { choiceClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { ChipSelect } from '../../../shared/components/plan-modal/fields'
 import {

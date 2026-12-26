@@ -9,7 +9,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { ReactNode } from 'react'
-import { MetaLine, Stepper } from '../../ui'
+import { MetaLine } from '../../ui'
+import { Stepper } from '../../ui/Stepper'
 import { formatDate } from '../../utils/dateFormat'
 import { MAX_REPEAT_COUNT } from '../../../features/daily/recurrence'
 import { repeatEndLabel } from '../../../features/items/itemCalendarFields'

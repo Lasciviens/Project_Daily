@@ -42,8 +42,8 @@ export function FieldSelect<T extends string>({ value, options, onChange, label,
   footer?: ReactNode
   listClassName?: string
   disabled?: boolean
-  /** Opened as it shows (a menu's "Move to list…" opens the screen at that row), once the sheet has come in. */
-  openOnMount?: boolean
+  /** Opened as it shows (a menu's "Move to list…" opens the screen at that row), once the sheet has come in; `now`: at once, by the tap that built it. */
+  openOnMount?: boolean | 'now'
   /** Many choices (every console): the list takes the room it finds and scrolls, instead of moving the page up to fit whole. */
   long?: boolean
   /** The button's inside, from the choice shown and whether the list is open. */
@@ -53,7 +53,7 @@ export function FieldSelect<T extends string>({ value, options, onChange, label,
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!openOnMount) return
-    const id = window.setTimeout(() => button.current?.click(), 350)
+    const id = window.setTimeout(() => button.current?.click(), openOnMount === 'now' ? 0 : 350)
     return () => window.clearTimeout(id)
   }, [openOnMount])
   return (

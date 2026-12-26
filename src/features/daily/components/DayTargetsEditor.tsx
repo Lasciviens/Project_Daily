@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, FormFooter, SegmentedControl, Stepper } from '../../../shared/ui'
+import { Button, FormFooter, SegmentedControl } from '../../../shared/ui'
+import { Stepper } from '../../../shared/ui/Stepper'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'

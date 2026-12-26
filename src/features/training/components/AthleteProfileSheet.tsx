@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ModalShell } from '../../../shared/modals'
-import { SegmentedControl, Stepper } from '../../../shared/ui'
+import { SegmentedControl } from '../../../shared/ui'
+import { Stepper } from '../../../shared/ui/Stepper'
 import { useAthleteProfile, useUpsertAthleteProfile } from '../hooks/useAthleteProfile'
 import type { Equipment, ExperienceLevel, TrainingGoal } from '../types.athlete'
 import { LimitationsList } from './LimitationsList'
