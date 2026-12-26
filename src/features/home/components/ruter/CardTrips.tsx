@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import type { TransitPlace, TripPattern } from '../../api/ruterApi'
 import type { UserTransitStop } from '../../hooks/useTransitStops'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useStopPosition, useTrips } from '../../hooks/useTransitQueries'
 import { findPlace, PLACE_LABEL, type PlaceKind } from '../../transitPlaces'
-import { Button, IconButton, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { RefreshButton, Skeleton, Truncate, cx } from '../../../../shared/ui'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { JourneySummaryStrip } from './TripCard'
 import { fmtTime, situationTone } from './transitUtils'
 import { WorkTripButton } from './WorkTripButton'
@@ -128,9 +129,7 @@ export function CardTrips({ kind, stops, active, now, onMore }: {
         <Truncate>{`${from?.kind === 'coords' ? 'From your location' : `From ${from?.name ?? '…'}`} to ${placeName}${planned}`}</Truncate>
       </p>
       {search && !error && (
-        <IconButton label="Refresh trips" onClick={() => { setVersion(Date.now()); void refetch() }} disabled={isFetching}>
-          <RefreshCw className={cx(isFetching && 'animate-spin')} />
-        </IconButton>
+        <RefreshButton what="trips" onClick={() => { setVersion(Date.now()); void refetch() }} busy={isFetching} />
       )}
     </div>
   )
@@ -146,10 +145,7 @@ export function CardTrips({ kind, stops, active, now, onMore }: {
     <>
       {header}
       {isLoading ? <TripSkeleton /> : error ? (
-        <div className="py-2">
-          <p className="text-meta text-danger">Trips unavailable — {(error as Error).message}</p>
-          <Button size="sm" className="mt-2" onClick={() => void refetch()}>Try again</Button>
-        </div>
+        <FailedRead what="the trips" error={error} onRetry={() => void refetch()} retrying={isFetching} />
       ) : trips.length === 0 ? (
         <p className="py-2 text-body text-fg-muted">No trips to {placeName} right now.</p>
       ) : (

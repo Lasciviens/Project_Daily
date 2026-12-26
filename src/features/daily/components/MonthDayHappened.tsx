@@ -1,6 +1,7 @@
 import { startOfMonth, endOfMonth } from 'date-fns'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
-import { Button, KeepRoom } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { KeepRoom } from '../../../shared/ui'
 import { HappenedList, type HappenedListRow } from '../../diary/components/HappenedList'
 import { useMonthLines } from '../hooks/useMonthLines'
 import { happenedRows } from '../monthHappened'
@@ -47,10 +48,7 @@ function Happened({ rows, failed, retry }: { rows: HappenedListRow[]; failed: Mo
       <h2 className="section-label mb-1 px-1">What happened</h2>
       {rows.length > 0 && <div className="px-1"><HappenedList rows={rows} /></div>}
       {failed.length > 0 && (
-        <p role="alert" className="flex min-h-9 items-center gap-1 px-1 text-meta text-fg-muted">
-          Couldn&apos;t load: {failed.map(k => MONTH_KIND[k].label).join(', ')}
-          <Button size="sm" variant="ghost" tip="Try again — read the month again" onClick={retry}>Try again</Button>
-        </p>
+        <FailedRead what={failed.map(k => MONTH_KIND[k].label).join(', ')} onRetry={retry} className="px-1" />
       )}
     </section>
   )

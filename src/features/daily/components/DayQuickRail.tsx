@@ -1,7 +1,8 @@
-import { ChevronRight, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { isToday } from 'date-fns'
 import { useUIStore } from '../../../app/store'
-import { Button, SectionLabel, Truncate } from '../../../shared/ui'
+import { HeadingLink } from '../../../shared/components/HeadingLink'
+import { Button, EmptyLine, SectionLabel, StatTile, Truncate } from '../../../shared/ui'
 import { formatLocalDate } from '../../../shared/utils/dateUtils'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { useTodayOverview } from '../../home/hooks/useTodayOverview'
@@ -17,15 +18,6 @@ import { useTodayOverview } from '../../home/hooks/useTodayOverview'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const NEXT_SHOWN = 3
-
-function RailStat({ value, label }: { value: number | string; label: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center group-box py-2">
-      <span className="text-lead font-bold leading-none tabular-nums text-fg">{value}</span>
-      <span className="mt-1 text-micro text-fg-muted">{label}</span>
-    </div>
-  )
-}
 
 export function DayQuickRail({ date, onOpenTasks }: { date: Date; onOpenTasks?: () => void }) {
   const dateStr = formatLocalDate(date)
@@ -58,24 +50,22 @@ export function DayQuickRail({ date, onOpenTasks }: { date: Date; onOpenTasks?: 
               ))}
             </ul>
           ) : (
-            <p className="px-1 text-body text-fg-muted">{today ? 'Nothing more scheduled today.' : 'Nothing scheduled.'}</p>
+            <EmptyLine className="px-1">{today ? 'Nothing more scheduled today.' : 'Nothing scheduled.'}</EmptyLine>
           )}
         </div>
 
         <div>
-          <SectionLabel className="mb-2">This day</SectionLabel>
-          <div className="grid grid-cols-3 gap-2">
-            <RailStat value={overview.tasks.open} label="open" />
-            <RailStat value={overview.tasks.done} label="done" />
-            <RailStat value={formatDurationMinutes(overview.plannedMinutes)} label="planned" />
-          </div>
           {/* The open tasks themselves live in the hero's Tasks column, so the
               rail only links to the full list. */}
-          {onOpenTasks && (
-            <button type="button" onClick={onOpenTasks} className="mt-1 flex min-h-[44px] items-center gap-0.5 px-1 text-meta font-semibold text-accent-600 hover:text-accent-700">
-              All tasks <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          )}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <SectionLabel>This day</SectionLabel>
+            {onOpenTasks && <span className="-my-3 flex"><HeadingLink onClick={onOpenTasks} tip="Tasks — every task">Tasks</HeadingLink></span>}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <StatTile inset className="!bg-surface" value={overview.tasks.open} ready={!overview.isLoading} label="Open" />
+            <StatTile inset className="!bg-surface" value={overview.tasks.done} ready={!overview.isLoading} label="Done" />
+            <StatTile inset className="!bg-surface" value={formatDurationMinutes(overview.plannedMinutes)} label="Planned" />
+          </div>
         </div>
       </div>
     </aside>

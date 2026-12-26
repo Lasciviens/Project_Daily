@@ -50,8 +50,11 @@ eq(/<GoogleListRow\b/.test(sheet) && /label: 'New list…'/.test(src('src/shared
   'a Google Task\'s list is a value with a menu of the lists (owner: "+Google List … did nothing")')
 eq(/answer\.labels === null/.test(src('src/features/items/useItems.ts')), true,
   'a save to a database without migration 180 says the labels weren\'t kept, never silently')
-for (const f of ['src/features/todo/components/ToDoItem.tsx', 'src/features/work/components/WorkTaskCard.tsx', 'src/features/work/components/WorkListView.tsx']) {
+for (const f of ['src/features/todo/components/TaskRowParts.tsx', 'src/features/work/components/WorkTaskCard.tsx']) {
   eq(/<TaskLabelPills\b/.test(src(f)), true, `${path.basename(f)} shows the labels as chips`)
+}
+for (const f of ['src/features/todo/components/ToDoItem.tsx', 'src/features/work/components/WorkListView.tsx']) {
+  eq(/<TaskPills task=\{task\}/.test(src(f)), true, `${path.basename(f)} shows the row's one set of chips (TaskRowParts)`)
 }
 const mig = src('supabase/migrations/180_task_labels.sql')
 eq(/before insert or update of labels on public\.tasks/.test(mig), true, 'every writer is cleaned by the database (a trigger, not app code)')

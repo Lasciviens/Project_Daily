@@ -14,7 +14,8 @@ import { useTickHold } from '../../../shared/hooks/useTickHold'
 import { surelyNarrower, useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { countTasks, dayTasks, inOldPlace, isOpenTask } from '../../todo/taskRules'
-import { Rolling, Button, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Rolling, Button, EmptyLine, KeepRoom, RowList, Skeleton, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { formatDurationMinutes } from '../../../shared/utils/formatDuration'
 import { todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
@@ -254,17 +255,14 @@ export function DayAgenda({ date, bare = false, addButton = true }: { date: Date
       <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={!failed}>
       {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} /> : failed ? (
         // A failed read must never look like an empty day, or a day without its slots.
-        <p className="flex flex-wrap items-center gap-2 py-3 text-body text-fg-muted">
-          {list.isError ? 'Couldn\'t load the day\'s tasks.' : 'Couldn\'t load the day\'s plan.'}
-          <Button variant="ghost" size="sm" onClick={retryFailed}>Try again</Button>
-        </p>
+        <FailedRead what={list.isError ? "the day's tasks" : "the day's plan"} onRetry={retryFailed} />
       ) : nothing ? (
         <>
           <div className="mb-1.5 empty:hidden">{wishesBand}</div>
           {/* An empty day: quick adds at a time instead of an empty grid. */}
-          <div className="py-4 text-center">
-            <p className="mb-2.5 text-body text-fg-muted">Nothing planned</p>
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <div className="flex flex-col gap-1.5 pb-3">
+            <EmptyLine>Nothing planned.</EmptyLine>
+            <div className="flex flex-wrap items-center gap-1.5">
               {[['Morning', '09:00'], ['Afternoon', '13:00'], ['Evening', '19:00']].map(([label, t]) => (
                 <button key={t} type="button" onClick={() => openAdd(t)} className="chip min-h-[44px]">
                   <Plus className="h-3.5 w-3.5" aria-hidden /> {label} <span className="tabular-nums text-fg-muted">{t}</span>

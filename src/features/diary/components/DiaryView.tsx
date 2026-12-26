@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { History, NotebookPen } from 'lucide-react'
-import { Button, Card, CardHeader, KeepRoom, PageBoard, Skeleton } from '../../../shared/ui'
+import { History, NotebookPen, RefreshCw } from 'lucide-react'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button, Card, CardHeader, EmptyLine, KeepRoom, PageBoard, Skeleton } from '../../../shared/ui'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { DIARY_BOARD, type DiarySection } from '../../daily/dailyBoards'
 import { useDiaryEntry, useSaveDiaryEntry } from '../hooks/useDiary'
@@ -71,8 +72,7 @@ function DiaryEntryCard({ day }: { day: string }) {
     return () => clearTimeout(timer)
   }, [canSave, draft, saveNow])
 
-  const subtitle = entry.isLoading ? undefined
-    : entry.isError ? "Couldn't load this day's words"
+  const subtitle = entry.isLoading || entry.isError ? undefined
     : isPending ? 'Saving…'
     : stuck ? 'Not saved'
     : dirty ? 'Not saved yet'
@@ -82,9 +82,8 @@ function DiaryEntryCard({ day }: { day: string }) {
   return (
     <Card>
       <CardHeader icon={<NotebookPen />} title="Your day" subtitle={subtitle}
-        action={entry.isError ? <Button size="sm" onClick={() => entry.refetch()}>Retry</Button>
-          : stuck && draft != null ? <Button size="sm" onClick={() => saveNow(draft)}>Retry</Button>
-          : undefined} />
+        action={stuck && draft != null ? <Button size="sm" icon={<RefreshCw />} tip="Try again — save your words again" onClick={() => saveNow(draft)}>Try again</Button> : undefined} />
+      {entry.isError && <FailedRead what="this day's words" onRetry={() => { void entry.refetch() }} retrying={entry.isFetching} className="mb-2" />}
       {/* Three lines that grow as you type (a phone's Diary was long); a laptop keeps its 9rem box. */}
       <textarea
         ref={grow}
@@ -140,7 +139,7 @@ function DiaryTimelineCard({ day }: { day: string }) {
       ) : (
         <>
           {rows.length === 0 ? (
-            <p className="text-body text-fg-muted">{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</p>
+            <EmptyLine>{failed.length ? 'Nothing else recorded for this day.' : 'Nothing recorded for this day.'}</EmptyLine>
           ) : (
             <HappenedList highlights={highlightLines(highlights, room.highlights)} rows={rows.map(r => {
               const mark = diaryMark(r)
@@ -148,7 +147,7 @@ function DiaryTimelineCard({ day }: { day: string }) {
                 part: r.part, span: r.span, compare: r.compare, note: r.note, sub: r.sub, aiNamed: r.aiNamed, compareRoom: room.rows.has(r.key) }
             })} late={waiting.length > 0} key={day} />
           )}
-          {failed.length > 0 && <p role="alert" className="mt-2 text-meta text-fg-muted">Couldn't load: {failed.join(', ')}</p>}
+          {failed.length > 0 && <FailedRead what={failed.join(', ')} className="mt-1" />}
         </>
       )}
     </Card>

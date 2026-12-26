@@ -44,7 +44,7 @@ export function doneByWorkout(task: Task): boolean {
  *
  * A training session is the session's own action (the same hook as its popup):
  * cancel = Skip (asks why), reopen a skip = Undo skip, delete asks and offers
- * Undo. Every action reports its result ("Task done", "Task deleted · Undo");
+ * Undo. Every action reports its result ("Task done", "Item deleted · Undo");
  * errors are toasted by the mutations; these never throw.
  */
 export function useTaskActions() {
@@ -169,13 +169,13 @@ export function useTaskActions() {
     if (mark && mark.invitees > 0) {
       const title = `Delete “${task.title}”?`
       const outcome = await remove.run([task.id], {
-        title, message: inviteeQuestion(mark.invitees, { earlier: mark.confirmNeeded }), confirmLabel: 'Send', done: 'Task deleted', afterUndo,
+        title, message: inviteeQuestion(mark.invitees, { earlier: mark.confirmNeeded }), confirmLabel: 'Send', done: 'Item deleted', afterUndo,
       })
       if (outcome === 'deleted') await importSend.sendWaiting(refs, title, mark.confirmNeeded ? 2 : 1)
       else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
-    await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Task deleted', afterUndo })
+    await remove.run([task.id], { title: 'Delete this task?', message: task.title, done: 'Item deleted', afterUndo })
   }
 
   /** The item screen; `row` opens it at that row ("Set parent…", "Move to list…", a Waiting chip — step 3). */
@@ -193,3 +193,5 @@ export function useTaskActions() {
     busy: importSend.busy || toggle.isPending || cancelTask.isPending || update.isPending || remove.busy || session.busy || repeatDay.isPending || moveItem.isPending || doneOn.isPending,
   }
 }
+
+export type TaskActions = ReturnType<typeof useTaskActions>

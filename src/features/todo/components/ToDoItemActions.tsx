@@ -4,10 +4,17 @@ import {
   ArrowDown, ArrowUp, Ban, CalendarArrowUp, CalendarClock, Check, CornerDownRight, ListTree, Pencil, RotateCcw,
   SkipForward, Trash2, Undo2,
 } from 'lucide-react'
-import { cx } from '../../../shared/ui'
+import { Truncate, cx } from '../../../shared/ui'
 import { RowMenu } from '../../../shared/ui/RowMenu'
 import { GoogleTaskLinkButtons, GoogleTaskLinkMenuItems } from './GoogleTaskLinks'
 import type { Task } from '../types'
+
+/** A list's own lines among a task's actions: Work's Focus and steps, a project's phases to move to. */
+export interface ExtraActions {
+  /** Small capitals over them ("Move to"). */
+  label?: string
+  lines: { key: string; icon: ReactNode; label: string; /** The whole of a short label. */ tip?: string; onClick: () => void }[]
+}
 
 export interface ToDoItemActionHandlers {
   onEdit:        () => void
@@ -30,10 +37,13 @@ export interface ToDoItemActionHandlers {
    *  actions as the session popup (training/useTrainingPlanActions). No
    *  `onUndoSkip`: a skip after its week (167) — Move instead. */
   training?:     { onMove: () => void; onSkip: () => void; onUndoSkip?: () => void }
+  extra?:        ExtraActions
 }
 
 interface Props extends ToDoItemActionHandlers {
   task: Task
+  /** When it shows; default: the ⋯ below `lg`, the hover strip from there. */
+  className?: string
 }
 
 // Mobile: ONE 44px ⋯ menu instead of up to five side-by-side icon buttons —
@@ -41,12 +51,12 @@ interface Props extends ToDoItemActionHandlers {
 // normal title wrapped to six lines). Every action stays reachable; the row
 // tap is the fast path to edit (a training session's row opens the session,
 // so Edit here is how its task is edited).
-export function ToDoItemMenu({ task, ...h }: Props) {
+export function ToDoItemMenu({ task, className = 'lg:hidden', ...h }: Props) {
   const isCancelled = task.status === 'cancelled'
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)
   return (
-    <RowMenu className="shrink-0 lg:hidden">{() => (
+    <RowMenu className={cx('shrink-0', className)}>{() => (
         <MenuItems
           anchor="bottom end"
           className="menu w-52 [--anchor-gap:4px]"
@@ -57,6 +67,13 @@ export function ToDoItemMenu({ task, ...h }: Props) {
           {h.training && !isCancelled && task.status !== 'done' && <Item icon={<CalendarClock />} onClick={h.training.onMove}>Move…</Item>}
           {h.onMoveUp && <Item icon={<ArrowUp />} onClick={h.onMoveUp} disabled={!h.canMoveUp}>Move up</Item>}
           {h.onMoveDown && <Item icon={<ArrowDown />} onClick={h.onMoveDown} disabled={!h.canMoveDown}>Move down</Item>}
+          {h.extra && h.extra.lines.length > 0 && (
+            <>
+              {h.extra.label && <><div className="menu-sep" /><p className="menu-label">{h.extra.label}</p></>}
+              {h.extra.lines.map(l => <Item key={l.key} icon={l.icon} onClick={l.onClick} disabled={h.busy} tip={l.tip}>{l.label}</Item>)}
+              {h.extra.label && <div className="menu-sep" />}
+            </>
+          )}
           <Item icon={<CornerDownRight />} onClick={h.onSetParent}>Set parent…</Item>
           <Item icon={<ListTree />} onClick={h.onMoveToList}>Move to list…</Item>
           <GoogleTaskLinkMenuItems task={task} />
@@ -79,35 +96,36 @@ export function ToDoItemMenu({ task, ...h }: Props) {
   )
 }
 
-function Item({ icon, onClick, disabled, danger, children }: {
-  icon: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode
+function Item({ icon, onClick, disabled, danger, tip, children }: {
+  icon: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; tip?: string; children: string
 }) {
   return (
     <MenuItem disabled={disabled}>
       <button
-        type="button" onClick={onClick}
-        className={cx('menu-item data-[disabled]:opacity-40 [&_svg]:h-4 [&_svg]:w-4', danger && 'is-danger')}
+        type="button" onClick={onClick} title={tip}
+        className={cx('menu-item data-[disabled]:opacity-40 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0', danger && 'is-danger')}
       >
         <span aria-hidden className="contents">{icon}</span>
-        {children}
+        <Truncate className="min-w-0">{children}</Truncate>
       </button>
     </MenuItem>
   )
 }
 
 /** Desktop hover strip (lg+ with a mouse); the row itself stays the edit target. */
-export function ToDoItemHoverActions({ task, ...h }: Props) {
+export function ToDoItemHoverActions({ task, className = 'hidden lg:flex', ...h }: Props) {
   const isCancelled = task.status === 'cancelled'
   // A repeat's day: Cancel skips that day of the repeat (useTaskActions → useRepeatDay).
   const repeatDay = !!(task.schedule_block_id && task.occurrence_date)
   return (
-    <div className="hidden shrink-0 items-center gap-0.5 lg:flex">
+    <div className={cx('shrink-0 items-center gap-0.5', className)}>
       {h.onMoveUp && <HoverBtn label="Move up" onClick={h.onMoveUp} disabled={!h.canMoveUp}><ArrowUp /></HoverBtn>}
       {h.onMoveDown && <HoverBtn label="Move down" onClick={h.onMoveDown} disabled={!h.canMoveDown}><ArrowDown /></HoverBtn>}
       {h.onMarkDone && <HoverBtn label="Mark done" onClick={h.onMarkDone} disabled={h.busy}><Check /></HoverBtn>}
       <HoverBtn label="Edit" onClick={h.onEdit}><Pencil /></HoverBtn>
       {h.onMoveToToday && <HoverBtn label="To today: moves its day and its slot" onClick={h.onMoveToToday} disabled={h.busy}><CalendarArrowUp /></HoverBtn>}
       {h.training && !isCancelled && task.status !== 'done' && <HoverBtn label="Move to another day" onClick={h.training.onMove}><CalendarClock /></HoverBtn>}
+      {h.extra?.lines.map(l => <HoverBtn key={l.key} label={l.tip ?? l.label} onClick={l.onClick} disabled={h.busy}>{l.icon}</HoverBtn>)}
       <HoverBtn label="Set parent task" onClick={h.onSetParent}><CornerDownRight /></HoverBtn>
       <HoverBtn label="Move to list" onClick={h.onMoveToList}><ListTree /></HoverBtn>
       <GoogleTaskLinkButtons task={task} />

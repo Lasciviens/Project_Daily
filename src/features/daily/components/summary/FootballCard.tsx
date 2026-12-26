@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, History, ListOrdered, Radio, TrendingUp, Trophy } from 'lucide-react'
-import { Cell, CellHeader, CellLink, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
 import { TonePill, Truncate, cx, type Tone } from '../../../../shared/ui'
 import { PagedStrip } from '../../../../shared/ui/ScrollPager'
 import { useEntityModal } from '../../../../shared/modals'
@@ -108,7 +109,7 @@ export function FootballCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<Trophy />} title="Football" action={<CellLink to="/football">Football</CellLink>} />
+      <CellHeader icon={<Trophy />} title="Football" action={<HeadingLink to="/football">Football</HeadingLink>} />
       {g.isLoading && !team ? <StatEmpty loading /> : !team ? (
         <Link to="/football" className="flex min-h-[44px] items-center text-body text-fg-muted hover:text-accent-600">
           Star a team on the Football page to see it here

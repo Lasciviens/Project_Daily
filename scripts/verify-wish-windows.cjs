@@ -23,7 +23,8 @@ require('sucrase/register')
 const Module = require('module'), load = Module._load
 Module._load = function (request, ...rest) { return request === './DateInput' ? {} : load.call(this, request, ...rest) }
 
-const { seasonWindows, windowRangeLabel } = require('../src/shared/components/windowChips')
+const { seasonWindows } = require('../src/shared/components/windowChips')
+const { windowRangeLabel } = require('../src/shared/utils/dateFormat')
 const { resolveWishWindow, wishPeriodLabel } = require('../src/features/wishes/wishRules')
 
 let passed = 0

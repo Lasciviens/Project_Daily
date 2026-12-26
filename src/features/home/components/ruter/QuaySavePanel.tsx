@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Briefcase, Home } from 'lucide-react'
 import { quayLabel, type QuayDirectionHint } from '../../api/ruterApi'
 import { useStopDirections } from '../../hooks/useTransitQueries'
-import { Button, SectionLabel, Truncate, cx } from '../../../../shared/ui'
+import { Button, FormFooter, SectionLabel, Truncate, cx } from '../../../../shared/ui'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Shared "save this stop" panel — used from the Departures tab's ad-hoc search
@@ -132,10 +132,9 @@ export function QuaySavePanel({ stopId, stopName, onSave, onCancel, initialLabel
         <input id={`quay-label-${stopId}`} value={label} onChange={e => setLabel(e.target.value)} className="input w-full" />
       </div>
 
-      <div className="flex gap-2">
-        <Button variant="primary" onClick={handleSave} disabled={!selectedQuay} loading={saving} className="flex-1">Save stop</Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
+      <FormFooter onCancel={onCancel} busy={saving}>
+        <Button variant="primary" onClick={handleSave} disabled={!selectedQuay} loading={saving}>Save</Button>
+      </FormFooter>
     </div>
   )
 }

@@ -1,10 +1,11 @@
 import { useState, useMemo, type ReactNode } from 'react'
-import { MapPin, RefreshCw, Star, AlertTriangle } from 'lucide-react'
+import { MapPin, Star, AlertTriangle } from 'lucide-react'
 import type { Departure, StopResult } from '../../api/ruterApi'
 import { useTransitStops, DuplicateStopError } from '../../hooks/useTransitStops'
 import { useDepartures, useNearbyStops } from '../../hooks/useTransitQueries'
 import { useEntityModal } from '../../../../shared/modals'
-import { IconButton, SectionLabel, Skeleton, Truncate, cx, SwitchLine } from '../../../../shared/ui'
+import { RefreshButton, SectionLabel, Skeleton, SwitchLine, Truncate, cx } from '../../../../shared/ui'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
 import { VehicleSlot } from './VehicleSlot'
@@ -291,9 +292,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
               {dataUpdatedAt > 0 && (
                 <span className="text-micro tabular-nums text-fg-muted">{fmtLastUpdated(dataUpdatedAt)}</span>
               )}
-              <IconButton label="Refresh departures" onClick={() => refetch()} disabled={isFetching}>
-                <RefreshCw className={cx(isFetching && 'animate-spin motion-reduce:animate-none')} />
-              </IconButton>
+              <RefreshButton what="departures" onClick={() => refetch()} busy={isFetching} />
             </div>
           )}
         </div>
@@ -345,10 +344,7 @@ export function DeparturesTab({ active, now }: DeparturesTabProps) {
         </div>
       )}
       {error && (
-        <div className="flex flex-wrap items-center gap-2 py-1 text-meta text-danger">
-          <span>{(error as Error).message?.includes('Rate') ? 'Rate limited — wait a moment and retry.' : (error as Error).message}</span>
-          <button type="button" onClick={() => refetch()} className="min-h-[44px] font-semibold text-accent-600">Retry</button>
-        </div>
+        <FailedRead what="the departures" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
       )}
 
       {/* ── Departures: each platform/direction gets its own bordered box, in a

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { CircleHelp, Moon, Trash2 } from 'lucide-react'
+import { CircleHelp, Moon } from 'lucide-react'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Rolling, Button, Card, CardHeader, IconButton, Truncate } from '../../../shared/ui'
+import { Rolling, Button, Card, CardHeader, DeleteButton, ShowAll, Truncate } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useDecisionActions } from '../../todo/hooks/useNeedsDecision'
 import type { DecisionRow } from '../../todo/needsDecision'
@@ -38,16 +38,14 @@ export function NeedsDecisionCard({ rows }: { rows: DecisionRow[] }) {
                     onChange={d => { if (d) void act.pickDay(task, d) }} className="input input-sm h-8 w-full tabular-nums" />
                 </div>
                 <Button size="sm" icon={<Moon />} disabled={act.busy} onClick={() => void act.someday(task)}>Someday</Button>
-                <IconButton label={`Delete ${task.title}`} className="ml-auto text-danger" disabled={act.busy} onClick={() => void act.remove(task)}><Trash2 /></IconButton>
+                <DeleteButton label={`Delete ${task.title}`} className="ml-auto" disabled={act.busy} onClick={() => void act.remove(task)} />
               </div>
             )}
           </li>
         ))}
       </ul>
       {rows.length > FIRST && (
-        <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(a => !a)}>
-          {all ? 'Show fewer' : `${rows.length - FIRST} more`}
-        </Button>
+        <ShowAll open={all} onToggle={() => setAll(a => !a)} total={rows.length} what="tasks to decide" className="mt-2" />
       )}
     </Card>
   )

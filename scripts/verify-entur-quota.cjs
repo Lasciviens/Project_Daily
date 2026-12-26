@@ -248,7 +248,7 @@ async function main() {
     check('so does the vehicle line, which never retries', /enturPace\(VEHICLES_INTERVAL_MS\)/.test(src('src/features/home/hooks/useVehicles.ts')))
     const api = src('src/features/home/api/ruterApi.ts')
     check('every Entur read in the browser throws the one 429 error', !/throw new EnturBusy\(\)/.test(api) && !/status === 429\) throw new Error/.test(api) && /import \{ ENTUR_CLIENT, enturBusy, enturGate \} from '\.\/enturClient'/.test(api))
-    check('the screens\' own wording is unchanged', /Rate limited — wait a moment and retry\./.test(src('src/features/home/components/ruter/DeparturesTab.tsx')) && /Rate limited — wait a moment/.test(src('src/features/home/components/ruter/StopSearchInput.tsx')))
+    check('the screens say it in the error\'s own words, with Try again', [['DeparturesTab', 'the departures'], ['RoutesTab', 'the routes'], ['CardTrips', 'the trips']].every(([f, what]) => src(`src/features/home/components/ruter/${f}.tsx`).includes(`<FailedRead what="${what}" error={error}`)) && /Rate limited — wait a moment/.test(src('src/features/home/components/ruter/StopSearchInput.tsx')))
   }
 
   console.log('\n6 · the trip question still writes its places into the text, so each value is checked at the last line (security review, 23.12.2026)')

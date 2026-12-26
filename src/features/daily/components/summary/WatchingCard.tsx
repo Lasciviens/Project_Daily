@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, Clapperboard, Clock, Shuffle, Tv } from 'lucide-react'
-import { Cell, CellHeader, CellLink, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { Cell, CellHeader, StatBox, StatEmpty, StatNote, StatValue } from './cellKit'
+import { HeadingLink } from '../../../../shared/components/HeadingLink'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { IconButton, Truncate } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
@@ -80,9 +82,9 @@ export function WatchingCard({ date }: { date: string }) {
 
   return (
     <Cell>
-      <CellHeader icon={<Clapperboard />} title="Watching" action={<CellLink to="/media">Media</CellLink>} />
+      <CellHeader icon={<Clapperboard />} title="Watching" action={<HeadingLink to="/media">Media</HeadingLink>} />
       {g.failed && !g.loading && g.last30.length === 0 && (
-        <p className="text-meta text-fg-muted">Couldn't load what you watched — it shows again once the library loads.</p>
+        <FailedRead what="what you watched" />
       )}
       <div className="grid grid-cols-2 gap-2">
         <StatBox icon={<CalendarDays aria-hidden />} label="Last 7 days">

@@ -8,9 +8,8 @@
 //  can't be saved (planForm.repeatEndIssue — the save refuses the same).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState, type ReactNode } from 'react'
-import { Minus, Plus } from 'lucide-react'
-import { IconButton, MetaLine } from '../../ui'
+import type { ReactNode } from 'react'
+import { MetaLine, Stepper } from '../../ui'
 import { formatDate } from '../../utils/dateFormat'
 import { MAX_REPEAT_COUNT } from '../../../features/daily/recurrence'
 import { repeatEndLabel } from '../../../features/items/itemCalendarFields'
@@ -18,7 +17,6 @@ import type { RepeatEnd } from '../../../features/items/itemTypes'
 import { DatePill, NoteRow, SelectRow } from './ItemRows'
 import { endRepeatDefaults } from './itemScreenRules'
 import { displayDate, repeatPreview, repeatRowFromForm, repeatStart, type RepeatFormFields } from './planModal.config'
-import { typingHints } from './fieldStyles'
 
 type EndKind = 'never' | 'until' | 'count'
 const END_KINDS: { value: EndKind; label: string; hint?: string }[] = [
@@ -67,7 +65,7 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
           <DatePill wide live label={`Last day ${formatDate(until)} — change it`} value={{ date: until, time: '' }} min={from} onChange={v => onChange({ until: v.date })} bad={!!problem}>
             {v => displayDate(v.date)}
           </DatePill>
-        ) : count !== null ? <TimesField count={count} onChange={n => onChange({ count: n })} /> : undefined} />
+        ) : count !== null ? <Stepper inRow label="Times" value={count} min={1} max={MAX_REPEAT_COUNT} unit={count === 1 ? 'time' : 'times'} onChange={n => onChange({ count: n ?? 1 })} /> : undefined} />
       {problem ? <NoteRow tone="danger">{problem}</NoteRow> : preview && (
         <NoteRow>
           <MetaLine as="span" items={[
@@ -77,21 +75,5 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
         </NoteRow>
       )}
     </>
-  )
-}
-
-/** "[−] 5 [+] times": typed or stepped; an empty or odd number is held and said (After 1 to 999 times). */
-function TimesField({ count, onChange }: { count: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(String(count))
-  const set = (n: number) => { setText(String(n)); onChange(n) }
-  return (
-    <div className="flex shrink-0 items-center gap-1.5 text-body text-fg-2">
-      <IconButton bordered label="One time fewer" disabled={count <= 1} onClick={() => set(Math.max(1, count - 1))} className="h-8 w-8"><Minus aria-hidden /></IconButton>
-      <input {...typingHints('times', 'none')} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} value={text} aria-label="Times"
-        onChange={e => { setText(e.target.value); onChange(/^\d{1,3}$/.test(e.target.value) ? Number(e.target.value) : 0) }}
-        className="input input-sm w-[3em] px-1 text-center tabular-nums" />
-      <IconButton bordered label="One time more" disabled={count >= MAX_REPEAT_COUNT} onClick={() => set(Math.min(MAX_REPEAT_COUNT, count + 1))} className="h-8 w-8"><Plus aria-hidden /></IconButton>
-      <span>{count === 1 ? 'time' : 'times'}</span>
-    </div>
   )
 }

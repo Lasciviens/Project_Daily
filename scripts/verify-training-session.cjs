@@ -232,7 +232,7 @@ eq(S.weekStartOf('2026-03-29'), '2026-03-23', 'across the DST change')
 
   const fs = require('fs'), path = require('path')
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
-  eq(/onUndoSkip: weekIsOver\(task\.first_plan_date \?\? task\.due_date/.test(src('src/features/todo/components/ToDoItem.tsx')), true,
+  eq(/onUndoSkip: weekIsOver\(task\.first_plan_date \?\? task\.due_date/.test(src('src/features/todo/hooks/useTaskRowActions.tsx')), true,
     'the task row: no Undo skip after its week (Move instead)')
 
   // Daily's training row hands its skip to Undo skip; an Undo with nothing to undo says so.

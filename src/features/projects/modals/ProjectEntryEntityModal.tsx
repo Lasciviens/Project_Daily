@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
+import { Button, FormFooter, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useBlocks, useCreateEntry, useDeleteEntry, useEntries, useUpdateEntry } from '../hooks/useProjects'
@@ -132,12 +132,9 @@ function EntrySheet({ block, entry, siblings, onClose }: {
       mobile={block.kind === 'pages' ? 'fullscreen' : 'sheet'}
       dismissible={!saving}
       footer={
-        <div className="flex items-center gap-2">
-          {entry && <IconButton label={`Delete ${NOUN[block.kind]}`} onClick={() => { void remove() }} className="hover:text-danger"><Trash2 /></IconButton>}
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <FormFooter onCancel={onClose} onDelete={entry ? () => { void remove() } : undefined} deleteLabel={`Delete ${NOUN[block.kind]}`} busy={saving}>
           <Button variant="primary" onClick={save} loading={saving}>{entry ? 'Save' : 'Add'}</Button>
-        </div>
+        </FormFooter>
       }
     >
       <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>

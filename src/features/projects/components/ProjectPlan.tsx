@@ -44,8 +44,7 @@ export function ProjectPlan({ project, phases, tasks, currentId, focusAdd }: {
   return (
     <Card id="plan" className="scroll-mt-24">
       <CardHeader
-        variant="label"
-        title={phases.length ? `Plan · ${phases.length} phase${phases.length === 1 ? '' : 's'}` : 'Plan'}
+        title={<span className="flex items-center gap-2">Plan{phases.length > 0 && <span className="count-badge" title={`${phases.length} phase${phases.length === 1 ? '' : 's'}`}>{phases.length}</span>}</span>}
         action={<Button variant="ghost" size="sm" icon={<Plus />} onClick={addPhase}>Phase</Button>}
       />
       {phases.length > 0 && (

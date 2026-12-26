@@ -242,6 +242,7 @@ const TILE_CALLERS = {
   'src/features/ai/components/WeeklyReportView.tsx': [/value=\{t\.value\}/, 'its values are text (ReportTile.value: string), never counted'],
   'src/features/developer/components/ai/AiOverview.tsx': [/value=\{loading \? <Wait/, 'its values are text, a skeleton while they load, never counted'],
   'src/features/books/components/stats/StatsKpis.tsx': [/label="Streak"[^\n]*ready=\{streakReady\}[\s\S]*label="Finished"[^\n]*ready=\{booksReady\}/, 'the two tiles that depend on a second read say `ready`'],
+  'src/features/daily/components/DayQuickRail.tsx': [/value=\{overview\.tasks\.open\} ready=\{!overview\.isLoading\}[^\n]*\n[^\n]*value=\{overview\.tasks\.done\} ready=\{!overview\.isLoading\}/, 'the day\'s two counts wait for its reads'],
   'src/features/games/test-game/components/TgAnalyticsKpis.tsx': [/value=\{value\} ready=\{ready\}/, 'they hold their place until Steam and PlayStation are read'],
   'src/features/health/components/BodyCompStatGrid.tsx': [/value=\{value\.toFixed\(meta\.decimals\)\}/, 'its values are text, never counted'],
   'src/features/health/components/body/HevyMeasurementsCard.tsx': [/value=\{<>\{fmt\(l\.value\)\}<\/>\}/, 'shown as given, never counted'],

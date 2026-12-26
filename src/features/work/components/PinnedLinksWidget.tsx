@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ExternalLink, Plus, X } from 'lucide-react'
+import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Button, RowList } from '../../../shared/ui'
 import { usePinnedLinks, useCreatePinnedLink, useDeletePinnedLink } from '../hooks/useWork'
 
@@ -60,11 +60,11 @@ export default function PinnedLinksWidget() {
             </a>
             <button
               type="button"
-              onClick={() => void deleteLink.run([link.id], { title: 'Remove this link?', message: link.title, confirmLabel: 'Remove', done: 'Link removed' })}
-              aria-label={`Remove ${link.title}`}
+              onClick={() => void deleteLink.run([link.id], { title: 'Delete this link?', message: link.title, done: 'Link deleted' })}
+              aria-label={`Delete ${link.title}`} title={`Delete ${link.title}`}
               className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full text-fg-faint transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-danger focus-visible:opacity-100 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]"
             >
-              <X className="h-3.5 w-3.5" />
+              <Trash2 aria-hidden className="h-3.5 w-3.5" />
             </button>
           </li>
         ))}

@@ -1,6 +1,7 @@
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowRight, Check, ExternalLink, MapPin, MoreHorizontal, Pencil, Trash2, Undo2, Ban } from 'lucide-react'
+import { MenuItem, MenuItems } from '@headlessui/react'
+import { ArrowRight, Check, ExternalLink, MapPin, Pencil, Trash2, Undo2, Ban } from 'lucide-react'
 import { Struck, ToneDot, TonePill, Truncate } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { PlanThingButton } from '../../items/components/LinkedPlanChips'
 import { useOpenPlan } from '../../items/usePlanThis'
@@ -39,10 +40,7 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
         </div>
 
         {/* One menu at every width, so phones reach the same actions. */}
-        <Menu as="div" className="-mr-1 -mt-1 shrink-0">
-          <MenuButton className="icon-btn" aria-label="More actions" title="More actions">
-            <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-          </MenuButton>
+        <RowMenu className="-mr-1 -mt-1 shrink-0">{() => (
           <MenuItems anchor="bottom end"
             className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
@@ -60,7 +58,7 @@ export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
               <button type="button" onClick={onDelete} className="menu-item is-danger"><Trash2 aria-hidden className="h-4 w-4" /> Delete</button>
             </MenuItem>
           </MenuItems>
-        </Menu>
+        )}</RowMenu>
       </div>
 
       <div className="ml-4 flex flex-wrap items-center gap-1.5">

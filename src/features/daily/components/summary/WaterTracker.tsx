@@ -5,7 +5,7 @@ import { useWaterDay, useWaterUnsaved } from '../../hooks/useWater'
 import { useAddWater, useUndoWater } from '../../hooks/useWaterWrites'
 import { useDayTargets } from '../../hooks/useDayTargets'
 import { litres } from '../../foodGlance'
-import { Rolling } from '../../../../shared/ui'
+import { ProgressBar, Rolling } from '../../../../shared/ui'
 import { DoneMark } from '../../../../shared/ui/DoneMark'
 
 // Water tracker — daily ml total vs a goal (default 2 L). Quick +250/+500 ml
@@ -13,8 +13,6 @@ import { DoneMark } from '../../../../shared/ui/DoneMark'
 // ring). Used by Food · Today (Daily's Nutrition card had it too until it
 // left the Personal page, 16.10.2026); Home's brief reads the same
 // ['water', date] query key, so a tap shows there at once.
-
-const BAR = 'h-full rounded-full bg-info bar-fill'
 
 export function WaterTracker({ date }: { date: string }) {
   const { data } = useWaterDay(date)
@@ -25,7 +23,6 @@ export function WaterTracker({ date }: { date: string }) {
   const undo = useUndoWater(date)
 
   const goal = targets.water > 0 ? targets.water : 2000
-  const pct = (v: number) => `${Math.min(Math.round((v / goal) * 100), 100)}%`
   const reached = ml >= goal
 
   const [otherOpen, setOtherOpen] = useState(false)
@@ -59,11 +56,8 @@ export function WaterTracker({ date }: { date: string }) {
           <span className="text-fg-muted">/ {litres(goal)} L</span>
         </span>
       </div>
-      <div className="relative h-2 overflow-hidden rounded-full bg-surface-2">
-        {/* A tap shows at once; the part not stored yet is a shade lighter. */}
-        <div className="is-saving absolute inset-0"><div className={BAR} style={{ width: pct(ml) }} /></div>
-        <div className={`${BAR} relative`} style={{ width: pct(ml - unsaved) }} />
-      </div>
+      {/* A tap shows at once; the part not stored yet is a shade lighter. */}
+      <ProgressBar label="Water of the goal" tone="info" value={(ml - unsaved) / goal} saving={ml / goal} />
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={() => add.mutate(250)} className={chip}>+250 ml</button>
         <button type="button" onClick={() => add.mutate(500)} className={chip}>+500 ml</button>

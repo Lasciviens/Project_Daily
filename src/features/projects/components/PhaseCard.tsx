@@ -1,8 +1,9 @@
-import { Disclosure, DisclosureButton, DisclosurePanel, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowDown, ArrowUp, Check, ChevronDown, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Disclosure, DisclosureButton, DisclosurePanel, MenuItem, MenuItems } from '@headlessui/react'
+import { ArrowDown, ArrowUp, Check, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { HoverPeek } from '../../../shared/components/HoverPeek'
 import { useEntityModal } from '../../../shared/modals'
-import { Rolling, RowList, cx } from '../../../shared/ui'
+import { FoldArrow, Rolling, RowList, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -59,12 +60,10 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                 </span>
               </span>
               {counted.length > 0 && <span className="shrink-0 text-meta tabular-nums text-fg-muted"><Rolling>{doneCount}</Rolling>/{counted.length}</span>}
-              <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform motion-reduce:transition-none', open ? '' : '-rotate-90')} />
+              <FoldArrow open={open} />
             </DisclosureButton>
-            <Menu as="div" data-no-drag="" className="shrink-0 cursor-auto">
-              <MenuButton className="icon-btn h-9 w-9" aria-label={`More for ${phase.name}`}>
-                <MoreHorizontal className="h-4 w-4" aria-hidden />
-              </MenuButton>
+            <div data-no-drag="" className="shrink-0 cursor-auto">
+              <RowMenu label={`More for ${phase.name}`}>{() => (
               <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
                   <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-phase', projectId: phase.project_id, id: phase.id })}>
@@ -101,7 +100,8 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                   </button>
                 </MenuItem>
               </MenuItems>
-            </Menu>
+              )}</RowMenu>
+            </div>
           </div>
           <DisclosurePanel className="flex flex-col gap-1 border-t border-line px-2 pb-2 pt-1.5">
             {phase.done_when ? (

@@ -2,7 +2,8 @@ import { Check, X, Zap } from 'lucide-react'
 import type { Task } from '../../todo/types'
 import { Button, IconButton, Struck, cx } from '../../../shared/ui'
 import { PagedStrip } from '../../../shared/ui/ScrollPager'
-import { DueChip, PriorityMark, WaitingChip } from './WorkTaskBits'
+import { TaskDuePill } from '../../todo/components/TaskRowParts'
+import { PriorityWord, WaitingChip } from './WorkTaskBits'
 
 interface Props {
   tasks:        Task[]
@@ -18,7 +19,7 @@ export default function FocusStrip({ tasks, onMarkDone, onClearFocus, onEdit }: 
     return (
       <p className="flex w-fit items-center gap-2 rounded-row border border-dashed border-line px-3 py-2.5 text-meta text-fg-muted">
         <Zap aria-hidden className="h-3.5 w-3.5 text-fg-faint" />
-        No focus yet — tap the bolt on any task to pin it here
+        No focus yet — pick Focus in a task’s ⋯ to pin it here
       </p>
     )
   }
@@ -50,8 +51,8 @@ export default function FocusStrip({ tasks, onMarkDone, onClearFocus, onEdit }: 
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <PriorityMark task={task} withLabel />
-            <DueChip task={task} />
+            <PriorityWord task={task} />
+            <TaskDuePill task={task} />
             {task.waiting_for && <WaitingChip text={task.waiting_for} />}
             <Button variant="primary" size="sm" icon={<span className={cx('flex', task.status === 'done' && 'motion-check-pop')}><Check /></span>} onClick={() => onMarkDone(task.id)} className="ml-auto">
               Done

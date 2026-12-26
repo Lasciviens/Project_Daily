@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, SegmentedControl, Stepper } from '../../../shared/ui'
+import { Button, FormFooter, SegmentedControl, Stepper } from '../../../shared/ui'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
 import { todayStr } from '../../../shared/utils/dateUtils'
@@ -86,10 +86,9 @@ export function DayTargetsEditor({ onClose }: { date?: string; onClose: () => vo
   }
 
   const footer = (
-    <div className="flex items-center justify-end gap-2">
-      <Button variant="ghost" onClick={onClose}>Cancel</Button>
-      <Button variant="primary" onClick={save} loading={isSaving} disabled={!isLoaded}>Save goal</Button>
-    </div>
+    <FormFooter onCancel={onClose} busy={isSaving}>
+      <Button variant="primary" onClick={save} loading={isSaving} disabled={!isLoaded}>Save</Button>
+    </FormFooter>
   )
 
   return (

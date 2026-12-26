@@ -10,7 +10,7 @@ const read = (text: string) => { const n = Number(text.replace(',', '.')); retur
  * A number with − and +: it can be typed, and its unit stands in the box. − and + go by `step` from the number shown
  * (`from` while the field is empty, which is then its placeholder). `null` is only sent when `from` is given.
  */
-export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small, next, emptyIs, invalid, id, tight }: {
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = Number.MAX_SAFE_INTEGER, unit, from, decimals = 0, disabled, small, next, emptyIs, invalid, id, tight, inRow }: {
   label: string
   value: number | null
   onChange: (value: number | null) => void
@@ -35,6 +35,8 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
   id?: string
   /** Narrower, for a one-line row beside a name. */
   tight?: boolean
+  /** In a 44 px row with its own label (the item screen): 32 px at every pointer, the unit after the +. */
+  inRow?: boolean
 }) {
   // What is being typed ("1," on the way to "1,5"); the number itself decides again once the field is left.
   const [typed, setTyped] = useState<string | null>(null)
@@ -50,7 +52,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
     else if (text.trim() === '' && emptyIs !== undefined) onChange(emptyIs)
   }
   const button = (dir: -1 | 1) => (
-    <IconButton bordered size={small ? 'sm' : 'md'} label={next ? `${dir < 0 ? 'Less' : 'More'} (${label})` : `${label} ${dir < 0 ? '−' : '+'}${step}`} disabled={disabled || (dir < 0 ? now <= min : now >= max)} onClick={() => go(dir)} className={tight ? '!w-8' : undefined}>
+    <IconButton bordered size={small ? 'sm' : 'md'} className={cx(inRow && '!h-8 !w-8', tight && '!w-8')} label={next ? `${dir < 0 ? 'Less' : 'More'} (${label})` : `${label} ${dir < 0 ? '−' : '+'}${step}`} disabled={disabled || (dir < 0 ? now <= min : now >= max)} onClick={() => go(dir)}>
       {dir < 0 ? <Minus aria-hidden /> : <Plus aria-hidden />}
     </IconButton>
   )
@@ -64,12 +66,13 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, max = Numbe
           value={typed ?? (value === null ? '' : String(value).replace('.', ','))} placeholder={from !== undefined ? String(from) : undefined}
           onChange={e => type(e.target.value.replace(decimals ? /[^\d.,]/g : /\D/g, ''))}
           onBlur={() => setTyped(null)}
-          className={cx('input text-center tabular-nums', small && 'input-sm', !word ? 'w-16' : tight ? 'w-[4.5rem] !pl-1.5 pr-6' : small ? 'w-20 pr-9' : 'w-[6.5rem] pr-11', invalid && 'border-danger')}
+          className={cx('input text-center tabular-nums', (small || inRow) && 'input-sm', inRow ? 'w-[3em] px-1' : !word ? 'w-16' : tight ? 'w-[4.5rem] !pl-1.5 pr-6' : small ? 'w-20 pr-9' : 'w-[6.5rem] pr-11', invalid && 'border-danger')}
         />
-        {word && <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{word}</span>}
+        {word && !inRow && <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-meta text-fg-muted">{word}</span>}
       </span>
       {typeof unit !== 'string' && unit}
       {button(1)}
+      {unit && inRow && <span aria-hidden className="ml-0.5 text-body text-fg-2">{unit}</span>}
     </span>
   )
 }

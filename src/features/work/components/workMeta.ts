@@ -1,10 +1,6 @@
-import type { Task, TaskPriority, TaskStatus } from '../../todo/types'
+import type { Task } from '../../todo/types'
 import type { Tone } from '../../../shared/ui'
-import { todayStr } from '../../../shared/utils/dateUtils'
-import { isOverdue, isOverdueOn, dueLabel } from '../../todo/taskRules'
-import { PRIORITY_TONE, PRIORITY_LABEL, STATUS_TONE } from '../../todo/taskTones'
-
-export { todayStr, isOverdue, dueLabel, PRIORITY_TONE, PRIORITY_LABEL }
+import { STATUS_TONE } from '../../todo/taskTones'
 
 // Shared status/priority metadata + task helpers for the Work views
 // (board, list, focus strip, header stats all read from here). Colours come
@@ -27,9 +23,6 @@ export const BOARD_COLUMNS: StatusMeta[] = [
 
 export const OVERDUE_TONE: Tone = 'danger'
 
-/** Glyph that pairs with the priority tone, so colour is never the only signal. */
-export const PRIORITY_ICON: Record<TaskPriority, string> = { high: '▲', medium: '●', low: '▼' }
-
 const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 }
 
 export function sortTasks(tasks: Task[]): Task[] {
@@ -45,16 +38,6 @@ export function sortTasks(tasks: Task[]): Task[] {
 export function asReal(placed: readonly Task[], tasks: readonly Task[]): Task[] {
   const real = new Map(tasks.map(t => [t.id, t]))
   return placed.map(t => real.get(t.id) ?? t)
-}
-
-export const STATUS_CYCLE: TaskStatus[] = ['open', 'in_progress', 'waiting', 'done']
-
-/** Status shown for a task in the list view: overdue outranks its column (`lastDay`: an iPhone event over several
- *  days — never overdue while it lasts, 220 D9). */
-export function taskStatusMeta(task: Task, lastDay?: string | null): { label: string; tone: Tone } {
-  if (isOverdueOn(task, todayStr(), lastDay)) return { label: 'Overdue', tone: OVERDUE_TONE }
-  const col = BOARD_COLUMNS.find(c => c.id === task.status)
-  return col ? { label: col.label, tone: col.tone } : { label: task.status, tone: 'neutral' }
 }
 
 // Matches a task against the header search box (title + description).

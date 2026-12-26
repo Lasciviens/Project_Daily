@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Clock, ListChecks, MoreHorizontal, PencilLine, X } from 'lucide-react'
-import { Rolling, Button, Card, CardHeader, IconButton, KeepRoom, RowList, Skeleton, Truncate } from '../../../shared/ui'
+import { ChevronRight, Clock, ListChecks, PencilLine, X } from 'lucide-react'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Rolling, Button, Card, CardHeader, IconButton, KeepRoom, RowList, ShowAll, Skeleton, Truncate } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useEntityModal } from '../../../shared/modals'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -20,7 +22,7 @@ import { useDayCheckFacts } from '../hooks/useDayCheckFacts'
 import { CHECK_TOPIC, dayChecks, isCheckDay, notesOn, type DayCheck } from '../dayChecks'
 import type { DiaryCheckAnswer, DiaryCheckCode, DiaryCheckRow } from '../diaryCheckTypes'
 
-/** Rows shown before "N more" (Needs a decision's anatomy). */
+/** Rows shown before "All · N" (Needs a decision's anatomy). */
 const FIRST = 3
 /** The note's limit (224's check). */
 const NOTE_MAX = 1000
@@ -60,9 +62,7 @@ function DayChecks({ day, today }: { day: string; today: string }) {
         </RowList>
       )}
       {checks.length > FIRST && (
-        <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll(a => !a)}>
-          {all ? 'Show fewer' : `${checks.length - FIRST} more`}
-        </Button>
+        <ShowAll open={all} onToggle={() => setAll(a => !a)} total={checks.length} what="questions" className="mt-1" />
       )}
       {notes.length > 0 && (
         <RowList as="ul" className={count > 0 ? 'mt-2 flex flex-col gap-1.5 border-t border-line pt-2' : 'flex flex-col gap-1.5'}>
@@ -70,13 +70,8 @@ function DayChecks({ day, today }: { day: string; today: string }) {
         </RowList>
       )}
       {failed.length > 0 && (
-        <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-2 text-meta text-fg-muted">
-          Couldn't check: {failed.join(', ')}
-          <Button size="sm" variant="ghost" className="-ml-2"
-            onClick={() => { void qc.refetchQueries({ type: 'active', predicate: q => q.state.status === 'error' }) }}>
-            Try again
-          </Button>
-        </p>
+        <FailedRead what="the questions" title={`Couldn't check: ${failed.join(', ')}.`} className="mt-1"
+          onRetry={() => { void qc.refetchQueries({ type: 'active', predicate: q => q.state.status === 'error' }) }} />
       )}
     </Card>
   )
@@ -119,10 +114,7 @@ function CheckMenu({ entries }: { entries: readonly { label: string; tip: string
     return <IconButton size="sm" label={e.tip} onClick={e.run}>{e.icon}</IconButton>
   }
   return (
-    <Menu as="div" className="shrink-0">
-      <MenuButton className="icon-btn h-9 w-9 text-fg-muted [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="More — open or note" aria-label="More — open or note">
-        <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden />
-      </MenuButton>
+    <RowMenu label="More — open or note" className="shrink-0">{() => (
       <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
         {entries.map(e => (
           <MenuItem key={e.label}>
@@ -133,7 +125,7 @@ function CheckMenu({ entries }: { entries: readonly { label: string; tip: string
           </MenuItem>
         ))}
       </MenuItems>
-    </Menu>
+    )}</RowMenu>
   )
 }
 

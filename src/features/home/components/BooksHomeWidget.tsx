@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BookOpen, Flame } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { EmptyState, Skeleton, Truncate, cx } from '../../../shared/ui'
+import { EmptyLine, ProgressBar, Skeleton, Truncate } from '../../../shared/ui'
 import { useKoboFeedState } from '../../books/hooks/useBooks'
 import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../books/hooks/useLibrary'
 import { currentlyReading, localDay, secondsByDay, sortForLibrary, upNext } from '../../books/readingAggregate'
@@ -46,19 +46,10 @@ function useReadingGlance(enabled: boolean) {
 
 const pct = (b: Book) => Math.round(b.progress_pct ?? 0)
 
-function ProgressBar({ value, label, className }: { value: number; label: string; className?: string }) {
-  const v = Math.max(0, Math.min(1, value))
-  return (
-    <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} className={cx('block h-1.5 overflow-hidden rounded-full bg-surface-2', className)}>
-      <span className="bar-fill block h-full rounded-full bg-accent-500" style={{ width: `${v * 100}%` }} />
-    </span>
-  )
-}
-
 export function BooksHomeWidget() {
   const ws = useWidgetState('books', { mobileCollapsed: true })
   return (
-    <WidgetShell title="Books" icon={<BookOpen />} ws={ws} to="/books">
+    <WidgetShell title="Books" icon={<BookOpen />} ws={ws} link={{ to: '/books', page: 'Books' }}>
       <BooksSummary enabled={!ws.collapsed} />
     </WidgetShell>
   )
@@ -69,12 +60,12 @@ function BooksSummary({ enabled }: { enabled: boolean }) {
   const r = useReadingGlance(enabled)
   const modal = useEntityModal()
   if (r.isLoading) return <div className="space-y-2">{[0, 1].map(i => <Skeleton key={i} className="h-14 w-full" />)}</div>
-  if (r.books.length === 0) return <EmptyState title="No books yet" description="Set up the Kobo or add a book in Books." className="py-4" />
+  if (r.books.length === 0) return <EmptyLine>No books yet. Set up the Kobo or add a book in Books.</EmptyLine>
   return (
     <div className="space-y-3">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta tabular-nums text-fg-2">
         <span><span className="font-semibold text-fg">{r.minutes}</span> of {r.goal} min today</span>
-        {r.streak.current > 0 && <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-warn" />{r.streak.current}-day streak</span>}
+        {r.streak.current > 0 && <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-star" />{r.streak.current}-day streak</span>}
       </p>
       {r.reading.slice(0, 3).map(b => (
         <button key={b.id} type="button" onClick={() => modal.open({ kind: 'book', id: b.id })} className="row row-interactive -mx-3 w-[calc(100%+1.5rem)] gap-3 text-left">
@@ -132,7 +123,7 @@ export function BooksTile() {
       name: 'Today',
       value: <span className="flex items-baseline gap-1">{r.minutes}<span className="text-meta font-medium text-fg-muted">of {r.goal} min</span></span>,
       hint: r.streak.current > 0
-        ? <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-warn" />{r.streak.current}-day streak{r.streak.atRisk ? ' · read today to keep it' : ''}</span>
+        ? <span className="inline-flex items-center gap-1"><Flame aria-hidden className="h-3.5 w-3.5 text-star" />{r.streak.current}-day streak{r.streak.atRisk ? ' · read today to keep it' : ''}</span>
         : 'No streak yet',
     },
   ]

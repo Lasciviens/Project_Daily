@@ -38,8 +38,8 @@ export function useTransitRoutes() {
     routes,
     isLoading,
     addRoute:    (label: string, from: StopResult, to: StopResult) => add.mutateAsync({ label, from, to }),
-    /** Asks, removes, "Route removed · Undo". */
-    removeRoute: (id: string, name: string) => remove.run([id], { title: `Remove ${name}?`, confirmLabel: 'Remove', done: 'Route removed' }),
+    /** Asks, deletes, "Route deleted · Undo". */
+    removeRoute: (id: string, name: string) => remove.run([id], { title: `Delete ${name}?`, done: 'Route deleted' }),
     updateLabel: (id: string, label: string) => rename.mutateAsync({ id, label }),
   }
 }

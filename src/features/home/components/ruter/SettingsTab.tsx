@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { MapPin, Star, X } from 'lucide-react'
+import { MapPin, Star } from 'lucide-react'
 import { useTransitStops, DuplicateStopError } from '../../hooks/useTransitStops'
 import { useTransitRoutes } from '../../hooks/useTransitRoutes'
 import { useNearbyStops } from '../../hooks/useTransitQueries'
 import type { StopResult } from '../../api/ruterApi'
 import { useEntityModal } from '../../../../shared/modals'
-import { IconButton, RowList, SectionLabel, Truncate, SwitchLine } from '../../../../shared/ui'
+import { DeleteButton, RowList, SectionLabel, SwitchLine, Truncate } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
 import { TravelProfileFields } from './TravelProfileFields'
@@ -52,7 +52,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
   }
 
   function handleRemoveStop(id: string, name: string) {
-    void removeStop(id, { title: `Remove ${name}?` })
+    void removeStop(id, { title: `Delete ${name}?`, confirmLabel: 'Delete' })
   }
 
   function handleRemoveRoute(id: string, name: string) {
@@ -124,9 +124,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
                   </span>
                 )}
               </button>
-              <IconButton label={`Remove ${s.label ?? s.stop_name}`} onClick={() => handleRemoveStop(s.id, s.label ?? s.stop_name)}>
-                <X />
-              </IconButton>
+              <DeleteButton label={`Delete ${s.label ?? s.stop_name}`} onClick={() => handleRemoveStop(s.id, s.label ?? s.stop_name)} />
             </li>
           ))}
         </RowList>
@@ -143,9 +141,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
                   <Truncate className="text-meta text-fg-muted">{`${r.from_stop_name} → ${r.to_stop_name}`}</Truncate>
                 </span>
               </button>
-              <IconButton label={`Remove ${r.label}`} onClick={() => handleRemoveRoute(r.id, r.label)}>
-                <X />
-              </IconButton>
+              <DeleteButton label={`Delete ${r.label}`} onClick={() => handleRemoveRoute(r.id, r.label)} />
             </li>
           ))}
         </RowList>

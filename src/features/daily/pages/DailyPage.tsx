@@ -11,7 +11,7 @@ import { TasksPanel } from '../components/TasksPanel'
 import { DailyHeroArt } from '../components/DailyHeroArt'
 import { CalendarDays } from 'lucide-react'
 import { DateNav } from '../../../shared/components/DateNav'
-import { Button, Card, CardHeader, PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
+import { Button, Card, CardHeader, EmptyLine, PageBoard, PageContainer, PageHeader, SegmentedControl, SkeletonTab, TonePill, type SegmentedOption, Truncate, useBoardStep } from '../../../shared/ui'
 import { useTasksByMonth } from '../../todo/hooks/useTodos'
 import { useCalendarTasks } from '../hooks/useCalendarTasks'
 import { upcomingTimed } from '../monthLines'
@@ -285,9 +285,9 @@ function UpcomingActivities({ onPick }: { onPick: (d: Date) => void }) {
 
   return (
     <Card>
-      <CardHeader variant="label" icon={<CalendarDays />} title="Upcoming" />
+      <CardHeader icon={<CalendarDays />} title="Upcoming" />
       {days.length === 0 ? (
-        <p className="py-2 text-body text-fg-muted">Nothing scheduled ahead. Tap a day in the calendar to plan it.</p>
+        <EmptyLine>Nothing scheduled ahead. Tap a day in the calendar to plan it.</EmptyLine>
       ) : (
         <div className="flex flex-col gap-2">
           {days.slice(0, 14).map(([dateStr, items]) => {
