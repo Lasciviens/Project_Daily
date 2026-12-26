@@ -63,7 +63,7 @@ export function WatchedWhenSheet({ ask, onDone }: { ask: WatchedWhenAsk; onDone:
     <ModalShell onClose={() => onDone(null)} size="xs" layer="confirm" title={ask.title} subtitle={ask.subtitle ?? 'When did you watch it?'} bodyClassName="p-2">
       {!picking && ask.note && <p className="px-2 pb-2 text-meta text-fg-2 tabular-nums">{ask.note}</p>}
       {!picking ? (
-        <div className="divide-y divide-line overflow-hidden rounded-row border border-line">
+        <div className="divide-y divide-line overflow-hidden group-box">
           {watchedWhenOptions(!!ask.allowSpread).map(kind => (
             <Option key={kind} icon={OPTIONS[kind].icon} label={OPTIONS[kind].label} hint={hint(kind)} onClick={() => choose(kind)} />
           ))}

@@ -15,7 +15,7 @@ function StatCard({
   const meta = BODY_COMP_FIELDS.find(f => f.key === fieldKey)!
   const arrow = !delta || Math.abs(delta.delta) < 0.05 ? '·' : delta.delta > 0 ? '▲' : '▼'
   return (
-    <div className="flex flex-col gap-1.5 rounded-row border border-line bg-surface p-3">
+    <div className="flex flex-col gap-1.5 group-box p-3">
       <p className="section-label leading-tight">{meta.label}</p>
       <p className="text-lead font-bold leading-tight tabular-nums text-fg">
         {value.toFixed(meta.decimals)}

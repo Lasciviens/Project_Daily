@@ -176,7 +176,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
               {form.exercises.map((ex, exIdx) => {
                 const fields = setFieldsForType(typeById.get(ex.exercise_template_id))
                 return (
-                  <div key={ex._key} className="overflow-hidden rounded-card border border-line">
+                  <div key={ex._key} className="overflow-hidden group-box rounded-card">
                     <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 py-1 pl-3 pr-1">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="shrink-0 text-meta font-bold tabular-nums text-fg-faint">{exIdx + 1}</span>

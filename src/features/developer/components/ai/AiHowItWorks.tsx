@@ -31,7 +31,7 @@ function SourceLink({ file }: { file: string }) {
 /** A long fixed text behind one line: closed until asked for. */
 function Fold({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Disclosure as="div" className="rounded-row border border-line">
+    <Disclosure as="div" className="group-box">
       <DisclosureButton className="group flex min-h-[40px] w-full items-center justify-between gap-2 px-3 text-left text-body font-medium text-fg-2">
         {title}
         <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-fg-faint transition-transform group-data-[open]:rotate-180" />

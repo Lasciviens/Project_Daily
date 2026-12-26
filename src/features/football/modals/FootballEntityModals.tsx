@@ -76,7 +76,7 @@ export function FootballFollowModal({ onClose }: EntityModalProps<'football-foll
                   </>
                 )
                 return (
-                  <li key={`${h.kind}:${h.ref}`} className="flex items-center gap-2">
+                  <li key={`${h.kind}:${h.ref}`} className="flex items-center gap-2 py-0.5">
                     {/* A team opens its club — its fixtures, Plan it — followed or not (owner, 25.10.2026). */}
                     {h.kind === 'team' ? (
                       <button type="button" className="row row-interactive min-w-0 flex-1 gap-2.5 text-left"
@@ -86,7 +86,7 @@ export function FootballFollowModal({ onClose }: EntityModalProps<'football-foll
                     ) : <span className="row min-w-0 flex-1 gap-2.5">{label}</span>}
                     {already ? <span className="shrink-0 text-meta text-fg-muted">Following</span> : (
                       <Button
-                        size="sm" loading={follow.isPending && follow.variables?.input.ref === h.ref}
+                        size="sm" className="!min-h-[36px]" loading={follow.isPending && follow.variables?.input.ref === h.ref}
                         disabled={follow.isPending}
                         onClick={() => follow.mutate({ input: h, sortOrder: follows.length })}
                       >

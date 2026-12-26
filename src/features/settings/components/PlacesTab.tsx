@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Briefcase, Home } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard } from '../../../shared/ui'
+import { Button, Card, CardHeader, PageBoard, SwitchLine } from '../../../shared/ui'
 import { useEntityModal } from '../../../shared/modals'
 import { useTransitStops, DuplicateStopError, type UserTransitStop } from '../../home/hooks/useTransitStops'
 import type { StopResult } from '../../home/api/ruterApi'
@@ -88,10 +88,9 @@ function PlaceCard({ kind }: { kind: PlaceKind }) {
       {editing && !picked && (
         <div>
           <StopSearchInput placeholder={`Search your ${label.toLowerCase()} stop or address…`} onSelect={setPicked} stopsOnly={!includeAddresses} autoFocus />
-          <label className="mt-1 flex min-h-[44px] items-center gap-2 text-meta text-fg-muted">
-            <input type="checkbox" checked={includeAddresses} onChange={e => setIncludeAddresses(e.target.checked)} className="rounded border-line-strong" />
+          <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
             Include addresses (trip planning only — no live departures)
-          </label>
+          </SwitchLine>
           <Button size="sm" variant="ghost" onClick={close}>Cancel</Button>
         </div>
       )}

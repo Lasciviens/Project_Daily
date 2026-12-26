@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
-import { Button, cx } from '../../../../shared/ui'
+import { Button, cx, SwitchLine } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import { useAddStoreRule, useEditStoreRule } from '../../hooks/useShopStores'
@@ -15,11 +15,11 @@ const FACT_KEYS: (keyof ShopStoreRuleFacts)[] = ['kind', 'label', 'days', 'membe
   'against', 'against_stores', 'words', 'source_url', 'read_on', 'off']
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-/** A checkbox with its words (the record's Toggle, kept here so this chunk doesn't share the record's kit). */
+/** One line of a list that is ticked. */
 function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
     <label className="flex min-h-[36px] items-center gap-2 text-body text-fg-2">
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
       <span>{children}</span>
     </label>
   )
@@ -125,7 +125,7 @@ export function RuleSheet({ store, stores, rule, onClose }: { store: ShopStore; 
         )}
         {seasonal && (
           <Row label="Back by">
-            <Toggle checked={byUntil} onChange={setByUntil}>A day</Toggle>
+            <SwitchLine dense on={byUntil} onChange={setByUntil} label="A day" />
             {byUntil && <input value={until} onChange={e => setUntil(e.target.value)} placeholder="15.01" aria-label="Returned by (DD.MM)" className="input input-sm w-[5.5rem] tabular-nums" />}
           </Row>
         )}

@@ -23,7 +23,7 @@ function Rates({ data }: { data: CurrencyData }) {
   return (
     <div className="space-y-3">
       {/* NOK ⇄ TRY directly — never routed through a third currency. */}
-      <div className="rounded-row border border-line px-3.5 py-3">
+      <div className="group-box px-3.5 py-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="text-meta font-semibold text-fg-muted">{FLAG.NOK} NOK ⇄ {FLAG.TRY} TRY</span>
           <ChangeBadge pct={data.primary.changePct} />

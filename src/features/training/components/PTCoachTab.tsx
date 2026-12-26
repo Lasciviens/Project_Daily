@@ -150,7 +150,7 @@ export function PTCoachTab() {
               {past.map(a => {
                 const open = openHistoryId === a.id
                 return (
-                  <li key={a.id} className="rounded-row border border-line">
+                  <li key={a.id} className="group-box">
                     <button
                       type="button"
                       aria-expanded={open}

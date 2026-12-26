@@ -65,7 +65,7 @@ function NewsRow({ item, source, onOpen }: { item: NewsItem; source: string; onO
 function NewsCard({ item, source, onOpen }: { item: NewsItem; source: string; onOpen: () => void }) {
   return (
     <li className="min-w-0">
-      <button type="button" onClick={onOpen} className="group flex h-full w-full flex-col overflow-hidden rounded-row border border-line text-left transition-colors duration-100 hover:bg-surface-hover">
+      <button type="button" onClick={onOpen} className="group flex h-full w-full flex-col overflow-hidden group-box text-left transition-colors duration-100 hover:bg-surface-hover">
         <Thumb item={item} source={source} className="aspect-[16/9] w-full" />
         <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
           <Truncate as="p" lines={3} className="text-body font-semibold text-fg transition-colors duration-150 group-hover:text-accent-600">{item.title}</Truncate>

@@ -42,7 +42,7 @@ export function RecordModels({ wish, models, watches, onBuy }: { wish: ShopItem;
             const counts = metCount(m, reqs)
             const out = m.status !== 'wishlist'
             return (
-              <li key={m.id} className={cx('rounded-row border border-line p-2.5', out && m.status !== 'bought' && 'opacity-60', m === best && 'border-accent-300 bg-accent-50/40')}>
+              <li key={m.id} className={cx('group-box p-2.5', out && m.status !== 'bought' && 'opacity-60', m === best && 'dark:border-accent-300 !bg-accent-50')}>
                 <div className="flex flex-wrap items-start gap-2">
                   <button type="button" onClick={() => openRecord(m.id)} className="min-h-[44px] min-w-0 flex-1 text-left">
                     <Truncate as="span" className="block text-ui font-semibold text-fg">{m.title}</Truncate>

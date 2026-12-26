@@ -1,5 +1,5 @@
 import { AlertTriangle, BookOpen, Send, Tablet, X } from 'lucide-react'
-import { Button, IconButton, TonePill, cx } from '../../../../shared/ui'
+import { Button, IconButton, TonePill, cx, SwitchLine } from '../../../../shared/ui'
 import { HelpTip } from '../../../../shared/components/HelpTip'
 import { useEntityModal } from '../../../../shared/modals'
 import { LANGUAGES, findDuplicate, languageCode, missingFields, type Known, type SendDraft } from '../../epub/sendDraft'
@@ -29,7 +29,7 @@ export function SendReviewItem({ opened, draft, onChange, onSend, onRemove, know
   const lang = languageCode(draft.language)
   const field = (k: 'author' | 'language') => cx(missing.includes(k) && '[&_input]:border-warn')
   return (
-    <li className="rounded-card border border-line bg-surface p-3 sm:p-4">
+    <li className="group-box rounded-card p-3 sm:p-4">
       <div className="flex gap-3 sm:gap-4">
         <div className="w-20 shrink-0 sm:w-28">
           {opened.coverUrl
@@ -56,13 +56,11 @@ export function SendReviewItem({ opened, draft, onChange, onSend, onRemove, know
             </p>
           )}
           {dup && !dup.koreader_md5 && (
-            <label className="flex min-h-[44px] items-start gap-2 rounded-control bg-surface-2 px-2.5 py-1.5 text-meta text-fg-2">
-              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--accent-500))]" checked={draft.asBookId === dup.id}
-                onChange={e => onChange({ asBookId: e.target.checked ? dup.id : null })} />
+            <SwitchLine on={draft.asBookId === dup.id} onChange={on => onChange({ asBookId: on ? dup.id : null })} label="Send as that book" className="rounded-control bg-surface-2 px-2.5 py-1.5 !text-meta">
               <span>
                 “{dup.title}” is already in your library without a file. <span className="font-semibold text-fg">Send as that book</span>, so it stays one book with its status and notes.
               </span>
-            </label>
+            </SwitchLine>
           )}
           {dup && dup.koreader_md5 && (
             <p className="flex flex-wrap items-center gap-1.5 rounded-control bg-surface-2 px-2.5 py-1.5 text-meta text-fg-2">
@@ -102,14 +100,13 @@ export function SendReviewItem({ opened, draft, onChange, onSend, onRemove, know
               </Select>
             </label>
             {opened.epub ? (
-              <label className="flex min-h-[44px] items-center gap-2 text-body text-fg">
-                <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent-500))]" checked={draft.writeIntoFile} onChange={e => onChange({ writeIntoFile: e.target.checked })} />
+              <SwitchLine on={draft.writeIntoFile} onChange={on => onChange({ writeIntoFile: on })} label="Write these details into the file">
                 Write these details into the file
                 <HelpTip label="About writing details into the file">
                   <p>The Kobo shows the title, author and series stored inside the book file. On: your corrections go into the file before it is sent, so the Kobo shows them too. Off: the file is sent unchanged and your details are kept in the app only.</p>
                   <p className="mt-2">The text of the book is never changed.</p>
                 </HelpTip>
-              </label>
+              </SwitchLine>
             ) : opened.problem && <p className="text-micro text-fg-muted">{opened.problem}</p>}
           </div>
           <div className="flex justify-end">

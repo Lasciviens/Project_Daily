@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronRight, LayoutList } from 'lucide-react'
-import { Button, Card, CardHeader, PageBoard, Switch, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, CardHeader, PageBoard, Switch, TonePill, Truncate, cx, SwitchLine } from '../../../shared/ui'
 import {
   ALERT_CHOICES, ALERT_MAX, AREA_KEYS, AREA_LABEL, NOTES_MODES, alertLabel, areaProblem, areaSwitches, readCalendarPrefs,
   type AllDayAlert, type AreaKey, type AreaSwitch, type CalendarArea, type CalendarPrefs, type NotesMode,
@@ -99,10 +99,7 @@ function AreaRow({ areaKey, area, locked, ready, icloudOff, failure, open, onOpe
             <span className="whitespace-nowrap">min before</span>
           </label>
         )}
-        <label className="flex items-center gap-1.5 text-meta text-fg-2">
-          <input type="checkbox" className="h-4 w-4 accent-accent-500" checked={area.enabled} disabled={locked} onChange={e => onChange({ ...area, enabled: e.target.checked })} />
-          In use
-        </label>
+        <SwitchLine dense on={area.enabled} onChange={on => onChange({ ...area, enabled: on })} label="In use" disabled={locked} />
       </div>
       {problem && <p role="alert" className="text-meta text-danger">{problem}</p>}
       {failure && <p role="alert" className="text-meta text-danger">{failure}</p>}

@@ -34,7 +34,7 @@ export function SleepNightChart({ sessions }: { sessions: { startMs: number; end
   for (let t = first.getTime(); t <= max; t += stepH * 3_600_000) if (t >= min) ticks.push(t)
 
   return (
-    <div className="max-w-2xl rounded-row border border-line bg-surface px-3 py-3">
+    <div className="max-w-2xl group-box px-3 py-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="section-label">When you slept</p>
         <p className="flex items-center gap-1 text-meta tabular-nums text-fg-2">

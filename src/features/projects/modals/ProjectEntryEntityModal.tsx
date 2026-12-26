@@ -4,7 +4,7 @@ import type { EntityModalProps } from '../../../shared/modals/types'
 import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Button, IconButton, SegmentedControl } from '../../../shared/ui'
+import { Button, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { useBlocks, useCreateEntry, useDeleteEntry, useEntries, useUpdateEntry } from '../hooks/useProjects'
@@ -208,10 +208,7 @@ function CellField({ column, value, autoFocus, onChange }: {
   const id = `pe-cell-${column.key}`
   if (column.type === 'check') {
     return (
-      <label className="flex min-h-[44px] items-center gap-2 text-body text-fg">
-        <input type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-        {column.label}
-      </label>
+      <SwitchLine on={value === true} onChange={onChange} label={column.label} />
     )
   }
   return (

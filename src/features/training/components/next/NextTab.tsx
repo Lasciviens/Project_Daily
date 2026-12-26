@@ -106,7 +106,7 @@ function DoneToday({ done }: { done: NonNullable<NextPlan['doneToday']> }) {
 
 /** The recovery line's box: in the wide page's rail it fills the rail like the cards above it (`w-full`); in the
  *  phone stack it hugs its text (`w-fit`). */
-const RECOVERY_BOX = 'flex max-w-2xl rounded-row border border-line bg-surface px-3 py-2'
+const RECOVERY_BOX = 'flex max-w-2xl group-box px-3 py-2'
 
 function RecoveryLine() {
   const { notes, isLoading, isError } = useRecoveryNotes()

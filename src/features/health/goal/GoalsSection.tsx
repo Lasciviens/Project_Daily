@@ -48,7 +48,7 @@ function GoalRow({ g }: { g: GoalProgress }) {
   const m = GOAL_META[g.kind]
   const tone = STATUS_TONE[g.status]
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-row border border-line bg-surface p-3">
+    <div className="flex min-w-0 flex-col gap-1 group-box p-3">
       <p className="text-meta text-fg-muted">{m.label} goal</p>
       <p className="text-lead tabular-nums text-fg">
         <strong>{g.current != null ? g.current.toFixed(m.dp) : '—'}</strong>

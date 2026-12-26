@@ -22,7 +22,7 @@ export function RecordSection({ id, title, summary, open, onToggle, action, keep
   const bodyId = `${useId()}-${id}`
   const showAction = (open || keepAction) && action != null
   return (
-    <section className="rounded-row border border-line bg-surface">
+    <section className="group-box">
       <div className={cx('flex items-center gap-1', showAction && 'pr-1')}>
         <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
           className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-row px-3 text-left transition-colors hover:bg-surface-hover">

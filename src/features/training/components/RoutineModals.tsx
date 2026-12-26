@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals'
-import { Button, EmptyState, Truncate } from '../../../shared/ui'
+import { Button, EmptyState, Truncate, SwitchLine } from '../../../shared/ui'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import { useHevyRoutineFolders, useCreateHevyRoutine, useUpdateHevyRoutine } from '../hooks/useHevyRoutines'
 import {
@@ -185,7 +185,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                 const fields = setFieldsForType(typeById.get(ex.exercise_template_id))
                 const detailsOpen = openDetails[ex._key] ?? false
                 return (
-                  <div key={ex._key} className="overflow-hidden rounded-card border border-line">
+                  <div key={ex._key} className="overflow-hidden group-box rounded-card">
                     {/* Exercise header */}
                     <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 py-1 pl-3 pr-1">
                       <div className="flex items-center gap-2 min-w-0">
@@ -234,15 +234,7 @@ function RoutineFormContent({ title, onClose, initial }: RoutineFormProps) {
                           </label>
                         </div>
                         {fields.reps && (
-                          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 border-t border-line pt-2">
-                            <input
-                              type="checkbox"
-                              checked={ex.use_rep_range}
-                              onChange={e => patchExercise(ex._key, { use_rep_range: e.target.checked })}
-                              className="h-4 w-4 accent-accent-500"
-                            />
-                            <span className="text-meta font-medium text-fg-2">Use rep range instead of fixed reps</span>
-                          </label>
+                          <SwitchLine on={ex.use_rep_range} onChange={on => patchExercise(ex._key, { use_rep_range: on })} label="Use rep range instead of fixed reps" className="border-t border-line pt-2" />
                         )}
                         <label className="flex flex-col gap-1">
                           <span className="text-meta font-semibold text-fg-muted">Notes</span>

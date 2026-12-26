@@ -21,7 +21,7 @@ const RETRIED_SHOWN = 5
 
 function Row({ title, sub, note, children }: { title: string; sub: React.ReactNode; note?: string; children: React.ReactNode }) {
   return (
-    <li className="flex flex-col gap-0.5 rounded-control border border-line px-3 py-1.5">
+    <li className="flex flex-col gap-0.5 group-box rounded-control px-3 py-1.5">
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-col">
           <Truncate className="text-ui text-fg">{title}</Truncate>

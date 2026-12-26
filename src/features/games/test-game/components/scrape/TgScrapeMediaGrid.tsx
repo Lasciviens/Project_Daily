@@ -83,7 +83,7 @@ export function TgScrapeMediaGrid({ candidate, rows, modes, tokens, onMode, onTo
               const url = ssMediaUrl(ref, entry, r.info.kind === 'image' ? { width: 1280 } : {})
               const zoomIndex = r.info.kind === 'image' ? imageRows.findIndex(x => x.type === r.type) : -1
               return (
-                <li key={r.type} className={cx('flex min-w-0 gap-3 rounded-row border border-line p-2.5', mode === 'skip' && 'opacity-60')}>
+                <li key={r.type} className={cx('flex min-w-0 gap-3 group-box p-2.5', mode === 'skip' && 'opacity-60')}>
                   {r.info.kind === 'image' ? (
                     <button
                       type="button" onClick={() => setZoom(zoomIndex)} aria-label={`Preview ${r.info.label}`}

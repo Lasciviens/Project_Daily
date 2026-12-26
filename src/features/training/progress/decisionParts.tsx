@@ -44,7 +44,7 @@ function formatSetLine(set: CanonicalSet, metricKind: ProgressMetricKind): strin
 
 function DetailTile({ label, info, note, children }: { label: string; info?: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-row border border-line bg-surface p-3">
+    <div className="group-box p-3">
       <p className="section-label flex items-center gap-1.5">{label}{info != null && <InfoBubble>{info}</InfoBubble>}</p>
       <div className="mt-0.5 text-body font-semibold text-fg">{children}</div>
       {note != null && <p className="mt-0.5 text-meta text-fg-muted">{note}</p>}
@@ -100,7 +100,7 @@ export function ExposureLine({ result }: { result: ExerciseProgressResult }) {
 function SessionCard({ label, session, metricKind, explainRpe = false }: { label: string; session: CanonicalExerciseSession | undefined; metricKind: ProgressMetricKind; explainRpe?: boolean }) {
   if (!session) return null
   return (
-    <div className="rounded-row border border-line bg-surface p-3">
+    <div className="group-box p-3">
       <p className="section-label flex items-center gap-1.5">{label}{explainRpe && <RpeInfoBubble />}</p>
       <p className="text-meta tabular-nums text-fg-muted">{formatDate(session.date)}{session.workoutTitle ? ` · ${session.workoutTitle}` : ''}</p>
       <ul className="mt-1.5 flex flex-col gap-0.5">
@@ -135,7 +135,7 @@ function EventChip({ event }: { event: ExerciseProgressResult['events'][number] 
 function NextTargetTiles({ result }: { result: ExerciseProgressResult }) {
   const t = result.nextTargets
   if (!t) {
-    return <p className="rounded-row border border-line bg-surface p-3 text-meta text-fg-muted">{nextTargetUnavailableText(result)}</p>
+    return <p className="group-box p-3 text-meta text-fg-muted">{nextTargetUnavailableText(result)}</p>
   }
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

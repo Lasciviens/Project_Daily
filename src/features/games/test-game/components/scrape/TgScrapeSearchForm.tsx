@@ -121,7 +121,7 @@ export function TgScrapeSearchForm({ form, onChange, onSearch, searching, hasTar
         </Select>
       </Field>
 
-      <div className="rounded-row border border-line">
+      <div className="group-box">
         <button
           type="button" onClick={() => setRomOpen(o => !o)} aria-expanded={romOpen} aria-controls={romId}
           className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-row px-3 py-1.5 text-left hover:bg-surface-hover"

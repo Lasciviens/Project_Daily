@@ -39,7 +39,7 @@ export function WatchPickSheet({ ask, onDone }: { ask: WatchPickAsk; onDone: (a:
   const latestEditable = list?.find(w => !isPlaceholder(w, !!ask.traktWaits))
   return (
     <ModalShell onClose={() => onDone(null)} size="xs" layer="confirm" title={ask.title} subtitle="Which watch gets the new date?" bodyClassName="p-2">
-      <div className="divide-y divide-line overflow-hidden rounded-row border border-line">
+      <div className="divide-y divide-line overflow-hidden group-box">
         {list ? list.map((w, i) => {
           const waits = isPlaceholder(w, !!ask.traktWaits)
           return (

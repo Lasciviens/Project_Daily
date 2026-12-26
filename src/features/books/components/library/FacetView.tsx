@@ -41,7 +41,7 @@ function FacetCard({ facet, kind, onOpen }: { facet: Facet; kind: FacetKind; onO
   const p = collectionProgress(facet.books)
   return (
     <button type="button" onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-row border border-line bg-surface p-2.5 text-left transition-colors hover:bg-surface-hover">
+      className="flex w-full items-center gap-3 group-box p-2.5 text-left transition-colors hover:bg-surface-hover">
       <div className="flex shrink-0 -space-x-4" aria-hidden>
         {facet.books.slice(0, 3).map(b => <BookCover key={b.id} book={b} size="sm" className="w-10 ring-2 ring-surface" />)}
       </div>

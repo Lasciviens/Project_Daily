@@ -196,7 +196,7 @@ function ByHand({ games, loading, onOpenGame }: ByHandProps) {
               <Row className={cx('flex min-w-0 flex-1 items-start gap-2.5', tickable && 'cursor-pointer')}>
                 {tickable && (
                   <input type="checkbox" checked={!!ticked[g.id]} onChange={e => update(b => ({ ticked: { ...b.ticked, [g.id]: e.target.checked } }))}
-                    aria-label={`Save ${c?.values.title ?? 'match'} to ${g.title}`} className="mt-4 h-5 w-5 shrink-0 accent-accent-500" />
+                    aria-label={`Save ${c?.values.title ?? 'match'} to ${g.title}`} className="mt-4" />
                 )}
                 <GameThumb game={g} fit="contain" className="h-14 w-10" />
                 {c && <TgCandidateCover candidate={c} regions={prefs.regions} width={120} className="h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-2" />}

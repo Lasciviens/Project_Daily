@@ -47,7 +47,7 @@ export function ScopeChecklist({ title, note, options, picked, onToggle, onClear
                   <label className={cx('row min-h-[44px] py-1', o.depth === 1 && 'pl-9', implied ? 'cursor-default' : 'row-interactive cursor-pointer')}>
                     <input
                       type="checkbox" checked={implied || set.has(o.key)} disabled={implied} onChange={() => onToggle(o.key)}
-                      className="h-[18px] w-[18px] shrink-0 accent-accent-500"
+                     
                     />
                     <span className={cx('min-w-0 flex-1', implied && 'opacity-70')}>
                       <Truncate className={cx('text-body', o.depth === 0 ? 'font-medium text-fg' : 'text-fg-2')}>{o.label}</Truncate>

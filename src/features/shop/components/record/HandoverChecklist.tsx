@@ -37,7 +37,7 @@ export function HandoverChecklist({ item, categories }: { item: ShopItem; catego
             {steps.map(s => (
               <li key={s}>
                 <label className="flex min-h-[40px] items-start gap-2 py-1 text-body text-fg-2">
-                  <input type="checkbox" checked={ticked.has(s)} onChange={() => toggle(s)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-accent-500" />
+                  <input type="checkbox" checked={ticked.has(s)} onChange={() => toggle(s)} className="mt-0.5" />
                   <span className={cx('min-w-0 break-words', ticked.has(s) && 'text-fg-muted line-through')}>{s}</span>
                 </label>
               </li>

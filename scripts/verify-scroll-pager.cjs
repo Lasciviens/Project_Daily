@@ -108,7 +108,6 @@ const thinBar = (s) => /(^|[\s'"`])scroll-x\b/.test(s)
   for (const [f, noun] of Object.entries(CARD_STRIPS)) check(`${path.basename(f)}: a PagedStrip (${noun})`, read(f).includes(`<PagedStrip noun="${noun}"`))
   // Chip rows that hid their bar: a PagedStrip too.
   const CHIP_STRIPS = {
-    'src/features/games/components/PsnTrophyPanel.tsx': '<PagedStrip noun="trophy groups"',
     'src/features/daily/components/summary/FootballCard.tsx': '<PagedStrip noun="teams"',
     'src/features/games/test-game/components/scrape/TgScrapeTarget.tsx': '<PagedStrip noun="filters"',
   }

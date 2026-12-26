@@ -57,7 +57,7 @@ export function HoverPeek({ trigger, children, label, className, panelClassName 
             ref={node => refs.setFloating(node)}
             style={floatingStyles}
             {...getFloatingProps()}
-            className={cx('z-popover max-w-[88vw] glass rounded-menu p-3 text-meta text-fg-2 motion-pop-in', panelClassName)}
+            className={cx('z-popover max-w-[88vw] glass glass-text rounded-menu p-3 text-meta text-fg-2 motion-pop-in', panelClassName)}
           >
             {children}
           </div>

@@ -208,7 +208,7 @@ export function ExerciseGifPicker({ templateId, title }: { templateId: string; t
               className="input w-full"
             />
             {results.length > 0 && (
-              <div className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto rounded-row border border-line">
+              <div className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto group-box">
                 {results.map(r => (
                   <button
                     key={r.name}

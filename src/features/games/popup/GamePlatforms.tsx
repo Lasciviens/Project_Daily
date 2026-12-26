@@ -88,7 +88,7 @@ function Copy({ platform: p, gameId }: { platform: GamePlatform; gameId: string 
   }
   const name = systemMeta(p.system).label
   return (
-    <li className={cx('flex flex-col gap-2 rounded-row border p-3', p.is_primary_variant ? 'border-accent-500 bg-accent-50/40' : 'border-line')}>
+    <li className={cx('flex flex-col gap-2 p-3', p.is_primary_variant ? 'rounded-row border border-accent-500 bg-accent-50/40' : 'group-box')}>
       {editing ? (
         <Editor platform={p} busy={update.isPending} onCancel={() => setEditing(false)} onSave={patch => update.mutate({ id: p.id, patch }, { onSuccess: () => setEditing(false) })} />
       ) : (
@@ -127,7 +127,7 @@ export default function GamePlatforms({ gameId, onClose }: { gameId: string; onC
     <ModalShell onClose={onClose} title="Platforms" subtitle={game.title}>
       <ul className="flex flex-col gap-2">{game.platforms.map(p => <Copy key={p.id} platform={p} gameId={game.id} />)}</ul>
       {adding ? (
-        <div className="mt-2 rounded-row border border-line p-3">
+        <div className="mt-2 group-box p-3">
           <Editor busy={add.isPending} onCancel={() => setAdding(false)} onSave={input => add.mutate({ gameId: game.id, input }, { onSuccess: () => setAdding(false) })} />
         </div>
       ) : <Button block className="mt-2" icon={<Plus />} tip="Add a platform" onClick={() => setAdding(true)}>Add</Button>}

@@ -80,7 +80,7 @@ export function ComposerPromptView({ textareaRef }: { textareaRef?: Ref<HTMLText
         </div>
         {showList && isLoading && <Skeleton className="h-10 rounded-row" />}
         {showList && !isLoading && (
-          <ul className="flex max-h-40 flex-col divide-y divide-line overflow-y-auto rounded-row border border-line">
+          <ul className="flex max-h-40 flex-col divide-y divide-line overflow-y-auto group-box">
             {fromNew && (
               <li className="px-3 py-2">
                 <Truncate className="text-body font-medium text-fg">{newDraftTitle.trim() || 'Untitled request'}</Truncate>

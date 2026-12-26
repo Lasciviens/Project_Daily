@@ -57,7 +57,7 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
             onClick={() => { onClose(); take.mutate({ doses: [dose] }) }}>
             {today ? 'Taken now' : `Taken · ${dose.time}`}
           </Button>
-          <div className="flex flex-col gap-1.5 rounded-control border border-line p-2.5">
+          <div className="flex flex-col gap-1.5 group-box rounded-control p-2.5">
             <span className="text-meta text-fg-muted">Taken earlier</span>
             <div className="flex flex-wrap items-center gap-2">
               <Time24Field size="sm" value={at} onChange={setAt} onShift={d => setAt(shiftTime(at, d))} />

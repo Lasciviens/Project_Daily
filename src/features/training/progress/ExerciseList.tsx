@@ -141,7 +141,7 @@ export function ExerciseList() {
         size="sm" fit fullWidth label="Group" value={group} onChange={setChosen}
         options={NEXT_ACTION_GROUPS.map(g => ({
           value: g.id, tip: `${g.tip} ${counts[g.id]} ${counts[g.id] === 1 ? 'exercise' : 'exercises'}.`,
-          label: <>{g.label}<span className="-ml-1 tabular-nums text-fg-muted">{counts[g.id]}</span></>,
+          label: <>{g.label}<span className="-ml-1 font-medium tabular-nums">{counts[g.id]}</span></>,
         }))}
       />
       </div>

@@ -20,9 +20,9 @@ const fmtDate = (unix?: number) =>
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-ink-50 rounded-lg px-2.5 py-2">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">{label}</p>
-      <p className="text-sm font-semibold text-ink-800 mt-0.5">{value}</p>
+    <div className="group-box px-2.5 py-2">
+      <p className="section-label">{label}</p>
+      <p className="text-body font-semibold text-fg mt-0.5">{value}</p>
     </div>
   )
 }
@@ -39,15 +39,15 @@ function PlatformSplit({ game }: { game: SteamGame }) {
   const total = rows.reduce((s, r) => s + r.min, 0)
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400 mb-1.5">Playtime by platform</p>
+      <p className="section-label mb-1.5">Playtime by platform</p>
       <div className="space-y-1">
         {rows.map(r => (
           <div key={r.label} className="flex items-center gap-2">
-            <span className="text-[11px] text-ink-600 w-24 flex-shrink-0">{r.label}</span>
-            <div className="flex-1 h-1.5 bg-ink-100 rounded-full overflow-hidden">
+            <span className="text-micro text-fg-2 w-24 flex-shrink-0">{r.label}</span>
+            <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
               <div className="h-full bg-accent-500 rounded-full" style={{ width: `${(r.min / total) * 100}%` }} />
             </div>
-            <span className="text-[11px] text-ink-500 w-16 text-right">{formatPlaytime(r.min)}</span>
+            <span className="text-micro text-fg-muted w-16 text-right">{formatPlaytime(r.min)}</span>
           </div>
         ))}
       </div>
@@ -91,7 +91,7 @@ export function SteamGameModal({ game, onClose }: {
           <div className="absolute inset-x-0 bottom-0 px-4 pb-3">
             <h2 className="text-white text-lg font-bold leading-tight drop-shadow">{game.name}</h2>
             {(d?.developers?.length || d?.release_date?.date) && (
-              <p className="text-white/70 text-xs mt-0.5">
+              <p className="text-white/70 text-meta mt-0.5">
                 {[d?.developers?.join(', '), d?.release_date?.date].filter(Boolean).join(' · ')}
               </p>
             )}
@@ -117,32 +117,32 @@ export function SteamGameModal({ game, onClose }: {
         <PlatformSplit game={game} />
 
         {/* Store metadata */}
-        {details.isLoading && <p className="text-sm text-ink-400">Loading store details…</p>}
+        {details.isLoading && <p className="text-body text-fg-muted">Loading store details…</p>}
         {(details.error as Error | null)?.message === STORE_UNAVAILABLE ? (
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm text-ink-500">
+            <p className="text-body text-fg-muted">
               Store details are unavailable right now (possibly a Steam rate limit) — your own data is below.
             </p>
             <button onClick={() => details.refetch()} disabled={details.isFetching}
-              className="min-h-[44px] px-3 text-sm rounded-lg border border-ink-200 bg-ink-50 text-ink-600 hover:border-accent-300 transition-colors disabled:opacity-40">
+              className="btn-secondary btn-sm">
               {details.isFetching ? 'Retrying…' : 'Try again'}
             </button>
           </div>
         ) : details.error ? (
-          <p className="text-sm text-danger">Couldn't load store details: {(details.error as Error).message}</p>
+          <p className="text-body text-danger">Couldn't load store details: {(details.error as Error).message}</p>
         ) : null}
         {details.data && !d && (
-          <p className="text-sm text-ink-400">This game is no longer listed on the Steam store — only your own data is shown.</p>
+          <p className="text-body text-fg-muted">This game is no longer listed on the Steam store — only your own data is shown.</p>
         )}
-        {d?.short_description && <p className="text-sm text-ink-700 leading-relaxed">{d.short_description}</p>}
+        {d?.short_description && <p className="text-body text-fg-2 leading-relaxed">{d.short_description}</p>}
 
         {(genres.length > 0 || rv || d?.recommendations) && (
           <div className="flex items-center gap-1.5 flex-wrap">
             {genres.slice(0, 5).map(g => (
-              <span key={g} className="text-[11px] bg-ink-50 text-ink-600 border border-ink-200 px-2 py-0.5 rounded-full">{g}</span>
+              <span key={g} className="chip">{g}</span>
             ))}
             {rv?.review_score_desc && (
-              <span className="text-[11px] font-semibold bg-success-soft text-success border border-success/30 px-2 py-0.5 rounded-full">
+              <span className="text-micro font-semibold bg-success-soft text-success border border-success/30 px-2 py-0.5 rounded-full">
                 {rv.total_reviews && rv.total_positive != null
                   ? `%${Math.round((rv.total_positive / rv.total_reviews) * 100)} · `
                   : ''}
@@ -157,20 +157,20 @@ export function SteamGameModal({ game, onClose }: {
         <div className="flex items-center gap-2 flex-wrap">
           {!wantPlayers ? (
             <button onClick={() => setWantPlayers(true)} title="🟢 Players now — how many are playing right now?"
-              className="min-h-[44px] px-3 text-sm rounded-lg border border-ink-200 bg-ink-50 text-ink-600 hover:border-accent-300 transition-colors">
+              className="btn-secondary btn-sm">
               🟢 Players now
             </button>
           ) : players.isLoading ? (
-            <span className="text-sm text-ink-400">Checking…</span>
+            <span className="text-body text-fg-muted">Checking…</span>
           ) : players.data != null ? (
-            <span className="text-sm text-ink-700">
+            <span className="text-body text-fg-2">
               🟢 <strong>{players.data.toLocaleString('en-GB')}</strong> playing right now
             </span>
           ) : (
-            <span className="text-sm text-ink-400">Couldn't load the player count.</span>
+            <span className="text-body text-fg-muted">Couldn't load the player count.</span>
           )}
           {d?.price_overview && (
-            <span className="text-sm text-ink-500 ml-auto">
+            <span className="text-body text-fg-muted ml-auto">
               {d.price_overview.discount_percent > 0 && (
                 <span className="text-success font-semibold mr-1.5">-{d.price_overview.discount_percent}%</span>
               )}
@@ -181,20 +181,20 @@ export function SteamGameModal({ game, onClose }: {
 
         {/* Achievements */}
         {game.has_community_visible_stats !== false && (
-          <div className="pt-1 border-t border-ink-100">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mt-3 mb-2">Achievements</h3>
+          <div className="pt-1 border-t border-line">
+            <h3 className="section-label mb-2 mt-3">Achievements</h3>
             <SteamAchievementGrid appid={game.appid} />
           </div>
         )}
 
         {/* Screenshots */}
         {(d?.screenshots?.length ?? 0) > 0 && (
-          <div className="pt-1 border-t border-ink-100">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mt-3 mb-2">Screenshots</h3>
+          <div className="pt-1 border-t border-line">
+            <h3 className="section-label mb-2 mt-3">Screenshots</h3>
             <PagedStrip noun="screenshots" className="flex gap-2 pb-1">
               {d!.screenshots!.slice(0, 8).map(s => (
                 <img key={s.id} src={s.path_thumbnail} alt="" loading="lazy"
-                  className="h-28 rounded-lg border border-ink-200 flex-shrink-0" />
+                  className="h-28 rounded-control border border-line flex-shrink-0" />
               ))}
             </PagedStrip>
           </div>
@@ -202,12 +202,12 @@ export function SteamGameModal({ game, onClose }: {
 
         <div className="flex gap-2 flex-wrap pt-1">
           <a href={`https://store.steampowered.com/app/${game.appid}`} target="_blank" rel="noreferrer"
-            className="min-h-[44px] px-3 inline-flex items-center text-sm rounded-lg border border-ink-200 bg-cream-50 text-ink-600 hover:border-accent-300 transition-colors">
+            className="btn-secondary btn-sm">
             Store page ↗
           </a>
           {d?.website && (
             <a href={d.website} target="_blank" rel="noreferrer"
-              className="min-h-[44px] px-3 inline-flex items-center text-sm rounded-lg border border-ink-200 bg-cream-50 text-ink-600 hover:border-accent-300 transition-colors">
+              className="btn-secondary btn-sm">
               Official site ↗
             </a>
           )}

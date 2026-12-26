@@ -25,7 +25,7 @@ export function PsnNpssoForm({ compact, onConnected }: { compact?: boolean; onCo
 
   return (
     <div className={compact ? 'text-left' : 'text-left'}>
-      <ol className="text-xs text-ink-600 space-y-1 mb-2 list-decimal list-inside">
+      <ol className="text-meta text-fg-2 space-y-1 mb-2 list-decimal list-inside">
         <li>
           Log into{' '}
           <a href="https://my.playstation.com" target="_blank" rel="noreferrer"
@@ -42,7 +42,7 @@ export function PsnNpssoForm({ compact, onConnected }: { compact?: boolean; onCo
             object, and that expiry is what lets the app warn before the
             token dies instead of after. Picking the value out of the quotes
             still works — it just costs the countdown. */}
-        <li>Paste its whole response below — <code className="text-[11px] bg-ink-100 px-1 rounded">{'{"npsso":"…","expires_in":…}'}</code>. Just the token works too, but pasting all of it lets the app warn you before it expires.</li>
+        <li>Paste its whole response below — <code className="text-micro bg-surface-2 px-1 rounded">{'{"npsso":"…","expires_in":…}'}</code>. Just the token works too, but pasting all of it lets the app warn you before it expires.</li>
       </ol>
       <textarea
         value={npsso}
@@ -52,7 +52,7 @@ export function PsnNpssoForm({ compact, onConnected }: { compact?: boolean; onCo
         spellCheck={false}
         autoCapitalize="none"
         autoCorrect="off"
-        className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400 resize-none"
+        className="input resize-none font-mono text-meta"
       />
       {parsed.npsso && (
         <p className={`mt-1 text-meta ${expiryPreview ? 'text-success' : 'text-warn'}`}>
@@ -67,7 +67,7 @@ export function PsnNpssoForm({ compact, onConnected }: { compact?: boolean; onCo
           onSuccess: () => { setNpsso(''); onConnected?.() },
         })}
         disabled={!npsso.trim() || connect.isPending}
-        className="mt-2 min-h-[44px] px-4 text-sm font-semibold rounded-lg bg-accent-500 text-white hover:bg-accent-600 transition-colors disabled:opacity-40"
+        className="btn-primary btn-sm mt-2"
       >
         {connect.isPending ? 'Connecting…' : '🔌 Connect'}
       </button>

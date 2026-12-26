@@ -4,7 +4,7 @@ import { ErrorLogTab } from '../components/ErrorLogTab'
 import { ActivityLogTab } from '../components/ActivityLogTab'
 import { MemoryTab } from '../components/MemoryTab'
 import { DeveloperHeroArt } from '../components/DeveloperHeroArt'
-import { HERO_BAND_BLEED, PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
+import { PageContainer, PageHeader, SkeletonTab } from '../../../shared/ui'
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
@@ -51,7 +51,7 @@ export function DeveloperPage() {
             title="Developer"
             art={<DeveloperHeroArt />}
           >
-            <PageTabs label="Developer sections" tabs={TABS} value={tab} onChange={selectTab} className={HERO_BAND_BLEED} />
+            <PageTabs label="Developer sections" tabs={TABS} value={tab} onChange={selectTab} />
       </PageHeader>
 
       {tab === 'activity'    && <ActivityLogTab />}

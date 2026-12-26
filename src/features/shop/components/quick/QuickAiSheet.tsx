@@ -151,7 +151,7 @@ export function QuickAiSheet({ open, initialText, store, noRush, onAdded, onClos
               {rows.map(r => (
                 <li key={r.key} className="flex items-center gap-2">
                   <input type="checkbox" checked={r.on} onChange={e => change(r.key, { on: e.target.checked })} aria-label={`Add ${r.name || 'this item'}`}
-                    className="h-[18px] w-[18px] shrink-0 accent-accent-500" />
+                    />
                   <input value={r.name} onChange={e => change(r.key, { name: e.target.value })} maxLength={QUICK_LIMITS.name} aria-label={`Name of item ${r.key + 1}`}
                     className="input input-sm min-w-0 flex-1" />
                   <input value={r.amount} onChange={e => change(r.key, { amount: e.target.value })} maxLength={QUICK_AMOUNT_MAX} aria-label={`Amount of item ${r.key + 1}`}

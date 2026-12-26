@@ -44,7 +44,7 @@ export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
       </PopoverButton>
       <PopoverPanel
         anchor={{ to: 'bottom end', gap: 8, padding: 12 }}
-        className="menu [--anchor-max-height:calc(100dvh-9rem)] w-[min(24rem,calc(100vw-24px))] overscroll-contain"
+        className="menu glass-text [--anchor-max-height:calc(100dvh-9rem)] w-[min(24rem,calc(100vw-24px))] overscroll-contain"
       >
         {({ close }) => (
           <Suspense fallback={<div aria-busy="true" className="flex flex-col gap-1 p-1"><Skeleton className="h-9 w-full rounded-row" /><Skeleton className="h-14 w-full rounded-row" /></div>}>

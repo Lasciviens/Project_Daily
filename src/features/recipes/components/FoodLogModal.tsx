@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight, Pencil, PenLine, Plus, Save, Star } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { entityModal } from '../../../shared/modals/useEntityModal'
-import { Button, RowList, Truncate } from '../../../shared/ui'
+import { Button, RowList, Truncate, SwitchLine } from '../../../shared/ui'
 import { cx } from '../../../shared/ui/cx'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useAddFoodFavorite, useFoodFavorites, useHideRecentFood, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
@@ -359,11 +359,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                 <p className="section-label shrink-0">This meal · {basket.length}</p>
                 <div className="flex shrink-0 items-center gap-2">
                   {!dish && !plan && basket.length > 1 && (
-                    <label className="flex cursor-pointer select-none items-center gap-1.5 text-meta text-fg-muted"
-                      title="Log these items as one compact line in the day view — tap it later to see each item's own details.">
-                      <input type="checkbox" checked={asMeal} onChange={e => setAsMeal(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-                      As meal
-                    </label>
+                    <SwitchLine dense on={asMeal} onChange={setAsMeal} label="As meal" tip="Log these items as one compact line in the day view — tap it later to see each item's own details." />
                   )}
                   <Button variant="ghost" size="sm" icon={<Save />} onClick={() => setSaveMealOpen(v => !v)} aria-expanded={saveMealOpen} tip="Meal — save as a meal">
                     Meal
@@ -391,11 +387,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
                     className="input w-12 px-1 text-center tabular-nums" />
                   <PortionWordSelect value={mealPortionName} emptyWord="portion" onChange={setMealPortionName}
                     ariaLabel="What one portion is called" className="w-28 min-w-0" />
-                  <label className="flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-meta text-fg-muted"
-                    title="Add to your recipe Library. Off = a temp meal: reusable and editable, but hidden from the Library grid.">
-                    <input type="checkbox" checked={saveToLibrary} onChange={e => setSaveToLibrary(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-                    Library
-                  </label>
+                  <SwitchLine dense on={saveToLibrary} onChange={setSaveToLibrary} label="Library" tip="Add to your recipe Library. Off = a temp meal: reusable and editable, but hidden from the Library grid." className="shrink-0" />
                   <Button size="sm" onClick={handleSaveMeal} loading={createRecipe.isPending} disabled={!mealName.trim()}>Save</Button>
                 </div>
               )}

@@ -82,7 +82,7 @@
 
     /* Always-dark surface: modal scrims and text/shade over photos. */
     /* The glass switch (.seg): its track, the pill, the light on the pill's edge, and the pill while it is lifted. */
-    --glass: 255 255 255 / 0.7; --glass-shine: 255 255 255 / 0.95; --glass-rim: 255 255 255 / 0.6;
+    --glass: 255 255 255 / 0.7; --glass-menu: 255 255 255 / 0.86; --glass-text: 255 255 255 / 0.95; --glass-shine: 255 255 255 / 0.95; --glass-rim: 255 255 255 / 0.6;
     --seg-well: 0.14; --seg-pill: 255 255 255; --seg-rim: 255 255 255 / 0.9;
     --seg-clear: 255 255 255 / 0.3; --seg-shine: 255 255 255 / 0.95; --seg-shine-low: 255 255 255 / 0.55;
     --scrim: 2 6 23;
@@ -148,7 +148,7 @@
 
   :root.dark {
     color-scheme: dark;
-    --glass: 34 43 60 / 0.62; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
+    --glass: 34 43 60 / 0.62; --glass-menu: 32 40 56 / 0.86; --glass-text: 28 36 51 / 0.95; --glass-shine: 255 255 255 / 0.22; --glass-rim: 255 255 255 / 0.14;
     --seg-well: 0.24; --seg-pill: 255 255 255 / 0.17; --seg-rim: 255 255 255 / 0.1;
     --seg-clear: 255 255 255 / 0.1; --seg-shine: 255 255 255 / 0.5; --seg-shine-low: 255 255 255 / 0.2;
     --canvas:    6 9 15;
@@ -309,10 +309,25 @@
   }
 }
 
+/* A tick in a list (a yes/no is a switch, SwitchLine): round, filled with the accent or `.tint-check`'s colour. */
+@layer base {
+  :where(input[type='checkbox']:not(.haptic-input)) {
+    appearance: none; display: inline-grid; place-items: center; flex-shrink: 0; width: 1.25rem; height: 1.25rem; margin: 0; cursor: pointer;
+    @apply rounded-full border-2 border-line-strong bg-transparent transition-colors duration-150;
+  }
+  input[type='checkbox']:not(.haptic-input)::before {
+    content: ''; width: 0.75rem; height: 0.75rem; scale: 0; background: rgb(var(--on-accent)); transition: scale 200ms cubic-bezier(0.3, 1.5, 0.5, 1);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  :where(input[type='checkbox']:not(.haptic-input):checked) { background-color: rgb(var(--tick, var(--accent-500))); border-color: transparent; }
+  input[type='checkbox']:not(.haptic-input):checked::before { scale: 1; }
+  :where(input[type='checkbox']:not(.haptic-input):disabled) { opacity: 0.5; cursor: not-allowed; }
+}
+
 /* A box with a colour of its own needs no line around it in light mode (THEME §4 "The Apple look"); on a white one the line
    is all there is to see. `:where` keeps a focus or hover line above it. */
 @layer base {
-  :where(:root:not(.dark) .border).border-line.bg-surface-2 { border-color: transparent; }
+  :where(:root:not(.dark)) :where([class~='border'])[class~='border-line'][class~='bg-surface-2'] { border-color: transparent; background-color: rgb(var(--ink-500) / 0.07); }
 }
 
 @layer components {
@@ -339,9 +354,16 @@
   }
   .card-interactive:active { transform: scale(0.99); }
   /* Art drawn behind a header's or a tile's controls never shows through them: their tint lies on the card's own colour. */
-  [data-over-art] :is(.seg, .tab-track, .btn-secondary, .icon-btn-bordered) {
+  [data-over-art] :is([class~='seg'], [class~='tab-track'], [class~='btn-secondary'], [class~='icon-btn-bordered']) {
     background-color: rgb(var(--cream-50)); background-image: linear-gradient(rgb(var(--ink-500) / var(--seg-well)), rgb(var(--ink-500) / var(--seg-well)));
   }
+  /* A box inside a card or a popup: a soft tint instead of a line around it, as the iPhone's grouped lists; on the page
+     itself, or in another box, it is white. Dark mode keeps its hairline. */
+  .group-box { @apply rounded-row border border-transparent bg-surface dark:border-line; }
+  /* `[class~=…]`, not `.card`: a `!card` in the code (a "not") reads as a class to Tailwind, which then adds a copy of the
+     rule with !important — and no chosen or hovered box could show its colour. */
+  :where([class~='card'], [role='dialog']) .group-box { background-color: rgb(var(--ink-500) / 0.07); }
+  :where([class~='card'], [role='dialog']) .group-box .group-box { background-color: rgb(var(--cream-50)); }
   /* A glance tile holds a sideways scroller: on iOS a transform applied to its
      card at touch-start cancels the swipe, so on touch it presses by tint. */
   @media (hover: none) {
@@ -444,12 +466,13 @@
   /* max-w-full + overflow-hidden: a long label stops at its box instead of
      running out of it; put the label in <Truncate> for the ellipsis + reveal. */
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-transparent dark:border-line bg-surface-2 px-2 py-px
+    @apply inline-flex items-center gap-1 rounded-full border border-transparent dark:border-line px-2 py-px
            text-[11.5px] font-medium text-fg-2 whitespace-nowrap max-w-full min-w-0 overflow-hidden;
   }
+  .chip, .count-badge { background-color: rgb(var(--ink-500) / 0.1); }
   .count-badge {
     @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-[7px] rounded-full
-           border border-transparent dark:border-line bg-surface-2 text-meta font-medium tabular-nums text-fg-muted;
+           border border-transparent dark:border-line text-meta font-medium tabular-nums text-fg-2;
     /* The hairline keeps the pill visible on canvas / surface-2 in light,
        where surface-2 and canvas are the same colour. */
   }
@@ -468,16 +491,17 @@
   }
   /* Where they fit, a finger drags the pill; up and down still scrolls the page (TabTrack.tsx). */
   .tab-track[data-fits] { touch-action: pan-y; }
-  .tab-track > .pill-tab, .tab-track > .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply h-[30px] shrink-0 bg-transparent px-3.5 text-fg-muted shadow-none [@media(pointer:coarse)]:h-[38px]; }
+  .tab-track > .pill-tab, .tab-track > .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply h-[30px] shrink-0 bg-transparent px-3.5 text-fg-2 shadow-none [@media(pointer:coarse)]:h-[38px]; }
   .tab-track > .pill-tab:is([aria-pressed='true'], [aria-selected='true']) { @apply text-fg; }
 
   /* One option of a status picker, coloured by its stage tone (data-tone). */
   .stage-option {
-    @apply flex h-8 min-w-0 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-meta font-medium text-fg-2
+    background-color: rgb(var(--ink-500) / 0.1);
+    @apply flex h-8 min-w-0 items-center gap-2 rounded-full border border-transparent dark:border-line px-3 text-meta font-medium text-fg-2
            transition-colors duration-100 disabled:opacity-60 [@media(pointer:coarse)]:h-[44px];
   }
   .stage-option[aria-pressed='true'] {
-    background: rgb(var(--tone-soft)); border-color: rgb(var(--tone) / 0.55); color: rgb(var(--tone-fg)); font-weight: 600;
+    background: rgb(var(--tone-soft)); border-color: transparent; color: rgb(var(--tone-fg)); font-weight: 600;
   }
   @media (hover: hover) {
     .stage-option:not([aria-pressed='true']):hover { @apply bg-surface-hover; }
@@ -499,14 +523,14 @@
   /* The whole control is 36px (44 on touch) — the height of a small button and of a page header's pill tab, so a
      header's tabs and buttons are one height on every page (owner, 23.11.2026). */
   .seg-btn {
-    @apply relative min-h-[30px] px-3 text-body font-semibold text-fg-muted transition-colors duration-200
+    @apply relative min-h-[30px] px-3 text-body font-semibold text-fg-2 transition-colors duration-200
            [@media(pointer:coarse)]:min-h-[38px];
     border-radius: 20px;
   }
   .seg-btn:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']), .seg-btn[data-under] { @apply text-fg; }
   /* A mouse only: on a phone the last one tapped would keep the colour of a chosen one. */
   @media (hover: hover) { .seg-btn:hover:not(:disabled) { @apply text-fg; } }
-  .seg:has([data-under]) .seg-btn:not([data-under]) { @apply text-fg-muted; }
+  .seg:has([data-under]) .seg-btn:not([data-under]) { @apply text-fg-2; }
   /* The pill itself, one for the switch, a page's own tabs and the phone's tab bar. */
   :is(.seg-btn, .tab-track > .pill-tab, .tabbar-item):is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])::before {
     content: ''; position: absolute; inset: 0 var(--seg-r, 0px) 0 var(--seg-l, 0px); z-index: -1; border-radius: inherit;
@@ -541,7 +565,10 @@
   /* Floating menus (Headless UI MenuItems / ListboxOptions). */
   .menu {
     @apply glass rounded-menu p-2 z-popover outline-none;
+    background-color: rgb(var(--glass-menu));
   }
+  /* A panel to read in (the bell's list, a calendar, a hint): only a breath of what lies behind it. */
+  .glass-text { background-color: rgb(var(--glass-text)); }
   .menu-item {
     @apply flex w-full items-center gap-2.5 min-h-[40px] px-3 rounded-row text-body font-medium text-fg-2
            text-left cursor-pointer [@media(pointer:coarse)]:min-h-[44px];
@@ -914,7 +941,10 @@ select:focus-visible,
 /* The tint itself, solid: a small identity mark (the month calendar's kind dots). */
 .tint-dot { background: rgb(var(--tint, var(--chart-6))); }
 /* A checkbox that is also the key to its tint (the month calendar's kinds). */
-.tint-check { accent-color: rgb(var(--tint, var(--chart-6))); }
+.tint-check { --tick: var(--tint, var(--chart-6)); }
+/* An iPhone Settings row's icon: white on its colour, the same in dark (a shade deeper there, so white stands out). */
+.tint-tile { background: rgb(var(--tint, var(--chart-6))); color: #fff; }
+.dark .tint-tile { background: color-mix(in srgb, rgb(var(--tint, var(--chart-6))) 58%, #000); }
 /* A status mark on a poster and Shop's belt sit on artwork in both themes, so their colours are
    fixed and dark enough for white 11px text (≥ 4.5:1), not the theme tones. */
 .poster-belt { color: #fff; background: #475569; }
@@ -942,8 +972,8 @@ select:focus-visible,
 
 /* Less see-through, or more contrast, asked for on the device: the glass is solid. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root { --glass: 255 255 255 / 0.98; }
-  :root.dark { --glass: 30 38 54 / 0.98; }
+  :root { --glass: 255 255 255 / 0.98; --glass-menu: 255 255 255 / 0.98; --glass-text: 255 255 255 / 0.98; }
+  :root.dark { --glass: 30 38 54 / 0.98; --glass-menu: 30 38 54 / 0.98; --glass-text: 30 38 54 / 0.98; }
 }
 
 /* ── Motion set (THEME.md §7) — always on, never under reduced motion ───────

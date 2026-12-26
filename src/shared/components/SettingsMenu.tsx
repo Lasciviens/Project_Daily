@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/react'
 import { Sun, Moon, Monitor, Check, Bell, BellOff, Plug, Code2, LogOut, UserRound, Settings } from 'lucide-react'
@@ -121,9 +122,10 @@ export function AccentSwatches() {
  *  sheet, Settings → Notifications). `menu` (the avatar menu, the More sheet): a menu line, "Turn on notifications";
  *  `switch` (Settings → Notifications → Devices): a "This device" row with a Switch, like the Morning push's rows below
  *  it (review, 14.12.2026). Every mode keeps the same why-not lines. `className` styles the menu line. */
-export function NotificationsControl({ className = 'menu-item', mode = 'menu' }: { className?: string; mode?: 'menu' | 'switch' }) {
+/** `tile`: how the menu's row draws its icon (the phone's More sheet puts it on a colour). */
+export function NotificationsControl({ className = 'menu-item', mode = 'menu', tile }: { className?: string; mode?: 'menu' | 'switch'; tile?: (icon: typeof Bell) => ReactNode }) {
   const push = usePushNotifications()
-  const pad = mode === 'switch' ? 'py-1.5' : 'px-2.5 py-1.5'
+  const pad = mode === 'switch' ? 'py-1.5' : tile ? 'px-3 py-2.5' : 'px-2.5 py-1.5'
   if (!push.supported) {
     return (
       <p className={cx(pad, 'text-meta text-fg-muted')}>
@@ -156,10 +158,10 @@ export function NotificationsControl({ className = 'menu-item', mode = 'menu' }:
         disabled={push.busy}
         className={cx(className, 'disabled:opacity-50')}
       >
-        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />
+        {tile ? tile(Icon) : <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden />}
         <span className="flex-1 text-left">{push.busy ? 'Working…' : push.enabled ? 'Turn off notifications' : 'Turn on notifications'}</span>
       </button>
-      {push.enabled && <p className="px-2.5 pb-1 text-meta text-fg-muted">Pushes arrive on this device's lock screen.</p>}
+      {push.enabled && <p className={cx(tile ? 'px-3 pb-2' : 'px-2.5 pb-1', 'text-meta text-fg-muted')}>Pushes arrive on this device's lock screen.</p>}
     </>
   )
 }

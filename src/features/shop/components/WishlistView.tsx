@@ -181,7 +181,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
             Dropped <span className="count-badge"><Rolling>{dropped.length}</Rolling></span>
           </button>
           {showDropped && (
-            <RowList as="ul" className="mt-1 flex max-w-2xl flex-col divide-y divide-line rounded-card border border-line bg-surface">
+            <RowList as="ul" className="mt-1 flex max-w-2xl flex-col divide-y divide-line group-box rounded-card">
               {dropped.map(item => (
                 <li key={item.id} className="flex items-center gap-2 py-1 pl-3 pr-1">
                   <button type="button" onClick={() => modal.open({ kind: 'shop-item', id: item.id })} className="min-h-[44px] min-w-0 flex-1 text-left text-body text-fg-2">

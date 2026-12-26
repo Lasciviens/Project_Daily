@@ -29,8 +29,8 @@ export function LibraryControls({ entry, notImportedHint }: {
 
   if (!entry) {
     return (
-      <div className="rounded-xl border border-dashed border-ink-300 p-3">
-        <p className="text-xs text-ink-500">{notImportedHint}</p>
+      <div className="rounded-row border border-dashed border-line-strong p-3">
+        <p className="text-meta text-fg-muted">{notImportedHint}</p>
       </div>
     )
   }
@@ -40,11 +40,11 @@ export function LibraryControls({ entry, notImportedHint }: {
   const hidden = entry.play_status === 'hidden'
 
   return (
-    <div className="rounded-xl border border-ink-200 bg-cream-50 p-3 space-y-3">
+    <div className="group-box space-y-3 p-3">
       <div>
-        <p className="text-[11px] font-semibold text-ink-400 uppercase tracking-wide mb-1.5">Status</p>
+        <p className="section-label mb-1.5">Status</p>
         {hidden && (
-          <p className="text-[11px] text-ink-400 mb-1.5">
+          <p className="text-micro text-fg-muted mb-1.5">
             Hidden from the library grid. Picking a status below brings it back.
           </p>
         )}
@@ -53,25 +53,19 @@ export function LibraryControls({ entry, notImportedHint }: {
             <button key={s} type="button"
               onClick={() => setStatus.mutate({ id: entry.id, status: s as PlayStatus })}
               disabled={setStatus.isPending}
-              className={`text-xs font-semibold px-2.5 py-1.5 min-h-[36px] rounded-lg border transition-colors disabled:opacity-50 ${
-                entry.play_status === s
-                  ? 'bg-accent-500 text-white border-accent-500'
-                  : 'bg-cream-50 text-ink-600 border-ink-200 hover:border-accent-300'
-              }`}>{STATUS_LABEL[s] ?? s}</button>
+              aria-pressed={entry.play_status === s} className="pill-tab !h-9 px-3 disabled:opacity-50">{STATUS_LABEL[s] ?? s}</button>
           ))}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-4">
+      <div>
         <div>
-          <p className="text-[11px] font-semibold text-ink-400 uppercase tracking-wide mb-1.5">My rating</p>
-          <div className="flex flex-wrap gap-1">
+          <p className="section-label mb-1.5">My rating</p>
+          <div className="grid w-full max-w-[24rem] grid-cols-10 gap-1">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => (
               <button key={r} type="button"
                 onClick={() => patch({ rating: entry.rating === r ? null : r })}
-                className={`min-w-[32px] min-h-[36px] text-xs font-semibold rounded-lg border transition-colors ${
-                  entry.rating === r ? 'bg-accent-500 text-white border-accent-500' : 'bg-cream-50 text-ink-500 border-ink-200 hover:border-accent-300'
-                }`}>{r}</button>
+                aria-pressed={entry.rating === r} aria-label={`Rating ${r}`} className="pill-tab !h-9 w-full justify-center !px-0">{r}</button>
             ))}
           </div>
         </div>
@@ -79,13 +73,9 @@ export function LibraryControls({ entry, notImportedHint }: {
 
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => patch({ is_iconic: !entry.is_iconic })}
-          className={`min-h-[36px] px-2.5 text-xs font-medium rounded-lg border transition-colors ${
-            entry.is_iconic ? 'bg-yellow-400 text-yellow-900 border-yellow-400' : 'bg-cream-50 text-ink-600 border-ink-200 hover:border-accent-300'
-          }`}>⭐ Iconic</button>
+          aria-pressed={entry.is_iconic} className="pill-tab !h-9 px-3">⭐ Iconic</button>
         <button type="button" onClick={() => patch({ is_coop: !entry.is_coop })}
-          className={`min-h-[36px] px-2.5 text-xs font-medium rounded-lg border transition-colors ${
-            entry.is_coop ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-cream-50 text-ink-600 border-ink-200 hover:border-accent-300'
-          }`}>2P Co-op</button>
+          aria-pressed={entry.is_coop} className="pill-tab !h-9 px-3">2P Co-op</button>
         {/* Hiding is stored as a STATUS (migration 102), so it is the same on
             every device rather than a per-browser toggle — and it is the only
             way to hide a title the provider insists is a game. Un-hiding puts
@@ -95,11 +85,9 @@ export function LibraryControls({ entry, notImportedHint }: {
           onClick={() => setStatus.mutate({ id: entry.id, status: (hidden ? 'backlog' : 'hidden') as PlayStatus })}
           disabled={setStatus.isPending}
           aria-pressed={hidden}
-          className={`min-h-[36px] px-2.5 text-xs font-medium rounded-lg border transition-colors disabled:opacity-50 ${
-            hidden ? 'bg-ink-500 text-white border-ink-500' : 'bg-cream-50 text-ink-600 border-ink-200 hover:border-accent-300'
-          }`}>{hidden ? '🙈 Hidden' : '🙈 Hide game'}</button>
+          className="pill-tab !h-9 px-3 disabled:opacity-50">{hidden ? '🙈 Hidden' : '🙈 Hide game'}</button>
         {(entry.started_at || entry.finished_at) && (
-          <span className="min-h-[36px] px-2.5 text-[11px] text-ink-400 flex items-center">
+          <span className="min-h-[36px] px-2.5 text-micro text-fg-muted flex items-center">
             {entry.started_at && `▶ started ${formatDate(entry.started_at)}`}
             {entry.finished_at && ` · 🏁 finished ${formatDate(entry.finished_at)}`}
           </span>
@@ -107,7 +95,7 @@ export function LibraryControls({ entry, notImportedHint }: {
       </div>
 
       <div>
-        <p className="text-[11px] font-semibold text-ink-400 uppercase tracking-wide mb-1">My notes</p>
+        <p className="section-label mb-1">My notes</p>
         {/* Saves on blur, matching Media's personal_note convention — no Save
             button for a field nobody wants to confirm. */}
         <textarea
@@ -115,11 +103,11 @@ export function LibraryControls({ entry, notImportedHint }: {
           onChange={e => setNotes(e.target.value)}
           onBlur={() => { if (notes !== null && notes !== (entry.play_notes ?? '')) patch({ play_notes: notes || null }) }}
           rows={2} placeholder="Anything you want to remember about this one…"
-          className="w-full text-sm px-3 py-2 rounded-lg border border-ink-200 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-accent-400" />
+          className="input" />
       </div>
 
       {formatPlaytimeFromSeconds(play.seconds) && (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-micro text-fg-muted">
           ⏱ Played {formatPlaytimeFromSeconds(play.seconds)} in total{play.count != null ? ` · launched ${play.count}×` : ''}
         </p>
       )}

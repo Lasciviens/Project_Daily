@@ -34,7 +34,7 @@ export function SessionHealthSection({ match, isLoading, isError }: {
     )
   }
   return (
-    <section className="rounded-row border border-line">
+    <section className="group-box">
       <button
         type="button"
         aria-expanded={open}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Dices, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, SegmentedControl, Skeleton, TonePill } from '../../../shared/ui'
+import { Button, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -225,10 +225,7 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
               </>
             )}
             {!fixed && alreadyWatched > 0 && (
-              <label className="mt-1 flex min-h-[44px] items-center gap-2 text-body text-fg-2">
-                <input type="checkbox" checked={overwrite} onChange={e => setOverwrite(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-                Give the watched ones new dates too
-              </label>
+              <SwitchLine on={overwrite} onChange={setOverwrite} label="Give the watched ones new dates too" />
             )}
           </Field>
 
@@ -303,10 +300,7 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
                     <NumberBox value={runtime} min={5} max={240} onChange={setRuntime} aria="Episode length in minutes" />
                   </Field>
                 </div>
-                <label className="flex min-h-[44px] items-center gap-2 text-body text-fg-2">
-                  <input type="checkbox" checked={respectAir} onChange={e => setRespectAir(e.target.checked)} className="h-4 w-4 accent-accent-500" />
-                  Never before an episode aired
-                </label>
+                <SwitchLine on={respectAir} onChange={setRespectAir} label="Never before an episode aired" />
               </div>
             )}
           </div>

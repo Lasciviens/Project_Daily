@@ -30,7 +30,7 @@ function PrefPills({ value, onChange }: { value: MusclePreference; onChange: (v:
 function PrefRow({ item, onDeleteRequest }: { item: AthleteMusclePreference; onDeleteRequest: () => void }) {
   const upsert = useUpsertMusclePreference()
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-row border border-line p-3">
+    <li className="flex flex-wrap items-center justify-between gap-2 group-box p-3">
       <span className="text-body font-semibold text-fg">{labelForSlug(item.muscle_slug)}</span>
       <div className="flex items-center gap-1.5 shrink-0">
         <PrefPills value={item.preference} onChange={preference => upsert.mutate({ muscle_slug: item.muscle_slug, preference })} />

@@ -14,10 +14,12 @@ const SETTLE_MS = 600
  * Not React's own `checked`: React would turn the switch back in the same moment as the tap and on again once the value
  * has changed, which is not what was tried. The switch keeps the finger's answer and follows the value when it changes.
  */
-export function HapticInput({ checked, onChange, label, disabled, role }: {
+export function HapticInput({ id, checked, onChange, label, disabled, role }: {
+  id?: string
   checked: boolean
   onChange: () => void
-  label: string
+  /** Left out only where a `<label htmlFor>` names it (SwitchLine). */
+  label?: string
   disabled?: boolean
   role: 'checkbox' | 'switch'
 }) {
@@ -27,7 +29,7 @@ export function HapticInput({ checked, onChange, label, disabled, role }: {
   useLayoutEffect(() => { value.current = checked; settle() }, [checked])
   const tapped = () => { onChange(); setTimeout(settle, SETTLE_MS) }
   return (
-    <input ref={input} type="checkbox" switch="" role={role} aria-label={label} defaultChecked={checked} disabled={disabled}
+    <input ref={input} id={id} type="checkbox" switch="" role={role} aria-label={label} defaultChecked={checked} disabled={disabled}
       onChange={tapped}
       // Its own keys only: a row around it opens on them, and a popup must still hear Escape.
       onKeyDown={e => {

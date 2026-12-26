@@ -30,7 +30,7 @@ function SeverityPills({ value, onChange }: { value: LimitationSeverity; onChang
 function LimitationRow({ item, onDeleteRequest }: { item: AthleteLimitation; onDeleteRequest: () => void }) {
   const update = useUpdateLimitation()
   return (
-    <li className={`flex flex-col gap-2 rounded-row border border-line p-3 ${item.active ? '' : 'opacity-50'}`}>
+    <li className={`flex flex-col gap-2 group-box p-3 ${item.active ? '' : 'opacity-50'}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 text-body font-semibold text-fg">
           {movementPatternLabel(item.movement_pattern)}

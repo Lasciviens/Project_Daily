@@ -5,7 +5,7 @@ import { useTransitRoutes } from '../../hooks/useTransitRoutes'
 import { useNearbyStops } from '../../hooks/useTransitQueries'
 import type { StopResult } from '../../api/ruterApi'
 import { useEntityModal } from '../../../../shared/modals'
-import { IconButton, RowList, SectionLabel, Truncate } from '../../../../shared/ui'
+import { IconButton, RowList, SectionLabel, Truncate, SwitchLine } from '../../../../shared/ui'
 import { StopSearchInput } from './StopSearchInput'
 import { QuaySavePanel } from './QuaySavePanel'
 import { TravelProfileFields } from './TravelProfileFields'
@@ -71,7 +71,7 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
                   key={n.id}
                   type="button"
                   onClick={() => setNewStop({ id: n.id, name: n.name, layer: 'venue' })}
-                  className="min-h-[44px] rounded-control border border-line px-3 text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
+                  className="min-h-[44px] group-box rounded-control px-3 text-meta text-fg-2 transition-colors duration-150 hover:bg-surface-hover"
                 >
                   {n.name} <span className="tabular-nums text-fg-muted">· {n.distance} m</span>
                 </button>
@@ -83,10 +83,9 @@ export function SettingsTab({ active = true, onSelectRoute }: { active?: boolean
         {!newStop && (
           <>
             <StopSearchInput placeholder="Search any stop…" onSelect={setNewStop} stopsOnly={!includeAddresses} />
-            <label className="mt-1 flex min-h-[44px] items-center gap-2 text-meta text-fg-muted">
-              <input type="checkbox" checked={includeAddresses} onChange={e => setIncludeAddresses(e.target.checked)} className="rounded border-line-strong" />
+            <SwitchLine dense on={includeAddresses} onChange={setIncludeAddresses} label="Include addresses">
               Include addresses (for trip planning — no live departures)
-            </label>
+            </SwitchLine>
           </>
         )}
 

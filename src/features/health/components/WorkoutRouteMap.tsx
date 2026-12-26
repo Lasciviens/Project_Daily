@@ -29,7 +29,7 @@ export function WorkoutRouteMap({ route }: { route: unknown[] }) {
   const sy = (y: number) => H - (offY + (y - minY) * scale) // north up
   const d = xy.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ')
   return (
-    <div className="rounded-row border border-line bg-surface p-2">
+    <div className="group-box p-2">
       <p className="section-label mb-1 flex items-center gap-1 px-1"><MapIcon className="h-3.5 w-3.5" aria-hidden /> Route</p>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" aria-hidden="true">
         <path d={d} fill="none" stroke={c.series[0]} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
