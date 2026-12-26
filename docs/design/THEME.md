@@ -112,6 +112,11 @@ sit in a zero-specificity `:where(.tone-pill)` rule, so utilities on a pill (`hi
 1.7:1 on white; `--star-fg` is ≥ 5:1 there, and the dot colour itself in dark). `accent` has no `-soft` Tailwind class —
 use `data-tone="accent"`.
 
+**A tone's words with no box** (on a pane, or on the tone's own soft tint) are `.tone-ink`, not `.tone-text`: in light mode
+the plain `success`, `warn` and `danger` are 2.8–3.9 : 1 there, `--success-ink` / `--warn-ink` / `--danger-ink` are at least
+4.5 (dark: the tones themselves; measured on real screens, 26.12.2026). `.pill-line` uses them. Older words in a pill or on a
+card still have `.tone-text`.
+
 Map a domain enum to tones **once**, next to the enum (e.g. `PRIORITY_TONE: Record<TaskPriority, Tone>`),
 and import that map everywhere. No per-component colour maps.
 
@@ -278,7 +283,7 @@ Siblings are spaced with `gap-*` on a flex/grid parent, not margins.
 | Gap between cards | `gap-3` phone, `sm:gap-4`, `2xl:gap-5` |
 | Gap between page sections | `gap-5` / `space-y-5` (`sm:gap-6`) |
 | Card header → body | `mb-3` |
-| Row padding | `px-3`, min height 44px (40px dense lists with a mouse) |
+| Row padding | `px-3`, min height 44px (40px dense lists with a mouse); a phone's task row: §5 "The phone's task row" |
 
 **Radii** (Tailwind names): `rounded-control` 14 (small boxes, nav items) · `rounded-input` 14 (fields, lists) ·
 `rounded-row` 16 (list rows, sheet rows) · `rounded-menu` 24 (menus, floating panels) · `rounded-card` 26 (cards, panels,
@@ -426,7 +431,8 @@ as a shorter one.
   count, whether a row was there — and the next loading copy keeps that room
   (`shared/hooks/useLayoutMemory.ts`: one localStorage entry of numbers and flags, cleared at sign-out):
   `<KeepRoom>` for a part, `useRememberedFlag` / `useRememberedCount` for a row or a count. Daily's list
-  keeps its height per day (today: else the last today's; else about an empty day's). The memory learns
+  keeps its height per day (today: else the last today's; else about an empty day's), a phone's lower rows and Home's folded
+  day each under keys of their own; a list that was opened is not the next visit's room when that starts folded. The memory learns
   only from an answered read (`ready` is `!isLoading && !isError`; KeepRoom's `remember={false}` on a
   failure): a failed read is never "nothing there" — nor is a read paused offline (the Diary learns a day
   only when its reads really answered). Its keys are the app's own and short (at most 100
@@ -484,7 +490,8 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 
 | Job | Drawn by | So |
 |---|---|---|
-| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`) | one tap on the ring is done; the other status steps stand in ⋯ |
+| A task in a list | the Personal list's row (`DayAgendaRows` / `ToDoItem`), on a phone in its lower form (below) | one tap on the ring is done; the other status steps stand in ⋯ |
+| A card's figures at a glance, on a phone | `cellKit.Cell`'s line | icon, name, one or two key figures, ⌄; a tap opens the whole card in place |
 | Save, Cancel, Delete in a popup | `FormFooter` | a bin on the left; Cancel (ghost) and the one main button on the right; content-sized on a phone too |
 | Filters | `FiltersButton` → `FilterSheet` | an icon with the number that is on; a tap opens the sheet |
 | The order of a list | `SortPick` (`components/ListBar.tsx`) | ⇅ and the order's name |
@@ -517,6 +524,19 @@ The words for the same act (§11): a popup is titled "New X" or "Edit X"; its bu
 thing, "Remove" only takes it off a list.
 
 `verify-one-look` keeps these: no second look comes back by hand.
+
+**The phone's task row** (owner, 26.12.2026: "B both", out of pictures; `useBreakpoint() === 'phone'`, sideways too). One
+geometry for every list a task is a row of, from `todo/phoneRow.ts`:
+
+- The ring stands on the title's first line, its left edge under the heading's first letter (`PHONE_LIST`: the list reaches
+  12px into the card's 16px padding); the ⋯ ends at the card's margin. Both take less width than a 44px box (40 and 35px) and
+  are tapped over the row's whole height, 46px with one line of facts. Rows have no gap and no line between them.
+- The ring says the priority: `Tick mark={priorityMark(task)}` — the tone on the ring, its word in the ring's name and tip
+  ("Mark as done, High priority"). A colour alone never says it, and the dot beside the title goes.
+- The pills become one line of words, each in its tone, a "·" between them: `.pill-line` around the same `TonePill`s.
+- A time column in front is 54px from the heading's left edge: start, "–end" with an overlap's ⚠ beside it, the slot's colour
+  as a line; the list sets `--tick-w: 36px`.
+- Boxes stay boxes elsewhere: a board card, a popup's facts, a laptop's row keep the pills and the dot.
 
 ### Drag to reorder (every list the owner orders)
 

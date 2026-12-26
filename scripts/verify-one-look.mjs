@@ -54,6 +54,18 @@ job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [], {
 job('Save, Cancel, Delete: FormFooter, never stacked bars', /flex-col-reverse/, [])
 job('your rating: StarRating', />★<|text-2xl text-star/, [`${C}StarRating.tsx`])
 job('a number with − and +: Stepper', /<Minus\b/, [`${UI}Stepper.tsx`], { 'src/features/devRequests/composer/ComposerFrame.tsx': 'makes the window small' })
+job('the phone\'s task row: its geometry only from todo/phoneRow.ts', /--tick-w,/, ['src/features/todo/phoneRow.ts'])
+{
+  // Every list a task is a row of draws it on a phone (owner, 26.12.2026: "B both"); a board's card keeps its pills.
+  const of = f => files.find(([p]) => p === f)?.[1] ?? '', F = 'src/features/'
+  const rows = ['todo/components/ToDoItem.tsx', 'daily/components/DayAgendaRows.tsx', 'work/components/WorkListView.tsx', 'projects/components/ProjectTaskRow.tsx']
+  const bad = rows.filter(f => !['PHONE_ROW.row', 'PHONE_ROW.tick', 'PHONE_ROW.menu'].every(k => of(F + f).includes(k)) || !/useBreakpoint\(\) === 'phone'/.test(of(F + f)))
+  // The ring's colour is the priority there: its word goes with it, in the ring's name and tip.
+  const silent = rows.filter(f => f !== 'daily/components/DayAgendaRows.tsx' && !/mark=\{phone \? priorityMark\(task\) : undefined\}/.test(of(F + f)))
+  const named = /label=\{mark \? `\$\{label\}, \$\{mark\.word\}` : label\}/.test(of(`${UI}Tick.tsx`)) && /title=\{title \?\? mark\?\.word\}/.test(of(`${UI}Tick.tsx`)) && /mark\?: \{ tone: Tone; word: string \}/.test(of(`${UI}Tick.tsx`))
+  if (!bad.length && !silent.length && named && !/PHONE_ROW|compact/.test(of(`${F}work/components/WorkTaskCard.tsx`))) { passed++; console.log('  ✓ the phone\'s task row in every task list, its priority said in words too') }
+  else { failed++; console.log('  ✗ the phone\'s task row in every task list, its priority said in words too', JSON.stringify({ bad, silent, named })) }
+}
 
 console.log('\nOne way to write it (THEME §11)')
 const U = 'src/shared/utils/'

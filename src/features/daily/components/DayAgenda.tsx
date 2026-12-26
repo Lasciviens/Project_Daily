@@ -11,6 +11,7 @@ import { useDayPlanContext } from '../../training/hooks/usePlanContext'
 import { useOpenWishes } from '../../wishes/hooks/useWishes'
 import { useEntityModal } from '../../../shared/modals'
 import { useTickHold } from '../../../shared/hooks/useTickHold'
+import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { surelyNarrower, useElementWidthRem } from '../../../shared/hooks/useElementWidth'
 import { rememberLayout, rememberedLayout, useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { countTasks, dayTasks, inOldPlace, isOpenTask, isOverdueOn } from '../../todo/taskRules'
@@ -62,8 +63,8 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
   const prevDay = formatLocalDate(subDays(date, 1))
   const today = todayStr()
   const viewingToday = isToday(date)
-  const now = new Date()
-  const nowHour = now.getHours() + now.getMinutes() / 60
+  // The clock goes on while the card is open: what is on now and next (the folded day, the now-line) follows it.
+  const nowHour = useHourNow()
 
   const modal = useEntityModal()
   const phone = useBreakpoint() === 'phone'
