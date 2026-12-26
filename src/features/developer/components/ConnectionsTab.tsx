@@ -1,7 +1,7 @@
 import { Suspense, useState, useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useGoogleLogin } from '@react-oauth/google'
-import { useCalendarStore } from '../../../app/store'
+import { toast, useCalendarStore } from '../../../app/store'
 import { BookOpen, ListChecks, Bike, Gamepad2, Monitor, Dumbbell, HeartPulse, RefreshCw, Sparkles, Timer, Unplug } from 'lucide-react'
 import { exchangeGoogleCode, disconnectGoogle } from '../api/connectionsApi'
 import { Button, PageBoard } from '../../../shared/ui'
@@ -22,6 +22,7 @@ import { useIgdbStatus } from '../../games/igdb/useIgdb'
 import { GOOGLE_SCOPES } from '../../calendar/googleScopes'
 import { CONNECTIONS_BOARD, type ConnectionSection } from '../developerBoards'
 import { OtherSubscriptions, SubscriptionSummary } from '../../settings/components/SubscriptionBits'
+import { askDisconnect } from '../askDisconnect'
 import { ConnectionCard, type Status } from './ConnectionCard'
 import { WatchNote } from './LastWorked'
 import { WatchedCard } from './WatchedCard'
@@ -93,10 +94,12 @@ function GoogleCard() {
   // The server revokes the grant at Google, then forgets the token; until Google confirms, the app stays connected
   // and says so, so Disconnect can be tried again (a grant left at Google keeps its access).
   async function handleDisconnect() {
+    if (!(await askDisconnect('Google', 'The app stops syncing with Google Tasks and forgets its sign-in; your tasks stay, here and at Google. To go on later you sign in again.'))) return
     setBusy(true); setError(null)
     try {
       await disconnectGoogle()
       setAccessToken(null)
+      toast.success('Google disconnected')
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't disconnect Google — try again")
     } finally { setBusy(false) }
@@ -139,6 +142,9 @@ function StravaCard() {
 function PlayStationCard() {
   const status = usePsnStatus()
   const disconnect = useDisconnectPsn()
+  async function handleDisconnect() {
+    if (await askDisconnect('PlayStation', 'The app forgets the pasted token and stops importing; your games stay. To go on later you paste a new token.')) disconnect.mutate()
+  }
   // `status` only proves a psn_tokens ROW exists — it never asked Sony whether
   // that session still works. A dead one therefore read as "connected" here
   // and offered nothing but Disconnect, so the one action the user actually
@@ -190,7 +196,7 @@ function PlayStationCard() {
             </p>
           )}
           <div className="flex items-center gap-3 flex-wrap">
-            <Button size="sm" icon={<Unplug />} onClick={() => disconnect.mutate()} loading={disconnect.isPending}>Disconnect</Button>
+            <Button size="sm" icon={<Unplug />} onClick={() => { void handleDisconnect() }} loading={disconnect.isPending}>Disconnect</Button>
             {/* Renewing EARLY is the whole point of tracking the expiry — the
                 old token is simply replaced, so there is never a reason to
                 wait for it to die first. */}

@@ -110,7 +110,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
     if (!block) return
     const n = (entriesQ.data ?? []).filter(e => e.block_id === block.id).length
     const result = await del.run([block.id], {
-      title: `Delete ${block.title}?`,
+      title: `Delete “${block.title}”?`,
       message: n ? `Its ${n} ${n === 1 ? 'entry goes' : 'entries go'} with it.` : undefined,
       done: `${block.title} deleted`,
     })

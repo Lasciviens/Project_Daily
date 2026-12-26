@@ -39,7 +39,7 @@ export function useDevRequests() {
 export function useCreateDevRequest() {
   return useMutationWithFeedback({
     action:         'create_dev_request',
-    successMessage: 'Added',
+    successMessage: 'Request added',
     mutationFn:     (input: CreateDevRequestInput) => createDevRequest(input),
     invalidates:    [QK],
     // The next request's place (topSortOrder) is read from this list.
@@ -99,6 +99,9 @@ export function useMarkDevRequestsPrompted() {
   })
 }
 
+/** `title`: the request that was dragged. */
+interface OrderChange { changes: { id: string; sort_order: number }[]; title: string }
+
 // Optimistic — reordering should feel instant; the mutation persists in the
 // background and reconciles on settle. The changes cover the WHOLE list
 // (planReorder): the old version replaced the cache with only the dragged,
@@ -107,9 +110,9 @@ export function useReorderDevRequests() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action:     'reorder_dev_requests',
-    successMessage: 'Order saved',
-    mutationFn: (changes: { id: string; sort_order: number }[]) => reorderDevRequests(changes),
-    onMutate:   async (changes: { id: string; sort_order: number }[]) => {
+    successMessage: (_r, { title }) => `${title} moved`,
+    mutationFn: ({ changes }: OrderChange) => reorderDevRequests(changes),
+    onMutate:   async ({ changes }: OrderChange) => {
       await qc.cancelQueries({ queryKey: QK })
       const previous = qc.getQueryData<DevRequest[]>(QK)
       if (previous) qc.setQueryData(QK, applyReorder(previous, changes))

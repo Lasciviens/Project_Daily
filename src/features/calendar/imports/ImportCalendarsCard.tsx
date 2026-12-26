@@ -254,7 +254,7 @@ export function ImportCalendarsCard({ waiting = false }: { waiting?: boolean }) 
       // The one delete flow: the question, "N deleted · Undo", and an Undo that takes back the server's saves.
       await confirmDelete({
         title: `Delete ${items} in the app?`,
-        message: `They were removed from "${name ?? 'the calendar'}" on the iPhone. Undo puts them back, here and on the iPhone.`,
+        message: `They were removed from ${name ? `“${name}”` : 'the calendar'} on the iPhone. Undo puts them back, here and on the iPhone.`,
         remove: () => heldDelete.mutateAsync({ calendarId }).catch(e => { askOnRefusal('delete', again)(e); throw e }),
         isEmpty: r => r.count === 0,
         canUndo: r => r.saves.length > 0,

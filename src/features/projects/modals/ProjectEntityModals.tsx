@@ -136,7 +136,7 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
 
   async function remove() {
     const result = await del.run([project.id], {
-      title: `Delete ${project.name}?`,
+      title: `Delete “${project.name}”?`,
       message: 'Its phases, tasks, blocks and entries go with it.',
       done: `${project.name} deleted`,
     })
@@ -256,7 +256,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
   async function remove() {
     if (!phase) return
     const result = await del.run([phase.id], {
-      title: `Delete ${phase.name}?`,
+      title: `Delete “${phase.name}”?`,
       message: 'Its tasks stay in the project, with no phase.',
       done: `${phase.name} deleted`,
     })

@@ -42,7 +42,7 @@ function PrefRow({ item, onDeleteRequest }: { item: AthleteMusclePreference; onD
 
 export function MusclePreferencesList() {
   const { data: preferences = [] } = useMusclePreferences()
-  const upsert = useUpsertMusclePreference()
+  const upsert = useUpsertMusclePreference({ isNew: true })
   const del = useDeleteMusclePreference()
 
   const takenSlugs = new Set(preferences.map(p => p.muscle_slug))

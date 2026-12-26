@@ -4,7 +4,7 @@ import { useProgressDataContext } from './progressDataContext'
 import { formatSetTargets } from '../progress-engine/format'
 import type { ExerciseProgressResult, CanonicalExerciseSession, ProgressMetricKind } from '../progress-engine/types'
 import { InfoBubble } from '../../../shared/components/InfoBubble'
-import { Card, CardHeader, EmptyLine, FoldArrow, SegmentedControl, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, Card, CardHeader, EmptyLine, FoldArrow, KeepRoom, SegmentedControl, Skeleton, TonePill, Truncate, cx } from '../../../shared/ui'
 import { FiltersButton } from '../../../shared/components/ListBar'
 import { FilterSheet } from '../../../shared/components/FilterSheet'
 import { DecisionDetail } from './decisionParts'
@@ -71,9 +71,27 @@ function ExerciseRow({ result, sessions, metricKind, title, muscleRole, groupLab
   )
 }
 
+/** The card before its data is there: its heading, the groups, a few rows. */
+const SHAPE = (
+  <Card className="flex flex-col gap-3">
+    <Skeleton className="h-5 w-48" />
+    <Skeleton className="h-9 w-full" />
+    {[0, 1, 2, 3].map(i => <Skeleton key={i} rounded="rounded-row" className="h-12 w-full" />)}
+  </Card>
+)
+
 export function ExerciseList() {
+  const { isLoading, needsCurrentProgram, decisions } = useProgressDataContext()
+  return (
+    <KeepRoom ids="training:exerciseList" loading={isLoading} remember={needsCurrentProgram || decisions.length > 0} skeleton={SHAPE}>
+      {needsCurrentProgram ? null : <ExerciseListCard />}
+    </KeepRoom>
+  )
+}
+
+function ExerciseListCard() {
   const {
-    isLoading, needsCurrentProgram, decisions, titleById, sessionsByTemplateId, metricKindByTemplateId,
+    decisions, titleById, sessionsByTemplateId, metricKindByTemplateId,
     musclesByTemplateId, routineIdsByTemplateId, activeRoutines, today,
   } = useProgressDataContext()
   const { week } = useTrainingWeek()
@@ -95,7 +113,6 @@ export function ExerciseList() {
   const shown = useMemo(() => sortByNextSession(filtered.filter(d => nextActionGroup(d) === group), order, activeRoutines, id => titleById.get(id) ?? ''),
     [filtered, group, order, activeRoutines, titleById])
 
-  if (isLoading || needsCurrentProgram) return null
   if (decisions.length === 0) {
     return <Card><EmptyLine>No current-program exercises logged yet.</EmptyLine></Card>
   }
@@ -142,7 +159,9 @@ export function ExerciseList() {
       </div>
       <p className="text-meta text-fg-muted">{meaning}</p>
       {shown.length === 0 ? (
-        <EmptyLine>{anyFilter ? 'No exercises in this group match the filters.' : 'No exercises in this group right now.'}</EmptyLine>
+        <EmptyLine action={anyFilter && <Button size="sm" variant="ghost" tip="Clear the filters" onClick={() => setPicked(NO_FILTERS)}>Clear</Button>}>
+          {anyFilter ? 'No exercises match in this group.' : 'No exercises in this group right now.'}
+        </EmptyLine>
       ) : (
         <ul className="flex flex-col">
           {shown.map(d => (

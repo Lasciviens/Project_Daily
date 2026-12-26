@@ -107,8 +107,11 @@ function EntrySheet({ block, entry, siblings, onClose }: {
 
   async function remove() {
     if (!entry) return
-    const name = block.kind === 'table' ? rowTitle(settings, entry.data) : entry.title || NOUN[block.kind]
-    const result = await del.run([entry.id], { title: `Delete ${name}?`, done: `${name} deleted` })
+    const name = block.kind === 'table' ? rowTitle(settings, entry.data) : entry.title
+    const noun = NOUN[block.kind]
+    const result = await del.run([entry.id], name
+      ? { title: `Delete “${name}”?`, done: `${name} deleted` }
+      : { title: `Delete this ${noun}?`, done: `${noun[0].toUpperCase()}${noun.slice(1)} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 

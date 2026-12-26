@@ -26,8 +26,8 @@ export function useHevyRoutineFolders() {
 export function useCreateHevyRoutine() {
   return useMutationWithFeedback({
     action:         'create_routine',
-    loadingMessage: 'Creating routine…',
-    successMessage: 'Routine created',
+    loadingMessage: 'Adding the routine…',
+    successMessage: 'Routine added',
     mutationFn:     (payload: unknown) => callHevyApi('create_routine', payload),
     invalidates:    ['training'],
   })
@@ -37,10 +37,10 @@ export function useCreateHevyRoutine() {
 export function useCreateHevyRoutineFolder() {
   return useMutationWithFeedback({
     action:         'create_routine_folder',
-    loadingMessage: 'Creating the folder in Hevy…',
+    loadingMessage: 'Adding the folder in Hevy…',
     successMessage: (r: Awaited<ReturnType<typeof createHevyRoutineFolder>>, title: string) => r.stored
-      ? `Folder “${title}” created`
-      : `Folder “${title}” created in Hevy — it shows here after the next Sync`,
+      ? `Folder “${title}” added`
+      : `Folder “${title}” added in Hevy — it shows here after the next Sync`,
     mutationFn:     createHevyRoutineFolder,
     invalidates:    ['training'],
   })

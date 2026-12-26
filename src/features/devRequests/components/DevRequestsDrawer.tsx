@@ -33,7 +33,7 @@ const CHIP_ON = 'border-accent-500/30 bg-accent-50 text-accent-700'
  * The in-app backlog (dev_requests): jot bugs, features and ideas about the
  * app itself. The floating composer is the only editor: "New" and a tap on a
  * card open it (docked above the tab bar on phones, a window elsewhere) and
- * close the drawer. The status circle ticks a request; with one or more
+ * close the drawer. The box beside a request selects it; with one or more
  * ticked, an action bar offers Mark done, Delete and Build prompt. Filters,
  * sort, the ticks and every unsaved word live in the draft store
  * (localStorage), so closing the drawer or reloading loses nothing.
@@ -120,7 +120,7 @@ export function DevRequestsDrawer() {
   }
 
   async function handleDelete(request: DevRequest) {
-    const result = await remove.run([request.id], { title: `Delete "${request.title}"?`, done: 'Request deleted' })
+    const result = await remove.run([request.id], { title: `Delete “${request.title}”?`, done: 'Request deleted' })
     if (result === 'deleted') useDevRequestDrafts.getState().clearEditDraft(request.id)
   }
 
@@ -153,7 +153,7 @@ export function DevRequestsDrawer() {
     ids.splice(to, 0, ids.splice(from, 1)[0])
     setDraggingId(null)
     const changes = planReorder(requests, ids)
-    if (changes.length) reorder.mutate(changes)
+    if (changes.length) reorder.mutate({ changes, title: requests.find(r => r.id === draggingId)?.title ?? 'Request' })
   }
 
   async function handleBuildPrompt() {
@@ -261,7 +261,7 @@ export function DevRequestsDrawer() {
             [1, 2, 3].map(i => <Skeleton key={i} className="h-14 rounded-row" />)
           ) : sorted.length === 0 ? (
             categoryFilters.size > 0
-              ? <EmptyState bordered icon={<Inbox />} title="Nothing in these categories" action={<Button size="sm" variant="ghost" onClick={() => setDrawer({ categories: [] })}>Show all</Button>} />
+              ? <EmptyState bordered icon={<Inbox />} title="No requests match" action={<Button size="sm" tip="Clear the category filter" onClick={() => setDrawer({ categories: [] })}>Clear</Button>} />
               : <EmptyState bordered icon={<Inbox />} title="No open requests" description="Jot down a bug, an idea or a wish for the app — write it as points, pick spots on the page." action={<Button size="sm" icon={<Plus />} onClick={openNew}>New request</Button>} />
           ) : (
             <RowList scope={filterKey} className="flex flex-col gap-2">

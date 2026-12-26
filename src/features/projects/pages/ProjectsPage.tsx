@@ -30,6 +30,9 @@ export function ProjectsPage() {
   const set = (key: 'status' | 'area', value: string, fallback: string) =>
     setParams(p => { const n = new URLSearchParams(p); if (value === fallback) n.delete(key); else n.set(key, value); return n }, { replace: true })
 
+  const filtering = status !== 'active' || area !== 'all'
+  const clearFilters = () => setParams(p => { const n = new URLSearchParams(p); n.delete('status'); n.delete('area'); return n }, { replace: true })
+
   const projects = useMemo(() => projectsQ.data ?? [], [projectsQ.data])
   const shown = filterProjects(projects, status, area)
   const tally = statusTally(projects, area)
@@ -115,7 +118,9 @@ export function ProjectsPage() {
         <div key="cards" className={GRID}>
           {shown.map(p => <ProjectCard key={p.id} project={p} summary={summaries.get(p.id)!} />)}
           {shown.length === 0 && (
-            <p className="text-body text-fg-muted">No {STATUS_LABEL[status].toLowerCase()} projects{area !== 'all' ? ` in ${AREA_LABEL[area]}` : ''}.</p>
+            <EmptyState className="max-w-md" bordered icon={<FolderKanban />}
+              title={`No ${STATUS_LABEL[status].toLowerCase()} projects${area !== 'all' ? ` in ${AREA_LABEL[area]}` : ''}`}
+              action={filtering ? <Button size="sm" tip="Clear: active projects, both areas" onClick={clearFilters}>Clear</Button> : undefined} />
           )}
         </div>
       )}

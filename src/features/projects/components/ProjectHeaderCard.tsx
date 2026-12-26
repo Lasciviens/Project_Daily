@@ -53,7 +53,7 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
   }
   async function remove() {
     const result = await del.run([project.id], {
-      title: `Delete ${project.name}?`, message: 'Its phases, tasks, blocks and entries go with it.', done: `${project.name} deleted`,
+      title: `Delete “${project.name}”?`, message: 'Its phases, tasks, blocks and entries go with it.', done: `${project.name} deleted`,
     })
     if (result === 'deleted' || result === 'gone') navigate('/projects')
   }
@@ -98,7 +98,7 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
           <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             <MenuItem>
               <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project', id: project.id })}>
-                <Pencil aria-hidden className="h-4 w-4" /> Edit project
+                <Pencil aria-hidden className="h-4 w-4" /> Edit
               </button>
             </MenuItem>
             <MenuItem>
@@ -109,7 +109,7 @@ export function ProjectHeaderCard({ project, summary, current, logBlock, onNewTa
             <div className="menu-sep" />
             <MenuItem>
               <button type="button" className="menu-item is-danger" onClick={() => { void remove() }}>
-                <Trash2 aria-hidden className="h-4 w-4" /> Delete project
+                <Trash2 aria-hidden className="h-4 w-4" /> Delete
               </button>
             </MenuItem>
           </MenuItems>

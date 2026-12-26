@@ -114,8 +114,9 @@ export function ExerciseTemplatesTab() {
         <EmptyState
           bordered
           icon={<Dumbbell />}
-          title={search ? 'No exercises match your search' : 'No exercise templates yet'}
-          description={search ? undefined : 'Sync your Hevy data first.'}
+          title={search.trim() ? 'No exercises match' : 'No exercises yet'}
+          description={search.trim() ? undefined : 'Sync your Hevy data first.'}
+          action={search.trim() ? <Button size="sm" tip="Clear the search" onClick={() => setSearch('')}>Clear</Button> : undefined}
         />
       ) : (
         <div className="flex flex-col gap-2">

@@ -42,8 +42,8 @@ export function AiCalls() {
     setFilter(f => ({ ...f, ...patch }))
     setPage(0)
   }
-  function clearRun() {
-    change({ runId: '' })
+  function clearRun(patch: Partial<AiCallsFilter> = {}) {
+    change({ ...patch, runId: '' })
     setParams(p => { const n = new URLSearchParams(p); n.delete('run'); return n }, { replace: true })
   }
 
@@ -54,8 +54,9 @@ export function AiCalls() {
     list = <FailedRead what="the calls" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
   } else if (calls.length === 0) {
     list = (
-      <EmptyState bordered icon={<ReceiptText />} title={filtering ? 'No calls match these filters' : 'No calls yet'}
-        description={filtering ? 'Loosen the filters to see more.' : 'Every request to the model is listed here, with its tokens, its cost and how it ended. Try ✨ on the item screen.'} />
+      <EmptyState bordered icon={<ReceiptText />} title={filtering ? 'No calls match' : 'No calls yet'}
+        action={filtering ? <Button size="sm" tip="Clear the filters" onClick={() => clearRun(NO_FILTER)}>Clear</Button> : undefined}
+        description={filtering ? undefined : 'Every request to the model is listed here, with its tokens, its cost and how it ended. Try ✨ on the item screen.'} />
     )
   } else {
     list = <AiCallList calls={calls} jobs={jobs} picked={shownId} onPick={setPicked} />
@@ -73,7 +74,7 @@ export function AiCalls() {
           {CALL_OUTCOMES.map(o => <option key={o} value={o}>{OUTCOME_META[o].label}</option>)}
           <option value={STOPPED_FILTER}>Stopped</option>
         </Select>
-        {filter.runId && <div className="basis-full"><Button size="sm" onClick={clearRun} tip="Show all — this shows one answer">Show all</Button></div>}
+        {filter.runId && <div className="basis-full"><Button size="sm" onClick={() => clearRun()} tip="Clear: show every call, not only this answer's">Clear</Button></div>}
         <RefreshButton what="the calls" className="ml-auto" onClick={() => { void refetch() }} busy={isFetching} />
       </div>
     ),

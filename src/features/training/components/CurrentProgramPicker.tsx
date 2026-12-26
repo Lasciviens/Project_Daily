@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button } from '../../../shared/ui'
+import { Button, Skeleton } from '../../../shared/ui'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
 import { useCurrentProgramRoutines, useSetCurrentProgramRoutines } from '../hooks/useAthleteProfile'
 import { useTrainingHistory } from '../hooks/useTrainingProgress'
@@ -44,7 +44,9 @@ export function CurrentProgramPicker({ onSaved }: { onSaved?: () => void } = {})
     setDraft(next)
   }
 
-  if (isLoading) return <p className="text-meta text-fg-muted">Loading routines…</p>
+  if (isLoading) {
+    return <div aria-busy="true" className="flex w-full max-w-md flex-col gap-1.5">{[0, 1, 2, 3].map(i => <Skeleton key={i} rounded="rounded-row" className="h-11" />)}</div>
+  }
   if (routines.length === 0) return <p className="text-meta text-fg-muted">No Hevy routines synced yet — sync, or create one under Library → Routines.</p>
 
   return (

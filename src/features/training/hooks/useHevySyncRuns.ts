@@ -41,18 +41,18 @@ function useAskAboutKept() {
     silent:      'the delete flow reports the result',
     mutationFn:  async () => {
       const r = await triggerIncrementalHevySync({ acceptNoNotes: true })
-      if (r.pinned_notes == null) throw new Error('Hevy’s pinned notes could not be read, so none was removed')
+      if (r.pinned_notes == null) throw new Error('Hevy’s pinned notes could not be read, so none was deleted')
       return r.pinned_notes
     },
     invalidates: ['training'],
   })
   async function run(r: HevySyncParts) {
     const kept = r.routines_kept ?? []
-    if (kept.length) await routines.run(kept.map(k => k.id), { ...keptRoutinesQuestion(kept), confirmLabel: 'Remove them' })
+    if (kept.length) await routines.run(kept.map(k => k.id), keptRoutinesQuestion(kept))
     const n = r.pinned_notes_kept ?? 0
     if (n) {
       await confirmDelete({
-        ...keptNotesQuestion(n), confirmLabel: 'Remove them',
+        ...keptNotesQuestion(n),
         remove: () => notes.mutateAsync(),
         done: left => (left ? 'Hevy lists pinned notes again, so they stay' : `${n} pinned notes deleted`),
       })

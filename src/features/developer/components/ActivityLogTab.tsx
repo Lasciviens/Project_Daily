@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { History } from 'lucide-react'
-import { EmptyState, PageBoard, Skeleton, useBoardStep } from '../../../shared/ui'
+import { Button, EmptyState, PageBoard, Skeleton, useBoardStep } from '../../../shared/ui'
 import { FailedRead } from '../../../shared/components/FailedRead'
 import { useAuditLogs, useClearAuditLogs, type AuditLog } from '../hooks/useLogs'
 import { CascadeBlock, LogRow } from './ActivityLogRows'
@@ -91,7 +91,10 @@ export function ActivityLogTab() {
   } else if (error) {
     list = <FailedRead what="the activity log" error={error} onRetry={() => { void refetch() }} retrying={isFetching} />
   } else if (filtered.length === 0) {
-    list = <EmptyState bordered icon={<History />} title="No activity in this window" description={logs.length > 0 ? 'Loosen the filters to see more.' : undefined} />
+    list = logs.length > 0
+      ? <EmptyState bordered icon={<History />} title="No entries match"
+          action={<Button size="sm" tip="Clear the filters" onClick={() => setFilters(f => ({ ...f, tableFilter: 'all', opFilter: 'all', actorFilter: 'all' }))}>Clear</Button>} />
+      : <EmptyState bordered icon={<History />} title="No activity in this window" />
   } else {
     list = <Timeline groups={groups} expanded={expanded} onToggle={id => setExpanded(e => e === id ? null : id)} picked={shownId} onPick={setPicked} onUndo={openUndoSave} />
   }

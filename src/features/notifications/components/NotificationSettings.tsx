@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, ChevronRight, Laptop, Smartphone } from 'lucide-react'
 import {
-  Card, CardHeader, DeleteButton, ListRow, PageBoard, SectionLabel, Skeleton, TonePill, type BoardLayouts,
+  Card, CardHeader, ListRow, PageBoard, SectionLabel, Skeleton, TakeOffButton, TonePill, type BoardLayouts,
 } from '../../../shared/ui'
 import { NotificationsControl } from '../../../shared/components/SettingsMenu'
 import { usePushDevices, useRemovePushDevice } from '../../../shared/hooks/usePushDevices'
@@ -103,7 +103,7 @@ function PushDeviceRow({ device: d, busy, onRemove }: { device: PushDevice; busy
         : d.name}
       subtitle={[`Opened ${formatDate(d.lastSeenAt)}`, why].filter(Boolean).join(' · ')}
       trailing={removable ? (
-        <DeleteButton label={`Remove ${d.name}`} disabled={busy} onClick={onRemove} />
+        <TakeOffButton label={`Remove ${d.name}`} disabled={busy} onClick={onRemove} />
       ) : undefined}
     />
   )

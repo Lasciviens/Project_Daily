@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ShoppingBag } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals'
-import { Button, RowList, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
+import { Button, EmptyLine, RowList, Tick, TonePill, Truncate, cx } from '../../../shared/ui'
 import { holdTick, releaseTick, useTickedNow } from '../../../shared/hooks/useTickHold'
 import { formatMoney } from '../../settings/subscriptionRules'
 import { useProjects, useUpdateEntry } from '../hooks/useProjects'
@@ -71,7 +71,7 @@ export function TableBlockBody({ block, rows, onAdd }: { block: ProjectBlock; ro
       )}
 
       {shown.length === 0 ? (
-        <p className="py-2 text-meta text-fg-muted">No rows are “{filter}”.</p>
+        <EmptyLine action={<Button size="sm" variant="ghost" tip="Clear the filter" onClick={() => setFilter(null)}>Clear</Button>}>No rows match “{filter}”.</EmptyLine>
       ) : (
         <>
           <WideTable settings={settings} groups={groups} onOpen={open} />

@@ -12,7 +12,7 @@ export function useMemories() {
 export function useCreateMemory() {
   return useMutationWithFeedback({
     action:         'create_ai_memory',
-    successMessage: 'Remembered',
+    successMessage: 'Memory added',
     mutationFn:     (input: CreateMemoryInput) => createMemory(input),
     invalidates:    [qk.memory.all],
   })

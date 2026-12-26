@@ -40,8 +40,8 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
             <RowMenu label={`More for ${block.title}`}>{() => (
               <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
-                  <button title={block.kind === 'table' ? 'Columns — the name and columns' : 'Rename'} type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-block', projectId: block.project_id, id: block.id })}>
-                    <Pencil aria-hidden className="h-4 w-4" /> {block.kind === 'table' ? 'Columns' : 'Rename'}
+                  <button title={block.kind === 'table' ? 'Edit: its name and columns' : 'Edit: its name'} type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-block', projectId: block.project_id, id: block.id })}>
+                    <Pencil aria-hidden className="h-4 w-4" /> Edit
                   </button>
                 </MenuItem>
                 {row.index > 0 && (
@@ -62,12 +62,12 @@ export function BlockCard({ block, entries }: { block: ProjectBlock; entries: Pr
                 <MenuItem>
                   <button type="button" className="menu-item is-danger" onClick={() => {
                     void del.run([block.id], {
-                      title: `Delete ${block.title}?`,
+                      title: `Delete “${block.title}”?`,
                       message: entries.length ? `Its ${entries.length} ${entries.length === 1 ? 'entry goes' : 'entries go'} with it.` : undefined,
                       done: `${block.title} deleted`,
                     })
                   }}>
-                    <Trash2 aria-hidden className="h-4 w-4" /> Delete block
+                    <Trash2 aria-hidden className="h-4 w-4" /> Delete
                   </button>
                 </MenuItem>
               </MenuItems>
