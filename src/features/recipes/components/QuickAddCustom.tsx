@@ -4,7 +4,8 @@ import { useFormProblem } from '../../../shared/modals'
 import { Button, Truncate } from '../../../shared/ui'
 import { sanitizeDecimal } from './foodLogUtils'
 import { parseQuickAdd } from '../foodSearch'
-import { ownEnter, useTellTyped } from '../../../shared/modals/ownEnter'
+import { ownEnter } from '../../../shared/modals/ownEnter'
+import { useHoldUnsaved } from '../../../shared/modals/unsavedRows'
 
 export interface QuickAddValues {
   title:     string
@@ -18,15 +19,13 @@ interface Props {
   query:  string
   busy:   boolean
   onLog:  (v: QuickAddValues) => void
-  /** Something is typed in it beyond what the search read: closing the logger asks first. */
-  onTyped?: (typed: boolean) => void
 }
 
 // A one-off diary line (custom_title + typed macros) — the common case for a
 // meal eaten out ("Kebab ~700 kcal") that should never become a library
 // ingredient. "kebab 700 kcal" opens it filled in (one tap on Log); a bare
 // "kebab 700" pre-fills kcal too but waits for the user to open and check it.
-export function QuickAddCustom({ query, busy, onLog, onTyped }: Props) {
+export function QuickAddCustom({ query, busy, onLog }: Props) {
   const parsed = parseQuickAdd(query)
   const [open, setOpen] = useState(parsed.kcal != null)
   const [title, setTitle] = useState(parsed.title)
@@ -49,7 +48,7 @@ export function QuickAddCustom({ query, busy, onLog, onTyped }: Props) {
   }
 
   const num = (s: string) => (s === '' ? null : Number(s))
-  useTellTyped(open && (byHand || prot !== '' || carb !== '' || fat !== ''), onTyped)
+  useHoldUnsaved(open && (byHand || prot !== '' || carb !== '' || fat !== ''))
   const problem = useFormProblem(!title.trim() ? 'Give it a name' : null)
   const log = () => {
     if (busy || !problem.check()) return

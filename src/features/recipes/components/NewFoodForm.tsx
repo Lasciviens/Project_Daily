@@ -8,7 +8,8 @@ import { FoodThumb } from './foodLogKit'
 import { FoodScoreBadges } from './FoodScoreBadges'
 import { sanitizeDecimal } from './foodLogUtils'
 import { PortionWordSelect } from './PortionWordSelect'
-import { ownEnter, useTellTyped } from '../../../shared/modals/ownEnter'
+import { ownEnter } from '../../../shared/modals/ownEnter'
+import { useHoldUnsaved } from '../../../shared/modals/unsavedRows'
 import { presetWord } from '../foodAmount'
 import type { BarcodeProduct } from '../api/openFoodFactsApi'
 import type { IngredientLibraryItem } from '../types'
@@ -24,12 +25,10 @@ const num = (s: string) => (s === '' ? null : Number(s))
  * reviewed before it's saved (deduped by its source reference). Shared by the
  * logger and the recipe builder; remount it (`key`) for a new seed.
  */
-export function NewFoodForm({ seed, onCreated, onCancel, onTyped, submitLabel = 'Add to meal' }: {
+export function NewFoodForm({ seed, onCreated, onCancel, submitLabel = 'Add to meal' }: {
   seed: NewFoodSeed
   onCreated: (item: IngredientLibraryItem) => void
   onCancel: () => void
-  /** Something is typed in it (more than it opened with): closing the popup around it asks first. */
-  onTyped?: (typed: boolean) => void
   submitLabel?: string
 }) {
   const createIngredient = useCreateIngredientLibraryItem()
@@ -44,7 +43,7 @@ export function NewFoodForm({ seed, onCreated, onCancel, onTyped, submitLabel = 
   const [servGrams, setServGrams] = useState(str(p?.serving_grams))
 
   const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
-  useTellTyped(useDirty([name, kcal, prot, carb, fat, fiber, sugar, servLabel, servGrams]), onTyped)
+  useHoldUnsaved(useDirty([name, kcal, prot, carb, fat, fiber, sugar, servLabel, servGrams]))
   const saving = createIngredient.isPending || upsertExternal.isPending
 
   async function handleCreate() {

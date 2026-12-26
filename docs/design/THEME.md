@@ -1198,7 +1198,8 @@ The behaviour below is the lead's pick; it follows what most forms already did.
   the swipe down, through `useDirty` + `useGuardedClose`. Nothing typed: it just closes.
 - **Enter** in a one-line field saves, **Ctrl/Cmd+Enter** saves from anywhere: `ModalShell onSubmit`. A field whose Enter does
   something of its own (it adds a line) stands in a `data-own-enter` box; there Escape closes the field, not the popup
-  (`ownEnter`, shared/modals).
+  (`ownEnter`, shared/modals; `InlineForm` is such a row with its footer). What is typed in one counts for the popup's
+  question (`useHoldUnsaved` inside, `useUnsavedRows` in the popup).
 - **Save is never grey without a word.** It stays on; tapped too early, the footer says what is missing (`useFormProblem`,
   `FormFooter problem`), the field is marked `aria-invalid` (a red edge) and takes the focus. A link
   that isn't one: `linkIsBad` (shared/utils/linkProblem), only once it was changed.

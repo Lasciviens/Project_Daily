@@ -7,7 +7,7 @@ import { storePatchProblem, type StorePatch } from '../../api/shopStoresApi'
 import { storeSitePolicy } from '../../storeRules'
 import { STORE_KIND_LABEL } from '../../storeWords'
 import { SourceLink } from '../purchase/purchaseKit'
-import { useRowKeys } from '../rowKeys'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 import { RuleRow } from './RuleRow'
 import type { ShopStore, ShopStoreRule } from '../../types'
 
@@ -28,8 +28,6 @@ function EditableFact({ label, value, placeholder, store, field, hint }: {
       : (next ? `${store.name}'s search link saved` : `${store.name}'s search link taken off`)
     edit.mutate({ id: store.id, patch, done }, { onSuccess: () => setDraft(null) })
   }
-  // Escape leaves the field, not the drawer.
-  const onKeyDown = useRowKeys(save, () => setDraft(null))
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -42,7 +40,8 @@ function EditableFact({ label, value, placeholder, store, field, hint }: {
         )}
       </div>
       {draft !== null && (
-        <div data-own-enter="" onKeyDown={onKeyDown} className="flex flex-wrap items-center gap-1.5">
+        // Escape leaves the field, not the drawer.
+        <div {...ownEnter(save, () => setDraft(null))} className="flex flex-wrap items-center gap-1.5">
           <input value={draft} onChange={e => setDraft(e.target.value)} placeholder={placeholder} aria-label={label} autoFocus
             className="input input-sm min-w-0 max-w-md flex-1" />
           <Button size="sm" variant="primary" onClick={save} disabled={!!problem} loading={edit.isPending}>Save</Button>

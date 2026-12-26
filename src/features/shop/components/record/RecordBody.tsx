@@ -11,7 +11,7 @@ import { boughtOn, DISPOSAL_LABEL, disposalTone, durationLabel } from '../../own
 import { chainTitle } from '../../chainModel'
 import { nudgeFor, storyOf } from '../../recordStory'
 import { ItemThumb } from '../shopKit'
-import { useRowKeys } from '../rowKeys'
+import { ownEnter } from '../../../../shared/modals/ownEnter'
 import { Toggle } from '../shopEditors'
 import { imageOf } from '../shopFormat'
 import { fitActions } from './recordActions'
@@ -421,12 +421,11 @@ function PurchaseInPlace({ r, onDone, onReceiptFacts }: { r: ShopRecordModel; on
       p.submit(onDone)
     } finally { setBusy(false) }
   }
-  const onKeyDown = useRowKeys(() => { void saveBoth() }, () => { void cancel() })
   const day = boughtDayOf(seen)
   const line = [day ? `Bought ${formatDate(day)}` : 'No purchase day yet', seen.platform].filter(Boolean).join(' · ')
   return (
-    <fieldset disabled={p.saving || busy} data-own-enter="" className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
-      onKeyDown={onKeyDown}>
+    <fieldset disabled={p.saving || busy} {...ownEnter(() => { void saveBoth() }, () => { void cancel() })}
+      className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
       <PurchaseEditor item={seen} form={p.form} onForm={p.setForm} view={p.view} stores={p.stores} storesLoading={p.storesLoading} today={p.today}
         dayAndStore={false} onReceiptFacts={onReceiptFacts} noDay={noDay} factsLine={`${line} — edit it in Facts`} />
       <FormFooter small onCancel={cancel} busy={p.saving || busy} problem={problem.shown}>

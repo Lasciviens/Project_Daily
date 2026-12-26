@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFormProblem, useGuardedClose } from '../../../../shared/modals'
-import { useUnsavedRows } from '../unsavedRows'
+import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
 import { todayStr } from '../../../../shared/utils/dateUtils'
 import type { ReceiptFill } from '../../../ai/claude/featureRules'
 import { useCreateShopItem, useShopItems } from '../../hooks/useShop'

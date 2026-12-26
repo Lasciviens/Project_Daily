@@ -20,7 +20,8 @@ import { wholePortions } from '../foodBasket'
 import { RecipeModalFoodLink } from './RecipeModalFoodLink'
 import type { RecipeDraft } from './RecipeBuilder'
 import { Select } from '../../../shared/components/Select'
-import { ownEnter, useTellTyped } from '../../../shared/modals/ownEnter'
+import { ownEnter } from '../../../shared/modals/ownEnter'
+import { UnsavedRows, useHoldUnsaved, useUnsavedRows } from '../../../shared/modals/unsavedRows'
 import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
 
 interface Props {
@@ -85,7 +86,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
   const [isTemp,       setIsTemp]       = useState(false)
   // Enter in the last ingredient row adds the next one, and the cursor goes there.
   const [focusRow,     setFocusRow]     = useState<number | null>(null)
-  const [foodTyped,    setFoodTyped]    = useState(false)
+  const rows = useUnsavedRows()
 
   // Prefill when the modal opens or the edited recipe changes. Adjusting state
   // during render on a prop change is React's recommended pattern over a
@@ -141,7 +142,7 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
     rows: ingredients.filter(i => i.name || i.quantity != null || i.unit || i.library_ingredient_id),
   }, seed.open)
   const fromBuilder = !recipe && !!draft && (draft.title !== '' || draft.category !== '' || draft.ingredients.length > 0)
-  const halfTyped = pasteText.trim() !== '' || urlInput.trim() !== '' || foodTyped
+  const halfTyped = pasteText.trim() !== '' || urlInput.trim() !== '' || rows.unsaved
   const saving = create.isPending || update.isPending
   const close = useGuardedClose((changed || fromBuilder || halfTyped) && !saving, onClose)
   const imageBad = linkIsBad(imageUrl, recipe?.image_url)
@@ -393,16 +394,17 @@ export function RecipeModal({ open = true, onClose, recipe, draft }: Props) {
                   </div>
                 )}
                 {newIngredientRow === i && (
-                  <NewIngredientInline
-                    defaultName={row.name}
-                    onTyped={setFoodTyped}
-                    onCancel={() => setNewIngredientRow(null)}
-                    onCreate={async draft => {
-                      const created = await createLibraryItem.mutateAsync(draft)
-                      setRow(i, { library_ingredient_id: created.id, unit: row.unit?.trim() || created.unit, name: row.name || created.name })
-                      setNewIngredientRow(null)
-                    }}
-                  />
+                  <UnsavedRows.Provider value={rows.hold}>
+                    <NewIngredientInline
+                      defaultName={row.name}
+                      onCancel={() => setNewIngredientRow(null)}
+                      onCreate={async draft => {
+                        const created = await createLibraryItem.mutateAsync(draft)
+                        setRow(i, { library_ingredient_id: created.id, unit: row.unit?.trim() || created.unit, name: row.name || created.name })
+                        setNewIngredientRow(null)
+                      }}
+                    />
+                  </UnsavedRows.Provider>
                 )}
               </div>
             ))}
@@ -514,10 +516,8 @@ function PasteBox({ onSave, onFold, children }: { onSave: () => void; onFold: ()
 
 // Inline "create a new library ingredient" form — appears under an ingredient
 // row when the user picks "+ New library ingredient…" from the link select.
-function NewIngredientInline({ defaultName, onTyped, onCancel, onCreate }: {
+function NewIngredientInline({ defaultName, onCancel, onCreate }: {
   defaultName: string
-  /** Something is typed in it: closing the recipe asks first. */
-  onTyped: (typed: boolean) => void
   onCancel: () => void
   onCreate: (draft: { name: string; unit: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; fiber_g: number | null; sugar_g: number | null }) => Promise<void>
 }) {
@@ -531,7 +531,7 @@ function NewIngredientInline({ defaultName, onTyped, onCancel, onCreate }: {
   const [sugar,    setSugar]    = useState('')
   const [saving,   setSaving]   = useState(false)
   const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
-  useTellTyped(useDirty([name, unit, calories, protein, carbs, fat, fiber, sugar]), onTyped)
+  useHoldUnsaved(useDirty([name, unit, calories, protein, carbs, fat, fiber, sugar]))
 
   async function handleCreate() {
     if (saving || !problem.check()) return

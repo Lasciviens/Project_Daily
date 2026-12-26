@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
-/** Rows typed inside a popup and not added yet (an extra cost, a noted ad, a quote, a new price, a link): the popup's guard counts them. */
+/** Small forms typed in inside a popup and not added yet (a new food, an extra cost, a quote, a link): the popup's guard counts them. */
 export const UnsavedRows = createContext<(change: 1 | -1) => void>(() => {})
 
 /** The popup's side: `unsaved`, and `hold` for `<UnsavedRows.Provider value={hold}>`. */

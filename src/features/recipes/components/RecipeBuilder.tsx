@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ListPlus, Plus } from 'lucide-react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
+import { UnsavedRows, useUnsavedRows } from '../../../shared/modals/unsavedRows'
 import { Button, RowList, cx } from '../../../shared/ui'
 import { useIngredientLibrary } from '../hooks/useIngredientLibrary'
 import { useAddFoodFavorite, useFoodFavorites, useRemoveFoodFavorite } from '../hooks/useFoodFavorites'
@@ -55,7 +56,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
   const [query, setQuery] = useState('')
   const [newFood, setNewFood] = useState<NewFoodSeed | null>(null)
   const [newFoodKey, setNewFoodKey] = useState(0)
-  const [foodTyped, setFoodTyped] = useState(false)
+  const rows = useUnsavedRows()
 
   const portions = wholePortions(portionsText)
   const quick = useMemo(() => parseQuickAdd(query), [query])
@@ -90,7 +91,7 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
   const draft = (): RecipeDraft => ({ title: name.trim(), servings: portions, category, ingredients: basketToIngredients(basket) })
 
   const changed = useDirty([name, category, portionsText, basket.map(it => [it.ingredient.id, it.grams])])
-  const close = useGuardedClose((changed || foodTyped) && !create.isPending, onClose)
+  const close = useGuardedClose((changed || rows.unsaved) && !create.isPending, onClose)
   const problem = useFormProblem(!name.trim() ? 'Give it a name' : basket.length === 0 ? 'Add a food first'
     : basket.some(it => !(it.grams > 0)) ? 'Enter an amount for every item' : null)
 
@@ -178,8 +179,10 @@ export function RecipeBuilder({ onClose, onMoreFields }: {
         onExisting={food => add(food)} onProduct={product => openNewFood({ name: product.name, product })} />
 
       {newFood && (
-        <NewFoodForm key={newFoodKey} seed={newFood} submitLabel="Add to recipe" onTyped={setFoodTyped} onCancel={() => setNewFood(null)}
-          onCreated={created => { add(created); setNewFood(null) }} />
+        <UnsavedRows.Provider value={rows.hold}>
+          <NewFoodForm key={newFoodKey} seed={newFood} submitLabel="Add to recipe" onCancel={() => setNewFood(null)}
+            onCreated={created => { add(created); setNewFood(null) }} />
+        </UnsavedRows.Provider>
       )}
 
       {searching ? (

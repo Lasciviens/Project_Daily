@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent } from 'react'
+import type { KeyboardEvent } from 'react'
 import { isSubmitKey, pressedIn } from './submitKey'
 
 /**
@@ -21,10 +21,4 @@ export function ownEnter(onSave: () => void, onEscape?: () => void) {
       onSave()
     },
   }
-}
-
-/** Tells the popup around a small form that something is typed in it, so closing the popup asks first. */
-export function useTellTyped(typed: boolean, tell?: (typed: boolean) => void) {
-  useEffect(() => { tell?.(typed) }, [typed, tell])
-  useEffect(() => () => tell?.(false), [tell])
 }

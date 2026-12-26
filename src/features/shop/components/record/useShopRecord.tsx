@@ -16,7 +16,7 @@ import { DISPOSAL_LABEL, isPossession } from '../../ownModel'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { chainFor } from '../../chainModel'
 import { recordState } from './recordState'
-import { useUnsavedRows } from '../unsavedRows'
+import { useUnsavedRows } from '../../../../shared/modals/unsavedRows'
 import { factProblem, patchOf, useRecordDraft, type RecordDraftApi } from './useRecordDraft'
 import type { ShopDisposal, ShopItem } from '../../types'
 

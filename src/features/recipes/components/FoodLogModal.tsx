@@ -18,6 +18,7 @@ import { NewFoodForm, type NewFoodSeed } from './NewFoodForm'
 import { PortionWordSelect } from './PortionWordSelect'
 import { QuickAddCustom, type QuickAddValues } from './QuickAddCustom'
 import { ownEnter } from '../../../shared/modals/ownEnter'
+import { UnsavedRows, useUnsavedRows } from '../../../shared/modals/unsavedRows'
 import { parseQuickAdd, rankMatches, sortForSlot } from '../foodSearch'
 import {
   basketTotals, basketToRecipeInput, isCustomItem, isRecipeItem, itemAmount, itemMacros, itemMissingAmount, itemTitle,
@@ -139,8 +140,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
   const [newFood, setNewFood] = useState<NewFoodSeed | null>(null)
   const [newFoodKey, setNewFoodKey] = useState(0)
   // Half typed in a small form of its own (a new food, a quick add): closing asks for it too.
-  const [foodTyped, setFoodTyped] = useState(false)
-  const [quickTyped, setQuickTyped] = useState(false)
+  const rows = useUnsavedRows()
   const openNewFood = (seed: NewFoodSeed) => { setNewFood(seed); setNewFoodKey(k => k + 1) }
 
   // Re-seed per open (instance is reused) — sanctioned adjust-during-render.
@@ -262,7 +262,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
     basket: basket.map(it => (isRecipeItem(it) ? [it.recipe.id, it.servings] : isCustomItem(it) ? [it.entryId] : [it.ingredient.id, it.grams])),
     slot: dish ? slot : null,
   })
-  const halfTyped = foodTyped || quickTyped || (saveMealOpen && basket.length > 0 && mealName.trim() !== '')
+  const halfTyped = rows.unsaved || (saveMealOpen && basket.length > 0 && mealName.trim() !== '')
   const close = useGuardedClose((changed || halfTyped) && !busy, onClose)
   const problem = useFormProblem(basket.length === 0 ? 'Add a food first' : hasEmptyAmount ? 'Enter an amount for every item' : null)
   const mealProblem = useFormProblem(mealName.trim() ? null : 'Give it a name')
@@ -347,7 +347,7 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
         </span>
       </button>
     )
-    : <QuickAddCustom query={query} busy={logFood.isPending} onLog={handleQuickAdd} onTyped={setQuickTyped} />
+    : <UnsavedRows.Provider value={rows.hold}><QuickAddCustom query={query} busy={logFood.isPending} onLog={handleQuickAdd} /></UnsavedRows.Provider>
 
   return (
     <ModalShell
@@ -455,8 +455,10 @@ export function FoodLogModal({ open = true, onClose, date, defaultSlot, defaultQ
       )}
 
       {newFood && (
-        <NewFoodForm key={newFoodKey} seed={newFood} onTyped={setFoodTyped} onCancel={() => setNewFood(null)}
-          onCreated={created => { addToBasket(created); setNewFood(null) }} />
+        <UnsavedRows.Provider value={rows.hold}>
+          <NewFoodForm key={newFoodKey} seed={newFood} onCancel={() => setNewFood(null)}
+            onCreated={created => { addToBasket(created); setNewFood(null) }} />
+        </UnsavedRows.Provider>
       )}
 
       {q ? (

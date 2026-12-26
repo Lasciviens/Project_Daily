@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { useFormProblem } from '../../../shared/modals'
-import { Button, FormFooter, cx } from '../../../shared/ui'
-import { useRowKeys } from './rowKeys'
+import { Button, FormFooter, cx } from '../ui'
+import { ownEnter } from './ownEnter'
+import { useFormProblem } from './useFormProblem'
 import { useHoldUnsaved } from './unsavedRows'
 
 /**
@@ -26,9 +26,8 @@ export function InlineForm({ dirty, problem, busy, onSave, onCancel, saveLabel =
   useHoldUnsaved(dirty)
   const asked = useFormProblem(problem)
   const save = () => { if (!busy && asked.check()) onSave() }
-  const onKeyDown = useRowKeys(save, onCancel)
   return (
-    <div data-own-enter="" onKeyDown={onKeyDown} className={cx('flex flex-col gap-2', className)}>
+    <div {...ownEnter(save, onCancel)} className={cx('flex flex-col gap-2', className)}>
       {children(!!asked.shown)}
       <FormFooter small onCancel={onCancel} busy={busy} note={note} problem={asked.shown}>
         <Button size="sm" variant="primary" loading={busy} onClick={save} tip={saveTip}>{saveLabel}</Button>

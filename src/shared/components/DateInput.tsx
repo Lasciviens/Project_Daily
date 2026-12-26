@@ -110,17 +110,24 @@ export function DateInput({ value, onChange, className, placeholder, min, max, '
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
-    const [start, end] = selection(e.currentTarget)
+    if (e.nativeEvent.isComposing) return
     const s = slotsRef.current
+    // Enter saves the form around it only when the date is whole. The first one writes a short date out ("071226" is 07.12.2026): a
+    // save in the same press would still see the old day. One that can't be a date turns red and nothing is saved.
+    if (e.key === 'Enter') {
+      const done = completeSlots(s), { state } = checkSlots(done, min, max)
+      if (done !== s || (state !== 'ok' && state !== 'empty')) e.preventDefault()
+      if (state === 'partial') setFocused(false)
+      finish()
+      return
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const [start, end] = selection(e.currentTarget)
     let next: MaskState
     if (/^\d$/.test(e.key)) next = typeDigit(s, start, end, e.key)
     else if (isSeparator(e.key)) next = typeSeparator(s, start, end)
     else if (e.key === 'Backspace') next = backspace(s, start, end)
     else if (e.key === 'Delete') next = deleteForward(s, start, end)
-    // The first Enter writes the date out ("3.1" → "03.01.2027"), the next one saves the form: a save in the same press would
-    // still see the old date.
-    else if (e.key === 'Enter') { if (completeSlots(s) !== s) e.preventDefault(); finish(); return }
     else {
       if (e.key.length === 1) e.preventDefault()
       return

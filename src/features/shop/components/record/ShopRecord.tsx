@@ -1,7 +1,7 @@
 import type { RecordFact } from '../../shopSuggestions'
 import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { TonePill } from '../../../../shared/ui'
-import { UnsavedRows } from '../unsavedRows'
+import { UnsavedRows } from '../../../../shared/modals/unsavedRows'
 import { RecordBody, RecordFooter } from './RecordBody'
 import { useShopRecord } from './useShopRecord'
 import type { ShopItem } from '../../types'
