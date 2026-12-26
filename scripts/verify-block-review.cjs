@@ -14,7 +14,7 @@ const B = require(`${T}plan/blockReview`), C = require(`${T}plan/reviewChange`),
 
 // ── Made-up lifter: Monday 28.12.2026 is the review day; Upper on Mondays, Lower on Thursdays, for 8 weeks and more. ──
 const TODAY = '2026-12-28', day = (n, from = TODAY) => I.shiftDays(from, n)
-const NAMES = { BENCH: ['Bench Press (Barbell)', 'chest', ['triceps']], ROW: ['Bent Over Row (Barbell)', 'upper_back', ['lats']], CURL: ['Bicep Curl (Dumbbell)', 'biceps', []], SQUAT: ['Squat (Barbell)', 'quadriceps', ['glutes']], RDL: ['Romanian Deadlift (Barbell)', 'hamstrings', ['glutes']], CALF: ['Calf Raise (Machine)', 'calves', []], PLANK: ['Plank', 'abdominals', [], 'duration'], PULL: ['Pull Up', 'lats', [], 'bodyweight_reps'] }
+const NAMES = { BENCH: ['Bench Press (Barbell)', 'chest', ['triceps']], ROW: ['Bent Over Row (Barbell)', 'upper_back', ['lats', 'biceps']], CURL: ['Bicep Curl (Dumbbell)', 'biceps', []], SQUAT: ['Squat (Barbell)', 'quadriceps', ['glutes']], RDL: ['Romanian Deadlift (Barbell)', 'hamstrings', ['glutes']], CALF: ['Calf Raise (Machine)', 'calves', []], PLANK: ['Plank', 'abdominals', [], 'duration'], PULL: ['Pull Up', 'lats', [], 'bodyweight_reps'] }
 const templates = Object.entries(NAMES).map(([id, [title, g, s, type]]) => ({ id, title, type: type ?? 'weight_reps', primary_muscle_group: g, secondary_muscle_groups: s }))
 const RANGE = { BENCH: [5, 8], ROW: [8, 12], CURL: [10, 12], SQUAT: [5, 8], RDL: [8, 10], CALF: [12, 20], PLANK: [null, null], PULL: [6, 12] }
 const ex = (id, { rest = '180', sets = 3, superset = null } = {}) => ({ exercise_template_id: id, title: NAMES[id][0], rest_seconds: rest, supersets_id: superset, sets: Array.from({ length: sets }, (_, index) => ({ index, type: 'normal', weight_kg: null, reps: null, rep_range_start: RANGE[id][0], rep_range_end: RANGE[id][1], duration_seconds: id === 'PLANK' ? 60 : null, distance_meters: null })) })
@@ -85,28 +85,42 @@ check('left out in half or more of the last 6: Drop?', say(r, 'Plank') === 'drop
 check('no line says "flat", "no progress", "failed" or "behind"', [r, review(base, { losing: true })].every(x => !/flat|no progress|fail|behind/i.test(JSON.stringify(x))))
 check('the program’s order comes from the weeks as planned, not from when a routine was edited', same(B.inProgramOrder([{ id: 'L' }, { id: 'X' }, { id: 'U' }], [{ monday: '2026-12-21', sessions: [{ routineId: 'L', date: '2026-12-17' }, { routineId: 'U', date: '2026-12-21' }, { routineId: 'L', date: '2026-12-24' }] }]).map(x => x.id), ['U', 'L', 'X']))
 
+{ // The engine's call comes first: up over the eight weeks, and stuck at the new weight for the last five.
+  const stuck = log(n => ({ ...upper(n), BENCH: [n < 2 ? 75 : 85, 6, 6, 6] }), lower), x = review(stuck)
+  check('up over the block and stuck by now: Change, as the page’s Check group says', action(stuck, 'BENCH') === 'WATCH_FOR_PLATEAU' && row(x, 'Bench Press (Barbell)').word === 'change' && /^85 kg × 6, the same for 5 weeks$/.test(row(x, 'Bench Press (Barbell)').why), [action(stuck, 'BENCH'), say(x, 'Bench Press (Barbell)')])
+  const words = [stuck, base].flatMap(l => { const i = input(l), v = B.buildReview(i); return i.progress.decisions.filter(d => /WATCH_FOR/.test(d.currentAction)).map(d => row(v, NAMES[d.exerciseTemplateId][0]).word) })
+  check('no lift the engine calls stuck is ever "Keep" here (left out often is Drop?)', words.length >= 3 && words.every(w => w === 'change' || w === 'drop'), words) }
+{ // Up and down around one level: no arrow, and no plateau by the engine's rule.
+  const wave = log(n => ({ ...upper(n), ROW: [n % 2 ? 70 : 72.5, n % 2 ? 11 : 9, 9, 8] }), lower), x = review(wave)
+  check('no clear change is no reason to change: Keep, and it is never the one thing to change', !/WATCH_FOR/.test(action(wave, 'ROW')) && /^keep: .*no clear change yet$/.test(say(x, 'Bent Over Row (Barbell)')) && x.suggestion?.change.exercise !== 'Bent Over Row', [action(wave, 'ROW'), say(x, 'Bent Over Row (Barbell)'), x.suggestion]) }
+
 console.log('One thing to change')
 const falls = n => ({ ...upper(n), ROW: [70, 12, 10, 8] }), s = (sets, o) => review(sets, o).suggestion
 { const a = s(log(falls, lower), { routines: [UPPER({ rest: '90' }), LOWER] })
-  check('1. planned rest under 2 min and the reps fall at one weight: rest 2 min', a?.title === 'Bent Over Row: rest 2 min' && /^Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
+  check('1. planned rest under 2 min and the reps fall at one weight: rest 2 min', a?.title === 'Bent Over Row: rest 2 min' && /^You rest 90 s, and your last set has 4 reps fewer than the first\. Rest 2 minutes or more: you keep more reps in later sets\./.test(a.reason) && same(a.change, REST), a)
   check('…it is offered, not blamed on the rest', !/too short|because|proves/i.test(a.reason)) }
 check('…never when 2 min or more is planned, or the rest is not known', [{ rest: '120' }, { rest: null }, { rest: '0' }, {}].every(o => s(log(falls, lower), { routines: [UPPER(o), LOWER] })?.change.kind !== 'rest'))
 check('…or the reps hold, or the last two sessions were at two weights', s(base, { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest' && s(log(n => ({ ...upper(n), ROW: [n === 7 ? 72.5 : 70, 12, 10, 8] }), lower), { routines: [UPPER({ rest: '90' }), LOWER] })?.change.kind !== 'rest')
 const LATE = o => routine('U', 'Upper A', [ex('BENCH'), ex('CURL'), ex('ROW', o)])
-{ const b = s(base, { routines: [LATE(), LOWER] }); check('2. third or later: do it first', b?.title === 'Bent Over Row: do it first' && b.change.from === 2 && b.change.to === 0 && /^Do this lift first: you gain most strength on what comes first\./.test(b.reason), b) }
+{ const b = s(base, { routines: [LATE(), LOWER] }); check('2. third or later: do it first', b?.title === 'Bent Over Row: do it first' && b.change.from === 2 && b.change.to === 0 && /^It is number 3 in Upper A\. Do it first: you gain most strength on what comes first\./.test(b.reason), b) }
+{ const still = s(log(n => ({ ...upper(n), CURL: [14, 11, 10, 10], ROW: [70 + 2.5 * Math.floor(n / 2), 10, 9, 8] }), lower)); check('…only a compound lift: a curl is never put before the bench press', still?.change.kind === 'set' && still.change.exercise === 'Bicep Curl', still) }
 { const sup = s(base, { routines: [LATE({ superset: 0 }), LOWER] }); check('…not in a superset (Hevy counts them from 0)', sup?.change.kind === 'set', sup) }
-{ const c = s(base); check('3. its muscle under 10 sets a week and under 11 in that session: one more set', c?.title === 'Bent Over Row: one more set' && c.change.from === 3 && c.change.to === 4 && /^Add one set: this muscle gets under 10 sets a week\./.test(c.reason), c) }
+{ const c = s(base); check('3. its muscle under 10 sets a week and under 11 in that session: one more set', c?.title === 'Bent Over Row: one more set' && c.change.from === 3 && c.change.to === 4 && /^Add one set: this muscle gets \d sets a week, and 10 is the target\./.test(c.reason), c) }
 const NO_ROWS = [{ id: 'x', active: true, severity: 'avoid', movement_pattern: 'horizontal_pull' }]
-{ const lim = review(base, { limitations: NO_ROWS }); check('…never for a muscle a limitation reaches; one stalled lift is no sign for an easy week: nothing to change yet', lim.suggestion === null && lim.carryOn, lim.suggestion) }
+{ const lim = review(base, { limitations: NO_ROWS }); check('…never for a muscle a limitation reaches; one stalled lift is no sign for an easy week, so the one often left out is next', lim.suggestion?.change.kind === 'drop', lim.suggestion)
+  const kept = review(log(upper, n => ({ ...lower(n), PLANK: [null, 40 + 3 * n, 40 + 2 * n, 40] })), { limitations: NO_ROWS }); check('…and with nothing left out either: nothing to change yet', kept.suggestion === null && kept.carryOn, kept.suggestion) }
 { const twoStall = log(n => ({ ...upper(n), CURL: [14, 11, 10, 10] }), lower), easy = review(twoStall, { limitations: NO_ROWS })
   check('4. two lifts stalled: an easy week, about half the sets', action(twoStall, 'CURL') === 'WATCH_FOR_PLATEAU' && easy.suggestion?.title === 'One easy week' && !easy.carryOn && C.hevyChangeOf(easy.suggestion.change) === null, [action(twoStall, 'CURL'), easy.suggestion]) }
+{ // The first stuck lift has no step that fits (no limit reaches the second): the next one gets its own.
+  const two = review(log(n => ({ ...upper(n), CURL: [14, 11, 10, 10] }), lower), { limitations: [{ id: 'x', active: true, severity: 'avoid', movement_pattern: 'horizontal_pull' }], routines: [routine('U', 'Upper A', [ex('BENCH'), ex('ROW'), ex('CURL', { rest: '90' })]), LOWER] })
+  check('the first stuck lift that a step fits is the one', two.rows.filter(x => x.word === 'change').length === 2 && (two.suggestion?.change.exercise === 'Bicep Curl' || two.suggestion?.change.kind === 'easy'), two.suggestion) }
 { const both = routine('U', 'Upper A', [ex('BENCH'), ex('ROW', { rest: '90' }), ex('CURL'), ex('ROW', { rest: '90' })]); const x = review(log(falls, lower), { routines: [both, LOWER] }); check('in its routine twice: Hevy can’t be told which one, so none of the first three', !['rest', 'move', 'set'].includes(x.suggestion?.change.kind) && x.rows.filter(y => /Row/.test(y.title)).length === 1, x.suggestion) }
 { const calm = log(n => ({ ...upper(n), ROW: [70 + 2.5 * Math.floor(n / 2), 10, 9, 8] }), lower), d = s(calm)
   check('nothing to change but one often left out: drop it?', d?.title === 'Plank: drop it?' && d.change.kind === 'drop' && d.change.routine_id === 'L' && /Left out in 4 of the last 6 sessions/.test(d.reason), d)
   const none = review(log(n => ({ ...upper(n), ROW: [70 + 2.5 * Math.floor(n / 2), 10, 9, 8] }), n => ({ ...lower(n), PLANK: [null, 40 + 3 * n, 40 + 2 * n, 40] })))
   check('nothing at all: no changes', none.suggestion === null && !none.carryOn && none.rows.every(x => x.word === 'keep'), none.rows) }
 { const more = review(log(n => ({ ...upper(n), BENCH: [80, 6, 6, 6, 6, 6] }), n => ({ ...lower(n), SQUAT: [105, 6, 6, 6, 6, 6] })))
-  check('the weekly sets in one sentence, by S18’s minimum (picture 4)', more.muscles === '3 muscles get enough sets. Calves, hamstrings and 6 more: under the useful 4 a week.' && r.muscles === null, more.muscles) }
+  check('the weekly sets in one sentence, by S18’s minimum (picture 4)', more.muscles === '3 muscles get enough sets. Biceps, calves and 6 more: under the useful 4 a week.' && r.muscles === null, more.muscles) }
 
 console.log('What is stored, and what Hevy is asked')
 const tally = { done: 31, planned: 32 }, closed = (decision, change, more = {}) => B.closedReview({ today: TODAY, window: B.reviewWindow(TODAY, null), tally, decision, change, ...more })
@@ -128,6 +142,11 @@ console.log('Four weeks later')
   check('more weight than the noise: It helped', same(look(since(n => [n < 2 ? 72.5 : 75, 10, 10, 9])), { sessions: 4, check: { outcome: 'helped', words: '70 → 75 kg × 10' } }), look(since(n => [n < 2 ? 72.5 : 75, 10, 10, 9])))
   check('about the same: No clear difference', look(since(() => [70, 10, 9, 9])).check?.outcome === 'no_difference' && B.OUTCOME_WORDS.no_difference === 'No clear difference', look(since(() => [70, 10, 9, 9])))
   check('clearly less: It got worse', look(since(() => [62.5, 10, 9, 8])).check?.outcome === 'worse', look(since(() => [62.5, 10, 9, 8])))
+  const easy = { ...tried, change: { ...tried.change, kind: 'easy', from: null, to: null } }, week = sets => B.lookBack(easy, input(sets, { today: at }).progress.sessionsByTemplateId.get('ROW') ?? [], { sets, templates }, at, 18)
+  const full = n => ({ BENCH: [85, 6, 6, 6], ROW: [70, 10, 9, 9], CURL: [14, 11, 10, 10] }), weeks = (up, low = () => lower(1)) => [...base, ...Array.from({ length: 4 }, (_, n) => [...workout('U', day(7 * n), up(n)), ...workout('L', day(7 * n + 3), low(n))]).flat()]
+  check('an easy week that never came is "Not done", never "It helped"', same(week(weeks(full)).check, { outcome: 'not_done', words: null }) && B.OUTCOME_WORDS.not_done === 'Not done', week(weeks(full)))
+  const halved = weeks(n => (n === 1 ? { BENCH: [85, 6], ROW: [70, 10], CURL: [14, 11] } : full(n)), n => (n === 1 ? { SQUAT: [110, 6], RDL: [90, 10], CALF: [70, 15] } : lower(1)))
+  check('…one with half its sets is, and then the lift is looked at', week(halved).check?.outcome === 'no_difference', week(halved))
   check('fewer than 3 sessions since: too early, it waits', same(look(since(() => [80, 10, 10, 10]), '2027-01-12'), { sessions: 2, check: null }), look(since(() => [80, 10, 10, 10]), '2027-01-12'))
   check('the workout on the day it was decided is before it', look([...base, ...workout('U', TODAY, { ROW: [70, 10, 9, 8] })]).sessions === 0)
   check('only the routine it was changed in', look([...since(() => [75, 10, 10, 9]).filter(x => x.date <= TODAY), ...[7, 14, 21].flatMap(n => workout('L', day(n), { ROW: [90, 10, 10, 10] }))]).sessions === 0) }

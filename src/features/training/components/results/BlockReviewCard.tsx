@@ -26,7 +26,7 @@ const WORD: Record<ReviewWord, { label: string; tone: Tone }> = {
   drop: { label: 'Drop?', tone: 'neutral' },
   early: { label: 'Too early', tone: 'neutral' },
 }
-const OUTCOME_TONE: Record<ReviewOutcome, Tone> = { helped: 'success', no_difference: 'neutral', worse: 'neutral' }
+const OUTCOME_TONE: Record<ReviewOutcome, Tone> = { helped: 'success', no_difference: 'neutral', worse: 'neutral', not_done: 'neutral' }
 
 function Row({ r }: { r: ReviewRow }) {
   return (
@@ -175,6 +175,7 @@ function CheckCard({ stage }: { stage: Extract<ReviewStage, { kind: 'check' }> }
         <p className="min-w-0 flex-1 text-lead font-semibold text-fg">{words.charAt(0).toUpperCase() + words.slice(1)}</p>
         <TonePill tone={OUTCOME_TONE[check.outcome]} className="shrink-0">{OUTCOME_WORDS[check.outcome]}</TonePill>
       </div>
+      {check.outcome === 'not_done' && <p className="text-meta text-fg-2">No week since had half its sets or fewer, so there is nothing to compare.</p>}
       {check.words && <p className="text-meta tabular-nums text-fg-2">{change.kind === 'easy' ? `${change.exercise}: ` : ''}{check.words}</p>}
       <div className="mt-2"><Button loading={close.isPending} onClick={() => close.mutate({ id: review.id, outcome: check.outcome })} tip="OK: close it and keep the result">OK</Button></div>
     </Card>

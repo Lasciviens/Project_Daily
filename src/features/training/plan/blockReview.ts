@@ -11,12 +11,13 @@ import { est1RM, judgedSets, metricKindForExerciseType, mondayOf, type ProgressM
 import { resultInRoutine, resultKey, resultTitle, sessionsInRoutine } from '../exercisePlans'
 import { bestComparableSet, buildLoadCycles, buildRepresentativePoints, formatKg, formatSessionSets, isPositiveLoadChange } from '../progress-engine'
 import type { CanonicalExerciseSession, CanonicalSet, ExercisePlan, ExerciseProgressResult } from '../progress-engine/types'
-import { easyWeekReasons, stalledAndDown } from '../coach/coachFacts'
+import { easyWeekReasons, sessionLoads, stalledAndDown } from '../coach/coachFacts'
 import { STILL_BAND, type Phase } from '../../health/goal/bodyGoal'
 import { aggregateVolume, buildTplById, volumeRowsFromSets } from '../components/muscles/muscleVolumeModel'
 import { bodyweightOverWindow, exerciseSeries, liftChange, shiftDays, type SessionValue, type TemplateInfo } from './improvement'
 import { ARROW_MIN_DAYS, ARROW_MIN_SESSIONS, mainLiftTrend, weeklyMuscleSets, type Arrow, type RepsTrend, type WeeksTally } from './results'
 import type { TrainingWeek } from './sessionState'
+import { isCompound } from './shortSession'
 import { VOLUME_MIN_SETS, VOLUME_TARGET, wholeSets } from './volumeBands'
 import { changeTitle, type ReviewChange } from './reviewChange'
 
@@ -37,7 +38,7 @@ export const REST_SECONDS = 120
 /** …and only where the last set has at least 30 % fewer reps than the first, at one weight (app choice: it picks the
  *  lifts to offer it for, it proves nothing about the rest). */
 export const REP_DROP_SHARE = 0.3
-/** Step 2 (S35): third or later in its routine (place 0 is the first; app choice). */
+/** Step 2 (S35), a compound lift only: third or later in its routine (place 0 is the first; app choice). */
 export const LATE_PLACE = 2
 /** Step 3 (S35): under 10 sets a week (VOLUME_TARGET, S18), and under this many for the muscle in that session (app choice). */
 export const SESSION_SETS_MAX = 11
@@ -62,7 +63,8 @@ export function reviewWindow(today: string, lastTo: string | null): ReviewWindow
   return { from: shiftDays(to, 1 - weeks * 7), to, weeks }
 }
 
-export type ReviewOutcome = 'helped' | 'no_difference' | 'worse'
+/** `not_done`: an easy week that never came, so there is nothing to compare. */
+export type ReviewOutcome = 'helped' | 'no_difference' | 'worse' | 'not_done'
 
 /** A stored review, as the rules read it. `day`: the local day it was decided. */
 export interface StoredReview {
@@ -277,7 +279,8 @@ function rowOf(lift: Lift, i: ReviewInput, template: TemplateInfo | undefined): 
   const kind = r.metricKind
   const now = formatSessionSets([bestComparableSet(last, kind) ?? last.comparableWorkingSets[0]].filter(Boolean), kind)
   const t = readTrend(sessions, i.history.sets, template, i.today)
-  if (t.arrow === 'up') return row('keep', t.moved ?? now)
+  // The engine's call comes before the arrow, as on the rest of the page (its Check group, the easy week's stalled lifts):
+  // a lift can be up over the block and stuck by now.
   const cycle = buildLoadCycles(buildRepresentativePoints(lift.sessions, kind)).pop()?.points ?? []
   if (r.currentAction === 'WATCH_FOR_REGRESSION') {
     const reps = (s: (typeof cycle)[number]) => formatSessionSets(s.sets, kind)
@@ -289,14 +292,13 @@ function rowOf(lift: Lift, i: ReviewInput, template: TemplateInfo | undefined): 
     const weeks = Math.round(dayDiff(cycle[0]?.date ?? sessions[0].date, last.date) / 7)
     return row('change', `${now}, the same for ${plural(weeks, 'week')}`)
   }
+  if (t.arrow === 'up') return row('keep', t.moved ?? now)
   if (MOVING.has(r.currentAction)) return row('keep', r.currentAction === 'NEW_WEIGHT' ? `Just up to ${now}` : `${now}, top of your range`)
   if (t.arrow === 'down') return row('change', t.moved ?? now)
   if (t.heavier) return row('keep', t.moved ?? now)
   if (r.trend.currentLoadProgress === 'ACCUMULATING') return row('keep', t.moved ?? `${now}, reps going up`)
-  if (t.arrow === 'flat') {
-    if (i.losing) return row('keep', 'Holding while you lose weight')
-    return row('change', `${now}, no clear change`)
-  }
+  // No clear change is no "no progress" (S16), so it is no reason to change anything (S35).
+  if (t.arrow === 'flat') return row('keep', i.losing ? 'Holding while you lose weight' : `${now}, no clear change yet`)
   return row('early', `No clear change yet: ${plural(cycle.length, 'session')} at ${now}`)
 }
 
@@ -307,36 +309,39 @@ export interface Suggestion { change: ReviewChange; title: string; reason: strin
 const THEN_CHECK = 'Try 4 weeks, then the app checks if it helped.'
 const restOf = (v: RoutineExercise['rest_seconds']): number | null => { const n = v == null || v === '' ? NaN : Number(v); return Number.isFinite(n) && n > 0 ? n : null }
 
-/** Both of its last two sessions there: one load, and the last set at least REP_DROP_SHARE short of the first. */
-function repsFall(lift: Lift, routineId: string): boolean {
+/** Both of its last two sessions there: one load, and the last set at least REP_DROP_SHARE short of the first. How many
+ *  reps short, the last time; null when it is not so. */
+function repsFall(lift: Lift, routineId: string): number | null {
   const two = lift.sessions.filter(s => s.routineId === routineId).slice(-2)
-  if (two.length < 2 || two.some(s => s.loadStructure !== 'uniform_working_load' || s.comparableWorkingSets.length < 2)) return false
-  if (two[0].comparableWorkingSets[0].weightKg !== two[1].comparableWorkingSets[0].weightKg) return false
-  return two.every(({ comparableWorkingSets: s }) => {
+  if (two.length < 2 || two.some(s => s.loadStructure !== 'uniform_working_load' || s.comparableWorkingSets.length < 2)) return null
+  if (two[0].comparableWorkingSets[0].weightKg !== two[1].comparableWorkingSets[0].weightKg) return null
+  const short = two.map(({ comparableWorkingSets: s }) => {
     const from = s[0].reps ?? 0, to = s[s.length - 1].reps ?? 0
-    return to > 0 && from - to >= from * REP_DROP_SHARE
+    return to > 0 && from - to >= from * REP_DROP_SHARE ? from - to : 0
   })
+  return short.every(n => n > 0) ? short[1] : null
 }
 
-/** One change for a lift that is not moving, by the ladder (S35): rest, place, sets, then an easy week — that one only
- *  when the easy-week rule itself gives a sign beside the calendar (S31: two lifts stalled, or the workload review),
- *  never for one lift alone. Null: nothing to change yet. */
+function suggest(lift: Lift, kind: ReviewChange['kind'], spot: Spot, from: number | null, to: number | null, reason: string): Suggestion {
+  const change = { kind, exercise_template_id: lift.templateId, routine_id: spot.routine.id, exercise: lift.name, routine: routineName(spot.routine), from, to }
+  return { change, title: changeTitle(change), reason }
+}
+
+/** One change for a lift that is stuck, by the ladder (S35): its rest, its place, its sets. Null: no step fits it. */
 function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
-  const make = (kind: ReviewChange['kind'], spot: Spot, from: number | null, to: number | null, reason: string): Suggestion => {
-    const change = { kind, exercise_template_id: lift.templateId, routine_id: spot.routine.id, exercise: lift.name, routine: routineName(spot.routine), from, to }
-    return { change, title: changeTitle(change), reason }
-  }
   const once = lift.spots.filter(s => !s.twice)
 
   for (const spot of once) {
     const rest = restOf(spot.exercise.rest_seconds)
-    if (rest != null && rest < REST_SECONDS && repsFall(lift, spot.routine.id)) {
-      return make('rest', spot, rest, REST_SECONDS, `Rest 2 minutes or more: you keep more reps in later sets. ${THEN_CHECK}`)
+    const short = rest != null && rest < REST_SECONDS ? repsFall(lift, spot.routine.id) : null
+    if (short != null) {
+      return suggest(lift, 'rest', spot, rest, REST_SECONDS, `You rest ${rest} s, and your last set has ${plural(short, 'rep')} fewer than the first. Rest 2 minutes or more: you keep more reps in later sets. ${THEN_CHECK}`)
     }
   }
 
-  const movable = lift.spots.some(s => s.place < LATE_PLACE) ? undefined : once.find(s => s.exercise.supersets_id == null)
-  if (movable) return make('move', movable, movable.place, 0, `Do this lift first: you gain most strength on what comes first. ${THEN_CHECK}`)
+  // Only a compound lift: a calf raise before the leg press would cost the big lift more than it gives.
+  const movable = lift.spots.some(s => s.place < LATE_PLACE) || !isCompound(i.history.templates.find(t => t.id === lift.templateId)) ? undefined : once.find(s => s.exercise.supersets_id == null)
+  if (movable) return suggest(lift, 'move', movable, movable.place, 0, `It is number ${movable.place + 1} in ${routineName(movable.routine)}. Do it first: you gain most strength on what comes first. ${THEN_CHECK}`)
 
   const tpl = buildTplById(i.history.templates), slug = tpl.get(lift.templateId)?.primary
   const muscle = slug && weeklyMuscleSets(i.history.sets, i.history.templates, i.today, i.restrictions).find(m => m.slug === slug)
@@ -346,13 +351,19 @@ function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
     const there = last ? aggregateVolume(volumeRowsFromSets(i.history.sets.filter(s => s.workout_id === last.workoutId), last.date, last.date), tpl).perSlug[slug]?.credited ?? 0 : 0
     const sets = (spot.exercise.sets ?? []).filter(s => s.type === 'normal' || s.type === 'failure').length
     if (there < SESSION_SETS_MAX) {
-      return make('set', spot, sets, sets + 1, `Add one set: this muscle gets under ${VOLUME_TARGET.min} sets a week. ${THEN_CHECK}`)
+      return suggest(lift, 'set', spot, sets, sets + 1, `Add one set: this muscle gets ${plural(wholeSets(muscle.average), 'set')} a week, and ${VOLUME_TARGET.min} is the target. ${THEN_CHECK}`)
     }
   }
+  return null
+}
+
+/** The ladder's last step (S35), only when the easy-week rule itself gives a sign beside the calendar (S31: two lifts
+ *  stalled, or the workload review), never for one lift alone. */
+function easyWeek(lift: Lift, i: ReviewInput): Suggestion | null {
   const { stalled, regression } = stalledAndDown(i.progress.decisions)
   const signs = easyWeekReasons({ weeksSinceEasy: null, stalled, regression, feeling: null, workloadReview: i.progress.workloadReview })
   if (signs.length === 0) return null
-  return make('easy', lift.spots[0], null, null, 'The same sessions for one week, with about half the sets. Then carry on, and in 4 weeks the app checks if it helped.')
+  return suggest(lift, 'easy', lift.spots[0], null, null, `${signs[0].charAt(0).toUpperCase()}${signs[0].slice(1)}. The same sessions for one week, with about half the sets: Short version on Today does that. In 4 weeks the app checks if it helped.`)
 }
 
 // ── The review ──────────────────────────────────────────────────────────────
@@ -360,7 +371,7 @@ function ladder(lift: Lift, i: ReviewInput): Suggestion | null {
 export interface BlockReview {
   rows: ReviewRow[]
   suggestion: Suggestion | null
-  /** Nothing to change yet (a lift is not moving but no step of the ladder fits, or it is too early for all of them):
+  /** Nothing to change yet (a lift is stuck but no step of the ladder fits, or it is too early for all of them):
    *  carry on, and look again in LOOK_AGAIN_DAYS. */
   carryOn: boolean
   /** Weekly sets per muscle in one sentence (S18's minimum of 4). */
@@ -380,14 +391,17 @@ function musclesLine(i: ReviewInput): string | null {
 export function buildReview(i: ReviewInput): BlockReview {
   const lifts = liftsOf(i.routines, i.progress), byId = new Map(i.history.templates.map(t => [t.id, t]))
   const rows = lifts.map(l => rowOf(l, i, byId.get(l.templateId)))
-  const change = lifts.find((_, n) => rows[n].word === 'change'), drop = lifts.findIndex((_, n) => rows[n].word === 'drop')
-  let suggestion: Suggestion | null = change ? ladder(change, i) : null
-  if (!change && drop >= 0) {
+  const stuck = lifts.filter((_, n) => rows[n].word === 'change'), drop = lifts.findIndex((_, n) => rows[n].word === 'drop')
+  // The first stuck lift that a step fits; then an easy week; then one that is often left out.
+  let suggestion: Suggestion | null = null
+  for (const lift of stuck) if ((suggestion = ladder(lift, i))) break
+  if (!suggestion && stuck[0]) suggestion = easyWeek(stuck[0], i)
+  if (!suggestion && drop >= 0) {
     const l = lifts[drop], at = l.spots[0].routine
     const c: ReviewChange = { kind: 'drop', exercise_template_id: l.templateId, routine_id: at.id, exercise: l.name, routine: routineName(at), from: null, to: null }
     suggestion = { change: c, title: changeTitle(c), reason: `${rows[drop].why}. If you don’t miss it, take it out of ${c.routine}.` }
   }
-  return { rows, suggestion, carryOn: suggestion == null && (change != null || !rows.some(r => r.word === 'keep')), muscles: musclesLine(i) }
+  return { rows, suggestion, carryOn: suggestion == null && (stuck.length > 0 || !rows.some(r => r.word === 'keep')), muscles: musclesLine(i) }
 }
 
 /** The row a closed review is stored as. A change is checked in 4 weeks (a dropped exercise has nothing to check);
@@ -402,13 +416,24 @@ export function closedReview(i: { today: string; window: ReviewWindow; tally: Pi
 
 // ── Four weeks later ────────────────────────────────────────────────────────
 
+/** A full week since that day (its own included) with half or fewer of the planned sets: an easy one (S32). */
+function hadEasyWeek(day: string, sets: readonly ProgressSetRow[], today: string, plannedSets: number): boolean {
+  const loads = sessionLoads(sets)
+  for (let monday = mondayOf(day); shiftDays(monday, 6) < today; monday = shiftDays(monday, 7)) {
+    const done = loads.filter(l => l.date >= monday && l.date <= shiftDays(monday, 6)).reduce((n, l) => n + l.sets, 0)
+    if (done * 2 <= plannedSets) return true
+  }
+  return false
+}
+
 /** Did it help? The lift's last two sessions before the change against the ones since, by the Main lifts card's rule and
- *  noise band. Null while there are too few to tell. */
-export function lookBack(review: StoredReview, sessions: readonly CanonicalExerciseSession[], history: ReviewInput['history'], today: string): { sessions: number; check: ReviewCheck | null } {
+ *  noise band. Null while there are too few to tell. `plannedSets`: a planned week's working sets (plannedWeeklySets). */
+export function lookBack(review: StoredReview, sessions: readonly CanonicalExerciseSession[], history: ReviewInput['history'], today: string, plannedSets: number | null = null): { sessions: number; check: ReviewCheck | null } {
   const c = review.change, template = history.templates.find(t => t.id === c?.exercise_template_id)
   if (!c || !template) return { sessions: 0, check: null }
   const own = sessions.filter(s => s.routineId === c.routine_id && s.date <= today && s.comparableWorkingSets.length > 0)
   const since = own.filter(s => s.date > review.day), before = own.filter(s => s.date <= review.day).slice(-2)
+  if (c.kind === 'easy' && plannedSets != null && !hadEasyWeek(review.day, history.sets, today, plannedSets)) return { sessions: since.length, check: { outcome: 'not_done', words: null } }
   if (since.length < CHECK_MIN_SESSIONS || before.length === 0) return { sessions: since.length, check: null }
   const t = readTrend([...before, ...since], history.sets, template, today)
   const outcome: ReviewOutcome | null = t.arrow ? (t.arrow === 'up' ? 'helped' : t.arrow === 'down' ? 'worse' : 'no_difference')
@@ -416,7 +441,7 @@ export function lookBack(review: StoredReview, sessions: readonly CanonicalExerc
   return { sessions: since.length, check: outcome && { outcome, words: t.moved } }
 }
 
-export const OUTCOME_WORDS: Record<ReviewOutcome, string> = { helped: 'It helped', no_difference: 'No clear difference', worse: 'It got worse' }
+export const OUTCOME_WORDS: Record<ReviewOutcome, string> = { helped: 'It helped', no_difference: 'No clear difference', worse: 'It got worse', not_done: 'Not done' }
 
 /** The routines in the program's order, as the weeks planned them (newest week first); one never planned goes last. */
 export function inProgramOrder<T extends { id: string }>(routines: readonly T[], weeks: readonly Pick<TrainingWeek, 'monday' | 'sessions'>[]): T[] {

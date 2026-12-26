@@ -7,7 +7,8 @@
 -- "Do it"), not taken ('declined', "Not now"), or nothing to decide ('none',
 -- "OK"). `check_on` is the day to look again: for an accepted change the day
 -- the app checks if it helped (28 days on), for 'none' a next look sooner than
--- the next block. `outcome` is what the check said, when the owner closed it.
+-- the next block. `outcome` is what the check said, when the owner closed it
+-- ('not_done': an easy week that never came).
 -- Opening the screen writes nothing.
 --
 -- `change` is a copy for the screen: what was changed, by name and id. It is
@@ -33,7 +34,7 @@ create table if not exists public.training_reviews (
   decision         text not null check (decision in ('accepted', 'declined', 'none')),
   change           jsonb,
   check_on         date,
-  outcome          text check (outcome in ('helped', 'no_difference', 'worse')),
+  outcome          text check (outcome in ('helped', 'no_difference', 'worse', 'not_done')),
   outcome_at       timestamptz,
   created_at       timestamptz not null default now(),
   constraint training_reviews_weeks check (to_date - from_date between 6 and 111),

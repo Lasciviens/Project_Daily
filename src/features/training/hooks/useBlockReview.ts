@@ -12,7 +12,8 @@ import {
 import { previousMondays, tallyWeeks, type WeeksTally } from '../plan/results'
 import { weekCount } from '../plan/sessionState'
 import { useProgressDataContext } from '../progress/progressDataContext'
-import { useAthleteLimitations } from './useAthleteProfile'
+import { plannedWeeklySets } from '../coach/coachFacts'
+import { useAthleteLimitations, useAthleteProfile } from './useAthleteProfile'
 import { useBodyweightHistory, useTrainingHistory } from './useTrainingProgress'
 import { useTrainingWeeks } from './useTrainingWeeks'
 
@@ -28,13 +29,15 @@ export function useReviewStage(): { stage: ReviewStage | null; last: StoredRevie
   // Only the first review asks how many weeks hold sessions; else the Consistency card's own 4 weeks, already read.
   const isFirst = q.data?.ready === true && !last
   const weeks = useTrainingWeeks(useMemo(() => previousMondays(today, isFirst ? REVIEW_WEEKS : undefined), [today, isFirst]))
-  const isLoading = q.isLoading || progress.isLoading || loadingHistory || (isFirst && weeks.isLoading)
+  // Only the look back at an easy week asks how many sets a planned week holds.
+  const { data: profile, isLoading: loadingProfile } = useAthleteProfile()
+  const isLoading = q.isLoading || progress.isLoading || loadingHistory || (isFirst && weeks.isLoading) || (last?.change?.kind === 'easy' && loadingProfile)
   const isError = q.isError || historyError || (isFirst && weeks.isError)
   const stage = useMemo(() => {
     if (isLoading || isError || !q.data?.ready || progress.needsCurrentProgram || !history) return null
-    const look = last?.change ? lookBack(last, progress.sessionsByTemplateId.get(last.change.exercise_template_id) ?? [], history, today) : null
+    const look = last?.change ? lookBack(last, progress.sessionsByTemplateId.get(last.change.exercise_template_id) ?? [], history, today, plannedWeeklySets(progress.activeRoutines, profile?.training_days_per_week)) : null
     return reviewStage({ today, last, weeksTrained: weeks.weeks.filter(w => weekCount(w).done > 0).length, look })
-  }, [isLoading, isError, q.data, progress.needsCurrentProgram, progress.sessionsByTemplateId, history, last, today, weeks.weeks])
+  }, [isLoading, isError, q.data, progress.needsCurrentProgram, progress.sessionsByTemplateId, progress.activeRoutines, profile?.training_days_per_week, history, last, today, weeks.weeks])
   return { stage, last, isLoading, isError }
 }
 

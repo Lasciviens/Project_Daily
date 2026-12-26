@@ -173,12 +173,12 @@ export function TrainingBand({ date }: { date: string }) {
             )}
           </StatBox>
 
-          {/* 5. Lifts over 4 weeks (the Improvement card's rule). */}
+          {/* 5. Lifts over 4 weeks (the Improvement card's rule; "unclear" = its No clear change, S16). */}
           <StatBox icon={<Trophy aria-hidden />} label="Lifts · 4 weeks">
             {!lifts ? <StatEmpty loading={history.isLoading} /> : lifts.judged === 0 ? <StatEmpty loading={false} text="Not enough sessions yet" /> : (
               <>
                 <StatValue tone={lifts.improved > 0 ? 'success' : undefined}>{lifts.improved} up</StatValue>
-                <StatNote>{lifts.flat} steady · {lifts.declined} down</StatNote>
+                <StatNote>{lifts.flat} unclear · {lifts.declined} down</StatNote>
               </>
             )}
           </StatBox>

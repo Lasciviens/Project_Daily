@@ -79,8 +79,8 @@ select public.t_ok(public.t_review('{"from_date":"2026-12-28"}') = '23514' and p
   'weeks the wrong way round, before 2020 or far too many are refused');
 select public.t_ok(public.t_review('{"check_on":"2026-12-27"}') = '23514' and public.t_review('{"check_on":"2027-12-01"}') = '23514'
                    and public.t_review('{"decision":"declined"}') = '23514', 'a day to check is after the weeks, within reach, and never for a change not taken');
-select public.t_ok(public.t_review('{"outcome":"helped","outcome_at":"2027-01-25 08:00+00"}') = '' and public.t_review('{"outcome":"great","outcome_at":"2027-01-25 08:00+00"}') = '23514',
-  'an outcome is one of the three');
+select public.t_ok(public.t_review('{"outcome":"helped","outcome_at":"2027-01-25 08:00+00"}') = '' and public.t_review('{"outcome":"not_done","outcome_at":"2027-01-25 08:00+00"}') = '' and public.t_review('{"outcome":"great","outcome_at":"2027-01-25 08:00+00"}') = '23514',
+  'an outcome is one of the four');
 select public.t_ok(public.t_review('{"outcome":"helped"}') = '23514' and public.t_review('{"outcome_at":"2027-01-25 08:00+00"}') = '23514'
                    and public.t_review('{"outcome":"helped","outcome_at":"2027-01-25 08:00+00","check_on":null}') = '23514'
                    and public.t_review('{"decision":"none","change":null,"outcome":"helped","outcome_at":"2027-01-25 08:00+00"}') = '23514',
