@@ -357,6 +357,10 @@ select public.t_ok((select s.is_open and s.day = '2027-01-03' and s.task_id = '0
 select public.t_ok((select s.duration_minutes = 45 and s.category = 'work' and s.domain = 'work' from public.app_similar_items('coffee with') s), 'a length and a category come from its slot');
 select public.t_ok((select count(*) = 1 from public.app_similar_items('blabaer flote')), 'æ, å and ø don''t matter');
 select public.t_ok((select count(*) = 0 from public.app_similar_items(q)), 'nothing for ' || coalesce(quote_literal(q), 'null')) from (values ('co'), (''), ('  c '), ('zzz'), (null), ('%%%')) x(q);
+select public.t_ok((select count(*) = 0 from (values ('coffee'), ('cof mach'), ('machine cof'), ('offe'), ('the coffee machine clean'), ('ola coffee'), ('Clean, the coffee  machine'), ('buy'), ('BLÅBÆR og'), ('fløte blå'), ('a b c'), ('100%'), ('a_b')) q(q),
+    lateral (select array(select distinct public.search_norm(t.title) from public.tasks t where t.user_id = '00000000-0000-0000-0000-000000000001' and t.status <> 'cancelled' and public.search_fit(t.title, q.q) is not null order by 1) as want,
+                    array(select public.search_norm(s.title) from public.app_similar_items(q.q, 10) s order by 1) as got) x where x.want <> x.got),
+  'it finds exactly what 252''s search_fit finds, its fit worked out in place');
 select public.t_ok((select count(*) = 1 from public.app_similar_items('coffee', 1)) and (select count(*) = 3 from public.app_similar_items('coffee', 1000000)), 'the limit is kept in bounds');
 insert into public.tasks (title, due_date, after_done_every, after_done_unit) values ('Coffee', '2027-06-01', 4, 'week');
 insert into public.tasks (title, status, completed_at) select 'Coffee ' || n, 'done', now() from generate_series(1, 9) n;

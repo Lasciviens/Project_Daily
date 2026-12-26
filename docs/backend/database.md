@@ -766,7 +766,7 @@ What it does and why: `docs/features/repeat-after-done.md`.
 - `trg_tasks_after_done` (AFTER UPDATE of `status` or `completed_at`, only when one of them changed on a task with a rule) runs as the writer. It turns `app.google_sync_write` and `app.icloud_readback` off for its own writes and back on after (169, 177 D), steps aside inside Activity's Undo (read from the call stack, as 156), and ignores a write that flips `google_deleted`.
 - `after_done_next(task)` is the next one as the tick makes it; `after_done_untouched(done, next)` builds it again and compares. A new column the owner writes joins both.
 - `tasks_after_done_owner()` is the one SECURITY DEFINER function: a foreign key admits any account's id, and the check must see a row that row security hides. It refuses with 23503 and can't be called by hand.
-- `app_similar_items(text, limit)`: the caller's rights, reads only, 80 ms on 20 000 tasks with 1 400 different titles.
+- `app_similar_items(text, limit)`: the caller's rights, reads only. Each different title is normalized once and the fit worked out in place, as 253 does (80–90 ms on 9 000 tasks with 9 000 different titles; a call of `search_fit` per title took 0.4–2 s).
 - **Checks:** `scripts/verify-db-after-done.mjs` with `scripts/db-tests/after-done/` (every migration, 256 twice).
 
 ## Edge Function Rules

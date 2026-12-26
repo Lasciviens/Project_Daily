@@ -871,23 +871,25 @@ security invoker
 set search_path = ''
 as $$
   with asked as materialized (
-    select a.q, split_part(a.n, ' ', 1) as first
-      from (select left(p_text, 200) as q, public.search_norm(left(p_text, 200)) as n) a where char_length(a.n) >= 3
+    select n.q, array_agg('%' || w || '%') as somewhere, array_agg('% ' || w || '%') as begins
+      from (select public.search_norm(left(p_text, 200)) as q) n, unnest((string_to_array(n.q, ' '))[1:8]) w
+     where char_length(n.q) >= 3 group by n.q
   ),
-  -- Each different title is read once, however often it was done; only one that holds the first word (every fit does) is compared.
+  -- Each different title is made comparable once, however often it was done; the fit is search_fit's own four steps, worked out
+  -- here (as 253: a call of it for each of thousands of titles took seconds; the scenarios compare the two).
   titles as materialized (
-    select k.title, k.key, case when strpos(k.key, a.first) > 0 then public.search_fit(k.title, a.q) end as fit
-      from asked a, (select d.title, public.search_norm(d.title) as key
-                       from (select distinct t.title from public.tasks t
-                              where t.user_id = (select auth.uid()) and t.status <> 'cancelled'
-                                and t.source_type <> 'training_session' and t.hevy_routine_id is null) d) k
+    select k.title, k.key, case when k.key = a.q then 0 when starts_with(k.key, a.q) then 1 when ' ' || k.key like all (a.begins) then 2 else 3 end as fit
+      from asked a cross join (select distinct t.title from public.tasks t
+                                where t.user_id = (select auth.uid()) and t.status <> 'cancelled'
+                                  and t.source_type <> 'training_session' and t.hevy_routine_id is null) d
+           cross join lateral (select d.title, public.search_norm(d.title) as key offset 0) k
+     where k.key like all (a.somewhere)
   ),
   found as (
     select distinct on (f.key) f.fit, t.*, t.status <> 'done' as still_open
       from titles f
       join public.tasks t on t.title = f.title and t.user_id = (select auth.uid()) and t.status <> 'cancelled'
                          and t.source_type <> 'training_session' and t.hevy_routine_id is null
-     where f.fit is not null
      order by f.key, t.status <> 'done' desc, case when t.status <> 'done' then t.due_date end asc nulls last,
               t.completed_at desc nulls last, t.created_at desc, t.id
   ),
