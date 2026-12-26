@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Truncate, cx } from '../../../shared/ui'
+import { FoldArrow, Truncate, cx } from '../../../shared/ui'
 
 // Which folds the owner left open or closed: the next game's popup, and Fix's lists, keep them (until the app is reloaded).
 const left = new Map<string, boolean>()
@@ -26,7 +25,7 @@ export function Fold({ id, title, hint, open: start = false, card = false, child
         <button type="button" onClick={toggle} aria-expanded={open} className={cx('flex min-h-[44px] w-full items-center gap-3 px-3 text-left hover:bg-surface-hover', card ? 'rounded-card sm:px-4' : 'rounded-row')}>
           <span className={cx('shrink-0 font-semibold text-fg', card ? 'text-lead' : 'text-body')}>{title}</span>
           <span className="min-w-0 flex-1 text-right text-meta text-fg-muted">{!open && hint && <Truncate>{hint}</Truncate>}</span>
-          <ChevronDown aria-hidden className={cx('h-4 w-4 shrink-0 text-fg-faint transition-transform', !open && '-rotate-90')} />
+          <FoldArrow open={open} />
         </button>
       </h3>
       {open && <div className={cx('px-3 pb-3 pt-1', card && 'sm:px-4')}>{children}</div>}

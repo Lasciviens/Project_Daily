@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { qk } from '../../../shared/query/keys'
 import { STALE } from '../../../shared/query/stale'
-import { Button, IconButton, RowList, Skeleton, TonePill } from '../../../shared/ui'
+import { Button, DeleteButton, FoldArrow, RowList, Skeleton, TonePill, cx } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { getBasic } from '../api/tmdbApi'
 import { TraktMatchSheet, type MatchTarget } from './TraktMatchSheet'
@@ -55,7 +54,7 @@ function MatchedRow({ m, trakt, onChange, onRemove, busy }: {
   return (
     <Row title={name} sub={[year, state].filter(Boolean).join(' · ')} note="Changes here don't go to Trakt for this title — change it on Trakt.">
       <Button size="sm" variant="secondary" onClick={() => onChange({ kind: m.kind, trakt_id: m.trakt_id, title: trakt?.title ?? name, year: trakt?.year ?? (Number(year) || null), previous: m, previousName: name })}>Change</Button>
-      <IconButton size="sm" label={`Remove the match for ${name}`} onClick={() => onRemove(name)} disabled={busy}><Trash2 aria-hidden /></IconButton>
+      <DeleteButton label={`Remove the match for ${name}`} onClick={() => onRemove(name)} disabled={busy} />
     </Row>
   )
 }
@@ -65,6 +64,7 @@ export function TraktMatchList() {
   const matches = useTraktMatches(true)
   const removal = useRemoveTraktMatch()
   const [target, setTarget] = useState<MatchTarget | null>(null)
+  const [shown, setShown] = useState(false)
 
   const made = new Map((matches.data ?? []).map(m => [`${m.kind}:${m.trakt_id}`, m]))
   // A title already matched shows once, in "Matched by you" (its unmatched row stays until the next sync).
@@ -77,13 +77,14 @@ export function TraktMatchList() {
   if (!open.length && !matchList.length && !retried.length) return null
 
   return (
-    <details className="group rounded-control border border-line px-3 py-2 open:bg-surface-2">
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-meta">
+    <div className={cx('rounded-control border border-line px-3 py-2', shown && 'bg-surface-2')}>
+      <button type="button" aria-expanded={shown} onClick={() => setShown(s => !s)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta">
         <span className="min-w-0 flex-1 text-fg">Titles to match</span>
         {open.length > 0 && <TonePill tone="warn">{open.length} to match</TonePill>}
         {matchList.length > 0 && <TonePill tone="success">{matchList.length} matched</TonePill>}
-      </summary>
-      <div className="flex flex-col gap-3 pb-1">
+        <FoldArrow open={shown} />
+      </button>
+      {shown && <div className="flex flex-col gap-3 pb-1">
         <p className="text-meta text-fg-muted">Trakt doesn't say which TMDB title these are. Pick one; the next sync links it.</p>
         {open.length > 0 && (
           <RowList as="ul" className="flex flex-col gap-1.5">
@@ -114,8 +115,8 @@ export function TraktMatchList() {
             </ul>
           </section>
         )}
-      </div>
+      </div>}
       <TraktMatchSheet target={target} onClose={() => setTarget(null)} />
-    </details>
+    </div>
   )
 }

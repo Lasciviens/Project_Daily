@@ -1,6 +1,6 @@
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { MoreHorizontal } from 'lucide-react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import { Card, CardHeader, RowList, Truncate } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useEntityModal } from '../../../shared/modals'
 import { useStopSubscription } from '../hooks/useFootball'
 import type { FootballFollow } from '../types'
@@ -22,7 +22,7 @@ export function FollowingCard({ follows, onPick }: { follows: readonly FootballF
   const stop = useStopSubscription()
   return (
     <Card>
-      <CardHeader title="Following" variant="label" />
+      <CardHeader title="Following" />
       <RowList as="ul" className="-mx-1 flex flex-col">
         {follows.map(f => (
           <li key={f.id} className="flex items-center gap-1">
@@ -36,16 +36,13 @@ export function FollowingCard({ follows, onPick }: { follows: readonly FootballF
             </button>
             {f.kind === 'team' && <FavouriteToggle follow={f} />}
             {f.kind === 'team' && <SubscribeToggle follow={f} />}
-            <Menu as="div">
-              <MenuButton className="icon-btn shrink-0" aria-label={`More for ${f.name}`}>
-                <MoreHorizontal aria-hidden className="h-4 w-4" />
-              </MenuButton>
+            <RowMenu label={`More for ${f.name}`} className="shrink-0">{() => (
               <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
                 <MenuItem>
-                  <button type="button" className="menu-item text-danger" disabled={stop.busy} onClick={() => { void stop.unfollow(f) }}>Unfollow</button>
+                  <button type="button" className="menu-item is-danger" disabled={stop.busy} onClick={() => { void stop.unfollow(f) }}>Unfollow</button>
                 </MenuItem>
               </MenuItems>
-            </Menu>
+            )}</RowMenu>
           </li>
         ))}
       </RowList>

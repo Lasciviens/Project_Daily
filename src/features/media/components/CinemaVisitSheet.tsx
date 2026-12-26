@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
-import { Button } from '../../../shared/ui'
+import { Button, FormFooter } from '../../../shared/ui'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { CINEMA_CURRENCIES, type CinemaCurrency, type CinemaVisit } from '../api/cinemaApi'
 import { useDeleteCinemaVisit, useSaveCinemaVisit } from '../hooks/useCinemaVisits'
@@ -58,13 +58,9 @@ export function CinemaVisitSheet({ movieId, title, visit, defaultDate, onClose }
       title="Cinema visit"
       subtitle={title}
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {visit ? <Button variant="ghost" className="text-danger" onClick={() => { void onDelete() }} disabled={busy}>Delete</Button> : <span />}
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button variant="primary" onClick={() => { void onSave() }} loading={save.isPending} disabled={costBad}>Save</Button>
-          </div>
-        </div>
+        <FormFooter onCancel={onClose} onDelete={visit ? () => { void onDelete() } : undefined} deleteLabel="Delete visit" busy={busy}>
+          <Button variant="primary" onClick={() => { void onSave() }} loading={save.isPending} disabled={costBad}>Save</Button>
+        </FormFooter>
       }
     >
       {/* Two columns even on a phone: every field is short (~10rem each at 393px). */}

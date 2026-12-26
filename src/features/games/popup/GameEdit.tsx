@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { EntityModalPending, ModalShell } from '../../../shared/modals'
-import { Button, SkeletonText, SwitchLine } from '../../../shared/ui'
+import { Button, FormFooter, SkeletonText, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { FieldSelect } from '../../../shared/components/FieldSelect'
 import { dateInputToIso, diffPatch, isoToDateInput } from '../api/gameEdit'
@@ -67,10 +67,9 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
     <ModalShell
       onClose={onClose} dismissible={!update.isPending} size="lg" title="Edit game" subtitle={game.title}
       footer={(
-        <div className="flex gap-2 sm:justify-end">
-          <Button className="flex-1 sm:flex-none" disabled={update.isPending} onClick={onClose}>Cancel</Button>
-          <Button className="flex-1 sm:flex-none" variant="primary" loading={update.isPending} onClick={save}>Save</Button>
-        </div>
+        <FormFooter onCancel={onClose} busy={update.isPending}>
+          <Button variant="primary" loading={update.isPending} onClick={save}>Save</Button>
+        </FormFooter>
       )}
     >
       <div className="flex flex-col gap-6">

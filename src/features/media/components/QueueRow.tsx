@@ -1,7 +1,8 @@
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { ArrowDown, ArrowUp, CalendarPlus, ChevronsUp, GripVertical, MoreHorizontal, X } from 'lucide-react'
+import { MenuItem, MenuItems } from '@headlessui/react'
+import { ArrowDown, ArrowUp, CalendarPlus, ChevronsUp, GripVertical, X } from 'lucide-react'
 import { Poster } from '../../../integrations/tmdb/Poster'
 import { IconButton, ToneDot, Truncate, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useDragReorderRow } from '../../../shared/ui/dragReorder/dragReorderRow'
 import { NO_DRAG_ATTR } from '../../../shared/ui/dragReorder/dragReorderSensors'
 import { BUCKET_LABEL, BUCKET_TONE, type LibraryItem } from '../libraryModel'
@@ -62,10 +63,7 @@ export function QueueRow({ item: i, lib, onOpen, onPlan, onRemove }: Props) {
         <IconButton label="Move down" disabled={n === count - 1} onClick={e => row.move(n + 1, e.currentTarget)} className="hidden @[34rem]:inline-flex"><ArrowDown /></IconButton>
         <IconButton label={`Plan ${i.title}`} onClick={onPlan} className="hidden @[34rem]:inline-flex"><CalendarPlus /></IconButton>
         <IconButton label={`Remove ${i.title} from the Queue`} onClick={onRemove} className="hidden @[34rem]:inline-flex"><X /></IconButton>
-        <Menu as="div" className="@[34rem]:hidden">
-          <MenuButton className="icon-btn" aria-label={`More for ${i.title}`} title={`More for ${i.title}`}>
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </MenuButton>
+        <RowMenu label={`More for ${i.title}`} className="@[34rem]:hidden">{() => (
           <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
             {n > 0 && (
               <MenuItem>
@@ -89,7 +87,7 @@ export function QueueRow({ item: i, lib, onOpen, onPlan, onRemove }: Props) {
               <button type="button" title={`Remove — take “${i.title}” out of the Queue`} className="menu-item" onClick={onRemove}><X aria-hidden className="h-4 w-4" /> Remove</button>
             </MenuItem>
           </MenuItems>
-        </Menu>
+        )}</RowMenu>
       </div>
     </li>
   )

@@ -321,12 +321,12 @@ function Episodes({ tv, entry, scroll, place, opening }: Props & { place: ShowPl
   async function removeWatch(w: Watch) {
     const last = (sheetRow ? watchesOf(sheetRow).length : 0) <= 1
     await removeWatches.run([w.id], {
-      title: 'Remove this watch?',
+      title: 'Delete this watch?',
       message: last
         ? `${watchDate(w)} is its only watch: the episode becomes not watched. On Trakt only this play goes.`
         : `${watchDate(w)} — on Trakt only this play goes; the other watches stay.`,
-      confirmLabel: 'Remove',
-      done: last ? 'Watch removed · not watched' : 'Watch removed',
+      confirmLabel: 'Delete',
+      done: last ? 'Watch deleted · not watched' : 'Watch deleted',
     })
   }
 

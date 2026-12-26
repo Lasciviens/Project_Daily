@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { cx } from '../../../shared/ui'
+import { FoldArrow } from '../../../shared/ui'
 import type { DetailsDraft } from './bookDetails'
 
 const FIELDS: { key: keyof Omit<DetailsDraft, 'description'>; label: string; numeric?: boolean }[] = [
@@ -22,7 +21,7 @@ export function BookDetailsFields({ draft, onChange, problem }: { draft: Details
       <button type="button" aria-expanded={shown} onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 text-left">
         <span className="field-label mb-0 flex-1">Book details</span>
         {missing > 0 && <span className="text-micro text-fg-muted">{missing} missing</span>}
-        <ChevronDown aria-hidden className={cx('h-4 w-4 text-fg-muted transition-transform', shown && 'rotate-180')} />
+        <FoldArrow open={shown} />
       </button>
       {shown && (
         <div className="flex flex-col gap-3">

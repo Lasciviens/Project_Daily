@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
 import type { SsCandidate, SsLocalized, SsRomInfo } from '../../../scraper/ssTypes'
 import { fetchCandidate } from '../../../scraper/ssApi'
 import { RETRO_ACHIEVEMENT_FLAG } from '../../../scraper/ssRules'
+import { FoldArrow } from '../../../../../shared/ui'
 import { formatBytes, playsRetroAchievements } from './tgScrapeModel'
 import { TgRetroMark } from './TgRetroMark'
 
@@ -163,9 +163,9 @@ export function TgScrapeRecord({ candidate: c, storedRaw, byHash }: {
         )}
         {extras.length > 0 && <Row label="Pictograms & logos">{extraSummary}</Row>}
       </dl>
-      <button title={raw ? 'Hide the full answer' : storedRaw ? 'Raw answer — show the full saved record' : 'Raw answer — show their full answer'} type="button" onClick={loadRaw} aria-expanded={!!raw} className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 self-start text-body font-semibold text-accent-600">
-        <ChevronDown className={`h-4 w-4 transition-transform ${raw ? 'rotate-180' : ''}`} aria-hidden />
-        {rawState === 'loading' ? 'Loading…' : raw ? 'Hide raw' : 'Raw answer'}
+      <button title={raw ? 'Hide the full answer' : storedRaw ? 'Raw answer — show the full saved record' : 'Raw answer — show their full answer'} type="button" onClick={loadRaw} aria-expanded={!!raw} className="mt-2 flex min-h-[44px] items-center gap-2 text-left text-body font-semibold text-fg">
+        <span className="min-w-0 flex-1">{rawState === 'loading' ? 'Loading…' : raw ? 'Hide raw' : 'Raw answer'}</span>
+        <FoldArrow open={!!raw} />
       </button>
       {rawState === 'error' && <p className="text-meta text-danger">Could not load it — the server function may need redeploying.</p>}
       {raw != null && (

@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { entityModal } from '../../../shared/modals'
 import { CopyLater } from '../../../shared/components/CopyLater'
 import { ErrorNotice } from '../../../shared/components/ErrorNotice'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, Skeleton, ToneDot, type Tone } from '../../../shared/ui'
+import { Button, FoldArrow, Skeleton, ToneDot, cx, type Tone } from '../../../shared/ui'
 import { Truncate } from '../../../shared/ui/Truncate'
 import { formatDateTime } from '../../../shared/utils/dateFormat'
 import { previewReport, type PreviewChange, type PreviewTitle, type TraktPreview } from './traktPreview'
@@ -14,15 +15,17 @@ import { useRunTraktImport, useTraktPreview } from './useTrakt'
 const titleLine = (t: PreviewTitle) => `${t.title}${t.year ? ` (${t.year})` : ''}`
 
 function Row({ tone, label, count, items }: { tone: Tone; label: string; count: number; items?: (PreviewTitle | PreviewChange)[] }) {
+  const [open, setOpen] = useState(false)
   const shown = (items ?? []).slice(0, 30)
   return (
-    <details className="group rounded-control border border-line px-3 py-2 open:bg-surface-2" open={false}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-meta">
+    <div className={cx('rounded-control border border-line px-3 py-2', open && 'bg-surface-2')}>
+      <button type="button" aria-expanded={open} disabled={!shown.length} onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta">
         <ToneDot tone={count ? tone : 'neutral'} />
         <span className="min-w-0 flex-1 text-fg">{label}</span>
         <span className="tabular-nums font-semibold text-fg">{count.toLocaleString('en-GB')}</span>
-      </summary>
-      {shown.length > 0 && (
+        <FoldArrow open={open} className={shown.length ? undefined : 'invisible'} />
+      </button>
+      {open && (
         <ul className="mt-1 space-y-0.5 pb-1 text-micro text-fg-2">
           {shown.map((t, i) => (
             <li key={`${t.kind}-${t.tmdbId ?? t.title}-${i}`} className="flex min-w-0 gap-2">
@@ -33,7 +36,7 @@ function Row({ tone, label, count, items }: { tone: Tone; label: string; count: 
           {(items?.length ?? 0) > shown.length && <li className="text-fg-muted">…and {(items!.length - shown.length).toLocaleString('en-GB')} more</li>}
         </ul>
       )}
-    </details>
+    </div>
   )
 }
 

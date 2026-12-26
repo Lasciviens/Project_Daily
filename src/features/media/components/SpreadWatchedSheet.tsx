@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Dices, Plus, X } from 'lucide-react'
+import { Dices, Plus, X } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
+import { Button, FoldArrow, IconButton, SegmentedControl, Skeleton, TonePill, SwitchLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
 import { withProgress } from '../../../shared/hooks/useMutationWithFeedback'
 import { formatDate } from '../../../shared/utils/dateFormat'
@@ -266,9 +266,9 @@ export function SpreadWatchedSheet({ tvId, tvName, tvEntryId, seasons, defaultRu
               type="button"
               aria-expanded={more}
               onClick={() => setMore(m => !m)}
-              className="flex min-h-[44px] items-center gap-1 text-meta font-medium text-fg-muted transition-colors hover:text-fg-2"
+              className="flex min-h-[44px] w-full items-center gap-2 text-left text-meta font-medium text-fg-muted transition-colors hover:text-fg-2"
             >
-              <ChevronDown className={`h-4 w-4 transition-transform ${more ? 'rotate-180' : ''}`} /> More options
+              <span className="min-w-0 flex-1">More options</span><FoldArrow open={more} />
             </button>
             {more && (
               <div className="mt-1 flex flex-col gap-3 rounded-row border border-line bg-surface-2 p-3">

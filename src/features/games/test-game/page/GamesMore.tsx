@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Menu, MenuButton, MenuItem, MenuItems, MenuSeparator } from '@headlessui/react'
-import { Check, Copy, Dices, Ellipsis, Eye, EyeOff, Gamepad2, List, Monitor, Plus, RefreshCw, Settings2, Timer, WandSparkles } from 'lucide-react'
+import { Check, Copy, Dices, Eye, EyeOff, Gamepad2, List, Monitor, Plus, RefreshCw, Settings2, Timer, WandSparkles } from 'lucide-react'
 import { cx } from '../../../../shared/ui'
+import { MoreButton } from '../../../../shared/ui/RowMenu'
 import { useGamesPrefs } from '../../prefs/useGamesPrefs'
 import { useTestGameStore } from '../testGameStore'
 import { useTgAddGame } from '../components/tgAddGame'
@@ -52,11 +53,9 @@ export function GamesMore({ phone, hidden, onRandom }: {
   const refresh = useRefreshLibraryAction()
   return (
     <Menu>
-      <MenuButton aria-label="More" title="More" className="icon-btn !h-9 !w-9 data-[open]:bg-surface-hover [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
-        <Ellipsis aria-hidden className="h-5 w-5" />
-      </MenuButton>
+      <MenuButton as={MoreButton} label="More" className="!h-9 !w-9 data-[open]:bg-surface-hover [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11" />
       <MenuItems anchor={{ to: 'bottom end', gap: 6, padding: 12 }} className="menu w-56 overflow-y-auto">
-        {phone && <Line icon={<Plus />} label="Add game" tip="Add game — by hand" onClick={() => openAdd(true)} />}
+        {phone && <Line icon={<Plus />} label="New game" tip="New game — add one by hand" onClick={() => openAdd(true)} />}
         {onRandom && <Line icon={<Dices />} label="Random" tip="Random — open one of the games shown (R)" onClick={onRandom} />}
         {section === 'library' && !phone && <Line icon={<List />} label="List" tip="List — one row per game instead of covers" on={view === 'list'} onClick={() => setView(view === 'list' ? 'grid' : 'list')} />}
         {hidden > 0 && <Line icon={<Eye />} label="Show hidden" tip="Show hidden games among the rest" count={hidden} on={showHidden} onClick={() => setShowHidden(!showHidden)} />}

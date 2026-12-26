@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
+import { MenuItem, MenuItems } from '@headlessui/react'
 import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { FieldSelect } from '../../../shared/components/FieldSelect'
 import { EntityModalPending, ModalShell, useEntityModal } from '../../../shared/modals'
-import { Button, IconButton, Truncate, cx } from '../../../shared/ui'
+import { Button, Truncate, cx } from '../../../shared/ui'
+import { RowMenu } from '../../../shared/ui/RowMenu'
 import { formatPlaytimeFromSeconds } from '../gameStats'
 import { PERFORMANCE_COLOR, ROM_STATUS_COLOR } from '../gamesMeta'
 import { useAddPlatform, useDeletePlatform, useGameDetail, useSetPrimaryVariant, useUpdatePlatform } from '../hooks/useGames'
@@ -82,8 +84,8 @@ function Copy({ platform: p, gameId }: { platform: GamePlatform; gameId: string 
   const primary = useSetPrimaryVariant()
   const modal = useEntityModal()
   const remove = async () => {
-    if (await modal.confirm({ title: 'Remove this platform?', message: `Removes ${p.system} from this game — the game itself stays.`, confirmLabel: 'Remove', destructive: true })) {
-      void del.run([p.id], { title: '', ask: false, done: 'Platform removed' })
+    if (await modal.confirm({ title: 'Delete this platform?', message: `Deletes ${p.system} from this game — the game itself stays.`, confirmLabel: 'Delete', destructive: true })) {
+      void del.run([p.id], { title: '', ask: false, done: 'Platform deleted' })
     }
   }
   const name = systemMeta(p.system).label
@@ -104,10 +106,12 @@ function Copy({ platform: p, gameId }: { platform: GamePlatform; gameId: string 
                 ? <span className={`${MARK} bg-accent-500 text-on-accent`}>Primary</span>
                 : <button type="button" title="Make primary — the copy the library shows" disabled={primary.isPending} onClick={() => primary.mutate({ gameId, platformId: p.id })} className="min-h-[28px] text-meta font-semibold text-accent-600">Make primary</button>}
             </div>
-            <span className="-mr-1 -mt-1 flex shrink-0">
-              <IconButton size="sm" label={`Edit ${name}`} onClick={() => setEditing(true)}><Pencil /></IconButton>
-              <IconButton size="sm" label={`Remove ${name}`} onClick={() => { void remove() }}><Trash2 /></IconButton>
-            </span>
+            <RowMenu label={`More for ${name}`} className="-mr-2 -mt-1.5 shrink-0">{() => (
+              <MenuItems anchor="bottom end" className="menu w-40 [--anchor-gap:4px]">
+                <MenuItem><button type="button" title={`Edit ${name}`} onClick={() => setEditing(true)} className="menu-item"><Pencil aria-hidden className="h-4 w-4" />Edit</button></MenuItem>
+                <MenuItem><button type="button" title={`Delete ${name}`} onClick={() => { void remove() }} className="menu-item is-danger"><Trash2 aria-hidden className="h-4 w-4" />Delete</button></MenuItem>
+              </MenuItems>
+            )}</RowMenu>
           </div>
           <Facts p={p} />
         </>
@@ -116,7 +120,7 @@ function Copy({ platform: p, gameId }: { platform: GamePlatform; gameId: string 
   )
 }
 
-/** A retro game's copies: add one, change its emulator, choose the primary, remove one. Over the game's popup. */
+/** A retro game's copies: add one, change its emulator, choose the primary, delete one. Over the game's popup. */
 export default function GamePlatforms({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const q = useGameDetail(gameId)
   const add = useAddPlatform()

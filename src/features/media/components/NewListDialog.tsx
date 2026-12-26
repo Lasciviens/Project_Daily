@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
-import { Button, SegmentedControl } from '../../../shared/ui'
+import { Button, FormFooter, SegmentedControl } from '../../../shared/ui'
 import { useCreateTraktList } from '../trakt/useListChanges'
 import type { ListItemRef } from '../trakt/traktApi'
 import type { FollowKind } from '../api/followsApi'
@@ -42,10 +42,9 @@ export function NewListDialog({ items, onClose, onCreated, auto = false, traktCo
       layer="confirm"
       title="New list"
       subtitle={manual ? 'A private list on your Trakt account — you add the titles.' : traktConnected ? 'A private list on your Trakt account, filled with every film from one source on TMDB — new ones are added later.' : 'Every film from one source on TMDB. It is saved here and goes onto Trakt once Trakt is connected.'}
-      footer={manual ? <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={() => { void submit() }} loading={create.isPending} disabled={!name.trim() || queueName}>Create</Button>
-      </div> : undefined}
+      footer={manual ? <FormFooter onCancel={onClose}>
+        <Button variant="primary" onClick={() => { void submit() }} loading={create.isPending} disabled={!name.trim() || queueName}>Add</Button>
+      </FormFooter> : undefined}
     >
       <div className="flex flex-col gap-3">
         {auto && traktConnected && (
