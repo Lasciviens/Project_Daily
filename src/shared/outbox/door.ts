@@ -1,5 +1,4 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
-import { storedSessionUserId } from '../../security/storedSession'
 import type { InvalidationGroup } from '../query/invalidate'
 import { notReached, type Tap } from './rules'
 import { mayHoldTaps, putTap } from './store'
@@ -46,6 +45,8 @@ export function say(next: Partial<OutboxState>): void {
 }
 
 type Engine = typeof import('./outbox')
+/** Whose taps they are (security/storedSession.ts). */
+let signedIn: () => string | null = () => null
 let begin: () => Promise<Engine> = () => import('./outbox')
 let engine: Promise<Engine> | null = null
 /** One engine, started before it is used; a failed download is asked for again. */
@@ -58,7 +59,8 @@ const TAKE_IN_MS = 500
  * Starts the outbox: called once, after the kept answers are in and before the app's reads open, so a page draws with what
  * waits already done.
  */
-export async function startOutbox(qc: QueryClient, writes: KeptWrites): Promise<void> {
+export async function startOutbox(qc: QueryClient, writes: KeptWrites, signedInAs: () => string | null): Promise<void> {
+  signedIn = signedInAs
   begin = () => import('./outbox').then(async e => { await e.startOutbox(qc, writes); return e })
   if (mayHoldTaps()) await Promise.race([ready().catch(() => undefined), new Promise(resolve => { setTimeout(resolve, TAKE_IN_MS) })])
   else setTimeout(() => { void ready().catch(() => undefined) }, 1500)
@@ -76,7 +78,7 @@ export const sendWaiting = (): Promise<void> => (state.kept + state.loose > 0 ? 
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
   const e = await ready().catch(() => null)
   if (e) return e.sendOrKeep(write, input, tap)
-  const userId = storedSessionUserId()
+  const userId = signedIn()
   try { return await write.send(input, tap) } catch (err) {
     if (!userId || !notReached(err)) throw err
     await putTap({ ...tap, name: write.name, userId, input })

@@ -21,6 +21,7 @@ const supabase = {
 const load = Module._load
 Module._load = function (id) {
   if (/integrations\/supabase\/client$/.test(id)) return { supabase }
+  if (/security\/supabaseClient$/.test(id)) return { supabase }
   if (/app\/store$/.test(id)) return { toast: {}, useCalendarStore: {} }
   return load.apply(this, arguments)
 }
