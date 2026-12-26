@@ -402,6 +402,8 @@ export const qk = {
     /** Skipped current-program sessions (migration 112), by the first due week read. */
     skipsAll: ['training', 'skips'] as const,
     skips: (fromWeek: string) => ['training', 'skips', fromWeek] as const,
+    /** The newest review of the last 8 weeks (migration 250). */
+    lastReview: () => ['training', 'last-review'] as const,
   },
   health: {
     all: ['health'] as const,

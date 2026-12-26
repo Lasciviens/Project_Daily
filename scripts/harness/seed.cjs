@@ -657,6 +657,7 @@ function buildTables(now = new Date()) {
   }))
   tables.sleep_night_confirmations = []
   tables.training_skips = []
+  tables.training_reviews = []
 
   // ── Media: films, series, episodes and every watch ─────────────────────────
   const movieId = idMaker('movies'), entryMovieId = idMaker('user_movie_entries'), watchId = idMaker('media_watches')
