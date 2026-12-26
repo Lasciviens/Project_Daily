@@ -33,6 +33,10 @@ export interface MemoryDraft {
 }
 
 export const draftOf = (m: Pick<AiMemory, 'kind' | 'title' | 'content'>): MemoryDraft => ({ kind: m.kind, title: m.title, content: m.content })
-export const draftValid = (d: MemoryDraft) => !!d.title.trim() && !!d.content.trim()
 export const draftChanged = (d: MemoryDraft, m: Pick<AiMemory, 'kind' | 'title' | 'content'>) =>
-  d.kind !== m.kind || d.title.trim() !== m.title || d.content.trim() !== m.content
+  d.kind !== m.kind || d.title.trim() !== m.title.trim() || d.content.trim() !== m.content.trim()
+/** What a memory still needs before it can be saved. */
+export const draftProblem = (d: MemoryDraft) => (!d.title.trim() ? 'Give it a name' : !d.content.trim() ? 'Write what to remember' : null)
+
+/** The one question and result of deleting a memory (its row, its sheet, its pane). */
+export const memoryDeletion = (m: Pick<AiMemory, 'title'>) => ({ title: `Delete “${m.title}”?`, done: 'Memory deleted' })

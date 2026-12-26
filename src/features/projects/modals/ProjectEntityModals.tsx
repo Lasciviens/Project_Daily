@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
+import { EntityModalPending, useDirty, useFirstLoaded, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
 import { Button, FormFooter, SegmentedControl, cx } from '../../../shared/ui'
@@ -32,9 +32,11 @@ function NewProjectSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [area, setArea] = useState<ProjectArea>('personal')
   const [kind, setKind] = useState<ProjectKind>('blank')
+  const close = useGuardedClose(useDirty([name, area, kind]) && !create.isPending, onClose)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
 
   async function save() {
-    if (!name.trim() || create.isPending) return
+    if (create.isPending || !problem.check()) return
     try {
       const p = await create.mutateAsync({ name: name.trim(), area, kind })
       onClose()
@@ -44,21 +46,22 @@ function NewProjectSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title="New project"
       size="md"
       dismissible={!create.isPending}
       footer={
-        <FormFooter onCancel={onClose} busy={create.isPending}>
-          <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name.trim()}>Add</Button>
+        <FormFooter onCancel={close} busy={create.isPending} problem={problem.shown}>
+          <Button variant="primary" onClick={save} loading={create.isPending}>Add</Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="flex flex-col gap-4">
         <div>
           <label htmlFor="np-name" className="field-label">Name</label>
           <input id="np-name" autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={120}
-            placeholder="Kitchen scale, Bathroom, A course…" className="input max-w-md" />
+            placeholder="Kitchen scale, Bathroom, A course…" aria-invalid={!!problem.shown} className="input max-w-md" />
         </div>
         <div>
           <span className="field-label">Area</span>
@@ -92,7 +95,7 @@ function NewProjectSheet({ onClose }: { onClose: () => void }) {
           </div>
           <p className="mt-2 text-meta text-fg-muted">Every phase and block can be renamed, moved or removed later.</p>
         </fieldset>
-      </form>
+      </div>
     </ModalShell>
   )
 }
@@ -111,9 +114,14 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
   const [targetOn, setTargetOn] = useState(project.target_on ?? '')
   const [link, setLink] = useState(project.link_url ?? '')
   const linkBad = !!link.trim() && !/^https?:\/\/\S+$/i.test(link.trim())
+  const dirty = useDirty([name, description, notes, status, kind, area, startedOn, targetOn, link])
+  const close = useGuardedClose(dirty && !update.isPending, onClose)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : linkBad ? 'Use a link that starts with https://' : null)
 
   async function save() {
-    if (!name.trim() || linkBad || update.isPending) return
+    if (update.isPending) return
+    if (!dirty) { onClose(); return }
+    if (!problem.check()) return
     try {
       await update.mutateAsync({ id: project.id, patch: {
         name: name.trim(), description: description.trim() || null, notes: notes.trim() || null, kind,
@@ -128,7 +136,7 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
 
   async function remove() {
     const result = await del.run([project.id], {
-      title: `Delete ${project.name}?`,
+      title: `Delete “${project.name}”?`,
       message: 'Its phases, tasks, blocks and entries go with it.',
       done: `${project.name} deleted`,
     })
@@ -137,20 +145,21 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title="Edit project"
       size="md"
       dismissible={!update.isPending}
       footer={
-        <FormFooter onCancel={onClose} onDelete={() => { void remove() }} deleteLabel="Delete project" busy={update.isPending}>
-          <Button variant="primary" onClick={save} loading={update.isPending} disabled={!name.trim() || linkBad}>Save</Button>
+        <FormFooter onCancel={close} onDelete={() => { void remove() }} deleteLabel="Delete project" busy={update.isPending} problem={problem.shown}>
+          <Button variant="primary" onClick={save} loading={update.isPending}>Save</Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="flex flex-col gap-3">
         <div>
           <label htmlFor="pd-name" className="field-label">Name</label>
-          <input id="pd-name" value={name} onChange={e => setName(e.target.value)} maxLength={120} className="input max-w-md" />
+          <input id="pd-name" value={name} onChange={e => setName(e.target.value)} maxLength={120} aria-invalid={!!problem.shown && !name.trim()} className="input max-w-md" />
         </div>
         <div>
           <label htmlFor="pd-desc" className="field-label">What it is</label>
@@ -189,15 +198,14 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
         <div>
           <label htmlFor="pd-link" className="field-label">Main link</label>
           <input id="pd-link" value={link} onChange={e => setLink(e.target.value)} inputMode="url" placeholder="https://…"
-            aria-invalid={linkBad} className="input max-w-md" />
-          {linkBad && <p className="mt-1 text-meta text-danger">A link starts with https://</p>}
+            aria-invalid={!!problem.shown && linkBad} className="input max-w-md" />
         </div>
         <div>
           <label htmlFor="pd-notes" className="field-label">Notes</label>
           <textarea id="pd-notes" value={notes} onChange={e => setNotes(e.target.value)} rows={3}
             className="input min-h-[80px] resize-y" />
         </div>
-      </form>
+      </div>
     </ModalShell>
   )
 }
@@ -229,9 +237,14 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
   const [targetOn, setTargetOn] = useState(phase?.target_on ?? '')
   const [status, setStatus] = useState<PhaseStatus>(phase?.status ?? 'pending')
   const saving = create.isPending || update.isPending
+  const dirty = useDirty([name, doneWhen, targetOn, status])
+  const close = useGuardedClose(dirty && !saving, onClose)
+  const problem = useFormProblem(!name.trim() ? 'Give it a name' : null)
 
   async function save() {
-    if (!name.trim() || saving) return
+    if (saving) return
+    if (phase && !dirty) { onClose(); return }
+    if (!problem.check()) return
     const fields = { name: name.trim(), done_when: doneWhen.trim() || null, target_on: targetOn || null }
     try {
       if (phase) await update.mutateAsync({ id: phase.id, patch: { ...fields, ...(status !== phase.status ? { status } : {}) } })
@@ -243,7 +256,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
   async function remove() {
     if (!phase) return
     const result = await del.run([phase.id], {
-      title: `Delete ${phase.name}?`,
+      title: `Delete “${phase.name}”?`,
       message: 'Its tasks stay in the project, with no phase.',
       done: `${phase.name} deleted`,
     })
@@ -252,21 +265,22 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title={phase ? 'Edit phase' : 'New phase'}
       size="sm"
       dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose} onDelete={phase ? () => { void remove() } : undefined} deleteLabel="Delete phase" busy={saving}>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!name.trim()}>{phase ? 'Save' : 'Add'}</Button>
+        <FormFooter onCancel={close} onDelete={phase ? () => { void remove() } : undefined} deleteLabel="Delete phase" busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={save} loading={saving}>{phase ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="flex flex-col gap-3">
         <div>
           <label htmlFor="ph-name" className="field-label">Name</label>
           <input id="ph-name" autoFocus={!phase} value={name} onChange={e => setName(e.target.value)} maxLength={120}
-            placeholder="Weighing on the bench" className="input" />
+            placeholder="Weighing on the bench" aria-invalid={!!problem.shown} className="input" />
         </div>
         <div>
           <label htmlFor="ph-done" className="field-label">Done when</label>
@@ -283,7 +297,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
             <SegmentedControl options={PHASE_STATUS_OPTIONS} value={status} onChange={setStatus} size="sm" />
           </div>
         )}
-      </form>
+      </div>
     </ModalShell>
   )
 }

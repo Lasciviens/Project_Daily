@@ -7,6 +7,8 @@ import type { TrainingPlanRef } from '../../api/trainingPlanApi'
 
 export type { ExtraAction, SessionActionItem }
 
+const isEdit = (i: SessionActionItem) => i.key === 'edit'
+
 /** ⋯ with the given entries (also used for the workout view's own list). */
 export function SessionMenu({ items, label = 'Session actions', busy = false }: { items: readonly SessionActionItem[]; label?: string; busy?: boolean }) {
   if (items.length === 0) return null
@@ -22,7 +24,7 @@ export function SessionMenu({ items, label = 'Session actions', busy = false }: 
             <div key={i.key} className="contents">
               {n === firstDanger && n > 0 && <div className="menu-sep" role="separator" />}
               <MenuItem disabled={busy}>
-                <button type="button" onClick={i.onSelect} className={cx('menu-item data-[disabled]:opacity-40', i.danger && 'is-danger')}>
+                <button type="button" title={i.tip} onClick={i.onSelect} className={cx('menu-item data-[disabled]:opacity-40', i.danger && 'is-danger')}>
                   <span aria-hidden className="shrink-0 [&_svg]:h-4 [&_svg]:w-4">{i.icon}</span>
                   <Truncate>{i.label}</Truncate>
                 </button>
@@ -53,5 +55,5 @@ export function SessionActionBar({ items, busy = false }: { items: readonly Sess
 export function TrainingPlanMenu(props: { plan: TrainingPlanRef; status: SessionStatus; weekly?: { templateId: string } | null; skipId?: string | null; onGone?: () => void; extra?: readonly ExtraAction[]; label?: string }) {
   const { primary, more, busy } = useSessionActionItems(props)
   const extra = (props.extra ?? []).map((e, n) => ({ ...e, key: `extra-${n}` }))
-  return <SessionMenu items={[...primary, ...extra, ...more]} label={props.label} busy={busy} />
+  return <SessionMenu items={[...more.filter(isEdit), ...primary, ...extra, ...more.filter(i => !isEdit(i))]} label={props.label} busy={busy} />
 }

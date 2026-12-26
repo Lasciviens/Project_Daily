@@ -65,7 +65,7 @@ export function useTrainingPlanActions() {
     // when that week's is done or skipped (167/169): the line says which.
     successMessage: (outcome: PastWeekOutcome | null, v: { plan: TrainingPlanRef; date: string; pastWeek?: boolean }) => v.pastWeek
       ? pastWeekMoveLine(v.plan.info.title, v.date, outcome)
-      : `Moved to ${formatWeekdayDate(v.date)}`,
+      : `${v.plan.info.title} moved to ${formatWeekdayDate(v.date)}`,
     mutationFn: async ({ plan, date, startHHMM, pastWeek }: { plan: TrainingPlanRef; date: string; startHHMM: string | null; pastWeek?: boolean }) => {
       const rows = await ensurePlanTask(plan.target, plan.info)
       await movePlan(rows, plan.info, { date, startHHMM })
@@ -79,7 +79,7 @@ export function useTrainingPlanActions() {
 
   const skip = useMutationWithFeedback({
     action: 'training_plan_skip',
-    successMessage: 'Skipped',
+    successMessage: (_r: void, v: { plan: TrainingPlanRef }) => `${v.plan.info.title} skipped`,
     mutationFn: async ({ plan, reason }: { plan: TrainingPlanRef; reason: string }) => {
       const rows = await ensurePlanTask(plan.target, plan.info)
       await skipPlan(rows, { routineId: plan.info.routineId, planDate: plan.info.date, reason })

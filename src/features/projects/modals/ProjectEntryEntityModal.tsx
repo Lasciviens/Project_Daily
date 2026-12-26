@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
+import { EntityModalPending, useDirty, useFirstLoaded, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { DateInput } from '../../../shared/components/DateInput'
 import { Button, FormFooter, IconButton, SegmentedControl, SwitchLine } from '../../../shared/ui'
@@ -49,18 +49,19 @@ function EntrySheet({ block, entry, siblings, onClose }: {
     }
     return out
   })
-  const [tried, setTried] = useState(false)
   const saving = create.isPending || update.isPending
+  const dirty = useDirty([title, body, url, day, state, cells])
+  const close = useGuardedClose(dirty && !saving, onClose)
 
   const parsed = settings.columns.map(c => ({ column: c, result: parseCell(c, cells[c.key] ?? '') }))
   const cellErrors = parsed.flatMap(p => (p.result.ok ? [] : [p.result.error]))
   const urlBad = block.kind === 'links' && !/^https?:\/\/\S+$/i.test(url.trim())
   const needsTitle = block.kind !== 'table' && block.kind !== 'log'
-  const problem = block.kind === 'table' ? cellErrors[0] ?? null
-    : block.kind === 'links' && urlBad ? 'A link starts with https://'
-    : needsTitle && !title.trim() ? 'Give it a name'
-    : block.kind === 'log' && !title.trim() && !body.trim() ? 'Write what happened.'
-    : null
+  const noTitle = !title.trim() && (needsTitle || (block.kind === 'log' && !body.trim()))
+  const problem = useFormProblem(block.kind === 'table' ? cellErrors[0] ?? null
+    : noTitle ? (needsTitle ? 'Give it a name' : 'Write what happened')
+    : urlBad ? 'Use a link that starts with https://'
+    : null)
 
   function fields(): EntryFields {
     switch (block.kind) {
@@ -94,8 +95,9 @@ function EntrySheet({ block, entry, siblings, onClose }: {
 
   async function save() {
     if (saving) return
-    setTried(true)
-    if (problem) return
+    // Nothing changed: it just closes (a page or a row is never written again as it was).
+    if (entry && !dirty) { onClose(); return }
+    if (!problem.check()) return
     try {
       if (entry) await update.mutateAsync({ id: entry.id, fields: fields(), message: message() })
       else await create.mutateAsync({ block, fields: { ...fields(), sort_order: nextSortOrder(siblings) }, message: message() })
@@ -105,8 +107,11 @@ function EntrySheet({ block, entry, siblings, onClose }: {
 
   async function remove() {
     if (!entry) return
-    const name = block.kind === 'table' ? rowTitle(settings, entry.data) : entry.title || NOUN[block.kind]
-    const result = await del.run([entry.id], { title: `Delete ${name}?`, done: `${name} deleted` })
+    const name = block.kind === 'table' ? rowTitle(settings, entry.data) : entry.title
+    const noun = NOUN[block.kind]
+    const result = await del.run([entry.id], name
+      ? { title: `Delete “${name}”?`, done: `${name} deleted` }
+      : { title: `Delete this ${noun}?`, done: `${noun[0].toUpperCase()}${noun.slice(1)} deleted` })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 
@@ -125,21 +130,22 @@ function EntrySheet({ block, entry, siblings, onClose }: {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title={heading}
       subtitle={block.title}
       size={block.kind === 'pages' ? 'lg' : 'sm'}
       mobile={block.kind === 'pages' ? 'fullscreen' : 'sheet'}
       dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose} onDelete={entry ? () => { void remove() } : undefined} deleteLabel={`Delete ${NOUN[block.kind]}`} busy={saving}>
+        <FormFooter onCancel={close} problem={problem.shown} onDelete={entry ? () => { void remove() } : undefined} deleteLabel={`Delete ${NOUN[block.kind]}`} busy={saving}>
           <Button variant="primary" onClick={save} loading={saving}>{entry ? 'Save' : 'Add'}</Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="flex flex-col gap-3">
         {block.kind === 'table' && settings.columns.map((c, i) => (
-          <CellField key={c.key} column={c} value={cells[c.key] ?? ''} autoFocus={i === 0 && !entry}
+          <CellField key={c.key} column={c} value={cells[c.key] ?? ''} autoFocus={i === 0 && !entry} invalid={!!problem.shown && !parsed[i].result.ok}
             onChange={v => setCells(cs => ({ ...cs, [c.key]: v }))} />
         ))}
 
@@ -160,14 +166,14 @@ function EntrySheet({ block, entry, siblings, onClose }: {
             <label htmlFor="pe-title" className="field-label">
               {block.kind === 'decisions' ? (state === 'decided' ? 'Decision' : 'Question') : block.kind === 'log' ? 'What happened' : 'Title'}
             </label>
-            <input id="pe-title" autoFocus={!entry} value={title} onChange={e => setTitle(e.target.value)} maxLength={300} className="input" />
+            <input id="pe-title" autoFocus={!entry} value={title} onChange={e => setTitle(e.target.value)} maxLength={300} aria-invalid={!!problem.shown && noTitle} className="input" />
           </div>
         )}
 
         {block.kind === 'links' && (
           <div>
             <label htmlFor="pe-url" className="field-label">Address</label>
-            <input id="pe-url" value={url} onChange={e => setUrl(e.target.value)} inputMode="url" placeholder="https://…" className="input" />
+            <input id="pe-url" value={url} onChange={e => setUrl(e.target.value)} inputMode="url" placeholder="https://…" aria-invalid={!!problem.shown && urlBad} className="input" />
           </div>
         )}
 
@@ -192,15 +198,13 @@ function EntrySheet({ block, entry, siblings, onClose }: {
             {!day && <p className="mt-1 text-meta text-fg-muted">Today ({formatDate(todayStr())}) when left empty.</p>}
           </div>
         )}
-
-        {tried && problem && <p className="text-meta text-danger">{problem}</p>}
-      </form>
+      </div>
     </ModalShell>
   )
 }
 
-function CellField({ column, value, autoFocus, onChange }: {
-  column: TableColumn; value: string | boolean; autoFocus: boolean; onChange: (v: string | boolean) => void
+function CellField({ column, value, autoFocus, invalid, onChange }: {
+  column: TableColumn; value: string | boolean; autoFocus: boolean; invalid: boolean; onChange: (v: string | boolean) => void
 }) {
   const id = `pe-cell-${column.key}`
   if (column.type === 'check') {
@@ -221,7 +225,7 @@ function CellField({ column, value, autoFocus, onChange }: {
       ) : column.type === 'date' ? (
         <DateInput optional value={String(value)} onChange={onChange} aria-label={column.label} className="max-w-[12rem]" />
       ) : (
-        <input id={id} autoFocus={autoFocus} value={String(value)} onChange={e => onChange(e.target.value)}
+        <input id={id} autoFocus={autoFocus} aria-invalid={invalid} value={String(value)} onChange={e => onChange(e.target.value)}
           inputMode={column.type === 'number' || column.type === 'money' ? 'decimal' : column.type === 'link' ? 'url' : undefined}
           placeholder={column.type === 'link' ? 'https://…' : undefined}
           className={column.type === 'number' || column.type === 'money' ? 'input max-w-[12rem] tabular-nums' : 'input'} />

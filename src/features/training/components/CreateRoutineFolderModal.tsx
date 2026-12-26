@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ModalShell } from '../../../shared/modals'
+import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, FormFooter } from '../../../shared/ui'
 import { useCreateHevyRoutineFolder } from '../hooks/useHevyRoutines'
 import { HEVY_TITLE_MAX, routineFolderTitle } from '../hevyEnums'
@@ -10,37 +10,39 @@ import { HEVY_TITLE_MAX, routineFolderTitle } from '../hevyEnums'
  * here, so the routine editor's Folder list offers it at once.
  */
 export function CreateRoutineFolderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // The form mounts only while open, so each opening starts blank.
+  return open ? <CreateRoutineFolderForm onClose={onClose} /> : null
+}
+
+function CreateRoutineFolderForm({ onClose }: { onClose: () => void }) {
   const create = useCreateHevyRoutineFolder()
   const [title, setTitle] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  const close = () => { setTitle(''); setError(null); onClose() }
+  const saving = create.isPending
+  const close = useGuardedClose(useDirty(title) && !saving, onClose)
+  const checked = routineFolderTitle(title)
+  const problem = useFormProblem('error' in checked ? checked.error : null)
   async function submit() {
-    const checked = routineFolderTitle(title)
-    if ('error' in checked) { setError(checked.error); return }
+    if (saving || !problem.check() || 'error' in checked) return
     try { await create.mutateAsync(checked.title) } catch { return }
-    close()
+    onClose()
   }
 
   return (
     <ModalShell
-      open={open}
       onClose={close}
+      onSubmit={() => { void submit() }}
       title="New folder"
       size="xs"
-      dismissible={!create.isPending}
+      dismissible={!saving}
       footer={
-        <FormFooter onCancel={close} busy={create.isPending}>
-          <Button variant="primary" onClick={submit} loading={create.isPending}>Add</Button>
+        <FormFooter onCancel={close} busy={saving} problem={problem.shown}>
+          <Button variant="primary" onClick={submit} loading={saving}>Add</Button>
         </FormFooter>
       }
     >
-      <form onSubmit={e => { e.preventDefault(); void submit() }}>
-        <label htmlFor="new-folder-title" className="field-label">Folder name</label>
-        <input id="new-folder-title" type="text" value={title} maxLength={HEVY_TITLE_MAX} autoFocus
-          onChange={e => { setTitle(e.target.value); setError(null) }} placeholder="e.g. Push Pull Legs" className="input w-full" />
-        {error && <p role="alert" className="mt-2 text-meta text-danger">{error}</p>}
-      </form>
+      <label htmlFor="new-folder-title" className="field-label">Folder name</label>
+      <input id="new-folder-title" type="text" value={title} maxLength={HEVY_TITLE_MAX} autoFocus aria-invalid={!!problem.shown}
+        onChange={e => setTitle(e.target.value)} placeholder="e.g. Push Pull Legs" className="input w-full" />
     </ModalShell>
   )
 }

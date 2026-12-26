@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { GripVertical, Plus, X } from 'lucide-react'
 import type { EntityModalProps } from '../../../shared/modals/types'
-import { EntityModalPending, useFirstLoaded } from '../../../shared/modals'
+import { EntityModalPending, useDirty, useFirstLoaded, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, FormFooter, IconButton, cx } from '../../../shared/ui'
 import { DragReorderList } from '../../../shared/ui/dragReorder/DragReorderList'
@@ -39,6 +39,8 @@ export function ProjectBlockEntityModal({ request, onClose }: EntityModalProps<'
  *  same name finds its old values again. */
 interface ColumnDraft { key: string; label: string; type: ColumnType; options: string; fresh?: boolean }
 
+const noChoices = (c: ColumnDraft) => c.type === 'status' && cleanOptions(c.options.split(',')).length === 0
+
 const toDraft = (c: TableColumn): ColumnDraft => ({ key: c.key, label: c.label, type: c.type, options: (c.options ?? []).join(', ') })
 
 function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
@@ -58,10 +60,13 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
 
   const isTable = kind === 'table'
   const columnProblem = !isTable ? null
-    : columns.length === 0 ? 'A table needs at least one column.'
+    : columns.length === 0 ? 'A table needs at least one column'
     : columns.some(c => !c.label.trim()) ? 'Give every column a name'
-    : columns.some(c => c.type === 'status' && cleanOptions(c.options.split(',')).length === 0) ? 'A choice column needs its choices, separated by commas.'
+    : columns.some(noChoices) ? 'A choice column needs its choices, separated by commas'
     : null
+  const dirty = useDirty([kind, title, columns, groupBy, currency])
+  const close = useGuardedClose(dirty && !saving, onClose)
+  const problem = useFormProblem(!kind ? 'Pick a kind' : !title.trim() ? 'Give it a name' : columnProblem)
 
   function pickKind(k: BlockKind) {
     // The title follows the kind until the owner types one of their own.
@@ -90,7 +95,9 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
   }
 
   async function save() {
-    if (!kind || !title.trim() || columnProblem || saving) return
+    if (saving) return
+    if (block && !dirty) { onClose(); return }
+    if (!problem.check() || !kind) return
     const settings = isTable ? { ...settingsToSave() } as unknown as Record<string, unknown> : {}
     try {
       if (block) await update.mutateAsync({ id: block.id, projectId, patch: { title: title.trim(), settings } })
@@ -103,7 +110,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
     if (!block) return
     const n = (entriesQ.data ?? []).filter(e => e.block_id === block.id).length
     const result = await del.run([block.id], {
-      title: `Delete ${block.title}?`,
+      title: `Delete “${block.title}”?`,
       message: n ? `Its ${n} ${n === 1 ? 'entry goes' : 'entries go'} with it.` : undefined,
       done: `${block.title} deleted`,
     })
@@ -118,19 +125,20 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
+      onSubmit={() => { void save() }}
       title={block ? `Edit ${block.title}` : 'New block'}
       size={isTable ? 'lg' : 'sm'}
       dismissible={!saving}
       footer={
-        <FormFooter onCancel={onClose} onDelete={block ? () => { void remove() } : undefined} deleteLabel="Delete block" busy={saving}>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!kind || !title.trim() || !!columnProblem}>
+        <FormFooter onCancel={close} problem={problem.shown} onDelete={block ? () => { void remove() } : undefined} deleteLabel="Delete block" busy={saving}>
+          <Button variant="primary" onClick={save} loading={saving}>
             {block ? 'Save' : 'Add'}
           </Button>
         </FormFooter>
       }
     >
-      <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="flex flex-col gap-4">
         {!block && (
           <fieldset>
             <legend className="field-label">Kind</legend>
@@ -157,7 +165,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
         {kind && (
           <div>
             <label htmlFor="bl-title" className="field-label">Name</label>
-            <input id="bl-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={80} className="input max-w-md" />
+            <input id="bl-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={80} aria-invalid={!!problem.shown && !title.trim()} className="input max-w-md" />
           </div>
         )}
 
@@ -171,7 +179,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
                   onRemove={() => setColumns(cs => cs.filter((_, j) => j !== i))}
                   fields={<>
                     <input data-no-drag="" aria-label={`Column ${i + 1} name`} value={c.label} onChange={e => setColumn(i, { label: e.target.value })}
-                      maxLength={40} placeholder="Name" className="input input-sm min-w-0 flex-1 basis-24" />
+                      maxLength={40} placeholder="Name" aria-invalid={!!problem.shown && !c.label.trim()} className="input input-sm min-w-0 flex-1 basis-24" />
                     <Select data-no-drag="" aria-label={`Column ${i + 1} kind`} value={c.type} onChange={e => setColumn(i, { type: e.target.value as ColumnType })}
                       className="select input-sm w-auto">
                       {COLUMN_TYPES.map(t => <option key={t} value={t}>{COLUMN_TYPE_LABEL[t]}</option>)}
@@ -179,7 +187,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
                   </>}>
                   {c.type === 'status' && (
                     <input aria-label={`${c.label || 'Column'} choices`} value={c.options} onChange={e => setColumn(i, { options: e.target.value })}
-                      placeholder="Choices, separated by commas: In hand, To buy, Ordered" className="input input-sm" />
+                      placeholder="Choices, separated by commas: In hand, To buy, Ordered" aria-invalid={!!problem.shown && noChoices(c)} className="input input-sm" />
                   )}
                 </ColumnRow>
               ))}
@@ -190,7 +198,6 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
                 A removed column's values stay in the rows, unseen. A column changed to another kind hides values that don't fit it (text in a number column) — they come back if you change it back.
               </p>
             )}
-            {columnProblem && <p className="text-meta text-danger">{columnProblem}</p>}
             <div className="grid grid-cols-1 gap-3 min-[416px]:grid-cols-2">
               <div>
                 <label htmlFor="bl-group" className="field-label">Group rows by</label>
@@ -210,7 +217,7 @@ function BlockSheet({ projectId, block, siblings, initialKind, onClose }: {
             </div>
           </fieldset>
         )}
-      </form>
+      </div>
     </ModalShell>
   )
 }

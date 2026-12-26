@@ -108,7 +108,7 @@ export function ComposerRequestView({ target, readPage, onPick, onQuote, mouse, 
   const discardNew = () => discardNewDraft({ start: readPage(), page: pageOptionFor(pathname) })
   async function remove() {
     if (!row) return
-    const result = await deleteRequest.run([row.id], { title: `Delete "${row.title}"?`, message: 'The request and its points are removed.', done: 'Request deleted' })
+    const result = await deleteRequest.run([row.id], { title: `Delete “${row.title}”?`, message: 'The request and its points are removed.', done: 'Request deleted' })
     if (result !== 'deleted' && result !== 'gone') return
     useDevRequestDrafts.getState().clearEditDraft(row.id)
     onDeleted()

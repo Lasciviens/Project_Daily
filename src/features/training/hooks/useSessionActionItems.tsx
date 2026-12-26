@@ -8,6 +8,8 @@ import type { TrainingPlanRef } from '../api/trainingPlanApi'
 export interface SessionActionItem {
   key: string
   label: string
+  /** The full description of a short label. */
+  tip?: string
   icon: ReactNode
   onSelect: () => void
   danger?: boolean
@@ -51,8 +53,8 @@ export function useSessionActionItems(input: {
       case 'reopen':   return { key: k, label: 'Reopen', icon: <RotateCcw />, onSelect: () => { void a.reopen(plan).catch(() => {}) } }
       case 'undoSkip': return { key: k, label: 'Undo skip', icon: <Undo2 />, onSelect: () => { void a.undoSkip({ taskId: hasTask ? target.taskId : null, skipId }).catch(() => {}) } }
       case 'edit':
-        if (target.kind === 'task') return { key: k, label: 'Edit session', icon: <Pencil />, onSelect: () => modal.open({ kind: 'task', id: target.taskId }) }
-        if (target.kind === 'block') return { key: k, label: 'Edit plan', icon: <Pencil />, onSelect: () => modal.open({ kind: 'time-block', id: target.blockId }) }
+        if (target.kind === 'task') return { key: k, label: 'Edit', icon: <Pencil />, onSelect: () => modal.open({ kind: 'task', id: target.taskId }) }
+        if (target.kind === 'block') return { key: k, label: 'Edit', icon: <Pencil />, onSelect: () => modal.open({ kind: 'time-block', id: target.blockId }) }
         return null
       case 'delete':   return { key: k, label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => { void a.deleteSession(plan).then(ok => { if (ok) onGone?.() }) } }
     }
@@ -61,8 +63,11 @@ export function useSessionActionItems(input: {
   const items = keys.map(item).filter((x): x is SessionActionItem => x !== null)
   const more = items.filter(i => !PRIMARY.has(i.key as SessionAction))
   if (weekly) {
+    // Edit and Change first, the deletes last (THEME §8).
+    const at = more.findIndex(i => i.danger)
+    more.splice(at < 0 ? more.length : at, 0,
+      { key: 'editWeekly', label: 'Change repeating plan', icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id: weekly.templateId }) })
     more.push(
-      { key: 'editWeekly', label: 'Change repeating plan', icon: <CalendarCog />, onSelect: () => modal.open({ kind: 'schedule-block', id: weekly.templateId }) },
       { key: 'deleteWeekly', label: 'Delete repeating plan', icon: <Trash2 />, danger: true, onSelect: () => { void a.deleteWeekly(weekly.templateId, plan.info.title).then(ok => { if (ok) onGone?.() }) } },
     )
   }

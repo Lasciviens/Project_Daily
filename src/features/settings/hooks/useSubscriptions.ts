@@ -15,7 +15,7 @@ export function useSubscriptions() {
 export function useSaveSubscription() {
   return useMutationWithFeedback({
     action: 'save_subscription',
-    successMessage: 'Subscription saved',
+    successMessage: (_r: unknown, v: { id?: string }) => (v.id ? 'Subscription saved' : 'Subscription added'),
     mutationFn: ({ id, input }: { id?: string; input: SubscriptionInput }) => (id ? updateSubscription(id, input) : createSubscription(input)),
     invalidates: [qk.subscriptions.all],
   })

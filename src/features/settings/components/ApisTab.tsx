@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Search, X } from 'lucide-react'
-import { PageBoard } from '../../../shared/ui'
+import { Search } from 'lucide-react'
+import { Button, PageBoard } from '../../../shared/ui'
 import { ListSearch } from '../../../shared/components/ListBar'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { API_REGISTRY, categoryCounts, filterApis, type ApiCategory } from '../apiRegistry'
@@ -41,13 +41,8 @@ export function ApisTab() {
   )
 
   const list = shown.length === 0 ? (
-    <EmptyState bordered icon={<Search />} title="No API matches"
-      description="Try another word, or clear the filters."
-      action={(
-        <button type="button" className="btn-secondary min-h-[44px]" onClick={() => { setPicked([]); setQuery('') }}>
-          <X aria-hidden className="h-4 w-4" /> Clear filters
-        </button>
-      )} />
+    <EmptyState bordered icon={<Search />} title="No APIs match"
+      action={<Button size="sm" tip="Clear the search and the categories" onClick={() => { setPicked([]); setQuery('') }}>Clear</Button>} />
   ) : (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),22rem))] justify-start gap-3 sm:gap-4">
       {shown.map(api => <li key={api.id} className="flex min-w-0"><ApiCard api={api} /></li>)}

@@ -67,7 +67,7 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
               <MenuItems anchor="bottom end" className="menu w-48 [--anchor-gap:4px]">
                 <MenuItem>
                   <button type="button" className="menu-item" onClick={() => modal.open({ kind: 'project-phase', projectId: phase.project_id, id: phase.id })}>
-                    <Pencil aria-hidden className="h-4 w-4" /> Edit phase
+                    <Pencil aria-hidden className="h-4 w-4" /> Edit
                   </button>
                 </MenuItem>
                 <MenuItem>
@@ -93,10 +93,10 @@ export function PhaseCard({ phase, tasks, phases, current, area, focusAdd }: {
                 <MenuItem>
                   <button type="button" className="menu-item is-danger" onClick={() => {
                     void del.run([phase.id], {
-                      title: `Delete ${phase.name}?`, message: 'Its tasks stay in the project, with no phase.', done: `${phase.name} deleted`,
+                      title: `Delete “${phase.name}”?`, message: 'Its tasks stay in the project, with no phase.', done: `${phase.name} deleted`,
                     })
                   }}>
-                    <Trash2 aria-hidden className="h-4 w-4" /> Delete phase
+                    <Trash2 aria-hidden className="h-4 w-4" /> Delete
                   </button>
                 </MenuItem>
               </MenuItems>

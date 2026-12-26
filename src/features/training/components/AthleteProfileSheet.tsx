@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ModalShell } from '../../../shared/modals'
 import { SegmentedControl } from '../../../shared/ui'
 import { Stepper } from '../../../shared/ui/Stepper'
@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom'
 
 // Settings-style form, not a save-and-close dialog: every field autosaves on
 // change/blur (same convention as the Food Today Goals editor's pills/steppers
-// and Media's `personal_note` "saves on blur") — so there is no Save/Cancel
+// and Media's `personal_note` "saves on blur"; the notes also on closing) — so there is no Save/Cancel
 // footer here, the header × is the only way out. `useUpsertAthleteProfile`
 // already carries its own success toast ("Profile saved"), so each tap gets
 // the mandatory feedback without this component wiring any of its own.
@@ -51,6 +51,42 @@ function DaysStepper({ value, onChange }: { value: number | null; onChange: (v: 
   return <Stepper label="Training days" value={v} min={1} max={7} unit={v === 1 ? 'day' : 'days'} onChange={n => { if (n !== null) onChange(n) }} />
 }
 
+/**
+ * The free-text field: saved when you leave the box, and when the sheet closes. Back closes it while the box still has the
+ * focus, so no blur comes: an unsaved text is saved then too (as a game's notes, games/popup/GameNotes).
+ */
+function ProfileNotes({ saved }: { saved: string }) {
+  const { mutate } = useUpsertAthleteProfile()
+  const [draft, setDraft] = useState(saved)
+  // A save elsewhere (or the first answer) replaces the text only while it is untouched.
+  const [base, setBase] = useState(saved)
+  if (saved !== base) { setBase(saved); if (draft === base) setDraft(saved) }
+
+  const pending = useRef<string | null>(null)
+  const save = useRef(mutate)
+  useEffect(() => { save.current = mutate })
+  useEffect(() => { pending.current = draft.trim() !== saved.trim() ? draft.trim() : null }, [draft, saved])
+  const commit = useCallback(() => {
+    const text = pending.current
+    if (text === null) return
+    pending.current = null
+    save.current({ notes: text || null })
+  }, [])
+  useEffect(() => commit, [commit])
+
+  return (
+    <textarea
+      aria-label="Notes"
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      rows={3}
+      placeholder='e.g. "shoulder flares up above 70% on overhead work"'
+      className="input w-full py-2"
+    />
+  )
+}
+
 interface Props {
   open: boolean
   onClose: () => void
@@ -59,17 +95,6 @@ interface Props {
 export function AthleteProfileSheet({ open, onClose }: Props) {
   const { data: profile } = useAthleteProfile()
   const upsert = useUpsertAthleteProfile()
-
-  // Local buffer for the free-text field only (autosaves on blur, not per
-  // keystroke, so it doesn't toast on every letter); pills/stepper write
-  // straight through on tap. `null` = "untouched this session" — derive from
-  // `profile.notes` at render time instead of syncing via an effect (setState
-  // inside an effect body causes an extra cascading render on every fetch/
-  // invalidation); once the user types, their draft wins over any background
-  // refetch until they blur, same as WishSheet's key-seeded draft achieves by
-  // remounting instead.
-  const [notesDraft, setNotesDraft] = useState<string | null>(null)
-  const notes = notesDraft ?? profile?.notes ?? ''
 
   return (
     <ModalShell open={open} onClose={onClose} title="Training profile" size="md">
@@ -112,16 +137,7 @@ export function AthleteProfileSheet({ open, onClose }: Props) {
         </Field>
 
         <Field label="Notes — nuance the pills can't capture">
-          <textarea
-            value={notes}
-            onChange={e => setNotesDraft(e.target.value)}
-            onBlur={() => {
-              if (notes !== (profile?.notes ?? '')) upsert.mutate({ notes: notes.trim() || null })
-            }}
-            rows={3}
-            placeholder='e.g. "shoulder flares up above 70% on overhead work"'
-            className="input w-full py-2"
-          />
+          <ProfileNotes saved={profile?.notes ?? ''} />
         </Field>
 
         <div className="border-t border-line pt-4">
