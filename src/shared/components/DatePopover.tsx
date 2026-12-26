@@ -1,11 +1,13 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { cx } from '../ui'
+import { useIdlePreload } from '../hooks/useIdlePreload'
 import { lazyPart } from '../utils/lazyPage'
 import type { Moment } from './DatePanel'
 
 // The month and the wheel come after the page that has a date on it, before anyone taps it.
 const DatePanel = lazyPart('date-panel', () => import('./DatePanel').then(m => m.DatePanel))
+const PANEL = [DatePanel]
 
 const same = (a: Moment, b: Moment) => a.date === b.date && a.time === b.time
 
@@ -72,7 +74,7 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
     if (d) setDraft(null)
   }, [open, live])
 
-  useEffect(() => { void DatePanel.preload() }, [])
+  useIdlePreload(PANEL)
 
   const button = useRef<HTMLButtonElement>(null)
   const empty: Moment = { date: '', time: parts === 'both' ? shown.time : '' }
