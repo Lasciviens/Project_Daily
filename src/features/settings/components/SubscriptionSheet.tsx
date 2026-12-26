@@ -119,7 +119,7 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
         </div>
         <div>
           <span className="field-label">Renews on</span>
-          <DateInput value={form.renews_on ?? ''} onChange={v => set('renews_on', v || null)} aria-label="Renews on" className="input w-[10rem] tabular-nums" />
+          <DateInput optional value={form.renews_on ?? ''} onChange={v => set('renews_on', v || null)} aria-label="Renews on" className="input w-[10rem] tabular-nums" />
         </div>
         <div>
           <p className="field-label">Does the integration need it?</p>

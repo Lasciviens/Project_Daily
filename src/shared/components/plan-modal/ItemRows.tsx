@@ -7,11 +7,12 @@
 //  under the row tapped.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { cx, Switch, Truncate } from '../../ui'
 import { useMotion } from '../../hooks/useMotion'
 import { FilledMark } from './FillMark'
+import { DatePopover } from '../DatePopover'
 import { FieldSelect, type FieldChoice } from '../FieldSelect'
 import { CardBanner, CardMarksScope } from './FieldMark'
 import { MarkRowContext, useCardMarks, type CardMark, type RegisterMark } from './cardMarks'
@@ -196,28 +197,21 @@ export function NoteRow({ children, tone }: { children: ReactNode; tone?: 'dange
  * A Starts / Ends pill: a date (`wide`) or a time, each at least one width — nothing jumps sideways as values change —
  * and wider only when its text needs it, never cut ("Wed 25.11.2026" ran into the time pill in the owner's screenshot,
  * 27.11.2026; the harness at Display scale 80 % reproduces it). Sized in em, all of it: the pill follows its own px
- * text, not the Display scale. Open while its wheel or month shows; struck through red when the end can't be.
+ * text, not the Display scale. Struck through red when the end can't be.
  */
-export function Pill({ children, label, open, onClick, wide, bad, disabled }: {
-  children: ReactNode
-  label: string
-  open?: boolean
-  onClick: () => void
-  wide?: boolean
-  bad?: boolean
-  disabled?: boolean
-}) {
-  return (
-    <button type="button" onClick={onClick} aria-expanded={open} aria-label={label} disabled={disabled}
-      className={cx(
-        'inline-flex h-[2.125em] shrink-0 items-center justify-center whitespace-nowrap rounded-control px-[0.5em] text-lead tabular-nums transition-colors',
-        wide ? 'min-w-[9.6em]' : 'min-w-[4.5em]',
-        bad ? 'bg-danger-soft text-danger line-through'
-          : open ? 'bg-accent-50 text-accent-600'
-          : 'bg-surface-2 text-fg hover:bg-surface-hover',
-        'disabled:text-fg-muted disabled:hover:bg-surface-2',
-      )}>
-      {children}
-    </button>
-  )
+const pillClass = (wide?: boolean, bad?: boolean) => cx(
+  'inline-flex h-[2.125em] shrink-0 items-center justify-center whitespace-nowrap rounded-control px-[0.5em] text-lead tabular-nums transition-colors',
+  wide ? 'min-w-[9.6em]' : 'min-w-[4.5em]',
+  bad ? 'bg-danger-soft text-danger line-through' : 'bg-surface-2 text-fg hover:bg-surface-hover data-[open]:bg-accent-50 data-[open]:text-accent-600',
+  'disabled:text-fg-muted disabled:hover:bg-surface-2',
+)
+
+/** …that only does something ("None": adds an end). */
+export function Pill({ children, label, onClick, wide, disabled }: { children: ReactNode; label: string; onClick: () => void; wide?: boolean; disabled?: boolean }) {
+  return <button type="button" onClick={onClick} aria-label={label} disabled={disabled} className={pillClass(wide)}>{children}</button>
+}
+
+/** …that opens the app's one date picker under it (DatePopover); `children` is its text for what is picked. */
+export function DatePill({ children, wide, bad, ...picker }: { wide?: boolean; bad?: boolean } & Omit<ComponentProps<typeof DatePopover>, 'className' | 'buttonClassName' | 'after'>) {
+  return <DatePopover {...picker} className="inline-flex" buttonClassName={pillClass(wide, bad)}>{children}</DatePopover>
 }

@@ -5,9 +5,10 @@ import { findTwinOn } from '../api/trainingPlanApi'
 import { planTwinMessage } from '../plan/planTwins'
 import type { EntityModalProps } from '../../../shared/modals/types'
 import { Button } from '../../../shared/ui'
-import { DateStepperField, FieldLabel, Time24Field } from '../../../shared/components/plan-modal/fields'
+import { FieldLabel } from '../../../shared/components/plan-modal/fields'
+import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
-import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { todayStr } from '../../../shared/utils/dateUtils'
 import { useTrainingPlanActions } from '../hooks/useTrainingPlanActions'
 import { useSessionFirstDay } from '../hooks/useTrainingPlans'
 import { movesPastWeek } from '../plan/sessionState'
@@ -21,12 +22,6 @@ const CHIP_OFF = 'border-line bg-surface text-fg-2 hover:bg-surface-hover'
 const DETAILS_MAX = SKIP_REASON_MAX - 20
 
 const whenOf = (p: TrainingPlanRef) => [formatWeekdayDate(p.info.date), p.info.startHHMM].filter(Boolean).join(' · ')
-
-const shiftHHMM = (hhmm: string, min: number) => {
-  const [h, m] = hhmm.split(':').map(Number)
-  const t = ((h * 60 + m + min) % 1440 + 1440) % 1440
-  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
-}
 
 /** `training-plan-move`: a new day and time for one planned session. The
  *  task and its block move together (migration 142), and its Apple Calendar
@@ -78,12 +73,8 @@ export function TrainingPlanMoveModal({ request, onClose }: EntityModalProps<'tr
     >
       <div className="flex flex-col gap-4">
         <div>
-          <FieldLabel>Day</FieldLabel>
-          <DateStepperField value={date} onChange={v => v && setDate(v)} onStep={d => setDate(shiftDateStr(date, d))} />
-        </div>
-        <div>
-          <FieldLabel>Time</FieldLabel>
-          <Time24Field value={time} onChange={pickTime} onShift={m => pickTime(shiftHHMM(time, m))} />
+          <FieldLabel>Day and time</FieldLabel>
+          <DateTimeInput label="Day and time" date={date} time={time} className="input w-full" onChange={(d, t) => { if (d) setDate(d); if (t !== time) pickTime(t) }} />
         </div>
         {pastWeek && firstDay
           ? <p data-tone="warn" className="tone-text text-meta">

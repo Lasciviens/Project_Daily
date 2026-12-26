@@ -177,11 +177,11 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
           </div>
           <div>
             <span className="field-label">Started</span>
-            <DateInput value={startedOn} onChange={setStartedOn} aria-label="Started" className="w-full" />
+            <DateInput optional value={startedOn} onChange={setStartedOn} aria-label="Started" className="w-full" />
           </div>
           <div>
             <span className="field-label">Target</span>
-            <DateInput value={targetOn} onChange={setTargetOn} min={startedOn || undefined} aria-label="Target" className="w-full" />
+            <DateInput optional value={targetOn} onChange={setTargetOn} min={startedOn || undefined} aria-label="Target" className="w-full" />
           </div>
         </div>
         <div>
@@ -283,7 +283,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
         </div>
         <div>
           <span className="field-label">Target</span>
-          <DateInput value={targetOn} onChange={setTargetOn} aria-label="Target" className="max-w-[12rem]" />
+          <DateInput optional value={targetOn} onChange={setTargetOn} aria-label="Target" className="max-w-[12rem]" />
         </div>
         {phase && (
           <div>

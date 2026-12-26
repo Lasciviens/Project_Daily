@@ -100,8 +100,8 @@ function Form({ game, onClose }: { game: GameRecord; onClose: () => void }) {
             </FieldSelect>
           </div>
           <Field label="Rating, 0–10"><input type="number" min={0} max={10} step={0.5} value={f.rating} onChange={e => set('rating', e.target.value)} placeholder="—" className={TEXT} /></Field>
-          <Field label="Started"><DateInput value={f.started_at} onChange={v => set('started_at', v)} aria-label="Started" className={TEXT} /></Field>
-          <Field label="Finished"><DateInput value={f.finished_at} onChange={v => set('finished_at', v)} aria-label="Finished" className={TEXT} /></Field>
+          <Field label="Started"><DateInput optional value={f.started_at} onChange={v => set('started_at', v)} aria-label="Started" className={TEXT} /></Field>
+          <Field label="Finished"><DateInput optional value={f.finished_at} onChange={v => set('finished_at', v)} aria-label="Finished" className={TEXT} /></Field>
           <div className="flex flex-wrap gap-x-5 sm:col-span-2">
             <SwitchLine dense on={f.is_iconic} onChange={v => set('is_iconic', v)} label="Iconic" />
             <SwitchLine dense on={f.is_coop} onChange={v => set('is_coop', v)} label="Co-op" tip="Co-op — two can play it together" />

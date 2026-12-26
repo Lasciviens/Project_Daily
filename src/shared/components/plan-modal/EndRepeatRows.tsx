@@ -11,15 +11,13 @@
 import { useState, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { IconButton, MetaLine } from '../../ui'
-import { DateCalendar } from '../DateCalendar'
 import { formatDate } from '../../utils/dateFormat'
 import { MAX_REPEAT_COUNT } from '../../../features/daily/recurrence'
 import { repeatEndLabel } from '../../../features/items/itemCalendarFields'
 import type { RepeatEnd } from '../../../features/items/itemTypes'
-import { NoteRow, Panel, Pill, SelectRow } from './ItemRows'
+import { DatePill, NoteRow, SelectRow } from './ItemRows'
 import { endRepeatDefaults } from './itemScreenRules'
 import { displayDate, repeatPreview, repeatRowFromForm, repeatStart, type RepeatFormFields } from './planModal.config'
-import type { PanelKey } from './TimeSection'
 import { typingHints } from './fieldStyles'
 
 type EndKind = 'never' | 'until' | 'count'
@@ -31,10 +29,10 @@ const END_KINDS: { value: EndKind; label: string; hint?: string }[] = [
 
 /**
  * End Repeat, one row: its kind in the shared field list (Never / On a day / After a number of times, as Apple's), and
- * an end's value beside it in the same row — the last day as a date pill (a month opens under the row), or the times
+ * an end's value beside it in the same row — the last day as a date pill (the date picker), or the times
  * with − and +. Under it, an end's next dates and its last one, or why it can't be saved.
  */
-export function EndRepeatRows({ form, end, start, today, exceptDates, problem, onChange, mark, open, toggle }: {
+export function EndRepeatRows({ form, end, start, today, exceptDates, problem, onChange, mark }: {
   form: RepeatFormFields
   end: RepeatEnd | null
   /** The day the repeat counts from (the screen's day; repeatStart moves it to the rule's first real day). */
@@ -45,8 +43,6 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
   problem: string | null
   onChange: (end: RepeatEnd | null) => void
   mark?: ReactNode
-  open: PanelKey | null
-  toggle: (k: PanelKey | null) => void
 }) {
   const until = end && 'until' in end ? end.until : null
   const count = end && 'count' in end ? end.count : null
@@ -58,8 +54,8 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
   const preview = end ? repeatPreview(form, start, today, exceptDates, end) : null
   const pick = (k: EndKind) => {
     if (k === kind) return
-    if (k === 'never') { onChange(null); toggle(null); return }
-    if (k === 'until') { onChange({ until: first().until }); toggle('repeatEnd'); return }
+    if (k === 'never') { onChange(null); return }
+    if (k === 'until') { onChange({ until: first().until }); return }
     onChange({ count: first().count })
   }
   return (
@@ -68,17 +64,10 @@ export function EndRepeatRows({ form, end, start, today, exceptDates, problem, o
         // An end's value is in the row (the pill, the count): its kind's words would only say it again.
         shown={kind === 'never' ? undefined : null} spoken={repeatEndLabel(end)}
         after={until !== null ? (
-          <Pill wide label={`Last day ${formatDate(until)} — change it`} open={open === 'repeatEnd'} onClick={() => toggle('repeatEnd')} bad={!!problem}>
-            {displayDate(until)}
-          </Pill>
+          <DatePill wide live label={`Last day ${formatDate(until)} — change it`} value={{ date: until, time: '' }} min={from} onChange={v => onChange({ until: v.date })} bad={!!problem}>
+            {v => displayDate(v.date)}
+          </DatePill>
         ) : count !== null ? <TimesField count={count} onChange={n => onChange({ count: n })} /> : undefined} />
-      {until !== null && open === 'repeatEnd' && (
-        <Panel label="The last day">
-          <div className="flex justify-center">
-            <DateCalendar compact value={until} selected={[until]} min={from} onPick={d => { onChange({ until: d }); toggle(null) }} />
-          </div>
-        </Panel>
-      )}
       {problem ? <NoteRow tone="danger">{problem}</NoteRow> : preview && (
         <NoteRow>
           <MetaLine as="span" items={[

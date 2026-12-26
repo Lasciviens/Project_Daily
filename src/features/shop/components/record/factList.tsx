@@ -121,13 +121,13 @@ export function buyFacts(c: FactCtx): FactDef[] {
         <Toggle checked={!!v.wait_for_deal} onChange={x => set({ wait_for_deal: x })}>Wait for a deal</Toggle>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-meta text-fg-muted">From</span>
-          <DateInput value={v.planned_date ?? ''} onChange={d => set({ planned_date: d || null })} aria-label="Deal from" className="input w-[10rem] tabular-nums" />
+          <DateInput optional value={v.planned_date ?? ''} onChange={d => set({ planned_date: d || null })} aria-label="Deal from" className="input w-[10rem] tabular-nums" />
         </div>
         <input value={v.deal_note ?? ''} onChange={e => set({ deal_note: e.target.value || null })} placeholder="Black Week, members' price…" aria-label="Deal note" className="input" />
       </> },
     ...(!v.wait_for_deal ? [{
       id: 'buyOn', label: 'Buy on', filled: !!v.planned_date, chip: 'Buy on', value: formatDate(v.planned_date),
-      editor: <DateInput value={v.planned_date ?? ''} onChange={d => set({ planned_date: d || null })} aria-label="Buy on" className="input w-[10rem] tabular-nums" />,
+      editor: <DateInput optional value={v.planned_date ?? ''} onChange={d => set({ planned_date: d || null })} aria-label="Buy on" className="input w-[10rem] tabular-nums" />,
     }] : []),
     { id: 'target', label: 'Target price', filled: v.target_price != null, chip: 'Target price', value: v.target_price != null ? money(v.target_price, cur) : null,
       hint: 'The price watch says when the price is at or below it.',

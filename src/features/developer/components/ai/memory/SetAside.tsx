@@ -26,7 +26,7 @@ export function SetAside() {
           </Select>
         </label>
         <label className="flex flex-col gap-1 text-meta text-fg-2">Learned on or after
-          <DateInput value={after} onChange={setAfter} />
+          <DateInput optional value={after} onChange={setAfter} />
         </label>
         <Button size="sm" variant="danger" loading={q.isPending} disabled={!source && !after}
           onClick={() => q.mutate({ source: source || null, after: after ? new Date(`${after}T00:00:00`).toISOString() : null })}>Set aside</Button>

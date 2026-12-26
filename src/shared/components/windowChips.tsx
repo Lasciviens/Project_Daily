@@ -116,7 +116,7 @@ export function WindowChips({ value, onChange, className }: {
           <label className="field-label">
             From
             <DateInput
-              value={value.start ?? ''}
+              optional value={value.start ?? ''}
               onChange={v => onChange({ start: v || null, end: value.end, label: null })}
               aria-label="Period start"
               className="input mt-1 block w-full max-w-[9rem]"
@@ -125,7 +125,7 @@ export function WindowChips({ value, onChange, className }: {
           <label className="field-label">
             To
             <DateInput
-              value={value.end ?? ''}
+              optional value={value.end ?? ''}
               onChange={v => onChange({ start: value.start, end: v || null, label: null })}
               aria-label="Period end"
               className="input mt-1 block w-full max-w-[9rem]"

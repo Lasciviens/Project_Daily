@@ -258,7 +258,7 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
               <span>from</span>
               <DateInput value={form.pausedFrom ?? ''} onChange={v => set({ pausedFrom: v || today })} aria-label="Paused from" className="input input-sm w-[8.5rem] tabular-nums" />
               <span>until</span>
-              <DateInput value={form.pausedUntil ?? ''} onChange={v => set({ pausedUntil: v || null })} min={form.pausedFrom ?? undefined}
+              <DateInput optional value={form.pausedUntil ?? ''} onChange={v => set({ pausedUntil: v || null })} min={form.pausedFrom ?? undefined}
                 placeholder="you resume" aria-label="Paused until" className="input input-sm w-[8.5rem] tabular-nums" />
               <button type="button" onClick={() => { const r = resumePause({ paused_from: form.pausedFrom }, today); set({ pausedFrom: r.from, pausedUntil: r.until }) }}
                 className={chipClass('remove')}>Resume</button>

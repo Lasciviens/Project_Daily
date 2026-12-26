@@ -161,9 +161,9 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1"><span className="field-label">Started</span>
-              <DateInput value={d.started} onChange={v => set({ started: v })} aria-label="Started" /></label>
+              <DateInput optional value={d.started} onChange={v => set({ started: v })} aria-label="Started" /></label>
             <label className="flex flex-col gap-1"><span className="field-label">Finished</span>
-              <DateInput value={d.finished} onChange={v => set({ finished: v })} aria-label="Finished" /></label>
+              <DateInput optional value={d.finished} onChange={v => set({ finished: v })} aria-label="Finished" /></label>
           </div>
           <div><span className="field-label">Your rating</span><StarRating value={d.rating} onChange={v => set({ rating: v })} /></div>
           <BookDetailsFields draft={d} onChange={set} problem={problem} />

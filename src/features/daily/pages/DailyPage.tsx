@@ -136,6 +136,8 @@ export function DailyPage() {
             onToday={() => { setViewDate(new Date()); setMode(m => (m === 'diary' ? m : 'day')) }}
             // The date's own Today link: shown only off today, whichever view is open (never beside the Today segment).
             isToday={isToday(viewDate)}
+            value={formatLocalDate(viewDate)}
+            onPick={d => { setViewDate(new Date(`${d}T12:00:00`)); setMode(m => (m === 'diary' ? m : 'day')) }}
           />
         }
         subtitle={<span className="block pl-1 tabular-nums"><DayLine oneLine date={formatLocalDate(viewDate)} lead={context} /></span>}

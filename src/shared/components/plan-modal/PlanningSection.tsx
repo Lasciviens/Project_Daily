@@ -7,16 +7,14 @@
 //  a task adds Waiting for and Parent, and a done task its Done on (TaskRows.tsx: each its own action).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { DateCalendar } from '../DateCalendar'
 import { SegmentedControl, Switch } from '../../ui'
 import { formatDate } from '../../utils/dateFormat'
 import { seasonWindows } from '../windowChips'
 import { FieldMark } from './FieldMark'
-import { Panel, Pill, Row, TapRow } from './ItemRows'
+import { DatePill, Row } from './ItemRows'
 import { LabelsRow } from './LabelsRow'
 import { DoneOnRow, MoveToTodayRow, ParentRow, WaitingRow } from './TaskRows'
-import { TimeWheel } from './TimeWheel'
-import { chipClass, choiceClass } from './fieldStyles'
+import { choiceClass } from './fieldStyles'
 import { displayDate, isTaskFieldHidden } from './planModal.config'
 import { DOMAIN_LABEL } from '../../../features/todo/domainColors'
 import { PRIORITY_LABEL } from '../../../features/todo/taskTones'
@@ -56,7 +54,7 @@ export function PlanningSection({ form, patch, open, toggle, config, today, show
         </Row>
       )}
       {showLabels && <LabelsRow value={form.labels} onChange={labels => patch({ labels, labelsTouched: true })} mark={own} />}
-      {!hide('dueDate') && <DeadlineRows form={form} patch={patch} open={open} toggle={toggle} config={config} today={today} goes={goes} />}
+      {!hide('dueDate') && <DeadlineRows form={form} patch={patch} config={config} today={today} goes={goes} />}
       {taskId && (
         <>
           <MoveToTodayRow taskId={taskId} form={form} patch={patch} today={today} mark={<FieldMark goes={goes('time')} />} />
@@ -70,11 +68,9 @@ export function PlanningSection({ form, patch, open, toggle, config, today, show
 }
 
 /** Deadline → its time → Do it between. */
-function DeadlineRows({ form, patch, open, toggle, config, today, goes }: {
+function DeadlineRows({ form, patch, config, today, goes }: {
   form: PlanForm
   patch: (p: Partial<PlanForm>) => void
-  open: PanelKey | null
-  toggle: (k: PanelKey | null) => void
   config?: PlanModalConfig
   today: string
   goes: (f: ScreenField) => FieldGoes
@@ -86,58 +82,33 @@ function DeadlineRows({ form, patch, open, toggle, config, today, goes }: {
   const season = windows.find(w => w.start === form.startDate && w.end === due)
   return (
     <>
-      <TapRow label="Deadline" mark={<FieldMark goes={goes('deadline')} />} open={open === 'deadline'} onClick={() => toggle('deadline')}
-        value={due ? `${displayDate(due)}${form.deadlineTime ? ` · ${form.deadlineTime}` : ''}` : 'None'} />
-      {open === 'deadline' && (
-        <Panel label="Deadline">
-          <div className="flex flex-col items-center gap-1">
-            <DateCalendar compact value={due || today} selected={due ? [due] : []} onPick={deadlineDate => { patch({ deadlineDate }); toggle(null) }} />
-            {due && (
-              <button type="button" onClick={() => { patch({ deadlineDate: '', deadlineTime: '', startDate: '' }); toggle(null) }} className={chipClass('remove')}>
-                No deadline
-              </button>
-            )}
-          </div>
-        </Panel>
-      )}
+      <Row label="Deadline" mark={<FieldMark goes={goes('deadline')} />}>
+        <DatePill wide optional label={due ? `Deadline ${displayDate(due)} — change it` : 'Deadline: none — pick a day'} value={{ date: due, time: '' }}
+          onChange={v => patch(v.date ? { deadlineDate: v.date } : { deadlineDate: '', deadlineTime: '', startDate: '' })}>
+          {v => (v.date ? displayDate(v.date) : 'None')}
+        </DatePill>
+      </Row>
       {due && showTime && (
         <Row label="Deadline time" mark={<FieldMark goes={goes('own')} />}>
           {form.deadlineTime && (
-            <Pill label={`Deadline at ${form.deadlineTime} — change the time`} open={open === 'dTime'} onClick={() => toggle('dTime')}>{form.deadlineTime}</Pill>
+            <DatePill parts="time" label={`Deadline at ${form.deadlineTime} — change the time`} value={{ date: '', time: form.deadlineTime }} onChange={v => patch({ deadlineTime: v.time })}>{v => v.time}</DatePill>
           )}
           <Switch size="sm" label="Deadline time" on={!!form.deadlineTime}
-            onChange={on => { patch({ deadlineTime: on ? '17:00' : '' }); toggle(on ? 'dTime' : null) }} />
+            onChange={on => patch({ deadlineTime: on ? '17:00' : '' })} />
         </Row>
       )}
-      {due && showTime && form.deadlineTime && open === 'dTime' && (
-        <Panel label="Deadline time">
-          <TimeWheel label="Deadline" value={form.deadlineTime} onChange={deadlineTime => patch({ deadlineTime })} />
-        </Panel>
-      )}
       {due && showWindow && (
-        <>
-          <TapRow label="Do it between" mark={<FieldMark goes={goes('own')} />} open={open === 'window'} onClick={() => toggle('window')}
-            value={form.startDate ? `From ${formatDate(form.startDate)}` : 'Any time before'} />
-          {open === 'window' && (
-            <Panel label="Do it between">
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  {windows.map(w => (
-                    <button key={w.label} type="button" aria-pressed={season?.label === w.label}
-                      onClick={() => patch({ startDate: w.start, deadlineDate: w.end })} className={choiceClass(season?.label === w.label, undefined, 'sm')}>
-                      {w.label}
-                    </button>
-                  ))}
-                </div>
-                <DateCalendar compact value={form.startDate || today} selected={form.startDate ? [form.startDate] : []} max={due} onPick={startDate => { patch({ startDate }); toggle(null) }} />
-                <p className="text-meta text-fg-muted">The earliest day to start; the deadline stays {displayDate(due)}.</p>
-                {form.startDate && (
-                  <button type="button" onClick={() => { patch({ startDate: '' }); toggle(null) }} title="Any time before" className={chipClass('remove')}>Any time</button>
-                )}
-              </div>
-            </Panel>
-          )}
-        </>
+        <Row label="Do it between" mark={<FieldMark goes={goes('own')} />}>
+          <DatePill wide optional label="Do it between: the earliest day to start" value={{ date: form.startDate, time: '' }} max={due} onChange={v => patch({ startDate: v.date })}
+            extra={close => windows.map(w => (
+              <button key={w.label} type="button" aria-pressed={season?.label === w.label} onClick={() => { patch({ startDate: w.start, deadlineDate: w.end }); close() }}
+                className={choiceClass(season?.label === w.label, undefined, 'sm')}>
+                {w.label}
+              </button>
+            ))}>
+            {v => (v.date ? `From ${formatDate(v.date)}` : 'Any time before')}
+          </DatePill>
+        </Row>
       )}
     </>
   )

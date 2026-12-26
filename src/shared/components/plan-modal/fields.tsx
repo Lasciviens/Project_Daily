@@ -5,11 +5,11 @@
 //  Styling: theme tokens only (.input / .select / .field-label, tones).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useId, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Repeat } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ChevronDown, Repeat } from 'lucide-react'
 import {
   DURATION_PRESETS, RECURRENCE_OPTIONS, DAY_LABELS, DAY_NAMES, DAY_ORDER, REPEAT_UNIT_OPTIONS,
-  displayDate, todayStr, dayPickerFor, litDays, toggleRepeatDay, pickRecurrence, recurrenceProblem, repeatPreview,
+  todayStr, dayPickerFor, litDays, toggleRepeatDay, pickRecurrence, recurrenceProblem, repeatPreview,
   type RepeatFormFields,
 } from './planModal.config'
 import { weekdayOfIso } from '../../../features/daily/recurrence'
@@ -22,11 +22,6 @@ import { choiceClass, chipClass } from './fieldStyles'
 import { SelectChip } from './SelectChip'
 import type { CustomRepeatKind, RecurrenceMode } from './planModal.types'
 import type { RepeatEnd } from '../../../features/items/itemTypes'
-import { Select } from '../Select'
-
-const STEP_BTN =
-  'inline-grid h-11 w-10 shrink-0 place-items-center rounded-input border border-line bg-surface-2 text-fg-2 ' +
-  'transition-colors hover:bg-surface-hover hover:text-fg disabled:opacity-40'
 
 // ── Label ─────────────────────────────────────────────────────────────────────
 
@@ -60,102 +55,6 @@ export function TextField({
       placeholder={placeholder}
       className="input disabled:opacity-60"
     />
-  )
-}
-
-// ── Date stepper — ← Day DD.MM.YYYY → (tap the date for a calendar) ──────────
-
-export function DateStepperField({
-  value, onChange, onStep, locked,
-}: {
-  value: string
-  onChange: (v: string) => void
-  onStep: (dir: 1 | -1) => void
-  locked?: boolean
-}) {
-  const inputId = useId()
-  return (
-    <div className="flex items-center gap-2">
-      <button type="button" disabled={locked} onClick={() => onStep(-1)} aria-label="Previous day" className={STEP_BTN}>
-        <ChevronLeft className="h-4 w-4" aria-hidden />
-      </button>
-      <div className="flex-1">
-        <input
-          type="date" value={value} disabled={locked} id={inputId}
-          onChange={e => onChange(e.target.value)} className="sr-only"
-        />
-        <label
-          htmlFor={inputId}
-          className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-input border border-line bg-surface-2 px-3 text-body font-medium tabular-nums text-fg"
-        >
-          {displayDate(value)}
-        </label>
-      </div>
-      <button type="button" disabled={locked} onClick={() => onStep(1)} aria-label="Next day" className={STEP_BTN}>
-        <ChevronRight className="h-4 w-4" aria-hidden />
-      </button>
-    </div>
-  )
-}
-
-// ── Time field — strict 24h (HH + MM selects, NO AM/PM) · −30m / +30m ─────────
-//  Native <input type="time"> renders AM/PM in some locales — selects guarantee
-//  24h everywhere. Minutes step by 5; the ±30m buttons keep the value on-grid.
-
-const HOUR_OPTS   = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
-const MINUTE_OPTS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'))
-
-export function Time24Field({
-  value, onChange, onShift, locked, size = 'md',
-}: {
-  value: string                       // 'HH:MM'
-  onChange: (v: string) => void
-  /** −30m / +30m buttons; left out where hour and minute are enough (a setting's time). */
-  onShift?: (deltaMin: number) => void
-  locked?: boolean
-  /** `sm`: the Add sheet's chips (its time picker, the deadline's time) — the
-   *  hour and minute as chips, −30m / +30m after them, wrapping when narrow. */
-  size?: 'md' | 'sm'
-}) {
-  const [hh = '09', mm = '00'] = value.split(':')
-  const minutes = MINUTE_OPTS.includes(mm) ? MINUTE_OPTS : [mm, ...MINUTE_OPTS]
-  if (size === 'sm') {
-    const shift = choiceClass(false, undefined, 'sm')
-    return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        <div className="flex items-center gap-1">
-          <ChipSelect label="Hour" value={hh} options={HOUR_OPTS.map(h => ({ value: h, label: h }))} disabled={locked} onChange={h => onChange(`${h}:${mm}`)} />
-          <span className="font-bold text-fg-faint" aria-hidden>:</span>
-          <ChipSelect label="Minute" value={mm} options={minutes.map(m => ({ value: m, label: m }))} disabled={locked} onChange={m => onChange(`${hh}:${m}`)} />
-        </div>
-        {onShift && <>
-          <button type="button" disabled={locked} onClick={() => onShift(-30)} className={shift}>−30m</button>
-          <button type="button" disabled={locked} onClick={() => onShift(30)} className={shift}>+30m</button>
-        </>}
-      </div>
-    )
-  }
-  const selectCls = 'select w-auto px-2 pr-7 tabular-nums disabled:opacity-60'
-  // In a narrow slot (a half-width dialog column) the selects take the first
-  // row and the two shift buttons share the second, so nothing is pushed out
-  // of the dialog; from 17rem up it is one row.
-  const shiftCls = 'inline-flex min-h-[44px] flex-1 @[17rem]:flex-none shrink-0 items-center justify-center rounded-input border border-line bg-surface-2 px-2.5 text-meta font-semibold tabular-nums text-fg-2 transition-colors hover:bg-surface-hover hover:text-fg disabled:opacity-40'
-  return (
-    <div className="@container">
-    <div className="flex flex-wrap items-center gap-2">
-      {onShift && <button type="button" disabled={locked} onClick={() => onShift(-30)} className={shiftCls}>−30m</button>}
-      <div className="order-first flex basis-full items-center justify-center gap-1 @[17rem]:order-none @[17rem]:basis-auto @[17rem]:flex-1">
-        <Select value={hh} disabled={locked} aria-label="Hour" onChange={e => onChange(`${e.target.value}:${mm}`)} className={selectCls}>
-          {HOUR_OPTS.map(h => <option key={h} value={h}>{h}</option>)}
-        </Select>
-        <span className="font-bold text-fg-faint" aria-hidden>:</span>
-        <Select value={mm} disabled={locked} aria-label="Minute" onChange={e => onChange(`${hh}:${e.target.value}`)} className={selectCls}>
-          {minutes.map(m => <option key={m} value={m}>{m}</option>)}
-        </Select>
-      </div>
-      {onShift && <button type="button" disabled={locked} onClick={() => onShift(30)} className={shiftCls}>+30m</button>}
-    </div>
-    </div>
   )
 }
 

@@ -101,7 +101,7 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
             <span className="flex items-center gap-2 text-meta font-medium text-fg-muted">
               Arrived
               {f.arrived
-                ? <DateInput value={f.arrived} onChange={d => set({ arrived: d })} min={f.day} max={today} aria-label="Arrived on" className="input input-sm w-[8.5rem] tabular-nums" />
+                ? <DateInput optional value={f.arrived} onChange={d => set({ arrived: d })} min={f.day} max={today} aria-label="Arrived on" className="input input-sm w-[8.5rem] tabular-nums" />
                 : <Button size="sm" onClick={() => set({ arrived: today })} tip="Today — it arrived today">Today</Button>}
             </span>
           )}
@@ -117,7 +117,7 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
             : <button type="button" onClick={() => set({ ownReturn: v.returnBy ?? f.day })} title="Own date — set my own return date" className="text-meta font-semibold text-accent-600 hover:underline">Own date</button>}>
           {v.returnOwn
             ? <>
-              <DateInput value={v.returnOwn} onChange={d => set({ ownReturn: d || null })} min={f.day} aria-label="Return by" className="input input-sm w-[8.5rem] tabular-nums" />
+              <DateInput optional value={v.returnOwn} onChange={d => set({ ownReturn: d || null })} min={f.day} aria-label="Return by" className="input input-sm w-[8.5rem] tabular-nums" />
               <p className="text-meta text-fg-muted">Your own date. {v.dl?.returnBy ? `The rules give ${formatDate(v.dl.returnBy.day)}.` : 'No rule gives one.'}</p>
             </>
             : v.dl?.returnBy
@@ -141,7 +141,7 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
 
       <label className="flex flex-wrap items-center gap-2 text-meta font-medium text-fg-muted">
         Extra warranty until
-        <DateInput value={f.extra} onChange={d => set({ extra: d })} min={f.day} aria-label="Extra warranty until" className="input input-sm w-[8.5rem] tabular-nums" />
+        <DateInput optional value={f.extra} onChange={d => set({ extra: d })} min={f.day} aria-label="Extra warranty until" className="input input-sm w-[8.5rem] tabular-nums" />
         {v.receiptWarranty && f.extra !== v.receiptWarranty && <ChoiceChip on={false} onClick={() => set({ extra: v.receiptWarranty as string })}>{formatDate(v.receiptWarranty)} (receipt)</ChoiceChip>}
         <span className="font-normal">its price goes under Extra costs</span>
       </label>
