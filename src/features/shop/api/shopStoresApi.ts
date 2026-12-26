@@ -159,7 +159,8 @@ const STORE_FIELDS = ['kind', 'name', 'country', 'currency', 'hosts', 'search_ur
 /** What is wrong with a store after `patch` (the words the owner sees), or null. */
 export function storePatchProblem(store: ShopStore, patch: StorePatch): string | null {
   const next = { ...store, ...patch }
-  if (!next.name.trim() || next.name.trim().length > 80) return 'A store needs a name of at most 80 characters'
+  if (!next.name.trim()) return 'Give it a name'
+  if (next.name.trim().length > 80) return 'A name is at most 80 characters'
   if (!/^[A-Z]{2}$/.test(next.country) || !/^[A-Z]{3}$/.test(next.currency)) return 'A country is two capitals (NO), a currency three (NOK)'
   const hosts = next.hosts.map(h => h.trim().toLowerCase())
   if (!hosts.length || hosts.length > 20 || !hosts.every(isHost)) return 'Web addresses are like elkjop.no — no https:// or path'
@@ -243,7 +244,8 @@ const DEAL_FIELDS = ['name', 'rule_kind', 'month', 'day', 'weekday', 'nth', 'off
 /** What is wrong with a deal day as typed, or null (190's bounds: a day every year has, a whole n-th weekday). */
 export function dealDayProblem(d: DealDayInput): string | null {
   if (!/^[a-z][a-z0-9_]{0,39}$/.test(d.slug)) return 'Not a deal day the app knows'
-  if (!d.name.trim() || d.name.trim().length > 80) return 'A deal day needs a name of at most 80 characters'
+  if (!d.name.trim()) return 'Give it a name'
+  if (d.name.trim().length > 80) return 'A name is at most 80 characters'
   if (d.source_url != null && !isShownLink(d.source_url)) return 'The source must be a https link'
   const rule = dealRuleOf({ ...d, day: d.rule_kind === 'fixed' ? d.day : null, weekday: d.rule_kind === 'nth_weekday' ? d.weekday : null, nth: d.rule_kind === 'nth_weekday' ? d.nth : null })
   if (!rule) return d.rule_kind === 'fixed' ? 'A day every year has (no 29.02)' : 'A weekday and which one (1st–4th or the last)'

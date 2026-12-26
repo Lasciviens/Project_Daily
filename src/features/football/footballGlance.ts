@@ -40,7 +40,7 @@ export interface GlanceResult extends GlanceMatch {
 }
 
 export interface GlanceLive extends GlanceMatch {
-  /** Home first, as football writes it and the page shows it ("2–1"); "–" if ESPN gives no score. */
+  /** Home first, as football writes it and the page shows it ("2–1"); "—" if ESPN gives no score. */
   score: string
   /** ESPN's clock ("67'", "HT"); absent when ESPN gives none (the page then says "Live"). */
   minute?: string

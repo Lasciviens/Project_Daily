@@ -76,7 +76,7 @@ job('how many days: dayWords.ts', /days ago[`'"]|\}d ago|mo ago|'yesterday'|`in 
   'src/features/home/briefRules.ts': 'copied into phone-gateway word for word (sync-brief-shared)',
   'src/features/training/coach/coachFormat.ts': 'what the coach model reads, never shown',
 })
-job('nothing there: "—", never "–"', /(\?\?|\|\||:|\?) '–'/, [], {
+job('nothing there: "—", never "–"', /(\?\?|\|\||:|\?) '–'|placeholder="–"|<option[^>]*>–<|aria-hidden>–</, [], {
   'src/features/home/articleExtract.ts': 'the dash a news page wrote',
 })
 job('busy: Spinner', /animate-spin/, ['src/shared/ui/Spinner.tsx'], {
@@ -86,7 +86,7 @@ job('busy: Spinner', /animate-spin/, ['src/shared/ui/Spinner.tsx'], {
 job('one drawing per job: Pencil writes, Clock tells time, Spinner is busy', /\b(PenLine|PencilLine|Clock3|Loader2|LoaderCircle|HelpCircle|Wand2)\b.*from 'lucide-react'/, [], {
   'src/shared/components/Toaster.tsx': 'the toast\'s own icon while it waits',
 })
-job('a message has no ✓ or emoji of its own', /(successMessage|toast\.\w+\().*(✓|✅|🎮|🎉)/, [])
+job('a message has no ✓ or emoji of its own', /(successMessage|toast\.\w+\().*(✓|✅|🎮|🎉)|[\w})] ✓[`']/, [])
 job('a card: p-4, sm:p-5', /["'`]card(?: @container| flex| relative| hidden)?[^"'`]*(?<![\w:-])p-(2\.5|3|3\.5)(?![\w.])/, [], {
   'src/features/games/test-game/components/scrape/TgScrapeResults.tsx': 'a result is a row of a list',
   'src/features/home/components/GlanceCarousel.tsx': 'Home\'s tile: its picture and dots are placed by this room',

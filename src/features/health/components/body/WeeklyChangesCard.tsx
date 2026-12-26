@@ -115,7 +115,7 @@ export function WeeklyChangesCard({ range }: { range: HealthRange }) {
                       return (
                         <td key={m.key} className="pb-0.5 pl-1 pt-1.5">
                           {cell.avg == null
-                            ? <span className="text-body text-fg-muted"><span aria-hidden>–</span><span className="sr-only">no reading</span></span>
+                            ? <span className="text-body text-fg-muted"><span aria-hidden>—</span><span className="sr-only">no reading</span></span>
                             : <span className="block text-body font-semibold text-fg" title={`${cell.days} ${cell.days === 1 ? 'day' : 'days'} with a reading`}>{num(cell.avg, m.decimals)}</span>}
                           <Change cell={cell} meta={m} />
                         </td>

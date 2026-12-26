@@ -9,9 +9,8 @@ import { useKoboFeedState } from '../../../books/hooks/useBooks'
 import { RECENT_READING_DAYS, useLibrary, useReadingEvents, useReadingSettings, useReadingStreak } from '../../../books/hooks/useLibrary'
 import { currentlyReading, localDay, secondsByDay, sortForLibrary } from '../../../books/readingAggregate'
 import { BookCover } from '../../../books/components/BookCover'
-import { formatDateTime } from '../../../../shared/utils/dateFormat'
+import { formatDateTime, formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../../../shared/utils/formatDuration'
-import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 
 // Reading on the glance board, in the board's boxes: minutes on the viewed day
 // against the goal, the streak, and the book in hand with the last time it was

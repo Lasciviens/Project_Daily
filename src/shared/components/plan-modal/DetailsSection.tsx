@@ -434,9 +434,9 @@ function EpisodeRow({ initial, shown, mark, onChange }: {
   return (
     <Row label="Episode" mark={mark}>
       <span className="flex items-center gap-1 text-meta text-fg-muted" title={shown.season != null && shown.episode != null ? episodeCode(shown.season, shown.episode) : 'Episode: the whole show, or one episode'}>
-        S<input aria-label="Season" {...typingHints('season', 'none')} inputMode="numeric" maxLength={3} value={s} placeholder="–" className={box}
+        S<input aria-label="Season" {...typingHints('season', 'none')} inputMode="numeric" maxLength={3} value={s} placeholder="—" className={box}
           onChange={ev => { setS(ev.target.value); send(ev.target.value, e) }} />
-        E<input aria-label="Episode" {...typingHints('episode', 'none')} inputMode="numeric" maxLength={4} value={e} placeholder="–" className={box}
+        E<input aria-label="Episode" {...typingHints('episode', 'none')} inputMode="numeric" maxLength={4} value={e} placeholder="—" className={box}
           onChange={ev => { setE(ev.target.value); send(s, ev.target.value) }} />
       </span>
     </Row>

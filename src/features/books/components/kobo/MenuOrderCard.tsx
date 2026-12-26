@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ListTree, RotateCcw } from 'lucide-react'
+import { ListTree, RotateCcw, Undo2 } from 'lucide-react'
 import { Button, Card, CardHeader, FoldArrow, SegmentedControl, Truncate, cx } from '../../../../shared/ui'
 import { DragReorderList } from '../../../../shared/ui/dragReorder/DragReorderList'
 import { useDragReorderRow } from '../../../../shared/ui/dragReorder/dragReorderRow'
@@ -94,7 +94,7 @@ export function MenuOrderCard() {
                 {expanded && (
                   <div className="@container pb-2">
                     {overrides?.[tab] && (
-                      <div className="pb-1"><Button size="sm" icon={<RotateCcw />} onClick={() => resetList(tab)} tip="Undo my changes to this list">Undo</Button></div>
+                      <div className="pb-1"><Button size="sm" icon={<Undo2 />} onClick={() => resetList(tab)} tip="Undo my changes to this list">Undo</Button></div>
                     )}
                     <DragReorderList ids={keys} label={listName(tab, labels)} disabled={!complete} className="flex flex-col gap-0.5"
                       nameOf={k => { const r = rows[keys.indexOf(String(k))]; return r && r.id !== MENU_SEPARATOR ? listName(r.id, labels) : 'The divider line' }}
