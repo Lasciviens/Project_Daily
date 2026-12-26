@@ -85,13 +85,6 @@ export function displayDate(iso: string): string {
   return formatWeekdayDate(iso) || iso
 }
 
-/** Shift an HH:MM time by a signed number of minutes, wrapping within a day. */
-export function shiftTime(hhmm: string, deltaMin: number): string {
-  const [h, m] = hhmm.split(':').map(Number)
-  const total  = ((h * 60 + m + deltaMin) % 1440 + 1440) % 1440
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-}
-
 /**
  * Default plan time: now + 30 min, rounded up to the next half-hour grid point.
  * e.g. 15:56 → 16:30, 15:30 → 16:00, 15:01 → 15:30.
