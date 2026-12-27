@@ -5,7 +5,7 @@ import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatMonthYear } from '../../../../shared/utils/dateFormat'
 import { useHevyWorkoutsRange } from '../../hooks/useHevyWorkouts'
 import { useStravaActivities } from '../../hooks/useStravaActivities'
-import { useTodayStr } from '../../hooks/useTrainingSessions'
+import { useFollowToday, useTodayStr } from '../../../../shared/hooks/useToday'
 import { useTrainingPlansByDate } from '../../hooks/useTrainingPlans'
 import { useAthleteProfile } from '../../hooks/useAthleteProfile'
 import { localDayBoundsIso } from '../../workoutDates'
@@ -44,6 +44,7 @@ export function TrainingMonthCalendar() {
   const todayStr = useTodayStr()
   const [view, setView] = useState(() => monthOf(todayStr))
   const [selected, setSelected] = useState<string | null>(todayStr)
+  useFollowToday(selected ?? '', day => { setSelected(day); setView(monthOf(day)) })
 
   const weeks = useMemo(() => monthWeeks(view.year, view.month), [view])
   const { from, to } = monthGridRange(weeks)
