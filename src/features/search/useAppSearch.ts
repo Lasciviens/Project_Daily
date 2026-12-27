@@ -11,7 +11,7 @@ import { searchEverything } from './searchApi'
 const SETTLES_MS = 200
 
 export interface AppSearch {
-  /** What was found; null: no answer to show (still on its way, no connection, failed, or a database without 253). */
+  /** What was found; null: no answer to show (still on its way, no connection, failed, or a database without 257). */
   rows: SearchRow[] | null
   /** The answer on screen is an earlier search's, or there is none yet. */
   waiting: boolean

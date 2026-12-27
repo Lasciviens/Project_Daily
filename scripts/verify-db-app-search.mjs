@@ -1,4 +1,4 @@
-// Runs the scenarios of migrations 252 (one word search: search_norm, search_fit) and 253 ("Search everything": app_search,
+// Runs the scenarios of migrations 252 (one word search: search_norm, search_fit) and 257 ("Search everything": app_search,
 // search_cut) on a throwaway Postgres built from EVERY migration (scripts/db-tests/every-migration.mjs on
 // definer-path/base.sql): the search reads fourteen features' tables, so it is tested on the real ones. Both run twice, then
 // app-search/scenarios.sql in one transaction that is rolled back.
@@ -19,7 +19,7 @@ const { GROUP_LABEL } = require('../src/features/search/searchRules.ts')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const migDir = join(root, 'supabase/migrations')
-const FILES = ['252_search_words.sql', '253_app_search.sql'].map(f => join(migDir, f))
+const FILES = ['252_search_words.sql', '257_app_search.sql'].map(f => join(migDir, f))
 const fail = msg => { console.error(`verify-db-app-search: ${msg}`); process.exit(1) }
 
 // Static: functions only, run as the caller, closed to everyone first, nothing written, no outside call; the kinds are the app's.
@@ -89,4 +89,4 @@ try {
 }
 if (code) process.exit(code)
 if (passed < 80) fail(`only ${passed} scenarios reported ok`)
-console.log(`verify-db-app-search: static checks passed; 252 and 253 ran twice after every migration and ${passed} scenarios passed`)
+console.log(`verify-db-app-search: static checks passed; 252 and 257 ran twice after every migration and ${passed} scenarios passed`)

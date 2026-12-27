@@ -1,4 +1,4 @@
--- 252 — One word search for the whole app: "Search everything" (253) and the earlier items offered while a title is typed
+-- 252 — One word search for the whole app: "Search everything" (257) and the earlier items offered while a title is typed
 -- (256) find a title the same way the media library does in the browser (src/features/media/librarySearch.ts): words in
 -- any order and by their beginning; capitals, accents, æ / ø / ı and punctuation don't matter.
 --

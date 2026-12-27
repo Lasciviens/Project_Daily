@@ -55,7 +55,7 @@ export function BottomTabBar() {
                   active ? 'font-semibold text-accent-600 dark:text-accent-700' : 'font-medium text-fg-2',
                 )}
               >
-                <span className={cx('grid h-6 place-items-center', active && 'animate-tabPop')}>
+                <span className={cx('grid h-[24px] place-items-center', active && 'animate-tabPop')}>
                   <Icon className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden />
                 </span>
                 {entry.label}
@@ -73,7 +73,7 @@ export function BottomTabBar() {
               moreActive ? 'font-semibold text-accent-600 dark:text-accent-700' : 'font-medium text-fg-2',
             )}
           >
-            <span className="grid h-6 place-items-center">
+            <span className="grid h-[24px] place-items-center">
               <MoreHorizontal className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden />
             </span>
             More

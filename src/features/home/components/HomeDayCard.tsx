@@ -47,7 +47,7 @@ export function HomeDayCard({ day, onDay }: { day: string; onDay: (day: string) 
   return (
     <div className="card flex h-full flex-col">
       <WeekHeader day={day} onDay={onDay} />
-      <DayAgenda date={parseISO(day)} bare addButton={false} folded={phone} />
+      <DayAgenda date={parseISO(day)} bare addButton={false} folded={phone} datesSaid={day === today} />
       <div className="mt-auto">
         <QuickAddLine domain="personal" day={day} label="New item" placeholder={day === today ? 'Add for today — e.g. Gym 17:30' : 'Add for this day — e.g. Gym 17:30'}
           className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5" />

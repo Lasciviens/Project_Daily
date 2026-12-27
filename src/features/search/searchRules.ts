@@ -1,21 +1,22 @@
 import { repeatSummary, type RepeatRule } from '../daily/recurrence'
+import { isRealDay, nextDay, yearsWords, type DateKind } from '../dates/dateRules'
 import { fitOf, searchWords } from '../media/librarySearch'
 import { formatDate, formatWeekdayDate, windowRangeLabel } from '../../shared/utils/dateFormat'
 import type { EntityModalRequest } from '../../shared/modals/types'
 
-// "Search everything" (the search at the top; 253's app_search finds, this words and opens what it found). Pure
+// "Search everything" (the search at the top; 257's app_search finds, this words and opens what it found). Pure
 // (scripts/verify-app-search.cjs). What the database answers is checked here, field by field.
 
 /** From two letters on: one letter is the beginning of nearly everything. */
 export const SEARCH_FROM = 2
 
-export type SearchKind = 'task' | 'session' | 'repeat' | 'movie' | 'tv' | 'book' | 'game' | 'recipe' | 'food' | 'shop' | 'project' | 'wish' | 'diary'
+export type SearchKind = 'task' | 'session' | 'repeat' | 'movie' | 'tv' | 'book' | 'game' | 'recipe' | 'food' | 'shop' | 'project' | 'wish' | 'date' | 'goal' | 'diary'
 export type SearchGroup = Exclude<SearchKind, 'session'>
 
 /** Each group's heading. */
 export const GROUP_LABEL: Record<SearchGroup, string> = {
   task: 'Tasks', repeat: 'Repeats', movie: 'Movies', tv: 'Shows', book: 'Books', game: 'Games', recipe: 'Recipes', food: 'Foods',
-  shop: 'Shop', project: 'Projects', wish: 'Wishes', diary: 'Diary',
+  shop: 'Shop', project: 'Projects', wish: 'Wishes', date: 'Dates', goal: 'Goals', diary: 'Diary',
 }
 const isGroup = (k: string): k is SearchGroup => Object.hasOwn(GROUP_LABEL, k)
 /** A planned training session is a task that opens as the session. */
@@ -26,7 +27,7 @@ export const groupOf = (k: SearchKind): SearchGroup => (k === 'session' ? 'task'
  * and projectModel: importing six features for a word each would load them with the search). Left out: one that says nothing here
  * (an open task, an idea).
  */
-export const STATE_WORDS: Record<Exclude<SearchGroup, 'repeat' | 'recipe' | 'food' | 'diary'>, Record<string, string>> = {
+export const STATE_WORDS: Record<Exclude<SearchGroup, 'repeat' | 'recipe' | 'food' | 'date' | 'goal' | 'diary'>, Record<string, string>> = {
   task: { in_progress: 'In progress', waiting: 'Waiting' },
   movie: { watching: 'Watching', wishlist: 'Wishlist', completed: 'Completed', dropped: 'Dropped', upcoming: 'Coming soon' },
   tv: { watching: 'Watching', wishlist: 'Wishlist', completed: 'Completed', dropped: 'Dropped', paused: 'Paused' },
@@ -78,6 +79,14 @@ function ruleOf(v: unknown): RepeatRule | null {
   }
 }
 
+/** An important date's own facts, checked: null when they are no day. */
+function yearlyOf(f: Facts) {
+  const month = count(f.month), on = count(f.day), year = count(f.year), kind = f.type
+  if (month === null || on === null || !isRealDay(on, month, year)) return null
+  const type: DateKind = kind === 'birthday' || kind === 'anniversary' ? kind : 'other'
+  return { kind: type, month, day: on, year }
+}
+
 function lineOf(kind: SearchKind, f: Facts, today: string): string {
   const group = groupOf(kind)
   const state = text(f.state)
@@ -104,6 +113,12 @@ function lineOf(kind: SearchKind, f: Facts, today: string): string {
       text(f.category))
     case 'project': return join(word, DOMAIN_WORDS[text(f.area) ?? ''])
     case 'wish': return join(word, text(f.period) ?? windowRangeLabel(day(f.from), day(f.to)), [text(f.city), text(f.country)].filter(Boolean).join(', '))
+    // As its own page says it: the next time it falls, and how many years it is then.
+    case 'date': {
+      const d = yearlyOf(f), next = d && nextDay(d, today)
+      return d && next ? join(yearsWords(d, next), formatWeekdayDate(next)) : ''
+    }
+    case 'goal': return join(year, count(f.target) !== null && `${count(f.tally) ?? 0} of ${count(f.target)}`)
     case 'diary': return text(f.cut) ?? ''
   }
 }
@@ -122,6 +137,8 @@ function opensOf(kind: SearchKind, id: string, tmdbId: number | null, f: Facts):
     case 'shop': return { popup: { kind: 'shop-item', id } }
     case 'project': return { path: `/projects/${id}` }
     case 'wish': return { popup: { kind: 'wish', id } }
+    case 'date': return { popup: { kind: 'important-date', id } }
+    case 'goal': { const year = count(f.year); return year === null ? null : { popup: { kind: 'goal', year, id } } }
     case 'diary': return day(f.day) ? { path: `/daily?date=${day(f.day)}&view=diary` } : null
   }
 }

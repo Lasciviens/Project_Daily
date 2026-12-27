@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- 253 — "Search everything" (owner, 26.12.2026, picked from the lead's list;
+-- 257 — "Search everything" (owner, 26.12.2026, picked from the lead's list;
 -- the lead's words there: "The search at the top finds only tasks and pages
 -- today. It would also find films, shows, books, games, recipes, shop things,
 -- projects, wishes and your diary, and open them with one tap.").
@@ -77,7 +77,7 @@ end $$;
 revoke all on function public.search_cut(text, text) from public, anon;
 grant execute on function public.search_cut(text, text) to authenticated, service_role;
 comment on function public.search_cut(text, text) is
-  'At most 120 characters of a text around what a search finds in it (253); null when it isn''t there.';
+  'At most 120 characters of a text around what a search finds in it (257); null when it isn''t there.';
 
 create or replace function public.app_search(p_query text)
 returns table (kind text, id uuid, tmdb_id integer, title text, fit integer, facts jsonb)
@@ -121,7 +121,13 @@ as $$
     union all
     select 11, 'wish', w.id, null, w.title, concat_ws(' ', w.city, w.country), w.status in ('done', 'dropped'), null, w.created_at from public.wish_items w
     union all
-    select 12, 'diary', d.id, null, null, d.body, false, null, d.day::timestamptz from public.diary_entries d
+    select 12, 'date', d.id, null, d.name, null, false, null, d.created_at from public.important_dates d
+    union all
+    -- A goal of the owner's own words; the others are named by what they count.
+    select 13, 'goal', g.id, null, g.title, null, g.year < extract(year from now() at time zone 'Europe/Oslo'), null, make_date(g.year, 1, 1)::timestamptz
+      from public.goals g where g.kind = 'own'
+    union all
+    select 14, 'diary', d.id, null, null, d.body, false, null, d.day::timestamptz from public.diary_entries d
   ),
   -- search_fit's own four steps, on names made comparable once (a call of it for each of thousands of rows took a second;
   -- the scenarios compare the two): the words of the title and of `also` together, the title alone for "it is the name".
@@ -162,6 +168,8 @@ as $$
     when 'project' then (select jsonb_build_object('state', p.status, 'area', p.area) from public.projects p where p.id = s.id)
     when 'wish' then (select jsonb_build_object('state', w.status, 'city', w.city, 'country', w.country, 'period', w.period_label, 'from', w.period_start, 'to', w.period_end)
                       from public.wish_items w where w.id = s.id)
+    when 'date' then (select jsonb_build_object('type', d.kind, 'month', d.month, 'day', d.day, 'year', d.year) from public.important_dates d where d.id = s.id)
+    when 'goal' then (select jsonb_build_object('year', g.year, 'tally', g.tally, 'target', trim_scale(g.target)) from public.goals g where g.id = s.id)
     when 'diary' then (select jsonb_build_object('day', d.day, 'cut', public.search_cut(d.body, p_query)) from public.diary_entries d where d.id = s.id)
   end) as facts) x
   order by s.best, s.sort, s.n
@@ -169,4 +177,4 @@ $$;
 revoke all on function public.app_search(text) from public, anon, service_role;
 grant execute on function public.app_search(text) to authenticated;
 comment on function public.app_search(text) is
-  '"Search everything" (253): the caller''s own things whose name has the words, at most 6 of a kind and 40 in all, in the order shown. Reads as the caller, stores nothing.';
+  '"Search everything" (257): the caller''s own things whose name has the words, at most 6 of a kind and 40 in all, in the order shown. Reads as the caller, stores nothing.';

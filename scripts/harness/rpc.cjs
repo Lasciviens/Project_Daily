@@ -337,7 +337,7 @@ const RPCS = {
     }).sort((a, b) => Number(b.first) - Number(a.first) || a.fit - b.fit || String(b.row.day).localeCompare(String(a.row.day))).slice(0, 5).map(x => x.row)
   },
 
-  // 253: "Search everything" — the owner's things whose name has the words, as app_search answers (the best kind first, 6 of each).
+  // 257: "Search everything" — the owner's things whose name has the words, as app_search answers (the best kind first, 6 of each).
   app_search: ({ p_query }, store) => {
     const norm = v => String(v ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/ı/g, 'i').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     const q = norm(p_query), words = q.split(' ').slice(0, 8)
@@ -370,6 +370,8 @@ const RPCS = {
       i => ({ state: i.status, list: i.list, kept: i.kept, disposal: i.disposal, category: by('shop_categories', i.category_id)?.name }))
     add('project', store.rows('projects'), p => p.name, none, p => ['completed', 'archived'].includes(p.status), p => ({ state: p.status, area: p.area }))
     add('wish', store.rows('wish_items'), w => w.title, w => [w.city, w.country].filter(Boolean).join(' '), w => ['done', 'dropped'].includes(w.status), w => ({ state: w.status, city: w.city, country: w.country, period: w.period_label, from: w.period_start, to: w.period_end }))
+    add('date', store.rows('important_dates'), d => d.name, none, no, d => ({ type: d.kind, month: d.month, day: d.day, year: d.year ?? undefined }))
+    add('goal', store.rows('goals').filter(g => g.kind === 'own'), g => g.title, none, g => g.year < Number(osloDay(new Date()).slice(0, 4)), g => ({ year: g.year, tally: g.tally, target: Number(g.target) }))
     add('diary', store.rows('diary_entries'), none, d => d.body, no, d => ({ day: d.day, cut: cut(d.body) }))
     return out.sort((a, b) => a.best - b.best).flatMap(g => g.rows)
   },

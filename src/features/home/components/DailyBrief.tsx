@@ -38,9 +38,10 @@ function Line({ line, lead, phone }: { line: BriefLine; lead?: boolean; phone: b
 
 /** A line's box: 20px, or a 44px row on touch (the brief's lines are links); a phone's list 28px. */
 const lineBox = (phone: boolean) => (phone ? 'flex min-h-7 items-center' : 'flex min-h-5 items-center [@media(pointer:coarse)]:min-h-[44px]')
-/** A section's label beside its lines: always on a phone (the lines are worded for it: `labelled`), else once the card is 24rem wide. */
+/** A section's label beside its lines: always on a phone (the lines are worded for it: `labelled`), else once the card is 24rem wide.
+ *  A phone's label column is 4rem, but never less than "Schedule" needs: its text keeps its size at every Display scale. */
 const sectionGrid = (phone: boolean) => (phone
-  ? 'grid min-w-0 grid-cols-[4rem_minmax(0,1fr)] gap-x-2'
+  ? 'grid min-w-0 grid-cols-[max(4rem,58px)_minmax(0,1fr)] gap-x-2'
   : 'grid min-w-0 grid-cols-1 gap-0.5 @[24rem]:grid-cols-[6.5rem_minmax(0,1fr)] @[24rem]:gap-3')
 const shownKey = (id: BriefSectionId) => `brief:${id}:shown`
 

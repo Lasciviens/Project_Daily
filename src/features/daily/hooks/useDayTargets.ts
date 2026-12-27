@@ -23,7 +23,7 @@ const PROFILES_QK = qk.dayTargets.profiles
 
 export const dayTargetsQuery = () => queryOptions({ queryKey: QK, queryFn: fetchDayTargets, staleTime: STALE.default })
 
-export function useDayTargets() {
+export function useDayTargets({ report = true }: { report?: boolean } = {}) {
   const qc = useQueryClient()
   const { data, isPlaceholderData } = useQuery({ ...dayTargetsQuery(), placeholderData: DAY_TARGETS_PLACEHOLDER })
   const state = data ?? DAY_TARGETS_PLACEHOLDER
@@ -36,7 +36,7 @@ export function useDayTargets() {
   // edit that leaves the body goals alone doesn't write (or warn about) them.
   const mutation = useMutationWithFeedback<DayTargetsSaveResult, { next: DayTargets; loaded: DayTargetsState }, { previous?: DayTargetsState; previousProfiles?: DayTargetProfiles }>({
     action:         'update_day_targets',
-    successMessage: 'Goal saved',
+    ...(report ? { successMessage: 'Goal saved' } : { silent: 'the bigger save it is one step of' }),
     mutationFn:     ({ next, loaded }) => upsertDayTargets(next, loaded),
     onMutate: async ({ next }) => {
       await qc.cancelQueries({ queryKey: QK })

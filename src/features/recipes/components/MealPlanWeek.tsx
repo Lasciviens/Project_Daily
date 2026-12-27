@@ -12,6 +12,7 @@ import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { DateNav } from '../../../shared/components/DateNav'
 import { Button, Card, IconButton, RowList, Truncate, cx, dayCircle } from '../../../shared/ui'
 import { DayStrip } from '../../../shared/components/DayStrip'
+import { holidayShort } from '../../shop/norwayHolidays'
 import { SLOT_OPTIONS } from './foodLogUtils'
 import type { MealSlot, MealPlanEntry } from '../types'
 import type { RangeFood } from '../api/foodLogApi'
@@ -133,7 +134,7 @@ export function MealPlanWeek() {
       <div className="@[64rem]:hidden">
         {/* The week's own ‹ › is the bar above, so the strip has none. */}
         <DayStrip className="mb-3" days={days} chosen={formatLocalDate(days[dayIdx])} onPick={d => setDayIdx(days.findIndex(x => formatLocalDate(x) === d))}
-          note={d => (kcalByDay.get(d) ? num(Math.round(kcalByDay.get(d)!)) : null)} />
+          note={d => (kcalByDay.get(d) ? num(Math.round(kcalByDay.get(d)!)) : null)} holiday={holidayShort} />
         {/* Two column stacks once there is room (sideways phone), never a stretched row. */}
         <div data-step-view={formatLocalDate(days[dayIdx])} className="stagger-in gap-3 @[40rem]:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
           {SLOT_OPTIONS.map(({ id: slot, icon, label }) => {

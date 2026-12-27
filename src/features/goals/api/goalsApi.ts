@@ -6,7 +6,7 @@ import type { Goal, GoalInput, GoalPatch } from '../types'
 // goals and goals_progress (migration 255). The website can meet a database without them (a failed deploy): a read is
 // then a year without goals, a write says which migration is missing. Remove once 255 has been live a while.
 
-const NOT_MIGRATED = 'Goals can’t be saved yet — migration 255 (goals) has not been applied.'
+const NOT_MIGRATED = 'Goals can’t be saved yet: migration 255 has not been applied.'
 const isMissing = (e: { code?: string } | null | undefined) => ['42P01', '42883', 'PGRST202', 'PGRST204', 'PGRST205'].includes(e?.code ?? '')
 const orMissing = (e: { code?: string }) => (isMissing(e) ? new Error(NOT_MIGRATED) : e)
 

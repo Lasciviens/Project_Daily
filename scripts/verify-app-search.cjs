@@ -59,6 +59,8 @@ for (const [kind, facts, want] of [
   ['shop', { state: 'bought', list: 'wishlist', kept: false }, 'Not mine to keep'], ['shop', { state: 'bought', list: 'wishlist', kept: true, disposal: 'sold' }, 'Sold'], ['shop', { state: 'dropped', list: 'wishlist' }, 'Not any more'],
   ['project', { state: 'on_hold', area: 'work' }, 'On hold · Work'],
   ['wish', { state: 'idea', period: 'This winter', city: 'Tromsø', country: 'Norway' }, 'This winter · Tromsø, Norway'], ['wish', { state: 'done', from: '2026-12-01', to: '2026-12-24' }, 'Done · 01.12.2026 – 24.12.2026'],
+  ['date', { type: 'birthday', month: 1, day: 3, year: 1987 }, 'Turns 40 · Sun 03.01.2027'], ['date', { type: 'other', month: 4, day: 25 }, 'Sun 25.04.2027'], ['date', { type: 'birthday', month: 13, day: 40 }, ''],
+  ['goal', { year: 2026, tally: 3, target: 20 }, '2026 · 3 of 20'],
   ['diary', { day: '2026-12-21', cut: '…ate blåbær by the lake' }, '…ate blåbær by the lake'],
 ]) eq(line(kind, facts), want, `${kind}: "${want}"`)
 eq(row('diary', null, { day: '2026-12-21', cut: 'x' }).title, 'Mon 21.12.2026', 'a diary row is named by its day')
@@ -69,16 +71,17 @@ for (const [kind, facts, want] of [
   ['movie', {}, { popup: { kind: 'media', tmdbId: 7, mediaType: 'movie' } }], ['tv', {}, { popup: { kind: 'media', tmdbId: 7, mediaType: 'tv' } }],
   ['book', {}, { popup: { kind: 'book', id: ID } }], ['game', {}, { popup: { kind: 'game', id: ID } }], ['recipe', {}, { popup: { kind: 'recipe-view', id: ID } }], ['food', {}, { path: `/recipes?food=${ID}` }],
   ['shop', {}, { popup: { kind: 'shop-item', id: ID } }], ['project', {}, { path: `/projects/${ID}` }], ['wish', {}, { popup: { kind: 'wish', id: ID } }],
+  ['date', {}, { popup: { kind: 'important-date', id: ID } }], ['goal', { year: 2027 }, { popup: { kind: 'goal', year: 2027, id: ID } }],
   ['diary', { day: '2026-12-21' }, { path: '/daily?date=2026-12-21&view=diary' }],
 ]) eq(row(kind, 'X', facts, 7).opens, want, `${kind} opens ${JSON.stringify(want)}`)
 
 console.log('An answer is checked field by field')
 for (const [name, v] of [['nothing', null], ['a text', 'x'], ['a kind this app doesn\'t know', { kind: 'planet', id: ID, title: 'X', facts: {} }], ['a kind named like an object\'s own', { kind: 'toString', id: ID, title: 'X' }],
   ['an id that is none (it goes into an address)', { kind: 'project', id: '../settings', title: 'X' }], ['no title', { kind: 'task', id: ID, title: ' ', facts: {} }],
-  ['a film without its TMDB id', { kind: 'movie', id: ID, title: 'X', tmdb_id: null, facts: {} }], ['a diary row without a real day', { kind: 'diary', id: ID, title: null, facts: { day: 'soon' } }]]) {
+  ['a film without its TMDB id', { kind: 'movie', id: ID, title: 'X', tmdb_id: null, facts: {} }], ['a goal without its year', { kind: 'goal', id: ID, title: 'X', facts: { target: 20 } }], ['a diary row without a real day', { kind: 'diary', id: ID, title: null, facts: { day: 'soon' } }]]) {
   eq(S.readRow(v, TODAY), null, `${name}: left out`)
 }
-check('missing or odd facts are left out of the line, never "undefined"', ['task', 'repeat', 'movie', 'book', 'game', 'recipe', 'food', 'shop', 'project', 'wish', 'diary'].every(k =>
+check('missing or odd facts are left out of the line, never "undefined"', ['task', 'repeat', 'movie', 'book', 'game', 'recipe', 'food', 'shop', 'project', 'wish', 'date', 'diary'].every(k =>
   !/undefined|null|NaN|object/.test(line(k, { state: 5, day: k === 'diary' ? '2026-01-01' : 7, year: 'x', author: {}, rule: 'x', kcal: 'x', from: 1, cut: 3 }))))
 
 console.log('Groups, pages, and what stays on screen')
@@ -111,7 +114,7 @@ console.log('Asked once per pause, kept nowhere')
   check('the search and its answer never go to the device', !R.mayKeep({ queryKey: K.search.everything('dune', TODAY), gcTime: 60_000 }))
   check('the words go in the body of the call, never in an address', /supabase\.rpc\('app_search', \{ p_query: query \}\)/.test(api) && !/get: true/.test(api))
   check('nothing writes the words down', ![hook, api, code('src/features/search/searchRules.ts')].some(s => /localStorage|sessionStorage|logError|console\.|\.insert\(|\.upsert\(/.test(s)) && !/localStorage|sessionStorage|logError|console\./.test(palette))
-  check('a database without 253 answers "no such search", not a failure', /PGRST202/.test(api) && /if \(notThere\(error\)\) return null/.test(api))
+  check('a database without 257 answers "no such search", not a failure', /PGRST202/.test(api) && /if \(notThere\(error\)\) return null/.test(api))
   check('the search says its own trouble: not the line over the page', /meta: NOT_THE_PAGE/.test(hook) && /trouble === 'offline'/.test(palette) && /trouble === 'failed' && <FailedRead/.test(palette))
   check('"add …" is not searched for', /const isSearching = words\.length >= SEARCH_FROM && !isQuickAdd/.test(palette))
   check('no AI in it', ![hook, api, palette].some(s => /functions\.invoke|claude/i.test(s)))

@@ -16,7 +16,8 @@ export function GoalSheet({ year, goals, goal, onClose }: { year: number; goals:
   const create = useCreateGoal()
   const update = useUpdateGoal()
   const del = useDeleteGoal()
-  const health = useDayTargets()
+  // A new weight goal says one result, its own ("Goal added"); an edited one is Health's save alone.
+  const health = useDayTargets({ report: !!goal })
   const left = kindsLeft(goals)
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? left[0])
   const [title, setTitle] = useState(goal?.title ?? '')

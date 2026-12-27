@@ -22,6 +22,9 @@ export function MobileHeader() {
   const toggleDevRequests = useUIStore(s => s.toggleDevRequests)
 
   return (
+    <>
+    {/* The header is away: the page fades out under the clock, as it does over the bottom bar. */}
+    {hidden && <div aria-hidden className="clock-edge" />}
     <header
       className={cx(
         'header-edge relative z-chrome shrink-0 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
@@ -46,5 +49,6 @@ export function MobileHeader() {
         <SettingsMenu />
       </div>
     </header>
+    </>
   )
 }

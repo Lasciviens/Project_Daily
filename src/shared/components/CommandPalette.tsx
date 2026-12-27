@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Combobox, ComboboxInput, ComboboxOptions, ComboboxOption } from '@headlessui/react'
 import {
-  Apple, BookOpen, Clapperboard, CornerDownLeft, Dumbbell, FolderKanban, Gamepad2, ListChecks, NotebookPen, Plus, Repeat, Search, ShoppingBag, SquarePen, Star, Tv,
+  Apple, BookOpen, Cake, Clapperboard, CornerDownLeft, Dumbbell, FolderKanban, Gamepad2, ListChecks, NotebookPen, Plus, Repeat, Search, ShoppingBag, SquarePen, Star, Target, Tv,
   UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { NAV } from '../../app/navigation'
@@ -38,7 +38,7 @@ const NAV_ITEMS: NavItem[] = NAV.map(e => ({
 
 const KIND_ICON: Record<SearchKind, LucideIcon> = {
   task: ListChecks, session: Dumbbell, repeat: Repeat, movie: Clapperboard, tv: Tv, book: BookOpen, game: Gamepad2, recipe: UtensilsCrossed, food: Apple,
-  shop: ShoppingBag, project: FolderKanban, wish: Star, diary: NotebookPen,
+  shop: ShoppingBag, project: FolderKanban, wish: Star, date: Cake, goal: Target, diary: NotebookPen,
 }
 
 const OPTION = 'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-row px-3 text-body text-fg-2 data-[focus]:bg-surface-hover data-[focus]:text-fg'

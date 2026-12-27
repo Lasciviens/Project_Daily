@@ -30,8 +30,8 @@
 -- · A flood: a session that wrote a hundred thousand rows would make as many notices. At most 50 new ones of each kind a
 --   run; what a run left out comes with the next.
 -- · Words: a name, a plan and a currency are the browser's text. Names are cut here (subscription_notice_name), a currency
---   must be three letters and a price a real number (numeric knows NaN); push-send runs every word through noticePlain. A
---   note never leaves the app. No notice carries a URL: the way to the thing is fixed per kind, its id a uuid column.
+--   must be three letters and a price a real number (numeric knows NaN); push-send runs every word through noticePlain. An
+--   important date's note is in no notice and no push. No notice carries a URL: the way to the thing is fixed per kind, its id a uuid column.
 -- · important_dates: row security, the owner lock, bounded columns; a month, a day and a year that make a real day.
 -- Audit: important_dates is the owner's (trg_audit).
 -- Safe to re-run. Changes no existing row. No BEGIN/COMMIT: the deploy runs it as one transaction.

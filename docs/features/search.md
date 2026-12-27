@@ -1,6 +1,6 @@
 # Search everything
 
-The search at the top: the search button in the header, ⌘K / Ctrl+K on a keyboard. Migrations `252_search_words.sql` (one word search for the app) and `253_app_search.sql`. Asked for on 26.12.2026: the owner picked "Search everything" from the lead's list of functions. The lead's words there: "The search at the top finds only tasks and pages today. It would also find films, shows, books, games, recipes, shop things, projects, wishes and your diary, and open them with one tap." The choices below are the builder's unless a line says otherwise.
+The search at the top: the search button in the header, ⌘K / Ctrl+K on a keyboard. Migrations `252_search_words.sql` (one word search for the app) and `257_app_search.sql` (after 254 and 255: it reads their tables). Asked for on 26.12.2026: the owner picked "Search everything" from the lead's list of functions. The lead's words there: "The search at the top finds only tasks and pages today. It would also find films, shows, books, games, recipes, shop things, projects, wishes and your diary, and open them with one tap." The choices below are the builder's unless a line says otherwise.
 
 ## What it does
 
@@ -19,6 +19,7 @@ The words match in any order and by their beginning; capitals, accents, æ / ø 
 - **By more than the title:** a film or show also by its original title and year, a book by author and series, a game by its year, a wish by its place.
 - **A word in the middle of another** ("har" in "orchard") counts from three letters on: two letters are in the middle of nearly everything.
 - **Tasks:** every section, open ones first; cancelled ones are left out. Of a repeat's days (each is a task since 156) only the open one: the repeat itself is found. Of done tasks with one name only the newest.
+- **Dates and goals:** an important date by its name, with the next day it falls; a goal of your own words by them (a past year's after the others). A counted goal (books, workouts) has no name to look for: it is on the Goals page.
 - **Left out:** one-time recipes, the Kobo's news files, hidden games, the quick list's bought or dropped errands.
 - **The diary** is the owner's own words (`diary_entries`; not the AI's day notes). The answer is the day and at most 120 characters around the find (`search_cut`), never the whole text, and it never comes before a thing with that name.
 
@@ -26,7 +27,7 @@ The words match in any order and by their beginning; capitals, accents, æ / ø 
 
 - The database is asked 200 ms after the last key, and each search is a query of its own: typing on gives the earlier call up, so an older answer never lands over a newer one. The last answer stays on screen while the next is on its way, when it is the same search typed on or corrected (the same first two letters).
 - Until the first answer, without a connection, or when the read failed, it finds pages and the tasks this device has (Today and Inbox), as the search did before; it says "No connection. Pages and today's tasks only." or "Couldn't search everything." with Try again.
-- A database without 253: the same, with no word about it.
+- A database without 257: the same, with no word about it.
 - On a phone the sheet keeps one height, so the field stays where it is while results come and go, above the keyboard; the last rows can be scrolled up over it (`useKeyboardInset`; not yet seen on a device).
 
 ## Kept nowhere
@@ -37,4 +38,4 @@ No table, no log, no "recent searches", nothing on the device (`app-search` is o
 
 ## Files
 
-`supabase/migrations/252…`, `253…` · `src/features/search/` (`searchRules.ts`: the words and what a tap opens, pure; `searchApi.ts`; `useAppSearch.ts`) · `src/shared/components/CommandPalette.tsx` (loaded on demand) · checks: `verify-app-search.cjs`, `verify-db-app-search.mjs` (`scripts/db-tests/app-search/`).
+`supabase/migrations/252…`, `257…` · `src/features/search/` (`searchRules.ts`: the words and what a tap opens, pure; `searchApi.ts`; `useAppSearch.ts`) · `src/shared/components/CommandPalette.tsx` (loaded on demand) · checks: `verify-app-search.cjs`, `verify-db-app-search.mjs` (`scripts/db-tests/app-search/`).

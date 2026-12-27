@@ -1,4 +1,4 @@
--- Migrations 252 (one word search: search_norm, search_fit) and 253 ("Search everything": search_cut, app_search), run by
+-- Migrations 252 (one word search: search_norm, search_fit) and 257 ("Search everything": search_cut, app_search), run by
 -- scripts/verify-db-app-search.mjs on a database built from every migration, in one transaction that is rolled back.
 -- Setup runs as the superuser with the triggers off (the search reads rows, whatever made them); searches run as
 -- `authenticated`, like the app. Account 1 is the owner, 2 a second app account, 3 is outside the owner lock.
@@ -74,6 +74,8 @@ insert into public.shop_items (user_id, title, category_id, list, status, kept, 
   (:'u1', 'Headphones, sold', null, 'wishlist', 'bought', true, 'sold', '2026-02-01', '2026-06-01'), (:'u1', 'Headphones, dropped', null, 'wishlist', 'dropped', true, null, null, '2026-05-01'),
   (:'u1', 'Headphones batteries', null, 'quick', 'wishlist', true, null, null, '2024-01-01'), (:'u1', 'Headphones batteries, bought', null, 'quick', 'bought', true, null, null, '2026-12-01');
 insert into public.projects (id, user_id, name, status, area) values ('00000000-0000-4000-8000-0000000000a1', :'u1', 'Garage workshop', 'active', 'personal'), ('00000000-0000-4000-8000-0000000000a2', :'u1', 'Garage door', 'completed', 'personal');
+insert into public.important_dates (user_id, name, kind, month, day, year) values (:'u1', 'Tante Solveig', 'birthday', 1, 3, 1987), (:'u2', 'Tante Ragnhild', 'birthday', 2, 4, null);
+insert into public.goals (user_id, year, kind, target, title, tally) values (:'u1', 2020, 'own', 20, 'Try new recipes', 4), (:'u1', 2099, 'own', 30, 'Try new recipes too', 1), (:'u1', 2099, 'books', 12, null, 0);
 insert into public.wish_items (user_id, title, city, country, status, period_label) values (:'u1', 'See the northern lights', 'Tromsø', 'Norway', 'idea', 'This winter');
 insert into public.diary_entries (user_id, day, body) values (:'u1', '2026-12-20', 'Dune at the cinema with Ola.'), (:'u1', '2026-12-21', 'Quiet day. Ate blåbær'), (:'u2', '2026-12-20', 'Dune is somebody else''s day');
 insert into public.tasks (user_id, title) values (:'u2', 'Dune of account two');
@@ -97,6 +99,9 @@ select pg_temp.ok(pg_temp.found('headphones') = 'shop Headphones, new | shop Hea
   'Shop: the wishlist, what you own, the quick list''s open errand; what left after them, never a bought errand');
 select pg_temp.ok(pg_temp.facts('headphones new') = '{"state": "wishlist", "list": "wishlist", "kept": true, "category": "Audio"}', 'a wish of Shop with its category');
 select pg_temp.ok(pg_temp.found('garage') = 'project Garage workshop | project Garage door', 'projects, the finished one after');
+select pg_temp.ok(pg_temp.found('solv') = 'date Tante Solveig' and pg_temp.facts('solv') = '{"type": "birthday", "month": 1, "day": 3, "year": 1987}', 'an important date by its name, with its day');
+select pg_temp.ok(pg_temp.found('tante ragnhild') = '', 'never another account''s date');
+select pg_temp.ok(pg_temp.found('try new') = 'goal Try new recipes too | goal Try new recipes' and pg_temp.facts('try new recipes too') = '{"year": 2099, "tally": 1, "target": 30}', 'an own goal by its words, a past year''s after; a counted goal has no name to find');
 select pg_temp.ok(pg_temp.found('tromso') = 'wish See the northern lights' and pg_temp.facts('tromso') ->> 'period' = 'This winter', 'a wish by its place');
 select pg_temp.ok((select r.title is null and r.fit = 2 and r.facts = '{"day": "2026-12-21", "cut": "Quiet day. Ate blåbær"}' from public.app_search('blabaer') r), 'the diary: the day and the words, no title');
 select pg_temp.ok(pg_temp.found('quiet') like 'book %' , 'the diary never comes before a thing with that word');
@@ -118,7 +123,7 @@ select pg_temp.ok(pg_temp.found('dune') = '', 'no caller: nothing');
 reset role;
 select pg_temp.ok(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname ~ 'search' and c.relkind in ('r', 'v', 'm') and c.relname <> 'transit_recent_searches'), 'no table keeps a search');
 
--- ════ 7. The cut around a find (253) ════════════════════════════════════════════════════════════════════════════════
+-- ════ 7. The cut around a find (257) ════════════════════════════════════════════════════════════════════════════════
 select pg_temp.ok(public.search_cut('Long walk along the river.', 'river') = 'Long walk along the river.', 'a short text is whole');
 select pg_temp.ok(public.search_cut(repeat('Nothing here. ', 200) || E'Then\n\nwe found the   blåbær by the lake. ' || repeat('Nothing more. ', 200), 'BLABAER') like '…%we found the blåbær by the lake. Nothing more.%…', 'a long one begins a few words before the find, on one line');
 select pg_temp.ok((select bool_and(length(c) <= 120 and public.search_fit(c, w) is not null) from (select w, public.search_cut(repeat('æøå Æ-ØÅ ', n) || 'the ' || w || ' ' || repeat(' x' || n, 90), w) c

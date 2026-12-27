@@ -621,15 +621,16 @@ function getGoogleTask(token: Access, listId: string, id: string) {
 // left `data` null and fell through to the default/undefined fallback,
 // silently mis-resolving a task's real list/parent on a transient DB
 // failure rather than surfacing it.
-async function resolveGoogleListId(googleTasklistId: string | null): Promise<string> {
+/** The list and the parent of a task, looked up in the task's own account only. */
+async function resolveGoogleListId(userId: string, googleTasklistId: string | null): Promise<string> {
   if (!googleTasklistId) return '@default'
-  const { data, error } = await supabase.from('google_task_lists').select('google_id').eq('id', googleTasklistId).maybeSingle()
+  const { data, error } = await supabase.from('google_task_lists').select('google_id').eq('user_id', userId).eq('id', googleTasklistId).maybeSingle()
   if (error) throw error
   return googleId(data?.google_id ?? '@default')
 }
-async function resolveGoogleParentId(parentTaskId: string | null): Promise<string | undefined> {
+async function resolveGoogleParentId(userId: string, parentTaskId: string | null): Promise<string | undefined> {
   if (!parentTaskId) return undefined
-  const { data, error } = await supabase.from('tasks').select('google_task_id').eq('id', parentTaskId).maybeSingle()
+  const { data, error } = await supabase.from('tasks').select('google_task_id').eq('user_id', userId).eq('id', parentTaskId).maybeSingle()
   if (error) throw error
   return data?.google_task_id ? googleId(data.google_task_id) : undefined
 }
@@ -764,8 +765,8 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
       wasReused = true // it holds the words of that try: the update below brings today's
     } else {
       if (!task) return
-      listId = await resolveGoogleListId(task.google_tasklist_id)
-      const parent = await resolveGoogleParentId(task.parent_task_id)
+      listId = await resolveGoogleListId(userId, task.google_tasklist_id)
+      const parent = await resolveGoogleParentId(userId, task.parent_task_id)
       // Written before the POST: whatever happens to the answer, the next try knows one was sent.
       await patchOutboxPayload(row, { ...row.payload, create_sent: createToSend(task as { title: string }, listId, parent, Date.now()) })
       try { remote = await createGoogleTask(token, listId, task, { parent }) } catch (err) {
@@ -831,8 +832,8 @@ async function processCreate(token: Access, userId: string, row: OutboxRow): Pro
   // The same for a move: a list or parent changed here before the task was
   // linked has no 'update' row of its own either (24.12.2026).
   if (wasReused && task) {
-    const list = await resolveGoogleListId(task.google_tasklist_id)
-    const parent = await resolveGoogleParentId(task.parent_task_id)
+    const list = await resolveGoogleListId(userId, task.google_tasklist_id)
+    const parent = await resolveGoogleParentId(userId, task.parent_task_id)
     if (list !== listId || (remote.parent ?? null) !== (parent ?? null)) {
       remote = await placeTask(token, userId, remote.id, listId!, list, parent)
       listId = list
@@ -881,11 +882,11 @@ async function processUpdate(token: Access, userId: string, row: OutboxRow): Pro
   const prevTasklist = (row.payload.prev_google_tasklist_id as string | null | undefined) ?? null
   const parentChanged   = task.parent_task_id !== prevParent
   const tasklistChanged = task.google_tasklist_id !== prevTasklist
-  const currentListId = await resolveGoogleListId(task.google_tasklist_id)
+  const currentListId = await resolveGoogleListId(userId, task.google_tasklist_id)
 
   if (parentChanged || tasklistChanged) {
-    const originListId = tasklistChanged ? await resolveGoogleListId(prevTasklist) : currentListId
-    const parent = await resolveGoogleParentId(task.parent_task_id)
+    const originListId = tasklistChanged ? await resolveGoogleListId(userId, prevTasklist) : currentListId
+    const parent = await resolveGoogleParentId(userId, task.parent_task_id)
 
     // A retry finds the task in place and moves nothing (mirrors googleTasksOutbox.ts exactly).
     await applySnapshot(task.id, userId, await placeTask(token, userId, task.google_task_id, originListId, currentListId, parent))
@@ -904,7 +905,7 @@ async function processUpdate(token: Access, userId: string, row: OutboxRow): Pro
 async function processDelete(token: Access, userId: string, row: OutboxRow) {
   const googleTaskId = row.payload.google_task_id as string | undefined
   if (!googleTaskId) return
-  const listId = await resolveGoogleListId((row.payload.google_tasklist_id as string | null) ?? null)
+  const listId = await resolveGoogleListId(userId, (row.payload.google_tasklist_id as string | null) ?? null)
   try {
     await deleteGoogleTask(token, listId, googleTaskId)
   } catch (err) {

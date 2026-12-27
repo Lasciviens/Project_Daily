@@ -28,7 +28,7 @@ the years it turns, its next day, and how long until then ("In 12 days"; the las
   own wishlist add, with its toast and Undo. The two are tied by the wish's title only: no link column. An idea typed and not
   sent stops Save with a word, so it is never lost.
 - **Where a date shows on its day:** a line over the day's plan (`DayDates`, drawn once in `DayAgenda`, so Home's card,
-  Personal's day and the Month's picked day all have it), a **Dates** line and checkbox in Personal → Month (first in the
+  Personal's day and the Month's picked day all have it; not on Home's today: the brief above it says the same), a **Dates** line and checkbox in Personal → Month (first in the
   day's order), and Home's and the phone's brief on the day and the day before ("Today: Kari Nordmann turns 36"). None of
   them is a row of the plan: no task read, row or count knows about it (NEVER_HIDES).
 - **Before 254** (a failed deploy): the page is empty, a save says "Important dates need migration 254, which is not applied
@@ -67,14 +67,15 @@ push), once each — the dedupe key holds the thing, the day and which warning.
 the server's rights. `renews_on` and the Shop days have no bounds, so every day is checked (`isfinite`, 2000–2100) before any
 arithmetic; each account runs on its own and an error is written to Developer → Errors by its code; at most 50 new notices of
 a kind a run. A notice holds codes and ids: names are read when shown, cut, and pass `noticePlain` before a lock screen; a
-currency must be three letters and a price a real number. An important date's note never leaves the app.
+currency must be three letters and a price a real number. An important date's note is in no notice and no push; like
+everything the app shows, Ask AI can read it when the owner asks about it.
 
 ## Public holidays
 
 Norway's public holidays are computed (`src/features/shop/norwayHolidays.ts`, Easter included; the file stays in Shop, whose
 return rules use it too), never stored.
 
-- **The week strips** (Personal, Home) and **Personal → Month**: the day's number is red, as on a Norwegian calendar; the
+- **The week strips** (Personal, Home, a phone's Food → Plan) and **Personal → Month**: the day's number is red, as on a Norwegian calendar; the
   month also writes the name beside the number where the grid shows lines. An ordinary Sunday is not marked.
 - **The day's own line** (`DayDates`): "Christmas Day · shops closed".
 - **The brief and the morning push**, the day before and on the day: "Tomorrow is Christmas Day, most shops are closed". The
