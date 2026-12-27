@@ -10,9 +10,9 @@ import {
 // a field of the wrong shape is left out, never shown. A database before 212 has no feed function: the plain 211 read
 // (no names); before 211 no table: none (missing-table guards, never an error). Remove the fallbacks once 212 is live.
 
-export type NoticeLinkKind = 'shop_item' | 'media_follow_event' | 'media_release_reminder' | 'supplement_schedule' | 'ai_report' | 'wish_item' | 'media_title_event' | 'icloud_import_series' | 'icloud_import_calendar'
+export type NoticeLinkKind = 'shop_item' | 'media_follow_event' | 'media_release_reminder' | 'supplement_schedule' | 'ai_report' | 'wish_item' | 'media_title_event' | 'icloud_import_series' | 'icloud_import_calendar' | 'service_subscription' | 'important_date'
 const LINK_KINDS: ReadonlySet<string> = new Set<NoticeLinkKind>(['shop_item', 'media_follow_event', 'media_release_reminder', 'supplement_schedule', 'ai_report', 'wish_item', 'media_title_event',
-  'icloud_import_series', 'icloud_import_calendar'])
+  'icloud_import_series', 'icloud_import_calendar', 'service_subscription', 'important_date'])
 
 /** Which tab: Unread (read_at empty) or Archive (read). */
 export type NoticeTab = 'unread' | 'archive'
@@ -263,20 +263,21 @@ export async function fetchDelivery(noticeId: string): Promise<NoticeDelivery | 
   }
 }
 
-// ── The morning push's own lines (217) ───────────────────────────────────────
+// ── The morning push's own lines (217, 254) ───────────────────────────────────────
 
-export interface MorningLines { tasks: boolean; training: boolean; supplements: boolean }
-export const MORNING_LINES_DEFAULT: MorningLines = { tasks: true, training: true, supplements: true }
+export interface MorningLines { tasks: boolean; training: boolean; supplements: boolean; holidays: boolean }
+export const MORNING_LINES_DEFAULT: MorningLines = { tasks: true, training: true, supplements: true, holidays: true }
 
 /** The owner's choice of the morning push's lines; no row (or before 217): every line, as before. */
 export async function fetchMorningLines(): Promise<MorningLines> {
-  const { data, error } = await supabase.from('notification_morning_lines').select('tasks, training, supplements').maybeSingle()
+  // `*`: before 254 the row has no `holidays` (it reads as on).
+  const { data, error } = await supabase.from('notification_morning_lines').select('*').maybeSingle()
   if (error) {
     if (isMissingTable(error)) return MORNING_LINES_DEFAULT
     throw error
   }
   const r = (data ?? {}) as Partial<Record<keyof MorningLines, unknown>>
-  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false }
+  return { tasks: r.tasks !== false, training: r.training !== false, supplements: r.supplements !== false, holidays: r.holidays !== false }
 }
 
 /** One line on or off: only that column is written, so two quick switches never undo each other. */
@@ -286,6 +287,7 @@ export async function saveMorningLine(line: keyof MorningLines, on: boolean): Pr
     .upsert({ user_id: user.id, [line]: on }, { onConflict: 'user_id' })
   if (error) {
     if (isMissingTable(error)) throw new Error('The morning push\'s lines need migration 217, which is not applied yet')
+    if (line === 'holidays' && (error.code === 'PGRST204' || error.code === '42703')) throw new Error('The holiday line needs migration 254, which is not applied yet')
     throw error
   }
 }

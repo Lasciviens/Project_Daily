@@ -31,6 +31,7 @@ import {
 } from './DayAgendaRows'
 import { OpenWishesRow, OpenWishesRowSkeleton, UndatedThisWeek, UndatedThisWeekSkeleton } from './DayAgendaExtras'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { DayDates } from '../../dates/components/DayDates'
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DayAgenda — Daily's day as ONE list (owner, 15.10.2026: "one item"). It
@@ -59,7 +60,7 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
  *  `folded` (Home on a phone) — today shows what matters now (foldedDay.foldDay): the overdue ones as one line with their
  *  number, then a few rows; "All · n" puts the whole list, with its two bands, in their place. Another day is the whole
  *  list. What is opened stays open while the card is on screen; nothing of it is remembered. */
-export function DayAgenda({ date, bare = false, addButton = true, folded = false }: { date: Date; bare?: boolean; addButton?: boolean; folded?: boolean }) {
+export function DayAgenda({ date, bare = false, addButton = true, folded = false, datesSaid = false }: { date: Date; bare?: boolean; addButton?: boolean; folded?: boolean; datesSaid?: boolean }) {
   const day = formatLocalDate(date)
   const prevDay = formatLocalDate(subDays(date, 1))
   const today = useTodayStr()
@@ -281,6 +282,7 @@ export function DayAgenda({ date, bare = false, addButton = true, folded = false
         </div>
       </div>
 
+      {!datesSaid && <DayDates day={day} className={phone ? 'mb-2' : 'mb-3'} />}
       <KeepRoom ids={roomIds} loading={!settled || !colsKnown} first={ROOM_DEFAULT_REM[cols]} remember={asNextVisit}>
       {!listReady ? <ListSkeleton rem={listRoom(roomIds, cols)} phone={phone} /> : failed ? (
         // A failed read must never look like an empty day, or a day without its slots.

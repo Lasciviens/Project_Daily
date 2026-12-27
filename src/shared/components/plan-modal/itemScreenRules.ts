@@ -236,6 +236,15 @@ export function screenParts(
   return { day, repeating, showGoogle, allDay, slotFields: !!f.time || repeating || allDay }
 }
 
+// ── Repeat → After done (256) ────────────────────────────────────────────────
+
+/**
+ * Whether the Repeat row offers "After done": for an item of its own — never a repeat or a day of one, a training session, a
+ * project's task, a subtask, one linked to a thing (a film is watched once) or an iPhone event (`plain` says it is none of
+ * those).
+ */
+export const offersAfterDone = (ctx: { plain: boolean; savedRepeat: boolean; day: boolean }): boolean => ctx.plain && !ctx.savedRepeat && !ctx.day
+
 // ── End Repeat's first values ────────────────────────────────────────────────
 
 /** How many times ahead End Repeat's first value reaches. */

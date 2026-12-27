@@ -17,6 +17,9 @@
 //            every week · weekly · every Mon Wed Fri (commas, "and", "/") ·
 //            every 2 weeks [on Tue Thu] · every other week · every 3 days ·
 //            every month · monthly · every 2 months
+//    after   every 4 weeks after done · 4 weeks after done · every week after
+//            done — it comes back that long after it was last done (256). Such
+//            an item has no set days: beside it "every Mon" stays in the title
 //  What it never reads: a bare number ("Buy 3 eggs", "Call 112", "at 5"); a
 //  dotted pair with a one-digit month ("version 1.2"); "sun", "sat" and "wed"
 //  on their own (English words — "on sat" reads); "daily", "weekly" and
@@ -43,6 +46,8 @@ export interface QuickAddResult {
   time?: string
   durationMinutes?: number
   repeat?: QuickRepeat
+  /** "4 weeks after done": it comes back that long after it is done; never beside `repeat`. */
+  afterDone?: { every: number; unit: 'day' | 'week' | 'month' }
   /** The words read, as typed, in text order. */
   read: string[]
 }
@@ -228,6 +233,24 @@ const repeatMatcher: Matcher = (words, i, { first }) => {
   return null
 }
 
+/** "every 4 weeks after done", "4 weeks after done", "every week after done", "every other week after done". */
+function afterDoneAt(words: string[], i: number): { take: number; every: number; unit: 'day' | 'week' | 'month' } | null {
+  const lead = norm(words[i]) === 'every' ? 1 : 0
+  const word = words[i + lead]
+  if (!word) return null
+  const every = isNum(word) ? Number(norm(word)) : lead && norm(word) === 'other' ? 2 : lead && unitWord(word) ? 1 : null
+  if (every === null || every < 1 || every > MAX_EVERY) return null
+  const at = i + lead + (unitWord(word) ? 0 : 1)
+  const unit = words[at] ? unitWord(words[at]) : null
+  if (!unit || norm(words[at + 1] ?? '') !== 'after' || norm(words[at + 2] ?? '') !== 'done') return null
+  return { take: at + 3 - i, every, unit }
+}
+
+const afterDoneMatcher: Matcher = (words, i) => {
+  const hit = afterDoneAt(words, i)
+  return hit && { take: hit.take, apply: r => { r.afterDone = { every: hit.every, unit: hit.unit } } }
+}
+
 function unitWord(word: string): 'day' | 'week' | 'month' | null {
   const w = norm(word)
   if (w === 'day' || w === 'days') return 'day'
@@ -317,7 +340,8 @@ const dateMatcher: Matcher = (words, i, { today }) => {
   return dotted ? set(1 + lead, dotted) : null
 }
 
-const KINDS: { key: 'repeat' | 'time' | 'durationMinutes' | 'date'; match: Matcher }[] = [
+type Kind = { key: 'repeat' | 'time' | 'durationMinutes' | 'date' | 'afterDone'; match: Matcher }
+const KINDS: Kind[] = [
   { key: 'repeat', match: repeatMatcher },
   { key: 'time', match: rangeMatcher },
   { key: 'time', match: timeMatcher },
@@ -325,21 +349,31 @@ const KINDS: { key: 'repeat' | 'time' | 'durationMinutes' | 'date'; match: Match
   { key: 'date', match: dateMatcher },
 ]
 
+/** With "… after done" in the text: no set days are read (the rule has none). */
+const AFTER_KINDS: Kind[] = [{ key: 'afterDone', match: afterDoneMatcher }, ...KINDS.slice(1)]
+
 /** What the text says, or null when it reads nothing (the text is all title). */
 export function parseQuickAdd(text: string, today: string): QuickAddResult | null {
   const words = text.trim().split(/\s+/).filter(Boolean)
   if (!words.length) return null
   const r: QuickAddResult = { title: '', read: [] }
   const used = new Array<boolean>(words.length).fill(false)
+  const after = words.some((_, j) => afterDoneAt(words, j))
+  const kinds = after ? AFTER_KINDS : KINDS
   let i = 0
   while (i < words.length) {
     let hit: Hit | null = null
-    for (const k of KINDS) {
+    for (const k of kinds) {
       if (r[k.key] !== undefined) continue
       hit = k.match(words, i, { today, first: i === 0, r })
       if (hit) break
     }
-    if (!hit) { i++; continue }
+    if (!hit) {
+      // "every Mon" beside "after done" stays whole in the title: its Mon is never read as a day.
+      const whole = after ? repeatMatcher(words, i, { today, first: i === 0, r }) : null
+      i += whole?.take ?? 1
+      continue
+    }
     hit.apply(r)
     r.read.push(words.slice(i, i + hit.take).join(' '))
     for (let j = i; j < i + hit.take; j++) used[j] = true

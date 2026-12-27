@@ -63,7 +63,7 @@ function makeDb(tables) {
 }
 
 // ── The gateway, loaded as the platform would run it ─────────────────────────
-const AT = Date.parse('2026-11-18T10:00:00Z') // Wednesday 18.11.2026, 11:00 in Oslo
+let AT = Date.parse('2026-11-18T10:00:00Z') // Wednesday 18.11.2026, 11:00 in Oslo
 class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(AT) } }
 function gateway(tables) {
   const src = fs.readFileSync(path.join(REPO, 'supabase/functions/phone-gateway/index.ts'), 'utf8').replace(/^import .*createClient.*$/m, '')
@@ -176,6 +176,17 @@ const tables = (over = {}) => structuredClone({
   check('…the missed Lower A (still open in its week) is today\'s training on the phone, as in the app — without yesterday\'s time', /Training today: Lower A/.test(text) && !/Training today at 18:00: Lower A/.test(text), text)
   text = await compare('a long break', late)
   check('…eight days since the last workout is said, with no sessions this week', /8 days since your last workout/.test(text), text)
+  // 254: a public holiday and the important dates of today and tomorrow, as Home says them (without its short words).
+  const dates = { important_dates: [
+    { user_id: 'owner', name: 'Kari Nordmann', kind: 'birthday', month: 11, day: 18, year: 1990 }, { user_id: 'owner', name: 'Our wedding', kind: 'anniversary', month: 11, day: 19, year: null },
+    { user_id: 'owner', name: 'Not today', kind: 'other', month: 12, day: 1, year: null }, { user_id: 'someone', name: 'Another account', kind: 'birthday', month: 11, day: 18, year: null }] }
+  text = (await gateway(tables(dates))()).text
+  check('the important dates of today and tomorrow, the owner\'s only', /\nDates:\n- Today: Kari Nordmann turns 36\n- Tomorrow: Our wedding\n/.test(text) && !/Not today|Another account/.test(text), text)
+  const wednesday = AT
+  AT = Date.parse('2026-12-24T10:00:00Z')
+  text = (await gateway(tables({ tasks: [], time_blocks: [] }))()).text
+  check('the day before a public holiday says so', /\nDates:\n- Tomorrow is Christmas Day, most shops are closed\n/.test(text), text)
+  AT = wednesday
   // The gateway reads only the owner's rows.
   const other = tables(); other.tasks.push(task('Someone else', { user_id: 'someone', due_date: '2026-11-01' }))
   text = (await gateway(structuredClone(other))()).text

@@ -14,12 +14,16 @@ export const qk = {
     convertPreview: () => ['items', 'convert-preview'] as const,
     /** What earlier items' details hold (215): the item screen's suggestions — under items, so every save refreshes it. */
     earlierDetails: () => ['items', 'earlier-details'] as const,
+    /** Earlier items that fit the words typed so far (256) — gone at once and never kept on the device (gcTime 0). */
+    similar: (words: string) => ['items', 'similar', words] as const,
   },
   tasks: {
     all: ['tasks'] as const,
     list: () => ['tasks', 'all'] as const,
     section: (section: string) => ['tasks', 'section', section] as const,
     trainingOpen: () => ['tasks', 'training-session-open'] as const,
+    /** When a task that repeats after done was last done, and the day it is back on (256). */
+    afterDone: (id: string) => ['tasks', 'after-done', id] as const,
     /** One day's list; `today` in the key so midnight starts a fresh read. */
     day: (date: string, today: string) => ['tasks', 'day', date, today] as const,
     week: (from: string, to: string) => ['tasks', 'week', from, to] as const,
@@ -242,6 +246,10 @@ export const qk = {
   mediaTitleServices: () => ['media-title-state', 'services'] as const,
   mediaFollows: { all: ['media-follows'] as const, list: () => ['media-follows', 'list'] as const, events: () => ['media-follows', 'events'] as const },
   wishes: { all: ['wish-items'] as const },
+  /** Birthdays, anniversaries and other yearly days (important_dates, 254): one read for every surface. */
+  dates: { all: ['important-dates'] as const },
+  /** A year's goals with their figures (goals_progress, migration 255). */
+  goals: { all: ['goals'] as const, year: (year: number) => ['goals', year] as const },
   books: {
     all: ['books'] as const,
     deliveries: () => ['books', 'deliveries'] as const,
@@ -509,6 +517,10 @@ export const qk = {
   connections: {
     all: ['connections'] as const,
     watch: () => ['connections', 'watch'] as const,
+  },
+  /** "Search everything" (257's app_search), one per search. Never kept on the device (persistRules.NEVER_KEPT): what the owner looked for. */
+  search: {
+    everything: (query: string, today: string) => ['app-search', query, today] as const,
   },
   // Settings → Subscriptions (service_subscriptions, migration 115).
   subscriptions: {

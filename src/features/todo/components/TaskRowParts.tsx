@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, Dumbbell } from 'lucide-react'
+import { AlertTriangle, Dumbbell, Repeat } from 'lucide-react'
 import { Struck, ToneDot, TonePill, Truncate, cx } from '../../../shared/ui'
 import { formatDate, windowRangeLabel } from '../../../shared/utils/dateFormat'
 import { tomorrowStr } from '../../../shared/utils/dateUtils'
@@ -7,8 +7,9 @@ import { ItemImportMark } from '../../calendar/imports/ImportMark'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
 import { WorkLogPill } from '../../items/components/WorkLogPill'
 import { spanText } from '../../items/itemRules'
+import { afterDoneText, comesBack } from '../afterDone'
 import { DOMAIN_LABEL } from '../domainColors'
-import { dueLabel, isOverdueOn, isTrainingTask } from '../taskRules'
+import { dueLabel, isOpenTask, isOverdueOn, isTrainingTask } from '../taskRules'
 import { DOMAIN_TONE, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, dueTone, priorityWord } from '../taskTones'
 import type { Task } from '../types'
 import { TaskLabelPills } from './TaskLabelPills'
@@ -29,7 +30,15 @@ export function PriorityDot({ task, className }: { task: Task; className?: strin
   )
 }
 
-/** The priority's dot, the title, an iPhone event's small mark. */
+/** It comes back after it is done (256): a repeat's mark on an open one, its rule in the tip. */
+function BackMark({ task }: { task: Task }) {
+  const rule = isOpenTask(task) ? comesBack(task) : null
+  if (!rule) return null
+  const words = `Comes back ${afterDoneText(rule)}`
+  return <span role="img" aria-label={words} title={words} className="mt-[3px] flex shrink-0 text-fg-muted"><Repeat aria-hidden className="h-3.5 w-3.5" /></span>
+}
+
+/** The priority's dot, the title, the marks of one that repeats after done and of an iPhone event. */
 export function TaskTitle({ task, justDone, before, lines, compact = false }: {
   task: Task
   /** Ticked here a moment ago (useTickHold): the line crosses it. */
@@ -50,6 +59,7 @@ export function TaskTitle({ task, justDone, before, lines, compact = false }: {
     <span className="flex items-start gap-2">
       {!compact && <PriorityDot task={task} className="mt-[6px]" />}
       {lines ? <Truncate lines={lines} fullText={task.title} className={look}>{words}</Truncate> : <span className={look}>{words}</span>}
+      <BackMark task={task} />
       {/* An iPhone event: its small mark beside the title, as a repeat's icon (no pill of its own). */}
       <ItemImportMark refs={{ taskId: task.id, scheduleBlockId: task.schedule_block_id }} className="mt-[5px]" />
     </span>

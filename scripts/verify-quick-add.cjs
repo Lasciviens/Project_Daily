@@ -79,6 +79,10 @@ expect('Clean every week on sat', { title: 'Clean', repeat: { kind: 'weekly', da
 expect('Clean every 1 week', { title: 'Clean', repeat: { kind: 'weekly' } })
 expect('Clean every 1 day', { title: 'Clean', repeat: { kind: 'weekly', daysOfWeek: [0, 1, 2, 3, 4, 5, 6] } })
 expect('Yoga every Tue from 20.10', { title: 'Yoga', date: '2026-10-20', repeat: { kind: 'weekly', daysOfWeek: [2] } })
+// After done (256): it comes back that long after it was last done — no set days and no length beside it (verify-after-done).
+expect('Descale the kettle every 4 weeks after done', { title: 'Descale the kettle', afterDone: { every: 4, unit: 'week' } })
+expect('Descale the kettle 4 weeks after done', { title: 'Descale the kettle', afterDone: { every: 4, unit: 'week' } })
+expect('Descale every month after done 18:00', { title: 'Descale', time: '18:00', afterDone: { every: 1, unit: 'month' } })
 
 console.log('\n== 4. Never read: a bare number, words that are only titles ==')
 for (const t of ['Buy 3 eggs', 'Call 112', 'Meet at 5', 'Update to version 1.2', 'Room 17.30', 'Weekly report', 'Daily standup notes',

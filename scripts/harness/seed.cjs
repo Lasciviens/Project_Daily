@@ -252,7 +252,7 @@ function buildTables(now = new Date()) {
     completed_at: null, google_position: null, google_etag: null, google_updated_at: null, google_web_view_link: null, google_links: null,
     google_hidden: false, google_deleted: false, google_local_edit_at: null, google_sync_enabled: false, hevy_routine_id: null,
     hevy_workout_id: null, google_target: 'none', schedule_block_id: null, occurrence_date: null, closed_reason: null,
-    first_plan_date: null, project_id: null, project_phase_id: null,
+    first_plan_date: null, project_id: null, project_phase_id: null, after_done_every: null, after_done_unit: null, after_done_of: null,
   }
   let order = 0
   const task = (offset, title, extra = {}) => {
@@ -398,6 +398,10 @@ function buildTables(now = new Date()) {
     task(2, 'Review the sign-in flow mock-ups', { domain: 'work', project_id: portal.id, project_phase_id: portal.phases[1].id, source_type: 'project_item' }),
     task(8, 'Write the help page outline', { domain: 'work', project_id: portal.id, project_phase_id: portal.phases[1].id, source_type: 'project_item' }),
   )
+  // Repeat after done (256): one that came back after its last time, and one done before with no rule.
+  const machine = { labels: ['Kitchen'], details: { category: 'daily' }, after_done_every: 4, after_done_unit: 'week' }
+  const lastClean = task(-20, 'Clean the coffee machine', { status: 'done', ...machine })
+  tasks.push(lastClean, task(8, 'Clean the coffee machine', { ...machine, after_done_of: lastClean.id }), task(-17, 'Clean the oven', { status: 'done', priority: 'low', labels: ['Kitchen'] }))
   tables.tasks = tasks
 
   // One-off slots on the calendar (time_blocks), some tied to a task.
@@ -978,6 +982,13 @@ function buildTables(now = new Date()) {
     period_label, city, country, url: null, priority, status: i === 6 ? 'planned' : 'idea', promoted_task_id: null, sort_order: i, ...stamp(-70 + i * 4),
   }))
 
+  // ── Goals (255): the running year's; goals_progress in rpc.cjs works out where each stands ─
+  tables.goals = [
+    ['books', 4], ['workouts', 30], ['films', 12], ['steps', 8000], ['sleep', 7.5], ['weight', null], ['own', 20, 'Try 20 new recipes', 14],
+  ].map(([kind, target, title = null, tally = 0], i) => ({
+    id: `60a15000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, user_id: owner, year, kind, target, title, tally, sort_order: i + 1, ...stamp(-60, '12:00'),
+  }))
+
   // ── Developer: activity, errors, memory, requests ──────────────────────────
   const firstTask = tasks[5]
   tables.audit_logs = [
@@ -1295,6 +1306,21 @@ function buildTables(now = new Date()) {
     notice(11, 'morning_summary', { due_on: day(-1), dedupe_key: `morning_summary:${day(-1)}`, created_at: at(-1, '08:00'), pushed_at: at(-1, '08:00'), read_at: at(0, '08:00') }),
     notice(12, 'weekly_digest', { due_on: day(-3), dedupe_key: `weekly_digest:${day(-3)}`, created_at: at(-3, '08:00'), pushed_at: at(-3, '08:00'), read_at: at(-3, '08:00') }),
     notice(9, 'wish_period_start', { link_kind: 'wish_item', link_id: wish.id, due_on: day(-5), dedupe_key: `wish_period_start:${day(-5)}:0123456789abcdef`, created_at: at(-5, '06:40'), read_at: at(-5, '08:30') }),
+  )
+  // 254: important dates (today's, one tomorrow, one within the week, a 29.02, one with a long name) and one of each deadline notice.
+  const yearly = (n, name, kind, inDays, year, extra = {}) => ({ id: lid('da7e0000', n), user_id: owner, name, kind, month: Number(day(inDays).slice(5, 7)), day: Number(day(inDays).slice(8, 10)), year, remind_days: [0, 7], note: null, ...stamp(-30 + n), ...extra })
+  tables.important_dates = [
+    yearly(1, 'Kari Nordmann', 'birthday', 0, 1990), yearly(2, 'Wedding in Oslo', 'anniversary', 1, 2014), yearly(3, 'Ola Nordmann', 'birthday', 7, Number(day(7).slice(0, 4)) - 40, { note: 'Likes books about the sea' }),
+    yearly(4, 'Per Hansen', 'birthday', 19, null), yearly(5, 'Leap Day Nordmann', 'birthday', 0, 1992, { month: 2, day: 29, remind_days: [0, 3, 14] }),
+    yearly(6, 'The day the whole family moved to the house by Jernbanetorget', 'other', 48, 2009), yearly(7, 'Name day', 'other', 120, null, { remind_days: [] }),
+  ]
+  const [renewing, dated] = [tables.service_subscriptions[1], tables.important_dates[2]]
+  shopThing.return_by ??= day(3)
+  tables.notifications.push(
+    notice(40, 'subscription_renews', { link_kind: 'service_subscription', link_id: renewing.id, due_on: renewing.renews_on, dedupe_key: `subscription_renews:${renewing.id}:${renewing.renews_on}:3`, created_at: at(0, '06:42') }),
+    notice(41, 'return_ends', { link_kind: 'shop_item', link_id: shopThing.id, due_on: day(3), dedupe_key: `return_ends:${shopThing.id}:${day(3)}:3`, created_at: at(0, '06:42') }),
+    notice(42, 'warranty_ends', { link_kind: 'shop_item', link_id: shopThing.id, due_on: day(30), dedupe_key: `warranty_ends:${shopThing.id}:${day(30)}:complaint`, created_at: at(0, '06:42') }),
+    notice(43, 'important_date', { link_kind: 'important_date', link_id: dated.id, due_on: day(7), dedupe_key: `important_date:${dated.id}:${day(7)}:7`, created_at: at(0, '06:42'), pushed_at: at(0, '06:45') }),
   )
   // 218 and 242: one media alert of each kind, each with its link row (media_title_events), all unread.
   const titleEvent = (n, kind, extra) => ({ id: lid('a0780000', n), user_id: owner, kind, title: null, poster_path: null, season: null, air_date: null, provider: null, video_key: null, ahead: null, created_at: at(0, '06:20'), seen_at: null, ...extra })

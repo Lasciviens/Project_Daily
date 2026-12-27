@@ -6,8 +6,9 @@
 //  decides what to say. The same data always produces the same brief, and a
 //  section with nothing worth saying is left out rather than padded.
 //
-//  What it covers, in reading order: tasks · schedule · training · weather ·
-//  food · watch · money. Wishes were dropped on the owner's call (they have
+//  What it covers, in reading order: dates (a public holiday or an important
+//  date, on the day and the day before) · tasks · schedule · training ·
+//  weather · food · watch · money. Wishes were dropped on the owner's call (they have
 //  their own page and a Daily row); EUR/USD lives in the Currency widget only.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -24,14 +25,14 @@ export interface BriefLine {
   media?: BriefMediaRef
 }
 
-export type BriefSectionId = 'day' | 'tasks' | 'schedule' | 'training' | 'nutrition' | 'watch' | 'money'
+export type BriefSectionId = 'dates' | 'day' | 'tasks' | 'schedule' | 'training' | 'nutrition' | 'watch' | 'money'
 
 /** The sections in reading order — `day` is the weather. */
-export const BRIEF_SECTION_ORDER: readonly BriefSectionId[] = ['tasks', 'schedule', 'training', 'day', 'nutrition', 'watch', 'money']
+export const BRIEF_SECTION_ORDER: readonly BriefSectionId[] = ['dates', 'tasks', 'schedule', 'training', 'day', 'nutrition', 'watch', 'money']
 
 /** Each section's label (also on a section whose read failed). */
 export const BRIEF_SECTION_TITLE: Record<BriefSectionId, string> = {
-  tasks: 'Tasks', schedule: 'Schedule', training: 'Training', day: 'Weather', nutrition: 'Food', watch: 'Watch', money: 'NOK → TRY',
+  dates: 'Dates', tasks: 'Tasks', schedule: 'Schedule', training: 'Training', day: 'Weather', nutrition: 'Food', watch: 'Watch', money: 'NOK → TRY',
 }
 
 export interface BriefSection {
@@ -96,6 +97,10 @@ export interface BriefInput {
   hour: number
   /** Local date, yyyy-MM-dd — air dates and the daily wishlist pick read it. */
   today?: string
+  /** A public holiday today or tomorrow, ready to read (norwayHolidays.holidayLine); null on an ordinary day. */
+  holiday?: string | null
+  /** The important dates (254) of today and tomorrow, each ready to read ("Ola Nordmann turns 40", dateRules.dateLine). */
+  dates?: { today: readonly string[]; tomorrow: readonly string[] } | null
   weather?: BriefWeather | null
   tasks?: { open: BriefTask[]; doneToday: number } | null
   /** Reads that failed (not ones still on the way): the headline names them rather than "Nothing to report yet". */
@@ -277,6 +282,22 @@ function daySection(i: BriefInput): BriefSection | null {
     lines.push({ text: `Tomorrow ${deg(t.minC)} to ${deg(t.maxC)}, ${t.label.toLowerCase()}${wetT}.` })
   }
   return { id: 'day', title: BRIEF_SECTION_TITLE.day, lines }
+}
+
+// ── Dates ────────────────────────────────────────────────────────────────────
+
+/** The most important dates named on one line; the rest is a number. */
+const DATES_NAMED = 2
+
+function datesSection(i: BriefInput): BriefSection | null {
+  const lines: BriefLine[] = []
+  if (i.holiday) lines.push({ text: i.holiday })
+  for (const [when, names] of [['Today', i.dates?.today ?? []], ['Tomorrow', i.dates?.tomorrow ?? []]] as const) {
+    if (!names.length) continue
+    const more = names.length - DATES_NAMED
+    lines.push({ text: `${when}: ${names.slice(0, DATES_NAMED).join(', ')}${more > 0 ? ` +${more} more` : ''}`, tone: when === 'Today' ? 'info' : undefined, href: '/dates' })
+  }
+  return lines.length ? { id: 'dates', title: BRIEF_SECTION_TITLE.dates, lines } : null
 }
 
 // ── Tasks / schedule / training / food ──────────────────────────────────────
@@ -473,7 +494,7 @@ function headlineFor(i: BriefInput, sections: BriefSection[]): BriefLine {
 
 export function buildDailyBrief(input: BriefInput): DailyBrief {
   const sections = [
-    tasksSection(input), scheduleSection(input), trainingSection(input), daySection(input),
+    datesSection(input), tasksSection(input), scheduleSection(input), trainingSection(input), daySection(input),
     nutritionSection(input), watchSection(input), moneySection(input),
   ].filter((s): s is BriefSection => !!s && s.lines.length > 0)
   const temp = input.weather ? `, ${deg(input.weather.tempC)}` : ''

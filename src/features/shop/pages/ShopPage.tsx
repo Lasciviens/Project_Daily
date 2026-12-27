@@ -18,6 +18,7 @@ import { useAddSuggestedCategories } from '../hooks/useAddSuggestedCategories'
 import type { StatsScope } from '../statsModel'
 import { MoreButton } from '../../../shared/ui/RowMenu'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { useNoticeThingLanding } from '../../notifications/hooks/useNoticeThingLanding'
 
 // The Quick list (its grocery prices, Buy again and the scanner), Owned's Things
 // (its rows) and Stats (the only charts on the page)
@@ -57,6 +58,8 @@ export function ShopPage() {
   const [statsYear, setStatsYear] = useState<string | null | undefined>(undefined)
   useIdlePreload(OTHER_VIEWS)
   const modal = useEntityModal()
+  // A return's or a warranty's notice (254) opens its thing.
+  useNoticeThingLanding('item', id => modal.open({ kind: 'shop-item', id, section: 'purchase' }))
   const { data: items = [], isLoading: itemsLoading } = useShopItems()
   const { data: categories = [], isLoading: catsLoading, isError: catsError } = useShopCategories()
   const { data: costs = [] } = useShopCosts()

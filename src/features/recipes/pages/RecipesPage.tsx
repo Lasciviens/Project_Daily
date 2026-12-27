@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Plus, UtensilsCrossed } from 'lucide-react'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
 import { formatDate } from '../../../shared/utils/dateFormat'
+import { tabAddress } from '../../../shared/utils/tabAddress'
 import { formatLocalDate, shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
@@ -32,23 +33,30 @@ const TABS: SegmentedOption<Tab>[] = [
   { value: 'insights', label: 'Insights' },
 ]
 
+/** The tab in the address; `?food=<id>` alone (Edit entry's "Edit food", the search) is Foods, with that food in the form. */
+function tabOf(params: URLSearchParams): Tab {
+  const asked = params.get('tab')
+  return TABS.find(t => t.value === asked)?.value ?? (params.get('food') ? 'ingredients' : 'today')
+}
 
 export function RecipesPage() {
   const modal = useEntityModal()
-  // `?food=<id>` (Edit entry's "Edit food") opens Ingredients with that food in the form.
-  const [params] = useSearchParams()
+  // The open tab is in the address (?tab=; Today leaves none), so a reload and Back land on it.
+  const [params, setParams] = useSearchParams()
   const focusFood = params.get('food')
-  const [tab,      setTab]      = useState<Tab>(() => (focusFood ? 'ingredients' : 'today'))
-  const [seenFood, setSeenFood] = useState(focusFood)
-  if (focusFood !== seenFood) { setSeenFood(focusFood); if (focusFood) setTab('ingredients') }
+  const tab = tabOf(params)
   // The Today tab's day — `?date=` from Personal's food popup ("Open the Food page"), else today.
   const [foodDate, setFoodDate] = useState(() => {
     const asked = params.get('date')
     return asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : formatLocalDate(new Date())
   })
-  // A supplement reminder's tap shows its day on Today, whichever tab was open.
-  useDoseLink(date => { setTab('today'); setFoodDate(date) })
+  // A supplement reminder's tap shows its day on Today, whichever tab was open (its address names no tab).
+  useDoseLink(setFoodDate)
   const today = useTodayStr()
+  // In place of the last one, as Training's and Health's tabs. A tapped tab ends what a link asked of the one left.
+  const setTab = (next: Tab) => {
+    if (next !== tab) setParams(tabAddress(params, 'tab', next === 'today' ? null : next, foodDate, today, 'food'), { replace: true })
+  }
   useFollowToday(foodDate, setFoodDate)
   useIdlePreload(OTHER_TABS)
 

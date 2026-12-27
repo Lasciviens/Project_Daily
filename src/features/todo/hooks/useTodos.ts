@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { doneMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
+import { doneMessage, doneOnMessage, removedWatchAt, reopenMessage } from '../../items/tickMessage'
 import { sendWatchesSoon, type StatusChange } from './taskEffects'
 import { syncGoogleTasksSoon, writeStatus } from './taskSends'
 import { keptToggle } from './keptTaskWrites'
@@ -13,6 +13,7 @@ import {
   fetchWorkTasks,
   fetchOpenTrainingSessionTasks,
   fetchTaskById,
+  fetchNextOf,
   fetchTasksByIds,
   fetchSubtasks,
   createTask,
@@ -29,9 +30,11 @@ import { BLOCK_EVENT_RESET } from '../../calendar/areas/restoreResets'
 import { drainICloudSoon } from '../../calendar/areas/appleAreas'
 import { dayTasks, sectionForDay } from '../taskRules'
 import { localDayOf, todayStr, formatLocalDate } from '../../../shared/utils/dateUtils'
-import { formatDate, formatWeekdayDate } from '../../../shared/utils/dateFormat'
+import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
 import { applyTaskPatch, doneAtOnDay, doneOnBounds, taskUpdateMessage } from '../taskWrites'
 import { isTrainingTask } from '../taskRules'
+import { comesBack } from '../afterDone'
+import { backOnDay } from '../afterDoneDay'
 import type { CreateTaskInput, UpdateTaskInput, Task } from '../types'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 
@@ -176,7 +179,7 @@ function useRetickTask() {
     action: 'retick_task',
     mutationFn: ({ id, at }: { id: string; at: string }) => writeStatus(id, { status: 'done', completed_at: at }),
     onSuccess: r => { putRowsInCache(qc, qk.tasks.all, [r.task]); sendWatchesSoon(qc, r.outcomes) },
-    successMessage: r => doneMessage(r.outcomes),
+    successMessage: r => doneMessage(r.outcomes, r.next?.due_date),
     invalidates: ['taskGraph', 'media'],
   })
 }
@@ -185,10 +188,10 @@ function useRetickTask() {
 function useUntickReport(lead: 'Task reopened' | 'Task cancelled') {
   const retick = useRetickTask()
   return {
-    message: (r: StatusChange) => (removedWatchAt(r.outcomes) ? undefined : reopenMessage(r.outcomes, lead)),
+    message: (r: StatusChange) => (removedWatchAt(r.outcomes) ? undefined : reopenMessage(r.outcomes, lead, r)),
     offerUndo: (r: StatusChange) => {
       const at = removedWatchAt(r.outcomes)
-      if (at) toast.undo(reopenMessage(r.outcomes, lead), () => { retick.mutate({ id: r.task.id, at }) })
+      if (at) toast.undo(reopenMessage(r.outcomes, lead, r), () => { retick.mutate({ id: r.task.id, at }) })
     },
   }
 }
@@ -220,12 +223,12 @@ export function useToggleTask() {
       if (!newer) putRowsInCache(qc, qk.tasks.all, [r.task])
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
-      if (day) toast.doneOffer(doneMessage(r.outcomes), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
+      if (day) toast.doneOffer(doneMessage(r.outcomes, r.next?.due_date, true), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
     },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
     // with its day is onStored's.
-    success: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes)) : untick.message(r)),
-    waiting: ({ isDone }) => (isDone ? 'Task done' : 'Task reopened'),
+    success: (r, { isDone }) => (isDone ? (r.lateDay ? undefined : doneMessage(r.outcomes, r.next?.due_date)) : untick.message(r)),
+    waiting: ({ isDone, after }) => (isDone ? doneMessage([], after && backOnDay(todayStr(), after), true) : 'Task reopened'),
   })
 }
 
@@ -254,25 +257,29 @@ export function useDoneOn() {
  */
 export function useSetDoneOn() {
   const qc = useQueryClient()
-  const write = (id: string, at: string) => updateTask(id, { completed_at: at }).then(task => {
+  const write = (id: string, at: string) => updateTask(id, { completed_at: at }).then(async task => {
     // Google Tasks' copy follows from 071's outbox, if this write queued anything.
     syncGoogleTasksSoon({ taskId: id })
-    return task
+    if (!comesBack(task)) return { task, back: null }
+    // The next one moved along, unless the owner had touched it (256); its slot's event follows.
+    drainICloudSoon()
+    const next = await fetchNextOf(id).catch(() => null)
+    return { task, back: next?.due_date ?? null }
   })
   const undo = useMutationWithFeedback({
     action: 'set_done_on_undo',
     mutationFn: ({ id, at }: { id: string; at: string }) => write(id, at),
-    onSuccess: task => putRowsInCache(qc, qk.tasks.all, [task]),
-    successMessage: task => `Done on ${formatDate(localDayOf(task.completed_at) ?? '')} again`,
+    onSuccess: ({ task }) => putRowsInCache(qc, qk.tasks.all, [task]),
+    successMessage: ({ task, back }) => `${doneOnMessage(localDayOf(task.completed_at) ?? '', back)}${back ? '' : ' again'}`,
     invalidates: ['taskGraph'],
   })
   return useMutationWithFeedback({
     action: 'set_done_on',
     silent: 'its own toast with Undo says the new day',
     mutationFn: ({ id, at }: { id: string; at: string; was: string | null }) => write(id, at),
-    onSuccess: (task, { id, was }) => {
+    onSuccess: ({ task, back }, { id, was }) => {
       putRowsInCache(qc, qk.tasks.all, [task])
-      const said = `Done on ${formatDate(localDayOf(task.completed_at) ?? '')}`
+      const said = doneOnMessage(localDayOf(task.completed_at) ?? '', back)
       if (was) toast.undo(said, () => { undo.mutate({ id, at: was }) })
       else toast.success(said)
     },
@@ -309,7 +316,7 @@ export function useCancelTask() {
   }
   return useMutationWithFeedback({
     action: 'cancel_task',
-    mutationFn: ({ id, was }: { id: string; was: CancelledFrom }) => writeStatus(id, { status: 'cancelled' }, was.status === 'done'),
+    mutationFn: ({ id, was, returns }: { id: string; was: CancelledFrom; returns?: boolean }) => writeStatus(id, { status: 'cancelled' }, was.status === 'done', returns),
     onMutate: async ({ id }) => {
       await qc.cancelQueries({ queryKey: qk.tasks.all })
       const snapshot = snapshotCache(qc, qk.tasks.all)
@@ -321,7 +328,7 @@ export function useCancelTask() {
       sendWatchesSoon(qc, r.outcomes)
       if (removedWatchAt(r.outcomes)) { untick.offerUndo(r); return }
       const undo = undoOf(r, was)
-      if (undo) toast.undo(reopenMessage(r.outcomes, 'Task cancelled'), undo)
+      if (undo) toast.undo(reopenMessage(r.outcomes, 'Task cancelled', r), undo)
     },
     onError: (_err, _vars, ctx) => { if (ctx) restoreCache(qc, ctx.snapshot) },
     successMessage: (r, { was }) => (undoOf(r, was) ? undefined : untick.message(r)),

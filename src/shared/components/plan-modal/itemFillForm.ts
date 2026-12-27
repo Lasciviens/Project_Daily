@@ -140,7 +140,7 @@ function changesOf(a: PlanForm, b: PlanForm): Omit<FillResult, 'form'> {
   else if (diff('time')) mark('time', 'Starts', ...(!a.time ? ['All-day'] : []))
   // A new start keeps the length, so its end moves too.
   if (b.time && (diff('duration') || diff('time'))) mark('end', 'Ends')
-  if (diff(...REPEAT_KEYS)) mark('repeat', 'Repeat')
+  if (diff(...REPEAT_KEYS, 'after')) mark('repeat', 'Repeat')
   if (diff('repeatEnd')) mark('end repeat', 'End Repeat')
   if (diff('place')) mark('location', 'Location')
   if (diff('travelMinutes')) mark('travel time', 'Travel Time')

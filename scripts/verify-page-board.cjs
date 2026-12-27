@@ -118,7 +118,7 @@ check('split step 2: no independent column stacks — every card above the glanc
   B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).columns.length === 0)
 check('split step 2: transit and the day card are in different rows, so a tall transit stretches only the brief',
   (rows => rows.findIndex(r => r.some(c => c.stack.includes('transit'))) !== rows.findIndex(r => r.some(c => c.stack.includes('pair'))))(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).rows))
-check('split step 2: the glance row starts under both rows, then news', eq(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).bottom, ['glanceRow', 'news']))
+check('split step 2: the glance row starts under both rows, then the year\'s goals, then news', eq(B.resolveBoardLayout(HOME_BOARD_SPLIT, 2).bottom, ['glanceRow', 'goals', 'news']))
 check('HomePage.tsx: the day card stretches with its row cell (h-full), one card — never a second list of the day', (() => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../src/features/home/pages/HomePage.tsx'), 'utf8')
   const pair = src.slice(src.indexOf('function DayCardCell'), src.indexOf('function HomeNews'))
@@ -157,7 +157,7 @@ check('HomePage.tsx lays the groups out with GLANCE_GROUP_GRID', (() => {
   return src.includes('GLANCE_GROUP_GRID.all') && src.includes('GLANCE_GROUP_GRID.row')
     && !/grid-cols-\d/.test(src.slice(src.indexOf('function GlanceTiles'), src.indexOf('function HeroAndTasks')))
 })())
-check('step 1 keeps the phone order (brief → the weekly report card, when there is one → the day card → transit → tiles → news)', eq(HOME_BOARD[1], ['brief', 'report', 'tasks', 'transit', 'tiles', 'news']))
+check('step 1 keeps the phone order (brief → the weekly report card, when there is one → the day card → transit → tiles → the year\'s goals, when there are any → news)', eq(HOME_BOARD[1], ['brief', 'report', 'tasks', 'transit', 'tiles', 'goals', 'news']))
 check('step 2 (laptop) uses compact tiles, the owner\'s call', B.keysAt(HOME_BOARD, 2).includes('tiles'))
 check('main column is brief → the weekly report card → (week | tasks side by side) from step 2 up', [2, 3, 4].every(s => eq(B.resolveBoardLayout(HOME_BOARD, s).columns[0].stack, ['brief', 'report', 'pair'])))
 check('step 3: weather column ends with games, the page-card column with books', (() => {
@@ -167,7 +167,7 @@ check('step 3: weather column ends with games, the page-card column with books',
 check('news is a full-width band under the columns from step 2 up (owner, 07.10.2026), never in a column',
   [2, 3, 4].every(s => {
     const l = B.resolveBoardLayout(HOME_BOARD, s)
-    return eq(l.bottom, ['news']) && l.columns.every(c => !c.stack.includes('news')) && H.newsIsBand(s)
+    return eq(l.bottom, ['goals', 'news']) && l.columns.every(c => !c.stack.includes('news')) && H.newsIsBand(s)
   }) && !H.newsIsBand(1))
 check('news is last on the phone (a list) and lists more headlines as the band widens',
   HOME_BOARD[1][HOME_BOARD[1].length - 1] === 'news' && H.newsRows(1) === 8 && H.newsRows(2) < H.newsRows(3) && H.newsRows(3) < H.newsRows(4))
@@ -225,7 +225,7 @@ for (const s of [1, 2, 3, 4]) {
 check('Tasks: groups read left to right by time from step 2', [2, 3, 4].every(s => eq(groupsAt(s), ['overdue', 'openNow', 'today', 'upcoming', 'noDate', 'done'])))
 
 // The switcher is Today · Month · Tasks · Diary (owner, 23.11.2026: "“Yesterday” “Tomorrow” “Week” Remove those.").
-// Daily's view lives only in its own state (no URL or saved tab opens one), so nothing else can open them.
+// The open view is in the address since 26.12.2026 (the owner answered "Yes, stay there"; verify-open-tab.cjs).
 {
   const fs = require('fs'), path = require('path')
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^\s*\/\/.*$/gm, '')
@@ -236,12 +236,12 @@ check('Tasks: groups read left to right by time from step 2', [2, 3, 4].every(s 
   check('no Yesterday / Tomorrow / Week view left in Personal (modes, periods, the week board, the week card)',
     !/'yesterday'|'tomorrow'|'week'/.test(daily) && !/WeekWidget|WEEK_BOARD|WeekPicker/.test(daily) && D.WEEK_BOARD === undefined
       && !fs.existsSync(path.join(__dirname, '../src/features/daily/components/WeekWidget.tsx')))
-  check('Personal opens a view only from its own state: no ?tab= / ?mode= / saved tab to fall back from (a ?date= opens that day\'s Today view)',
-    !/searchParams\.get\('(?:tab|mode)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily))
-  // One link opens a view (Phase 3, the day story's notice): ?date=D&view=diary → that day's Diary; any other value is the day view.
+  check('Personal keeps its view in the address alone: no ?tab= / ?mode= and nothing saved on the device to fall back from (a ?date= opens that day\'s Today view)',
+    !/searchParams\.get\('(?:tab|mode)'\)/.test(daily) && !/useRemembered|localStorage/.test(daily) && /searchParams\.get\('date'\)/.test(daily) && !/setMode|useState<Mode>/.test(daily))
+  // ?date=D&view=diary (Phase 3, the day story's notice) → that day's Diary; ?view= opens the switcher's own views, any other value the day view.
   const linkFn = /function modeFromLink\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(daily)
-  check('?view= opens only the Diary (the day story\'s notice link): one reader, diary or the day view, never Month or Tasks',
-    (daily.match(/searchParams\.get\('view'\)/g) ?? []).length === 1 && !!linkFn && /view === 'diary' \? 'diary' : 'day'/.test(linkFn[1]) && !/'month'|'tasks'/.test(linkFn[1]))
+  check('?view= opens Month, Tasks or the Diary, one reader; any other value the day view',
+    (daily.match(/modeFromLink\(/g) ?? []).length === 2 && !!linkFn && /view === 'month' \|\| view === 'tasks' \|\| view === 'diary' \? view : 'day'/.test(linkFn[1]))
   check('the Month card has no Google calendar choice any more (Google Calendar went, 25.11.2026)',
     !/CalendarFilter/.test(src('src/features/daily/components/MonthWidget.tsx')) && !fs.existsSync(path.join(__dirname, '../src/features/calendar/components/CalendarFilter.tsx')))
 }

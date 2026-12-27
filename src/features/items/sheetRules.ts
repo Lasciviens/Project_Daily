@@ -13,6 +13,7 @@
 import type { GoogleTarget, ItemInput, RepeatInput } from './itemTypes'
 import type { QuickAddResult, QuickRepeat } from './quickAdd'
 import type { TaskDomain } from '../todo/types'
+import { afterDoneText } from '../todo/afterDone'
 import { repeatSummary, weekdayOfIso } from '../daily/recurrence'
 import { formatWeekdayDate } from '../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../shared/utils/formatDuration'
@@ -141,6 +142,7 @@ export function readAsParts(parse: QuickAddResult, start: string): string[] {
     const from = parse.date ?? start
     parts.push(repeatSummary({ ...repeatFromQuick(parse.repeat, from), effective_from: from }))
   }
+  if (parse.afterDone) parts.push(afterDoneText(parse.afterDone))
   return parts
 }
 
@@ -172,5 +174,6 @@ export function itemFromQuickAdd(
     durationMinutes: time ? parse?.durationMinutes ?? null : null,
     repeat,
     google: googleConnected ? defaultGoogleTarget({ time, repeat }) : appleArea && time ? 'calendar' : 'none',
+    ...(parse?.afterDone ? { repeatAfter: parse.afterDone } : {}),
   }
 }

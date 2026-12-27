@@ -35,7 +35,7 @@ console.log('\n1. Tabs')
   check('the chosen tab has no fill of its own: it would stand still while the highlight travels', /\.tab-track > \.pill-tab:is\(\[aria-pressed='true'\], \[aria-selected='true'\]\) \{ @apply [^;]*bg-transparent/.test(css)
     && app.every(([, s]) => !/slide-tab[\s\S]{0,260}bg-accent-500/.test(s)))
   // Pills that switch by themselves (several at once, or on and off again) stay outside a track.
-  const ALONE = ['FilterSheet', 'WorkedMuscles', 'LibraryTabFilters', 'MediaSearchResults', 'CinemaVisits', 'ApisTab', 'QuaySavePanel', 'BodyMeasurementForm', 'KoboSettingsCard']
+  const ALONE = ['FilterSheet', 'WorkedMuscles', 'LibraryTabFilters', 'MediaSearchResults', 'CinemaVisits', 'ApisTab', 'QuaySavePanel', 'BodyMeasurementForm', 'KoboSettingsCard', 'ImportantDateSheet']
   const nameOf = f => f.replace(/"/g, '').split('/').pop().replace('.tsx', '')
   const loose = app.filter(([, s]) => /[ '"`]pill-tab/.test(s) && !/<TabTrack/.test(s)).map(([f]) => nameOf(f)).filter(n => !ALONE.includes(n))
   check('a row of pills that is one choice is a TabTrack; only pills that switch by themselves stand alone', loose.length === 0, loose.join(', '))

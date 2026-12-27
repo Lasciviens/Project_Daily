@@ -48,7 +48,7 @@ job('the order of a list: SortPick', /<ArrowDownUp\b|<ArrowUpDown\b/, [`${C}List
   'src/features/home/components/ruter/RoutesTab.tsx': 'swaps from and to',
 })
 job('edit: Pencil', /\b(PencilLine|SquarePen|Edit2|Edit3|FilePen)\b/, [], {
-  'src/features/work/components/WorkToolbar.tsx': 'opens a new item\'s full screen',
+  'src/features/items/components/QuickAddLine.tsx': 'opens a new item\'s full screen',
   [`${C}CommandPalette.tsx`]: 'the same, from the search bar',
 })
 job('Save, Cancel, Delete: FormFooter, never stacked bars', /flex-col-reverse/, [])

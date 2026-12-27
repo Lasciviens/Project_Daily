@@ -62,6 +62,40 @@ const RPCS = {
     }
     return out
   },
+  // 255: a year's goals with their figures, worked out from the made-up rows in one line each (goals_progress counts as
+  // each page does; scripts/verify-db-goals.mjs proves that on the real function).
+  goals_progress: (a, store) => {
+    const year = Number(a.p_year), today = osloDay(new Date())
+    const dayOf = iso => (iso ? osloDay(new Date(iso)) : '')
+    const inYear = day => day.startsWith(`${year}-`) && day <= today
+    const mean = xs => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null)
+    const metric = name => store.rows('health_metrics').filter(m => m.metric_name === name && inYear(m.date)).sort((x, y) => x.recorded_at.localeCompare(y.recorded_at))
+    const days = name => { const d = new Map(); for (const m of metric(name)) d.set(m.date, (d.get(m.date) ?? 0) + m.value.qty); return d }
+    const watched = kind => new Set(store.rows('media_watches').filter(w => w.kind === kind && inYear(dayOf(w.watched_at))).map(w => w.movie_entry_id ?? w.episode_id)).size
+    const COUNT = {
+      own: g => g.tally,
+      books: () => store.rows('books').filter(b => b.kind !== 'news' && inYear(dayOf(b.finished_at))).length,
+      reading: () => store.rows('reading_page_events').filter(e => inYear(dayOf(e.started_at))).reduce((n, e) => n + e.duration_seconds, 0) / 3600,
+      workouts: () => store.rows('hevy_workouts').filter(w => inYear(dayOf(w.start_time ?? w.hevy_created_at))).length,
+      films: () => watched('movie'),
+      episodes: () => watched('episode'),
+      games: () => store.rows('games').filter(g => g.play_status === 'completed' && inYear(dayOf(g.finished_at))).length,
+      steps: () => mean([...days('step_count')].filter(([d]) => d !== today).map(([, n]) => n)),
+      sleep: () => mean(metric('sleep_analysis').map(m => m.value.totalSleep)),
+      distance: () => { const d = days('walking_running_distance'); return d.size ? [...d.values()].reduce((x, y) => x + y, 0) : null },
+      weight: () => metric('weight_body_mass').at(-1)?.value.qty ?? null,
+    }
+    return store.rows('goals').filter(g => g.year === year).sort((x, y) => x.sort_order - y.sort_order || x.created_at.localeCompare(y.created_at)).map(g => {
+      const weights = g.kind === 'weight' ? metric('weight_body_mass') : []
+      return {
+        id: g.id, year, kind: g.kind, title: g.title ?? null, tally: g.tally ?? 0, sort_order: g.sort_order, created_at: g.created_at,
+        target: g.kind === 'weight' ? store.rows('day_targets')[0]?.goal_weight_kg ?? null : g.target, value: COUNT[g.kind]({ ...g, tally: g.tally ?? 0 }), days: null,
+        start_value: weights[0]?.value.qty ?? null, start_day: weights[0]?.date ?? null, latest_day: weights.at(-1)?.date ?? null,
+      }
+    })
+  },
+  goal_count: (a, store) => { const g = store.rows('goals').find(r => r.id === a.p_goal && r.kind === 'own'); if (!g) return null; g.tally = Math.max(0, (g.tally ?? 0) + a.p_by); return g.tally },
+  goals_save_order: (a, store) => { a.p_ids.forEach((id, i) => { const g = store.rows('goals').find(r => r.id === id); if (g) g.sort_order = i + 1 }); return null },
   // 190: Needs a look's price figures from the clean reads (condition new or unknown), as shop_price_stats answers.
   shop_price_stats: (args, store) => {
     const ids = new Set(args.p_item_ids || [])
@@ -254,14 +288,15 @@ const RPCS = {
     const had = keys.find(k => k.key === p_key)
     if (had) return had.answer
     const now = new Date().toISOString(), common = { title: i.title, domain: i.domain, priority: i.priority, google_target: i.google, created_at: now, updated_at: now }
-    const answer = { taskId: null, blockId: null, scheduleBlockId: null, created: true, occurrence: false, googleSync: false, calendarFields: true }
+    const answer = { taskId: null, blockId: null, scheduleBlockId: null, created: true, occurrence: false, googleSync: false, calendarFields: true, afterDone: true, labels: i.labels ?? [] }
     if (i.repeat) {
       const r = i.repeat
       const [rule] = store.insert('schedule_blocks', { ...common, days_of_week: r.daysOfWeek ?? [], repeat_kind: r.kind, repeat_interval: r.interval ?? null, repeat_unit: r.unit ?? null,
         effective_from: r.startsOn, start_time: i.time && `${i.time}:00`, end_time: i.time && `${plusMinutes(i.time, i.durationMinutes ?? 15)}:00`, busy: !!i.durationMinutes, category: i.domain === 'work' ? 'work' : 'daily', color: 'blue' }, {})
       answer.scheduleBlockId = rule.id
     } else {
-      const [task] = store.insert('tasks', { ...common, status: 'open', section: i.section, due_date: i.date, due_time: i.time && `${i.time}:00`, source_type: 'manual', is_focused: false, sort_order: 0, labels: [] }, {})
+      const [task] = store.insert('tasks', { ...common, status: 'open', section: i.section, due_date: i.date, due_time: i.time && `${i.time}:00`, source_type: 'manual', is_focused: false, sort_order: 0, labels: i.labels ?? [],
+        details: i.details ?? null, after_done_every: i.repeatAfter?.every ?? null, after_done_unit: i.repeatAfter?.unit ?? null, after_done_of: null }, {})
       answer.taskId = task.id
       if (i.time || i.google === 'calendar') {
         answer.blockId = store.insert('time_blocks', { title: i.title, task_id: task.id, date: i.date, start_time: i.time && `${i.time}:00`, duration_minutes: i.durationMinutes ?? 15, busy: !!i.durationMinutes,
@@ -270,6 +305,75 @@ const RPCS = {
     }
     keys.push({ user_id: store.ownerId, key: p_key, answer, created_at: now })
     return answer
+  },
+
+  // 155, 256: the item screen's save — a new item as a quick add makes one; an edit changes the task's own words and its rule.
+  app_save_item: ({ p_item: i, p_details }, store) => {
+    if (!i.taskId && !i.blockId && !i.scheduleBlockId) return RPCS.app_save_item_once({ p_key: randomUUID(), p_item: { ...i, details: p_details ?? null } }, store)
+    const t = store.rows('tasks').find(x => x.id === i.taskId)
+    if (t) {
+      Object.assign(t, { title: i.title, description: i.notes ?? null, domain: i.domain, priority: i.priority, updated_at: new Date().toISOString() })
+      if ('repeatAfter' in i) Object.assign(t, { after_done_every: i.repeatAfter?.every ?? null, after_done_unit: i.repeatAfter?.unit ?? null })
+    }
+    return { taskId: i.taskId ?? null, blockId: i.blockId ?? null, scheduleBlockId: i.scheduleBlockId ?? null, created: false, occurrence: false, googleSync: false, calendarFields: true, afterDone: true, labels: t?.labels ?? [] }
+  },
+
+  // 256: earlier items that fit the words typed so far, each title once — the open one, else the one done last.
+  app_similar_items: ({ p_text }, store) => {
+    const norm = s => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const words = norm(p_text)
+    if (words.length < 3) return []
+    const fit = t => (t === words ? 0 : t.startsWith(words) ? 1 : words.split(' ').every(w => ` ${t}`.includes(` ${w}`)) ? 2 : words.split(' ').every(w => t.includes(w)) ? 3 : null)
+    const best = new Map()
+    for (const t of store.rows('tasks')) {
+      const key = norm(t.title), open = t.status !== 'done', had = best.get(key)
+      if (t.status === 'cancelled' || t.hevy_routine_id || fit(key) === null) continue
+      if (!had || (open && !had.open) || (open === had.open && (open ? (t.due_date ?? '9') < (had.t.due_date ?? '9') : t.completed_at > had.t.completed_at))) best.set(key, { t, open, fit: fit(key) })
+    }
+    return [...best.values()].map(({ t, open, fit: f }) => {
+      const slot = store.rows('time_blocks').find(b => b.task_id === t.id)
+      return { first: f === 0 && open && !!t.after_done_every, fit: f, row: { task_id: t.id, title: t.title, is_open: open, day: open ? t.due_date : osloDay(new Date(t.completed_at)), domain: t.domain, category: slot?.category ?? t.details?.category ?? null,
+        priority: t.priority, labels: t.labels ?? [], duration_minutes: slot?.busy && slot.start_time ? slot.duration_minutes : null, google_tasklist_id: null, after_done_every: t.after_done_every ?? null, after_done_unit: t.after_done_unit ?? null } }
+    }).sort((a, b) => Number(b.first) - Number(a.first) || a.fit - b.fit || String(b.row.day).localeCompare(String(a.row.day))).slice(0, 5).map(x => x.row)
+  },
+
+  // 257: "Search everything" — the owner's things whose name has the words, as app_search answers (the best kind first, 6 of each).
+  app_search: ({ p_query }, store) => {
+    const norm = v => String(v ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/ı/g, 'i').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const q = norm(p_query), words = q.split(' ').slice(0, 8)
+    if (q.length < 2) return []
+    const by = (table, id) => store.rows(table).find(r => r.id === id), year = d => (d ? Number(String(d).slice(0, 4)) : undefined)
+    const cut = body => { const t = body.replace(/\s+/g, ' ').trim(), at = Math.max(0, norm(t).indexOf(words[0]) - 20); return `${at ? '…' : ''}${t.slice(at, at + 118)}${t.length > at + 118 ? '…' : ''}` }
+    const out = []
+    const add = (kind, rows, title, also, over, facts, tmdb = () => null) => {
+      const found = rows.map(r => {
+        const all = norm([title(r), also(r)].filter(Boolean).join(' '))
+        if (!words.every(w => all.includes(w))) return null
+        const fit = all.startsWith(q) ? (norm(title(r)) === q || all === q ? 0 : 1) : words.every(w => ` ${all}`.includes(` ${w}`)) ? 2 : 3
+        return fit === 3 && Math.max(...words.map(w => w.length)) < 3 ? null : { r, fit: kind === 'diary' ? Math.max(2, fit) : fit, over: over(r) }
+      }).filter(Boolean).sort((a, b) => (a.fit === 3) - (b.fit === 3) || a.over - b.over || a.fit - b.fit || String(b.r.created_at ?? b.r.day ?? '').localeCompare(String(a.r.created_at ?? a.r.day ?? ''))).slice(0, 6)
+      if (found.length) out.push({ best: Math.min(...found.map(f => f.fit)), rows: found.map(({ r, fit }) => ({ kind: kind === 'task' && (r.hevy_routine_id || r.source_type === 'training_session') ? 'session' : kind, id: r.id ?? '00000000-0000-4000-8000-0000000000dd', tmdb_id: tmdb(r), title: title(r), fit, facts: facts(r) })) })
+    }
+    const none = () => null, no = () => false
+    add('task', store.rows('tasks').filter(t => t.status !== 'cancelled' && !(t.schedule_block_id && t.status === 'done')), t => t.title, none, t => t.status === 'done',
+      t => ({ state: t.status, day: t.due_date ?? t.occurrence_date, time: t.due_time, done_at: t.completed_at, domain: t.domain }))
+    add('repeat', store.rows('schedule_blocks'), b => b.title, none, no, b => ({ time: b.start_time, rule: b }))
+    for (const [kind, entries, titles, ref, on] of [['movie', 'user_movie_entries', 'movies', 'movie_id', 'release_date'], ['tv', 'user_tv_entries', 'tv_series', 'tv_series_id', 'first_air_date']]) {
+      const of = e => by(titles, e[ref]) ?? {}
+      add(kind, store.rows(entries), e => of(e).title, e => [of(e).original_title, year(of(e)[on])].filter(Boolean).join(' '), no, e => ({ state: e.status, year: year(of(e)[on]) }), e => of(e).tmdb_id)
+    }
+    add('book', store.rows('books').filter(b => b.kind !== 'news'), b => b.title, b => [b.author, b.series].filter(Boolean).join(' '), no, b => ({ state: b.read_status, author: b.author }))
+    add('game', store.rows('games').filter(g => g.play_status !== 'hidden'), g => g.title, g => g.release_year, no, g => ({ state: g.play_status, year: g.release_year, library: g.library, system: store.rows('game_platforms').find(p => p.game_id === g.id)?.system }))
+    add('recipe', store.rows('recipes').filter(r => !r.is_temp), r => r.title, none, no, r => ({ category: r.category, kcal: r.calories && Math.round(r.calories) }))
+    add('food', store.rows('recipe_ingredient_library'), f => f.name, none, no, f => ({ unit: f.unit, kcal: f.calories && Math.round(f.calories) }))
+    add('shop', store.rows('shop_items').filter(i => i.list !== 'quick' || i.status === 'wishlist'), i => i.title, none, i => !!i.disposal || ['dropped', 'fulfilled'].includes(i.status),
+      i => ({ state: i.status, list: i.list, kept: i.kept, disposal: i.disposal, category: by('shop_categories', i.category_id)?.name }))
+    add('project', store.rows('projects'), p => p.name, none, p => ['completed', 'archived'].includes(p.status), p => ({ state: p.status, area: p.area }))
+    add('wish', store.rows('wish_items'), w => w.title, w => [w.city, w.country].filter(Boolean).join(' '), w => ['done', 'dropped'].includes(w.status), w => ({ state: w.status, city: w.city, country: w.country, period: w.period_label, from: w.period_start, to: w.period_end }))
+    add('date', store.rows('important_dates'), d => d.name, none, no, d => ({ type: d.kind, month: d.month, day: d.day, year: d.year ?? undefined }))
+    add('goal', store.rows('goals').filter(g => g.kind === 'own'), g => g.title, none, g => g.year < Number(osloDay(new Date()).slice(0, 4)), g => ({ year: g.year, tally: g.tally, target: Number(g.target) }))
+    add('diary', store.rows('diary_entries'), none, d => d.body, no, d => ({ day: d.day, cut: cut(d.body) }))
+    return out.sort((a, b) => a.best - b.best).flatMap(g => g.rows)
   },
 
   // 155: Settings' "Convert old items" preview — nothing old to convert.
@@ -318,6 +422,9 @@ const RPCS = {
     const wishName = w => w && (String(w.period_label || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() || `A new period (${w.period_start})`)
     const subject = n => n.kind === 'ai_rolled_back' ? ((n.dedupe_key || '').split(':')[1] || '').replace(/_/g, ' ') || null
       : n.kind === 'wish_period_start' ? wishName(find('wish_items', n.link_id)) ?? null
+      // 254: a subscription's and an important date's name.
+      : n.kind === 'subscription_renews' ? (s => (s ? s.name || s.service : null))(find('service_subscriptions', n.link_id))
+      : n.kind === 'important_date' ? find('important_dates', n.link_id)?.name ?? null
       : TABLE[n.link_kind] ? find(TABLE[n.link_kind], n.link_id)?.title ?? null : null
     // 217's extra: a dose's time (from the dedupe key) and amount, a wish period's count.
     const extra = n => {
@@ -336,6 +443,10 @@ const RPCS = {
       if (n.kind === 'streaming_arrival') return find('media_title_events', n.link_id)?.provider ?? null
       // 242: a digital release's moment, a fixed code.
       if (n.kind === 'digital_release') return (e => (e ? (e.ahead ? 'ahead' : 'out') : null))(find('media_title_events', n.link_id))
+      // 254: what renews, which right ends, an important date's kind and years.
+      if (n.kind === 'subscription_renews') return (s => (s ? [s.plan, s.price ? `${s.price} ${s.currency}` : null].filter(Boolean).join(' · ') || null : null))(find('service_subscriptions', n.link_id))
+      if (n.kind === 'warranty_ends') return (n.dedupe_key || '').split(':')[3] || null
+      if (n.kind === 'important_date') return (d => (d ? `${d.kind}${d.year && Number(n.due_on.slice(0, 4)) > d.year ? `:${Number(n.due_on.slice(0, 4)) - d.year}` : ''}` : null))(find('important_dates', n.link_id))
       if (n.kind === 'morning_summary' || n.kind === 'weekly_digest') return store.rows('notification_deliveries').find(d => d.notice_id === n.id)?.lines?.[0] ?? null
       return null
     }

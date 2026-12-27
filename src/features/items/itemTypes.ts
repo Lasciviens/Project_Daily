@@ -5,6 +5,7 @@
 
 import type { ItemPlace } from './itemPlace'
 import type { ItemDetails } from './categoryDetails'
+import type { AfterDone } from '../todo/afterDone'
 
 /** Where the item lives on Google. Old rows (null) keep today's behaviour until their next save. */
 export type GoogleTarget = 'tasks' | 'calendar' | 'both' | 'none'
@@ -54,6 +55,9 @@ export interface ItemInput {
   durationMinutes: number | null
   deadline?: { date: string; time: string | null } | null
   repeat?: RepeatInput | null
+  /** It comes back this long after it is done (256): a one-off, never beside `repeat`. null = it doesn't;
+   *  absent = keep. */
+  repeatAfter?: AfterDone | null
   google: GoogleTarget
   /** A Google Tasks list: its local id (google_task_lists.id, what the sheet
    *  resolves) — a name is found or made on Google by useSaveItem. */

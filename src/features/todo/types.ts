@@ -99,6 +99,13 @@ export interface Task {
   project_id?:              string | null
   /** Its phase in that project; null = in no phase (deleting the phase keeps the task). */
   project_phase_id?:        string | null
+
+  // ── Repeat after done (migration 256) — undefined before it runs; read through todo/afterDone ───
+  /** It comes back this many `after_done_unit` after it is done. */
+  after_done_every?:        number | null
+  after_done_unit?:         'day' | 'week' | 'month' | null
+  /** The task whose tick made this one (written by the database). */
+  after_done_of?:           string | null
 }
 
 export interface CreateTaskInput {

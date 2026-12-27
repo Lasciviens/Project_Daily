@@ -184,9 +184,9 @@ const at1 = JSON.stringify(D.DIARY_BOARD[1]), at2 = JSON.stringify(D.DIARY_BOARD
 check('the Day notes card is one section of the Diary board: on a phone right after Check your day (near the top: owner-critic, 14.12.2026), on a laptop in the side column',
   D.DIARY_SECTIONS.includes('story') && at1 === J(['checks', 'story', 'timeline', 'entry']) && at2.includes('"story"') && /story: <DayStoryCard day=\{day\} \/>/.test(code('src/features/diary/components/DiaryView.tsx')))
 const daily = code('src/features/daily/pages/DailyPage.tsx')
-check('?date=D&view=diary opens that day\'s Diary (first load and while open); any other view is the day view',
-  /searchParams\.get\('view'\)/.test(daily) && /useState<Mode>\(\(\) => modeFromLink\(viewParam\)\)/.test(daily) && /return view === 'diary' \? 'diary' : 'day'/.test(daily)
-    && /const linkKey = `\$\{dateParam \?\? ''\}\|\$\{viewParam \?\? ''\}`/.test(daily) && /if \(d \|\| viewParam === 'diary'\) setMode\(modeFromLink\(viewParam\)\)/.test(daily))
+check('?date=D&view=diary opens that day\'s Diary (first load and while open); a value that is no view is the day view',
+  /const mode = modeFromLink\(searchParams\.get\('view'\)\)/.test(daily) && /view === 'diary' \? view : 'day'/.test(daily) && /useState<Date>\(\(\) => dateFromParam\(dateParam\) \?\? new Date\(\)\)/.test(daily)
+    && /const link = searchParams\.toString\(\)/.test(daily) && /if \(seen !== link\) \{[\s\S]*?if \(d\) setViewDate\(d\)/.test(daily))
 // Part B's notice kind: its link is the one this page reads.
 const N = require('../src/features/notifications/notificationKinds.ts')
 const route = N.noticeRoute({ kind: 'day_story_ready', due_on: '2026-12-12', link_id: null, link_kind: null, subject_tmdb: null, subject_media: null })

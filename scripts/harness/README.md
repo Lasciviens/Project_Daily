@@ -86,6 +86,13 @@ mock answers as the database does for the allowed owner.
 (a table, an RPC, a function) and every blocked outside call — the list to work
 from when a page shows an empty state it shouldn't.
 
+### Pictures for the owner
+
+Owner, 26.12.2026: "Use right size for mobile." A phone picture the owner sees comes from `iphone.cjs`: the owner's
+iPhone (402×874 at three times the pixels, as their own screenshots are), with the clock bar's and the home line's
+room, at Display scale 80 % (what their screenshots of 27.11.2026 showed; `scale: 100` for another). Several in one
+picture go through its `sideBySide`, which keeps each one's proportions: a flex row of plain `<img>` stretches them.
+
 ### In your own Playwright script
 
 ```js
@@ -120,7 +127,8 @@ a flag and `[]` for an array, plus the column defaults listed in `seed.cjs`'s `D
 (today `shop_items`: a quick-list row is open, as the database makes it); other column
 defaults, database triggers, RLS and writes made through an RPC are **not** simulated —
 except the RPCs answered in `rpc.cjs` (Needs a look's states, Shop's sale and delete with
-their Undo, a quick add's `app_save_item_once`).
+their Undo, a quick add's `app_save_item_once`, the item screen's `app_save_item` — a new item, or a task's words and its
+after-done rule — and the earlier items of a typed title; the next one a tick makes, 256, is a trigger's and is not).
 
 ## The data (`seed.cjs`)
 
@@ -136,7 +144,9 @@ valid UUIDs, the same on every run.
 | Media | 10 films and 6 series (watching, completed, wishlist, paused, dropped, coming soon), watched episodes and every watch, a cinema visit |
 | Shop | wishlist (a general wish with two models, a price watch and its clean reads), quick list with past ticks (bananas, coffee and dish soap due for Buy again, bread and a birthday card bought before), owned things (an accessory, a sold one, a cost); 190's deal days, and its functions answered from these rows (`shop_price_stats`, the three Needs-a-look writes) and the sale and delete calls with their Undo (`shop_record_sale` / `shop_undo_sale`, `shop_delete_items` / `shop_restore_items`) |
 | Work, Projects | work tasks, notes, weekly goals, pinned links; 4 projects with phases, tasks, parts table, log, links and decisions |
+| Dates | 7 important dates around today (one today, one tomorrow, a 29.02, one without reminders) and one notice of each of 254's kinds |
 | Wishes, Developer, Games, Books, Football, Settings | wishes with seasons; activity, errors, memory, dev requests; 8 games; 6 books with reading sessions; followed teams; subscriptions and a home stop |
+| Goals | seven goals of the running year (books, workouts, films, steps, sleep, the goal weight, an own one); `goals_progress` works out where each stands from the rows above |
 | Developer → AI | ten days of ✨ calls in the ledger (`ai_calls`: mostly answered, every other outcome once, two on the stronger model; the newest with their text, the oldest without), the AI settings and one job's own budget; `ai_usage` is answered from those rows, and the `claude` function (`claude.cjs`) describes itself, answers ✨ with a fixed fill and writes each run to the ledger |
 
 Nothing is real: names are placeholders (Ola and Kari Nordmann), places public

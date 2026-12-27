@@ -767,6 +767,16 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 254 (deadline warnings and important dates), on a database built from EVERY migration: a renewal, a last
+      # day to return, a complaint right, an extra warranty and an important date each told once on their days, the next
+      # renewal worked out without touching the row; a moved day, a sale, a delete archives what is no longer true; a day
+      # that is none ('infinity'), a flood and one account's error stop nothing; the browser runs no job and writes no
+      # notice; the app's copies of the day rules say the same days. 254 runs twice.
+      - name: Dates and deadlines database scenarios
+        run: node scripts/verify-db-dates-deadlines.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
       # Migration 244 (no SECURITY DEFINER function with a plain search_path = public), on one database built from
       # EVERY migration in order: pg_proc and the files name the same functions; 244 lists exactly the ones without ''
       # and runs twice changing only their search_path (and media_watch_reconcile's body: a cache-column write is read
@@ -812,6 +822,30 @@ jobs:
       # for anon. On the newest item save (220). 251 runs twice.
       - name: Save an item once database scenarios
         run: node scripts/verify-db-save-item-once.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # Migration 255 (Goals: a year's targets that count themselves), on a database built from every migration: the
+      # same made-up rows read by the app's own modules (Books, Media, Games, Training, Health) and by goals_progress,
+      # for the running year and the one before, figure by figure; every platform spelling filed as Games files it; one
+      # goal per kind and year, at most 20 own goals, + and One less, the order, Undo; row level security, the owner
+      # lock, nothing for anon. 255 runs twice.
+      - name: Goals database scenarios
+        run: node scripts/verify-db-goals.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+      # 252 and 257: "Search everything" — how a text is compared and how well it fits, every kind found with its facts, what is
+      # left out, 6 of a kind and 40 in all, the diary's cut, no other account's rows, nothing kept, and its time on 2,000 games.
+      # On a database built from every migration; both run twice.
+      - name: Search everything database scenarios
+        run: node scripts/verify-db-app-search.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+      # Migration 256 (a task that comes back after it was done; earlier items while a title is typed), on one database
+      # built from every migration.
+      - name: Repeat after done database scenarios
+        run: node scripts/verify-db-after-done.mjs
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 

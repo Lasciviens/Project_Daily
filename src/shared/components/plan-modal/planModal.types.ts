@@ -9,6 +9,7 @@ import type { TimeBlock, ScheduleBlock, TimeBlockCategory } from '../../../featu
 import type { Task, LiveTaskSection, TaskPriority, TaskDomain, TaskSourceType } from '../../../features/todo/types'
 import type { ItemLink } from '../../../features/items/itemTypes'
 import type { MediaType } from '../../../features/items/categoryDetails'
+import type { EarlierItem } from '../../../features/items/earlierItems'
 
 // ── Mode — which alias opened a NEW item ──────────────────────────────────────
 // One item since migration 155: a task, its slot and its repeat are parts of
@@ -57,6 +58,8 @@ export interface PlanDefaults {
   /** Text typed in a quick add (Work's, the search bar's — step 3): a new item's title field starts with it and reads
    *  it as the title field reads what is typed (quick add: "Gym 17:30 1h every Mon" fills the rows). */
   typed?: string
+  /** An earlier item picked in that quick add (256): the new item is like it while the title is still its own. */
+  like?: EarlierItem
 
   // When: the item's day and time (dueDate counts as the day when date is missing)
   date?: string             // yyyy-MM-dd

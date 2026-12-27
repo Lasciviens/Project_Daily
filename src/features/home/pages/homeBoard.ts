@@ -26,10 +26,13 @@
 //   (owner, 07.10.2026): headlines side by side as cards, never a narrow
 //   column. It is the last thing on the page and holds no actionable content,
 //   so starting below the tallest column is what it is for.
+//   The year's goals stand just above news at every step, across the board:
+//   a card only a year with goals has (GoalsHomeCard), so where it is missing
+//   nothing else moves.
 import { BOARD, boardTemplate, pageStepForWidth, resolveBoardLayout, type BoardLayouts, type PageStep } from '../../../shared/ui/pageBoardRules'
 
 export const HOME_SECTIONS = [
-  'brief', 'report', 'tasks', 'pair', 'transit', 'tiles', 'news',
+  'brief', 'report', 'tasks', 'pair', 'transit', 'tiles', 'goals', 'news',
   'weather', 'currency', 'training', 'media', 'books', 'games',
   // The split laptop layout's tiles: a large weather tile under transit, and
   // the glance row (money, watched, books, games | a large training tile).
@@ -49,10 +52,10 @@ const WIDE_MAIN = ['brief', 'report', 'pair'] as const
 const HOME_MAIN = '72rem'
 
 export const HOME_BOARD: BoardLayouts<HomeSection> = {
-  1: [...MAIN, 'transit', 'tiles', 'news'],
-  2: { columns: [WIDE_MAIN, ['transit', 'tiles']], bottom: ['news'], main: HOME_MAIN },
-  3: { columns: [WIDE_MAIN, ['weather', 'transit', 'currency', 'games'], ['training', 'media', 'books']], bottom: ['news'], main: HOME_MAIN },
-  4: { columns: [WIDE_MAIN, ['weather', 'transit', 'currency'], ['training', 'media'], ['books', 'games']], bottom: ['news'], main: HOME_MAIN },
+  1: [...MAIN, 'transit', 'tiles', 'goals', 'news'],
+  2: { columns: [WIDE_MAIN, ['transit', 'tiles']], bottom: ['goals', 'news'], main: HOME_MAIN },
+  3: { columns: [WIDE_MAIN, ['weather', 'transit', 'currency', 'games'], ['training', 'media', 'books']], bottom: ['goals', 'news'], main: HOME_MAIN },
+  4: { columns: [WIDE_MAIN, ['weather', 'transit', 'currency'], ['training', 'media'], ['books', 'games']], bottom: ['goals', 'news'], main: HOME_MAIN },
 }
 
 /**
@@ -71,7 +74,7 @@ export const HOME_BOARD_SPLIT: BoardLayouts<HomeSection> = {
       [['brief', 'report'], ['transit']],
       [['pair'], ['weatherTile']],
     ],
-    bottom: ['glanceRow', 'news'],
+    bottom: ['glanceRow', 'goals', 'news'],
     main: HOME_MAIN,
   },
 }

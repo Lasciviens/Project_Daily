@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Verification — notifications (migrations 212, 217, 218, 221, 226, 248, docs/features/notifications.md), the app's side — every push is a
+/* Verification — notifications (migrations 212, 217, 218, 221, 226, 248, 254, docs/features/notifications.md), the app's side — every push is a
  * notification row first (217: only push-send signs a Web Push, and only from rows): the registry's words
  * and addresses (notificationKinds.ts, copied verbatim into push-send), the check every row passes before it shows
  * (notificationsApi.noticeFromRow), the Claude key's end day (keyExpiry.ts, the same days verify-db-notifications
@@ -54,6 +54,8 @@ check('each kind leads to a fixed address (never one from the row)', K.NOTICE_KI
     ['icloud_series_new', '/settings?tab=calendar'], ['icloud_held', '/settings?tab=calendar'], ['icloud_import_changed', '/settings?tab=calendar'], ['claude_key_rejected', '/settings?tab=subscriptions'],
     ['claude_key_expiring', '/settings?tab=subscriptions'], ['weekly_report_ready', `/home?report=${REPORT}`], ['weekly_report_failed', '/developer?tab=ai&view=learn&learn=batches'],
     ['day_story_ready', '/daily?date=2026-12-02&view=diary'], ['ai_rolled_back', '/developer?tab=ai&view=learned&mem=tuning'], ['supplement_due', '/recipes?dose=due&day=2026-12-02'], ['shop_bought_draft', '/shop'],
+    ['important_date', `/dates?date=${REPORT}`], ['subscription_renews', `/settings?tab=subscriptions&sub=${REPORT}`],
+    ['return_ends', `/shop?view=owned&item=${REPORT}`], ['warranty_ends', `/shop?view=owned&item=${REPORT}`],
     ['release_reminder', '/notifications'], ['follow_new_title', '/notifications'], ['follow_trailer', '/notifications'],
     ['season_announced', '/notifications'], ['season_premiere', '/notifications'], ['cinema_date', '/notifications'], ['title_trailer', '/notifications'],
     ['streaming_arrival', '/notifications'], ['digital_release', '/notifications'], ['morning_summary', '/home'],
@@ -82,6 +84,24 @@ check('a stop of anything not watched keeps plain words and the page itself (nev
   ['A connection has not worked since 21.11.2026', '/settings?tab=subscriptions', '/settings?tab=subscriptions', '/settings?tab=subscriptions'])
 check('a sync of which a part can fail never says that nothing syncs: true for the whole and for a part',
   ['google', 'icloud', 'trakt'].map(s => K.noticeTitle(stop(s), today)), ['Google Tasks', 'Apple Calendar', 'Trakt'].map(n => `${n} has not fully synced since 21.11.2026`))
+// 254: deadlines and important dates.
+const due = (kind, due_on, extra = {}) => f(kind, { due_on, subject: 'Netflix', link_id: REPORT, ...extra })
+check('a deadline: what ends and when, the thing after it (a phone cuts a line at its end); its last day under it',
+  [K.noticeTitle(due('return_ends', '2026-11-29', { subject: 'Camera' }), today), K.noticeTitle(due('return_ends', today, { subject: 'Camera' }), today), K.noticeDetail(due('return_ends', today)),
+    K.noticeTitle(due('warranty_ends', '2026-12-26', { subject: 'Kettle', extra: 'complaint' }), today), K.noticeTitle(due('warranty_ends', '2026-12-26', { subject: 'Kettle', extra: 'extra' }), today),
+    K.noticeTitle(due('return_ends', '2026-11-20', { subject: null }), today)],
+  ['Return period ends in 3 days: Camera', 'Return period ends today: Camera', 'Last day 26.11.2026', 'Complaint right ends in 30 days: Kettle', 'Extra warranty ends in 30 days: Kettle',
+    'Return period ended on 20.11.2026: a thing no longer on the list'])
+check('a renewal: its name and when, then the day, the plan and the price',
+  [K.noticeTitle(due('subscription_renews', '2026-11-29'), today), K.noticeTitle(due('subscription_renews', '2026-11-20'), today), K.noticeDetail(due('subscription_renews', '2026-11-29', { extra: 'Standard · 129 NOK' })), K.noticeDetail(due('subscription_renews', '2026-11-29'))],
+  ['Netflix renews in 3 days', 'Netflix renewed on 20.11.2026', '29.11.2026 · Standard · 129 NOK', '29.11.2026'])
+const day = (subject, extra, due_on = '2026-12-03') => due('important_date', due_on, { subject, extra })
+check('an important date: a birthday says so once, the years it is, no code from a row as it came',
+  [K.noticeTitle(day('Ola Nordmann', 'birthday:40'), today), K.noticeDetail(day('Ola Nordmann', 'birthday:40')), K.noticeTitle(day('Mum’s birthday', 'birthday', today), today), K.noticeTitle(day('Our wedding', 'anniversary:1'), today),
+    K.noticeDetail(day('Our wedding', 'anniversary:1')), K.noticeDetail(day('Name day', 'other')), K.noticeDetail(day('X', 'birthday:40<script>')), K.noticeTitle(day(null, null), today)],
+  ['Ola Nordmann’s birthday in 7 days', 'Turns 40 · 03.12.2026', 'Mum’s birthday today', 'Our wedding in 7 days', '1 year · 03.12.2026', '03.12.2026', '03.12.2026', 'An important date in 7 days'])
+check('their addresses carry the thing\'s uuid only', ['important_date', 'subscription_renews', 'return_ends', 'warranty_ends'].map(k => K.noticeRoute({ kind: k, link_id: `${REPORT}&next=//evil.example` })),
+  ['/dates', '/settings?tab=subscriptions', '/shop?view=owned', '/shop?view=owned'])
 const psnEnds = f('sign_in_expiring', { service: 'psn', due_on: today })
 check('the morning push: stopped connections have a line of their own (one that says how many), the other notices keep theirs',
   [K.noticeStopLine([psnEnds, stop('trakt')], today), K.noticeStopLine([psnEnds, stop('google'), stop('trakt'), stop('apple_health'), stop('kobo'), stop('odin')], today), K.noticeStopLine([psnEnds], today),

@@ -499,7 +499,7 @@ async function run() {
       }
       // A long title and notes, a repeat, all-day, then no date.
       await openNew(page)
-      await sheet(page).getByRole('textbox', { name: 'Title' }).fill(LONG_TITLE)
+      await sheet(page).getByLabel('Title', { exact: true }).fill(LONG_TITLE)
       const notes = sheet(page).getByRole('textbox', { name: 'Notes' })
       await notes.scrollIntoViewIfNeeded(); await notes.fill(LONG_NOTES)
       await sweep(page, 'new long', found, shot('new-long'))

@@ -18,14 +18,14 @@ const groups = {
   recipes: [qk.recipes.all, qk.ingredients.all, qk.mealPlan.all],
   /** An episode was marked (un)watched: progress, next-up, planned blocks, recents. */
   // A watch closes its planned episode's or movie's task (155, 211): the task lists refresh too.
-  episodeWatched: [qk.media.watchedAll, qk.media.nextEpisodeAll, qk.media.tv, qk.media.recent(), qk.schedule.all, qk.tasks.all],
-  media: [qk.media.movies, qk.media.tv, qk.media.watchedAll, qk.media.nextEpisodeAll, qk.media.recent(), qk.tasks.all],
+  episodeWatched: [qk.media.watchedAll, qk.media.nextEpisodeAll, qk.media.tv, qk.media.recent(), qk.schedule.all, qk.tasks.all, qk.goals.all],
+  media: [qk.media.movies, qk.media.tv, qk.media.watchedAll, qk.media.nextEpisodeAll, qk.media.recent(), qk.tasks.all, qk.goals.all],
   /** Hevy/Strava data changed (a sync, a logged workout, a routine edit):
    *  every Training view, the current program it scopes, and Health (body
    *  measurements feed the bodyweight series). */
   training: [
     qk.hevy.all, qk.hevy.workoutPicturesAll, qk.strava.all, qk.training.all, qk.health.all,
-    qk.training.currentProgram, qk.training.exerciseTargets, qk.training.ptAssessments,
+    qk.training.currentProgram, qk.training.exerciseTargets, qk.training.ptAssessments, qk.goals.all,
   ],
   /** After an Ask-AI turn: every table the assistant can write. */
   aiWrite: [

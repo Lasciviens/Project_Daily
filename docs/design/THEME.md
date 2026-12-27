@@ -505,8 +505,8 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | Type a line and add it | `AddLine` | a field and a round +; other ways in stand before the + |
 | A number with its name | `StatTile` (`inset` inside a card) | name over number, one short line under it; a streak is `star` (§2.4), never green |
 | Something didn't load | `FailedRead` | one line and Try again, with the reason and Copy where there is one |
-| A number with − and + | `Stepper` | typed too, its unit in the box |
-| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3); a week is a `DayStrip` |
+| A number with − and + | `Stepper` | typed too, its unit in the box; `autoFocus` when it is a new thing's first field |
+| The chosen day and today | `dayCircle` / `dayMark` | chosen: a filled circle in the text colour; today: the accent on its soft circle (as the date picker, §3); a week is a `DayStrip`; a public holiday's number is red (`tone-text`, danger), as on a Norwegian calendar — only a number, never a status |
 | A card's heading | `CardHeader` | the title; small capitals (`section-label`) name a part inside a card or a popup |
 | The way from a heading to its page | `HeadingLink` | the page's own name and ›: "Food ›" |
 | The name over a form field | `.field-label` | small capitals, above the field |
@@ -519,7 +519,7 @@ on every page. A new screen uses it; a look of its own needs the owner's word (w
 | From one title to the next in a popup | `TitleSteps` | "3 / 28" and ‹ › in one pill beside × |
 | Edit · explain a word | `Pencil` · `HelpTip` / `InfoBubble` (ⓘ) | never another pencil, never "?" |
 | A count beside a heading | `.count-badge` | the number alone |
-| How far something is | `ProgressBar` | one bar, 6 px |
+| How far something is | `ProgressBar` | one bar, 6 px; `mark` is a short line over it to compare with (a goal's even pace today) |
 
 The words for the same act (§11): a popup is titled "New X" or "Edit X"; its button says "Add" or "Save". "Delete" ends a
 thing, "Remove" only takes it off a list.
@@ -549,7 +549,7 @@ One shared component (`src/shared/ui/dragReorder/`, built for the Media Queue, P
 - **The keyboard and menu fallback stays:** `<ReorderControls>` puts ↑ ↓ in the row from a container width (`@container`, `wide="26rem"|"30rem"`) and Up / Down (Top on long lists) in ⋯ below it, where the arrows would squeeze the title. A ⋯ with lines of its own (a phase's, a block's) lists Move up / Move down itself.
 - **Saving:** each list keeps its own order write, called through `useOrderSave` (`useMutationWithFeedback` inside): shown at once, moves during a save wait and only the newest order is sent, a refused save puts back the last saved order. A form's list (a table's columns) only changes the form; its Save stores it.
 - **Code size:** `@dnd-kit/core` is ~12 kB; a list that is not the page's main content loads it as a `lazyPart` (Media's Queue, Books' Up next, Settings → Food's Quick guess editor) and shows the same rows without it until it lands.
-- Lists that have it: Media → Queue; Books → Up next, Kobo menu order; Food → Quick guesses; Projects → phases, blocks, a table's columns; Games → Play queue. Not To-do items: no order write exists for them (25.11.2026). `verify-drag-reorder` checks the shared part and each list.
+- Lists that have it: Media → Queue; Books → Up next, Kobo menu order; Food → Quick guesses; Projects → phases, blocks, a table's columns; Games → Play queue; Goals. Not To-do items: no order write exists for them (25.11.2026). `verify-drag-reorder` checks the shared part and each list.
 
 ## 6. Layout
 
@@ -764,7 +764,7 @@ cards. Pages use `PageBoard` (`src/shared/ui/PageBoard.tsx`, rules in `pageBoard
   - A section that is its host card's block on a phone is **absent** from step 1; the host decides with `keysAt(layout, useBoardStep())` (Health Sleep breathing, Cardio recovery, the Goal blocks).
   - A `sticky` column pins only while it fits the scroll area (`StickyStack` re-checks on resize). A page header is the page's width, never capped to its board (23.11.2026, §6.3); `useElementWidthRem` (`src/shared/hooks/useElementWidth.ts`) measures a component's own width in rem.
   - **Cards that must line up across tracks go in `rows`.** Independent column stacks line up only when their heights happen to match. A row is one grid row on the board's tracks (its cells' spans cover every track): each cell stretches to the row's tallest and grows its last section, content top-aligned, so the row's cards share one top and one bottom whatever their content — the grid does it, nothing is measured. A section that holds its own grid (Home's `pair`, the week | the tasks) passes the height on with `h-full`. A step has `columns` or `rows`, never both; a row cell is never `sticky`. A band that must line up with the tracks lays its own grid on `boardTemplate(tracks, main)` (Home's split laptop board: brief | transit, then week | tasks | weather as rows; the glance row under them on the same tracks).
-  - Layouts live in `homeBoard.ts`, `dailyBoards.ts`, `foodBoards.ts`, `wishesBoard.ts`, `healthBoards.ts`, `trainingBoards.ts`, `mediaBoard.ts`, `workBoard.ts`, `projectBoard.ts`, `developerBoards.ts`, checked by `scripts/verify-page-board.cjs` (Home, Daily), `verify-life-boards.cjs` (Food, Wishes, Health, Training) and `verify-feature-boards.cjs` (Media, Work, Projects, Developer).
+  - Layouts live in `homeBoard.ts`, `dailyBoards.ts`, `foodBoards.ts`, `wishesBoard.ts`, `datesBoard.ts`, `healthBoards.ts`, `trainingBoards.ts`, `mediaBoard.ts`, `workBoard.ts`, `projectBoard.ts`, `developerBoards.ts`, checked by `scripts/verify-page-board.cjs` (Home, Daily), `verify-life-boards.cjs` (Food, Wishes, Health, Training) and `verify-feature-boards.cjs` (Media, Work, Projects, Developer).
 - **No density setting.** A Comfortable/Compact/Dense toggle was tried and rejected — don't reintroduce it.
 
 Reference screens: phone 402×874 (iPhone 16/17 Pro) and the same phone sideways (874×402), laptop
@@ -1165,7 +1165,7 @@ classes.
 | Use case | Component | Notes |
 |---|---|---|
 | Modal / drawer | `ModalShell` / `SideDrawer`, never a raw `Dialog` | they wrap Headless UI `Dialog` with sheet, drag, Back and stacking built in |
-| Search autocomplete | `Combobox` + `ComboboxInput` + `ComboboxOption`, its list **`FieldOptions`** | `immediate` goes on the root `<Combobox>` when options should show on focus; `data-[focus]:` styles the active option. The list is the shared field list (the default, below; `.claude/rules/ui.md` → Dropdowns): never a raw `ComboboxOptions` in new code |
+| Search autocomplete | `Combobox` + `ComboboxInput` + `ComboboxOption`, its list **`FieldOptions`** | `immediate` goes on the root `<Combobox>` when options should show on focus; `data-[focus]:` styles the active option. The list is the shared field list (the default, below; `.claude/rules/ui.md` → Dropdowns): never a raw `ComboboxOptions` in new code. A list that only offers while a new thing is typed (`items/components/EarlierField`) keeps Enter, Tab, Home and End from the list until ↓ has chosen a line, and opens under what must stay readable (`gap`) |
 | A choice from a list (a dropdown) | **`FieldSelect`** (`Listbox` underneath) | the shared field list for plain choices: the caller's button (a whole row, a chip), the list under it; on the item screen `SelectRow` / `SelectChip` (`plan-modal/`) |
 | Floating action panel | `Popover` + `PopoverButton` + `PopoverPanel` | `anchor="top start"` / `"bottom start"` (Floating UI) |
 | Dropdown menu | `Menu` + `MenuButton` + `MenuItems` + `MenuItem` | `anchor="bottom end"`; keyboard navigation built in |

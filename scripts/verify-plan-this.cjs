@@ -173,13 +173,13 @@ check('one helper for the tick, the reopen and the cancel: it reads a movie or e
   && /void import\('\.\.\/\.\.\/media\/trakt\/traktAutoSync'\)\.then\(m => m\.scheduleTraktSync\(qc\)/.test(effects)
   && (todos.match(/sendWatchesSoon\(qc, r\.outcomes\)/g) || []).length === 3
   && /export function useCancelTask\(\)[\s\S]*?useUntickReport\('Task cancelled'\)/.test(todos)
-  && /writeStatus\(id, \{ status: 'cancelled' \}, was\.status === 'done'\)/.test(todos)
-  && /cancelTask\.mutateAsync\(\{ id: task\.id, was: \{ status: task\.status, is_focused: task\.is_focused, completed_at: task\.completed_at \} \}\)/.test(read('src/features/todo/hooks/useTaskActions.ts')))
+  && /writeStatus\(id, \{ status: 'cancelled' \}, was\.status === 'done', returns\)/.test(todos)
+  && /cancelTask\.mutateAsync\(\{ id: task\.id, was: \{ status: task\.status, is_focused: task\.is_focused, completed_at: task\.completed_at \}, returns: !!comesBack\(task\) \}\)/.test(read('src/features/todo/hooks/useTaskActions.ts')))
 check('the toggle, the cancel and the Undo refresh the task graph and Media (no media key in taskGraph)',
   (todos.match(/invalidates: \['taskGraph', 'media'\]/g) || []).length === 3
   && !/taskGraph: \[[^\]]*qk\.media/.test(read('src/shared/query/invalidate.ts')))
-check('the toggle reports through them (a late tick: the same words, with its day — onStored)', /success: \(r, \{ isDone \}\) => \(isDone \? \(r\.lateDay \? undefined : doneMessage\(r\.outcomes\)\) : untick\.message\(r\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes\)/.test(todos)
-  && /reopenMessage\(r\.outcomes, lead\)/.test(todos))
+check('the toggle reports through them (a late tick: the same words, with its day — onStored)', /success: \(r, \{ isDone \}\) => \(isDone \? \(r\.lateDay \? undefined : doneMessage\(r\.outcomes, r\.next\?\.due_date\)\) : untick\.message\(r\)\)/.test(todos) && /toast\.doneOffer\(doneMessage\(r\.outcomes, r\.next\?\.due_date, true\)/.test(todos)
+  && /reopenMessage\(r\.outcomes, lead, r\)/.test(todos))
 
 console.log(`\nverify-plan-this: ${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

@@ -228,9 +228,9 @@ const sheetModal = read('src/shared/components/plan-modal/UnifiedPlanModal.tsx')
 check('the Add sheet and every quick add (Home\'s, Work\'s, the search bar\'s) name the calendar their chip / area names (useItemCalendarApp)',
   sheetModal.indexOf('const calendarApp = useItemCalendarApp(') > 0 && sheetModal.indexOf('const calendarApp = useItemCalendarApp(') < sheetModal.indexOf('const save = useSaveItem(')
   && /\n    calendarApp,\n  \}\)/.test(sheetModal.slice(sheetModal.indexOf('const save = useSaveItem(')))
-  && /const quick = useQuickAdd\('personal'\)/.test(read('src/features/home/components/HomeDayCard.tsx'))
+  && /<QuickAddLine domain="personal"/.test(read('src/features/home/components/HomeDayCard.tsx')) && /const quick = useQuickAdd\(domain, like\)/.test(read('src/features/items/components/QuickAddLine.tsx'))
   && /domain: TaskDomain = 'personal',\n\): ItemInput \| null \{/.test(read('src/features/items/sheetRules.ts'))
-  && /const calendarApp = useItemCalendarApp\(\{ domain \}\)\n\s*const save = useSaveItem\(\{ calendarApp \}\)/.test(read('src/features/items/useQuickAdd.ts'))
+  && /const calendarApp = useItemCalendarApp\(\{ domain: like\?\.domain \?\? domain, [^\n]*\}\)\n\s*const save = useSaveItem\(\{ calendarApp \}\)/.test(read('src/features/items/useQuickAdd.ts'))
   && /describeSaved\(itemOfTap\(v\), savedItemOf\(answer\), calendarApp\)/.test(read('src/features/items/useQuickAdd.ts'))
   // 03.11.2026: with no Google connection on the device, a quick add sent 'none' — an Apple area's event never went.
   && /itemFromQuickAdd\(text, parse, day, googleConnected, calendarApp === 'apple', domain\)/.test(read('src/features/items/useQuickAdd.ts')))

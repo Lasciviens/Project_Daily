@@ -685,10 +685,15 @@
   }
 
   /* The phone's bars have no ground of their own: the page fades out under them and only their controls are glass. */
-  .header-edge::before, .tabbar-edge { pointer-events: none; backdrop-filter: blur(10px); }
+  .header-edge::before, .tabbar-edge, .clock-edge { pointer-events: none; backdrop-filter: blur(10px); }
   .header-edge::before {
     content: ''; position: absolute; inset: 0 0 -16px; z-index: -1;
     background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.72), rgb(var(--canvas) / 0.42) 60%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 58%, transparent);
+  }
+  /* The clock bar's room, once the header is away (nothing where the phone keeps none). */
+  .clock-edge {
+    @apply fixed inset-x-0 top-0 z-chrome; height: calc(env(safe-area-inset-top) * 1.2);
+    background-image: linear-gradient(180deg, rgb(var(--canvas) / 0.9), rgb(var(--canvas) / 0.55) 60%, rgb(var(--canvas) / 0)); mask-image: linear-gradient(180deg, #000 70%, transparent);
   }
   .tabbar-edge {
     @apply fixed inset-x-0 bottom-0 z-chrome; height: calc(env(safe-area-inset-bottom) + 84px);

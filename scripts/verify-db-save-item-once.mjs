@@ -1,6 +1,7 @@
 // Runs migration 251's scenarios (a new item saved once per key — a quick add kept on a device without a connection may
-// be sent twice) on a throwaway Postgres: the live item chain as verify-db-icloud-import builds it, up to and with 220
-// (the newest app_save_item), then 251 twice (the catalogue must be the same after the re-run), then
+// be sent twice) on a throwaway Postgres: the live item chain as verify-db-icloud-import builds it, up to and with 220,
+// then 251 twice (the catalogue must be the same after the re-run), then 252 and 256 (the newest app_save_item and
+// app_save_item_once), then
 // scripts/db-tests/save-item-once/scenarios.sql and, here, two sends at the same moment.
 // Static checks first: one transaction, the owner lock, no audit trigger, the grants, the caller's own rights with an
 // empty search path, and keys kept longer than a device keeps a tap (shared/outbox/rules.ts).
@@ -15,7 +16,7 @@ import { promisify } from 'node:util'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const mig = f => join(root, 'supabase/migrations', f)
 const MIG = '251_save_item_once.sql'
-const NEWEST_SAVE = '220_icloud_import.sql'
+const NEWEST_SAVE = '256_repeat_after_done.sql'
 const fail = msg => { console.error(`verify-db-save-item-once: ${msg}`); process.exit(1) }
 
 {
@@ -104,10 +105,11 @@ try {
   step('linked-plans seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/linked-plans/seed.sql')]))
   run(['211_linked_plans.sql', '215_item_details.sql'])
   step('icloud-import seed', () => psql(a, ['-f', join(root, 'scripts/db-tests/icloud-import/seed.sql')]))
-  run([NEWEST_SAVE, MIG])
+  run(['220_icloud_import.sql', MIG])
   const once = psql(a, ['-At', '-c', CATALOGUE])
   run([MIG])
   if (once !== psql(a, ['-At', '-c', CATALOGUE])) { failed = true; console.error('verify-db-save-item-once: 251 run again changed the catalogue') }
+  run(['252_search_words.sql', NEWEST_SAVE])
 
   // Each passing scenario prints a NOTICE ("ok  …") on stderr; a failing one raises.
   const s = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q', '-f', join(root, 'scripts/db-tests/save-item-once/scenarios.sql')], { encoding: 'utf8' })
@@ -140,4 +142,4 @@ try {
 }
 if (failed) process.exit(1)
 if (passed < 35) fail(`only ${passed} scenarios reported ok`)
-console.log(`verify-db-save-item-once: static checks passed; on the live item chain (135–220) 251 ran twice (catalogue unchanged) and ${passed} scenarios passed`)
+console.log(`verify-db-save-item-once: static checks passed; on the live item chain (135–256) 251 ran twice (catalogue unchanged) and ${passed} scenarios passed`)
