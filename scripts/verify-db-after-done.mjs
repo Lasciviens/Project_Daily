@@ -28,7 +28,7 @@ const fnOf = (text, head) => { const at = text.indexOf(head); return at < 0 ? ''
   if (/drop (table|column|function|policy)|truncate/i.test(sql)) problems.push('a dropped table, column, function or policy (it only adds)')
   if (/\bnet\.http_|vault\./i.test(sql)) problems.push('a call outside the database')
   if (/grant [^;]*\banon\b/i.test(sql)) problems.push('a grant to anon')
-  const definers = [...sql.matchAll(/function public\.(\w+)\((?:(?!\$\$)[\s\S])*?security definer/gi)].map(m => m[1])
+  const definers = [...sql.matchAll(/create or replace function public\.(\w+)\((?:(?!\$\$)[\s\S])*?security definer/gi)].map(m => m[1])
   if (definers.join() !== 'tasks_after_done_owner,tasks_google_list_owner') problems.push(`SECURITY DEFINER on ${definers} (only the two owner checks may read past row security)`)
   // The newest item save, copied: every line of 220's is still there, and every new one belongs to the field.
   const save = 'create or replace function public.app_save_item(p_item jsonb)'

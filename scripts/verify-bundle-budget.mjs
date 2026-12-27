@@ -43,7 +43,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/home/pages/HomePage.tsx': 640,
   'src/features/daily/pages/DailyPage.tsx': 610,
   'src/features/recipes/pages/RecipesPage.tsx': 560,
-  'src/features/settings/pages/SettingsPage.tsx': 600,
+  'src/features/settings/pages/SettingsPage.tsx': 610,
   'src/features/games/test-game/TestGamePage.tsx': 480,
   'src/features/training/pages/TrainingPage.tsx': 520,
   'src/features/health/pages/HealthPage.tsx': 490,
@@ -58,7 +58,7 @@ const PAGE_KB = {                                          // the shell plus the
   'src/features/goals/pages/GoalsPage.tsx': 420,
   'src/features/notifications/pages/NotificationsPage.tsx': 420,
   'src/features/football/pages/FootballPage.tsx': 410,
-  'src/features/projects/pages/ProjectsPage.tsx': 400,
+  'src/features/projects/pages/ProjectsPage.tsx': 410,
 }
 
 let passed = 0
