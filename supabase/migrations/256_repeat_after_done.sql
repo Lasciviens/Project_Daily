@@ -33,18 +33,23 @@
 --    · A repeat's day, a training session and a project's task make none: their
 --      days come from their plan, and a phase would never end.
 -- C. app_save_item(jsonb): 220's copy with `repeatAfter` ({every, unit}, null =
---    none, left out = kept), refused with a length or set days (IT025), and
+--    none, left out = kept), refused beside set days (IT025), and
 --    `afterDone: true` in its answer (a website on an older database says so).
 --    app_save_item_once: 251's copy; a new item may bring its `details` (the
 --    category of an item with no slot lives there, 215).
 -- D. app_similar_items(text): the caller's own earlier items that fit the words
 --    (252's search_fit), each title once. Reads only; nothing is stored.
 --
+-- E. A task's Google Tasks list is its own account's, for every writer
+--    (trg_tasks_google_list_owner, IT011 as 210's links): an old gap that got two
+--    more writers here, the kept quick add's list and the next one's copy.
+--
 -- Security: every function runs as its caller with an empty search path, so row
--- security decides what is read and written, except tasks_after_done_owner():
--- after_done_of is a foreign key the browser can write and such a key admits
--- any account's id, so that check reads past row security, answers nothing and
--- can't be called by hand. Undo needs no change: app_delete_rows follows the
+-- security decides what is read and written, except the two owner checks:
+-- after_done_of and google_tasklist_id are foreign keys the browser can write and
+-- such a key admits any account's id, so tasks_after_done_owner() and
+-- tasks_google_list_owner() read past row security, answer nothing and can't be
+-- called by hand. Undo needs no change: app_delete_rows follows the
 -- new key (SET NULL) by itself, and Activity's Undo runs through these triggers.
 -- Re-runnable: IF NOT EXISTS, DROP TRIGGER / CONSTRAINT IF EXISTS, CREATE OR REPLACE.
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -96,6 +101,34 @@ create trigger trg_tasks_after_done_owner
   before insert or update of after_done_of, user_id on public.tasks
   for each row when (new.after_done_of is not null) execute function public.tasks_after_done_owner();
 
+-- E. The Google Tasks list a task is on: checked when it is set or changed, so a row that has held another account's since
+-- before is still ticked and edited. A list deleted meanwhile (a quick add kept without a connection names one) is none, as
+-- the foreign key leaves a task whose list goes.
+create or replace function public.tasks_google_list_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_owner uuid;
+begin
+  if tg_op = 'UPDATE' and (new.google_tasklist_id, new.user_id) is not distinct from (old.google_tasklist_id, old.user_id) then return new; end if;
+  select l.user_id into v_owner from public.google_task_lists l where l.id = new.google_tasklist_id;
+  if v_owner is null then
+    new.google_tasklist_id := null;
+  elsif v_owner is distinct from new.user_id then
+    raise exception 'That Google Tasks list is not yours, or it is not there any more' using errcode = 'IT011';
+  end if;
+  return new;
+end
+$$;
+revoke all on function public.tasks_google_list_owner() from public, anon, authenticated;
+drop trigger if exists trg_tasks_google_list_owner on public.tasks;
+create trigger trg_tasks_google_list_owner
+  before insert or update of google_tasklist_id, user_id on public.tasks
+  for each row when (new.google_tasklist_id is not null) execute function public.tasks_google_list_owner();
+
 -- ── B. The next one ──────────────────────────────────────────────────────────
 
 -- The day it comes back: the day it was done plus the interval; a month that is too short ends on its last day
@@ -114,14 +147,14 @@ as $$
 $$;
 
 -- Whether its tick makes a next one: the rule, on a task of its own (not a repeat's day, a training session or a
--- project's task). Its browser copy: todo/afterDone.comesBack.
+-- project's task), done at a real moment ('-infinity' is a time the database takes, and no day). Its browser copy: todo/afterDone.comesBack.
 create or replace function public.after_done_returns(p public.tasks)
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select p.after_done_every is not null and p.after_done_unit is not null
+  select p.after_done_every is not null and p.after_done_unit is not null and coalesce(isfinite(p.completed_at), false)
      and p.schedule_block_id is null and p.project_id is null
      and p.hevy_routine_id is null and p.source_type <> 'training_session'
 $$;
@@ -153,7 +186,8 @@ begin
   n.details := nullif(p.details - array['where', 'in', 'out', 'why', 'seats', 'booking'], '{}'::jsonb);
   n.google_target := p.google_target;
   n.google_sync_enabled := coalesce(p.google_sync_enabled, false);
-  n.google_tasklist_id := p.google_tasklist_id;
+  -- Only a list of its own account: a row from before the owner check may name another's, and its tick must not fail on that.
+  select l.id into n.google_tasklist_id from public.google_task_lists l where l.id = p.google_tasklist_id and l.user_id = p.user_id;
   n.sort_order := p.sort_order;
   -- A subtask stays one while its parent is still to do.
   select x.id into n.parent_task_id from public.tasks x
@@ -253,8 +287,8 @@ begin
         delete from public.tasks where id = n.id and user_id = n.user_id;
       else
         -- Done on another day (219): the next one follows it; a slot moves its due along (155).
-        v_day := public.after_done_day((new.completed_at at time zone 'Europe/Oslo')::date, n.after_done_every, n.after_done_unit);
-        if v_day is distinct from n.due_date then
+        v_day := case when isfinite(new.completed_at) then public.after_done_day((new.completed_at at time zone 'Europe/Oslo')::date, n.after_done_every, n.after_done_unit) end;
+        if v_day is not null and v_day is distinct from n.due_date then
           update public.time_blocks set date = v_day where task_id = n.id and user_id = n.user_id;
           if not found then
             update public.tasks set due_date = v_day, section = public.item_section_for_day(v_day, (now() at time zone 'Europe/Oslo')::date)
@@ -468,7 +502,7 @@ begin
     v_until := (p_item #>> '{repeatEnd,until}')::date;
     v_count := (p_item #>> '{repeatEnd,count}')::integer;
   end if;
-  -- 256: after done — checked where it enters, by the columns' own rule; only for a one-off with no length.
+  -- 256: after done — checked where it enters, by the columns' own rule; only for a one-off.
   if v_has_after and jsonb_typeof(p_item -> 'repeatAfter') not in ('object', 'null') then
     raise exception 'After done is every 1 to 99 days, weeks or months' using errcode = '22023';
   end if;
@@ -484,9 +518,6 @@ begin
     v_after_u := p_item #>> '{repeatAfter,unit}';
     if v_repeat is not null or v_scope = 'day' then
       raise exception 'After done is for an item that doesn''t repeat on set days' using errcode = 'IT025';
-    end if;
-    if v_minutes is not null then
-      raise exception 'After done is for an item with no length' using errcode = 'IT025';
     end if;
   end if;
 
@@ -684,7 +715,8 @@ begin
     v_dl_date := null; v_dl_time := null;
   end if;
   -- 256: one day of a repeat (a day's task routed here), a training session or a project's task never comes back by itself.
-  if v_after_n is not null and (v_is_occ or v_task_src = 'training_session' or t.hevy_routine_id is not null
+  -- One that had the rule before it became one keeps it unused: refusing it would stop every later edit of the item.
+  if v_after_n is not null and t.after_done_every is null and (v_is_occ or v_task_src = 'training_session' or t.hevy_routine_id is not null
                                 or t.schedule_block_id is not null or t.project_id is not null) then
     raise exception 'After done is for an item of its own' using errcode = 'IT025';
   end if;
@@ -876,7 +908,7 @@ as $$
      where char_length(n.q) >= 3 group by n.q
   ),
   -- Each different title is made comparable once, however often it was done; the fit is search_fit's own four steps, worked out
-  -- here (as 253: a call of it for each of thousands of titles took seconds; the scenarios compare the two).
+  -- here (as 257: a call of it for each of thousands of titles took seconds; the scenarios compare the two).
   titles as materialized (
     select k.title, k.key, case when k.key = a.q then 0 when starts_with(k.key, a.q) then 1 when ' ' || k.key like all (a.begins) then 2 else 3 end as fit
       from asked a cross join (select distinct t.title from public.tasks t

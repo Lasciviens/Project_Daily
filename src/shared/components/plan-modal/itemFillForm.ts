@@ -91,7 +91,7 @@ export function fillForm(form: PlanForm, fill: ItemFill, s: FillScreen): FillRes
   if (fill.endTime && f.date && f.time) {
     const end = { date: fill.endTime > f.time ? f.date : shiftDateStr(f.date, 1), time: fill.endTime }
     const read = withEnd(f, end)
-    if ('duration' in read && read.duration) f = { ...f, ...read, ...(form.duration ? {} : { after: null }) }
+    if ('duration' in read && read.duration) f = { ...f, ...read }
   }
   // All day: the switch's own rule (on a calendar it stays there all day); only on a day.
   if (fill.allDay && !fill.startTime && f.date) f = { ...f, ...withAllDaySwitch(f, true, target(f), s.nextTime) }

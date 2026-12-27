@@ -27,7 +27,7 @@
 //                    can easily pick that."; migration 256). The Repeat row's
 //                    last choice, After done (AfterDoneRows, form.after): N
 //                    days, weeks or months after it was last done — for an
-//                    item of its own with no length, saved as `repeatAfter`;
+//                    item of its own, saved as `repeatAfter`;
 //                    a saved one-off gets the Repeat row for it (it still
 //                    never turns into a repeat on set days). A new item's
 //                    title offers earlier items as it is typed (EarlierField):
@@ -824,6 +824,7 @@ import {
 import { isScheduleFieldHidden, nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
 import { stillLike, type EarlierItem } from '../../../features/items/earlierItems'
 import { isOpenTask, isTrainingTask } from '../../../features/todo/taskRules'
+import { WONT_COME_BACK } from '../../../features/todo/afterDone'
 import { itemOfWaiting, tapOfForm } from './waitingItem'
 import { UNSENT_MORE_TEXT } from '../../../features/items/unsentItems'
 import type { PlanResult, UnifiedPlanModalProps } from './planModal.types'
@@ -1336,7 +1337,9 @@ export function UnifiedPlanModal({
     }
     if (scheduleBlock && occurrenceDate) { setAskScope(true); return }
     const refs = refNow()
-    const result = await del.run(refs, scheduleBlock ? 'all' : 'item', { title: `Delete “${shownTitle}”?`, afterUndo: undoAsks(refs) })
+    // An open one that repeats after done ends with it (256).
+    const ends = !!form.after && !scheduleBlock && !!task && isOpenTask(task)
+    const result = await del.run(refs, scheduleBlock ? 'all' : 'item', { title: `Delete “${shownTitle}”?`, message: ends ? WONT_COME_BACK : undefined, afterUndo: undoAsks(refs) })
     if (result === 'deleted' || result === 'gone') onClose()
   }
 

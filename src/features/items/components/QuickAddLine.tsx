@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { History, SquarePen } from 'lucide-react'
+import { SquarePen } from 'lucide-react'
 import { AddLine } from '../../../shared/components/AddLine'
 import { entityModal } from '../../../shared/modals'
-import { IconButton, MetaLine } from '../../../shared/ui'
+import { IconButton } from '../../../shared/ui'
 import type { TaskDomain } from '../../todo/types'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { whenSettled } from '../../../shared/utils/whenIdle'
-import { likeEarlier, likeParts, stillLike, type EarlierItem } from '../earlierItems'
+import { likeEarlier, pickedLine, stillLike, type EarlierItem } from '../earlierItems'
 import { parseQuickAdd } from '../quickAdd'
 import { useQuickAdd } from '../useQuickAdd'
+import { LikeLine } from './LikeLine'
 import { ReadAsLine } from './ReadAsLine'
 
 const EarlierField = lazyPart('EarlierField', () => import('./EarlierField').then(m => m.EarlierField))
@@ -90,24 +91,16 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
       entityModal.open({ kind: 'task', id: e.taskId })
       return
     }
-    // A title that would itself be read ("Gym 17:30") stays as it is.
-    const plain = parseQuickAdd(e.title, day) === null
-    setText(plain ? [e.title, ...(parse?.read ?? [])].join(' ') : e.title)
-    setKeepText(!plain)
+    const line = pickedLine(e, parse, day)
+    setText(line.text)
+    setKeepText(line.keepText)
     setPicked(e)
   }
 
-  const said = { time: parse?.time ?? null, durationMinutes: parse?.durationMinutes ?? null, repeat: parse?.repeat, repeatAfter: parse?.afterDone }
   const lines = (parse || like) && (
     <div ref={below} className={linesClassName ?? 'flex flex-col gap-1'}>
       {parse && <ReadAsLine parse={parse} start={day} onKeepText={() => setKeepText(true)} />}
-      {like && (
-        <div className="flex min-w-0 items-start gap-1.5 text-meta text-fg-muted" aria-live="polite">
-          <History className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600" aria-hidden />
-          <p className="min-w-0 flex-1 break-words">Like last time: <MetaLine as="span" items={likeParts(like, said)} /></p>
-          <button type="button" onClick={() => setPicked(null)} className="shrink-0 font-semibold text-accent-600 hover:underline" title="Clear — add it as a plain item">Clear</button>
-        </div>
-      )}
+      {like && <LikeLine like={like} parse={parse} onClear={() => setPicked(null)} />}
     </div>
   )
   return (

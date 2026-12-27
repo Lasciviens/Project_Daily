@@ -44,7 +44,9 @@ grant execute on function public.t_undo(bigint) to authenticated;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
 insert into public.google_task_lists (id, user_id, google_id, title)
-  values ('00000000-0000-4000-8000-00000000a001', '00000000-0000-0000-0000-000000000001', 'list-1', 'Home');
+  values ('00000000-0000-4000-8000-00000000a001', '00000000-0000-0000-0000-000000000001', 'list-1', 'Home'),
+         ('00000000-0000-4000-8000-00000000a002', '00000000-0000-0000-0000-000000000002', 'list-2', 'Another account''s'),
+         ('00000000-0000-4000-8000-00000000a003', '00000000-0000-0000-0000-000000000001', 'list-3', 'Soon gone');
 -- iCloud connected (made-up values): a changed slot is queued for Apple Calendar.
 insert into public.icloud_credentials (user_id, apple_id, app_password) values ('00000000-0000-0000-0000-000000000001', 'ola.nordmann@example.com', 'enc:v1:not-a-real-one');
 
@@ -54,8 +56,8 @@ select public.t_ok(public.t_err(format('insert into public.tasks (user_id, title
   from (values ('0', '''week'''), ('100', '''day'''), ('4', '''year'''), ('4', 'null'), ('null', '''week''')) x(n, u);
 select public.t_ok((select not prosecdef and proconfig @> array['search_path=""'] from pg_proc where proname = 'tasks_after_done'), 'the rule runs as its writer, with an empty search path');
 select public.t_ok((select bool_and(not has_function_privilege('anon', p.oid, 'execute')) from pg_proc p
-    where p.proname in ('after_done_day', 'after_done_returns', 'after_done_next', 'after_done_untouched', 'app_similar_items', 'tasks_after_done', 'tasks_after_done_owner')), 'anon may call none of them');
-select public.t_ok(not has_function_privilege('authenticated', 'public.tasks_after_done_owner()', 'execute'), 'the owner check can''t be called by hand');
+    where p.proname in ('after_done_day', 'after_done_returns', 'after_done_next', 'after_done_untouched', 'app_similar_items', 'tasks_after_done', 'tasks_after_done_owner', 'tasks_google_list_owner')), 'anon may call none of them');
+select public.t_ok(not has_function_privilege('authenticated', 'public.tasks_after_done_owner()', 'execute') and not has_function_privilege('authenticated', 'public.tasks_google_list_owner()', 'execute'), 'the owner checks can''t be called by hand');
 insert into public.tasks (id, user_id, title) values ('00000000-0000-4000-8000-00000000b001', '00000000-0000-0000-0000-000000000002', 'Another account''s');
 set role authenticated;
 select public.t_ok(public.t_err($$insert into public.tasks (title, after_done_of) values ('Mine', '00000000-0000-4000-8000-00000000b001')$$) = '23503', 'a link to another account''s task is refused on insert');
@@ -64,7 +66,35 @@ select public.t_ok(public.t_err($$update public.tasks set after_done_of = '00000
 select public.t_ok(public.t_err($$update public.tasks set after_done_of = id where title = 'Mine'$$) = '23514', 'a task never comes after itself');
 reset role;
 select public.t_ok(public.t_err($$update public.tasks set after_done_of = '00000000-0000-4000-8000-00000000b001' where title = 'Mine'$$) = '23503', '…also for the server''s own writes');
-delete from public.tasks where title in ('Mine', 'Another account''s');
+-- A task's Google Tasks list, the same way.
+set role authenticated;
+select public.t_ok(public.t_err($$insert into public.tasks (title, google_tasklist_id) values ('On their list', '00000000-0000-4000-8000-00000000a002')$$) = 'IT011', 'another account''s Google Tasks list is refused on insert');
+select public.t_ok(public.t_err($$update public.tasks set google_tasklist_id = '00000000-0000-4000-8000-00000000a002' where title = 'Mine'$$) = 'IT011', '…on update');
+select public.t_ok(public.t_err(format('select public.app_save_item(%L)', public.t_item('{"title":"Saved there","googleTaskList":"00000000-0000-4000-8000-00000000a002"}'))) = 'IT011'
+  and public.t_err(format('select public.app_save_item_once(%L, %L)', gen_random_uuid(), public.t_item('{"title":"Saved there","googleTaskList":"00000000-0000-4000-8000-00000000a002"}'))) = 'IT011', '…and in both saves');
+select public.t_ok(not exists (select 1 from public.tasks where title in ('On their list', 'Saved there')), '…and nothing is written');
+select public.t_new('gone list', '{"title":"Kept while its list went","googleTaskList":"00000000-0000-4000-8000-00000000a0ff"}');
+select public.t_ok((select t.google_tasklist_id is null and t.after_done_every = 4 from public.t_task('gone list') t), 'a list deleted meanwhile is none, and the item is saved');
+select public.t_new('own list', '{"title":"On my list","googleTaskList":"00000000-0000-4000-8000-00000000a003"}');
+select public.t_ok((public.t_task('own list')).google_tasklist_id = '00000000-0000-4000-8000-00000000a003', 'one''s own list stays');
+delete from public.google_task_lists where id = '00000000-0000-4000-8000-00000000a003';
+select public.t_ok((public.t_task('own list')).google_tasklist_id is null, '…until the list goes');
+reset role;
+select public.t_ok(public.t_err($$update public.tasks set google_tasklist_id = '00000000-0000-4000-8000-00000000a002' where title = 'Mine'$$) = 'IT011', 'the server''s own writes are checked too');
+-- A row from before the check that holds another account's list.
+alter table public.tasks disable trigger trg_tasks_google_list_owner;
+update public.tasks set google_tasklist_id = '00000000-0000-4000-8000-00000000a002', after_done_every = 1, after_done_unit = 'week' where title = 'Mine';
+alter table public.tasks enable trigger trg_tasks_google_list_owner;
+select public.t_set('mine', (select id::text from public.tasks where title = 'Mine'));
+set role authenticated;
+update public.tasks set description = 'A note' where id = public.t_id('mine');
+select public.app_save_item((public.t_item('{"title":"Mine, renamed","google":"none"}') - 'repeatAfter') || jsonb_build_object('taskId', public.t_v('mine')));
+update public.tasks set status = 'done' where id = public.t_id('mine');
+select public.t_ok((public.t_task('mine')).title = 'Mine, renamed' and (public.t_task('mine')).status = 'done' and (public.t_next('mine')).id is not null and (public.t_next('mine')).google_tasklist_id is null,
+  'a row that held one since before is still edited and ticked, and its next one is on no list');
+reset role;
+delete from public.google_tasks_outbox;
+delete from public.tasks where title in ('Mine, renamed', 'Another account''s', 'Kept while its list went', 'On my list');
 
 -- ═══ 2. The save ═══════════════════════════════════════════════════════════
 set role authenticated;
@@ -80,7 +110,6 @@ select public.t_ok(public.t_err(format('select public.app_save_item(%L)', public
   ('{"repeatAfter":{"every":4}}', '22023', 'no unit is refused'),
   ('{"repeatAfter":{"every":4,"unit":"week","of":"x"}}', '22023', 'a key it doesn''t know is refused'),
   ('{"repeatAfter":"4 weeks"}', '22023', 'words are refused'),
-  ('{"time":"10:00","durationMinutes":30}', 'IT025', 'a length is refused'),
   ('{"repeat":{"kind":"weekly","daysOfWeek":[1],"startsOn":"2026-12-28"}}', 'IT025', 'set days are refused')) x(p, c, what);
 select public.t_ok(not exists (select 1 from public.tasks where title = 'Clean the coffee machine' and id <> public.t_id('a')), 'a refused save writes nothing');
 select public.app_save_item((public.t_item('{"title":"Clean the coffee machine"}') - 'repeatAfter') || jsonb_build_object('taskId', public.t_v('a')));
@@ -183,6 +212,51 @@ select public.t_new('trip', '{"title":"Wash the car","google":"none"}', '{"categ
 update public.tasks set status = 'done' where id = public.t_id('trip');
 select public.t_ok((public.t_next('trip')).details = '{"category":"work"}', 'what was true of one day (Where, In) is not carried over');
 
+-- With a length too: an item like any other, that comes back.
+select public.t_new('len', '{"title":"Clean the big machine","time":"18:00","durationMinutes":30,"google":"calendar"}');
+reset role;
+create temporary view t_queued as select o.*, b.task_id from public.icloud_outbox o join public.time_blocks b on b.id = o.entity_id where o.entity = 'slot';
+select public.t_ok((select b.busy and b.duration_minutes = 30 and t.after_done_every = 4 from public.t_task('len') t join public.time_blocks b on b.task_id = t.id), 'a length and the rule are saved together');
+-- What the app sends when the owner changes a note, the title and the time: every field each time, the rule and the length too.
+create or replace function public.t_edit(p_k text, p jsonb) returns void language plpgsql as $$
+declare b public.time_blocks;
+begin
+  select * into b from public.time_blocks where task_id = public.t_id(p_k);
+  perform public.app_save_item(public.t_item('{"title":"Clean the big machine","time":"18:00","durationMinutes":30,"google":"calendar"}') || p || jsonb_build_object('taskId', public.t_v(p_k), 'blockId', b.id));
+end $$;
+grant execute on function public.t_edit(text, jsonb) to authenticated;
+set role authenticated;
+select public.t_edit('len', '{"notes":"Two tablets"}');
+select public.t_edit('len', '{"notes":"Two tablets","title":"Clean the big machine well"}');
+select public.t_edit('len', '{"notes":"Two tablets","title":"Clean the big machine well","time":"19:15"}');
+select public.t_ok((select t.description = 'Two tablets' and t.title = 'Clean the big machine well' and t.after_done_every = 4 and b.start_time = '19:15' and b.duration_minutes = 30 and b.busy
+    from public.t_task('len') t join public.time_blocks b on b.task_id = t.id), 'its note, its title and its time can be edited, and the rule and the length stay');
+update public.tasks set status = 'done' where id = public.t_id('len');
+select public.t_ok((select n.due_date = public.t_oslo() + 28 and b.date = n.due_date and n.due_time = '19:15' and b.start_time = '19:15' and b.duration_minutes = 30 and b.busy and b.title = n.title
+    from public.t_next('len') n join public.time_blocks b on b.task_id = n.id), 'done: the next one has the same time and the same length');
+select public.t_new('usual', '{"title":"Any timed item","time":"19:15","durationMinutes":30,"google":"calendar","repeatAfter":null}');
+reset role;
+select public.t_ok((select count(*) = 1 from t_queued where task_id = (public.t_next('len')).id)
+  and (select to_jsonb(a) - array['id', 'entity_id', 'task_id', 'requested_at', 'created_at', 'changed_at', 'next_try_at'] from t_queued a where a.task_id = (public.t_next('len')).id)
+    = (select to_jsonb(b) - array['id', 'entity_id', 'task_id', 'requested_at', 'created_at', 'changed_at', 'next_try_at'] from t_queued b where b.task_id = public.t_id('usual')),
+  'its calendar event is queued once, exactly as an item typed by hand is');
+-- The calendar function wrote the event and says so on the slot; then the tick is taken back.
+select public.t_set('len slot', (select b.id::text from public.time_blocks b where b.task_id = (public.t_next('len')).id));
+update public.time_blocks set icloud_area = 'personal' where id = public.t_id('len slot');
+delete from public.icloud_outbox;
+set role authenticated;
+update public.tasks set status = 'open' where id = public.t_id('len');
+reset role;
+select public.t_ok((public.t_next('len')).id is null and not exists (select 1 from public.time_blocks where id = public.t_id('len slot'))
+  and (select count(*) = 1 from public.icloud_outbox where entity_id = public.t_id('len slot') and area = 'personal'), 'unticked: the next one goes, its slot too, and its event is queued to be taken off');
+-- A length given on the iPhone (the read-back writes the slot): the item is still edited like any other.
+update public.time_blocks set duration_minutes = 45 where task_id = public.t_id('len');
+set role authenticated;
+select public.t_edit('len', '{"title":"Clean the big machine","durationMinutes":45}');
+select public.t_ok((select b.duration_minutes = 45 and t.title = 'Clean the big machine' and t.after_done_every = 4 from public.t_task('len') t join public.time_blocks b on b.task_id = t.id), 'a length given on the iPhone stays, and stops no later edit');
+select public.t_set('once len', public.app_save_item_once('00000000-0000-4000-8000-0000000000e2', public.t_item('{"title":"Quick with both","time":"18:00","durationMinutes":30,"google":"calendar"}')) ->> 'taskId');
+select public.t_ok((select t.after_done_every = 4 and b.duration_minutes = 30 and b.busy from public.t_task('once len') t join public.time_blocks b on b.task_id = t.id), 'a quick add brings both');
+
 -- ═══ 6. Hours late, and Done on ════════════════════════════════════════════
 select public.t_new('late', '{"title":"Late tick","google":"none"}');
 update public.tasks set created_at = now() - interval '30 days' where id = public.t_id('late');
@@ -200,6 +274,14 @@ update public.tasks set status = 'done' where id = public.t_id('late2');
 update public.tasks set completed_at = now() - interval '5 days' where id = public.t_id('late2');
 select public.t_ok((select n.due_date = b.date and b.date = public.t_oslo(now() - interval '5 days') + 28 and n.due_time = '07:00' from public.t_next('late2') n join public.time_blocks b on b.task_id = n.id), 'with a time, its slot and its due move together');
 select public.t_ok(public.after_done_day('2024-01-31', 1, 'month') = '2024-02-29' and public.after_done_day('2026-12-26', 4, 'week') = '2027-01-23' and public.after_done_day('2026-12-26', 99, 'month') = '2035-03-26', 'the day counts through leap years and years');
+
+select public.t_new('never', '{"title":"Done at no time","google":"none"}');
+update public.tasks set status = 'done', completed_at = '-infinity' where id = public.t_id('never');
+select public.t_ok((public.t_task('never')).status = 'done' and (public.t_next('never')).id is null, 'done at "-infinity": no next one');
+select public.t_new('never2', '{"title":"Done, then at no time","google":"none"}');
+update public.tasks set status = 'done' where id = public.t_id('never2');
+update public.tasks set completed_at = '-infinity' where id = public.t_id('never2');
+select public.t_ok((public.t_next('never2')).due_date = public.t_oslo() + 28, '…and one there already keeps its day');
 
 -- ═══ 7. Cancel and delete ══════════════════════════════════════════════════
 select public.t_new('c', '{"title":"Cancel me","google":"none"}');
@@ -262,6 +344,8 @@ create or replace function public.t_pull(p_status text, p_deleted boolean defaul
     p_user_id => '00000000-0000-0000-0000-000000000001') $$;
 grant execute on function public.t_pull(text, boolean, timestamptz) to service_role;
 set role service_role;
+select public.t_set('g list', public.upsert_task_from_google('g-9', 'New in Google', null, public.t_oslo(), 'needsAction', now(), p_google_tasklist_id => '00000000-0000-4000-8000-00000000a001', p_user_id => '00000000-0000-0000-0000-000000000001')::text);
+select public.t_ok((public.t_task('g list')).google_tasklist_id = '00000000-0000-4000-8000-00000000a001', 'the pull files a new task in its own list, as before');
 select public.t_pull('completed', false, now() - interval '1 day');
 select public.t_ok((public.t_next('g')).due_date = public.t_oslo(now() - interval '1 day') + 28, 'ticked in Google Tasks: the next one, counted from Google''s time');
 select public.t_ok((select count(*) = 1 from public.google_tasks_outbox where task_id = (public.t_next('g')).id and operation = 'create')
@@ -302,7 +386,10 @@ select public.t_new('pr', '{"title":"In a project","google":"none"}');
 update public.tasks set project_id = '00000000-0000-4000-8000-00000000d001' where id = public.t_id('pr');
 update public.tasks set status = 'done' where id = public.t_id('pr');
 select public.t_ok((public.t_next('pr')).id is null, 'a project''s task makes none');
-select public.t_ok(public.t_err(format('select public.app_save_item(%L)', public.t_item('{"title":"In a project","google":"none"}') || jsonb_build_object('taskId', public.t_v('pr')))) = 'IT025', '…and its save refuses the rule');
+select public.app_save_item(public.t_item('{"title":"In a project, renamed","google":"none"}') || jsonb_build_object('taskId', public.t_v('pr')));
+select public.t_ok((public.t_task('pr')).title = 'In a project, renamed' and (public.t_task('pr')).after_done_every = 4, '…and one that had the rule before can still be edited');
+select public.app_save_item(public.t_item('{"title":"In a project","google":"none","repeatAfter":null}') || jsonb_build_object('taskId', public.t_v('pr')));
+select public.t_ok(public.t_err(format('select public.app_save_item(%L)', public.t_item('{"title":"In a project","google":"none"}') || jsonb_build_object('taskId', public.t_v('pr')))) = 'IT025', '…but it can''t get one there');
 insert into public.schedule_blocks (id, title, days_of_week, start_time, end_time, effective_from, category, google_target)
   values ('00000000-0000-4000-8000-00000000f001', 'A walk', array[0,1,2,3,4,5,6], '07:00', '07:30', public.t_oslo() - 7, 'daily', 'none');
 select public.app_repeat_days_today(public.t_oslo());

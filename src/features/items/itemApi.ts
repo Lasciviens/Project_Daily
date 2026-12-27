@@ -14,7 +14,7 @@ export const TASK_LINKS_NOT_MIGRATED = 'Planning this needs migration 210 — mi
  *  been live a while (with saveItem's retry). */
 export const ITEM_DETAILS_NOT_MIGRATED = 'Saving its details needs migration 215 — migration 215 not applied yet.'
 /** A rule on a database without 256: the item is saved, the rule isn't. */
-export const AFTER_DONE_NOT_MIGRATED = 'Saved, but it won’t come back after done — that needs migration 256, not applied yet'
+export const AFTER_DONE_NOT_MIGRATED = 'Saved, but it won’t come back after done: migration 256 is not applied yet'
 /** p_link's "take the movie, show or game off" (215). */
 export const LINK_NONE = { kind: 'none' } as const
 

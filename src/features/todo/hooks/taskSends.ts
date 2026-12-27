@@ -45,8 +45,8 @@ export function syncGoogleTasksSoon(context: Record<string, unknown>, warn = fal
 }
 
 /** Done, open or cancelled, with what it did to a linked plan's thing (211/216) and the background sends. */
-export async function writeStatus(id: string, patch: { status: TaskStatus; completed_at?: string }, wasDone?: boolean): Promise<StatusChange> {
-  const r = await changeStatusWithEffects(id, patch, wasDone)
+export async function writeStatus(id: string, patch: { status: TaskStatus; completed_at?: string }, wasDone?: boolean, returns?: boolean): Promise<StatusChange> {
+  const r = await changeStatusWithEffects(id, patch, wasDone, returns)
   syncGoogleTasksSoon({ taskId: id })
   // Its slot's Apple Calendar event gains or loses "✓ " (155): queued by the triggers, sent shortly.
   drainICloudSoon()

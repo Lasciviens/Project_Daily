@@ -239,16 +239,11 @@ export function screenParts(
 // ── Repeat → After done (256) ────────────────────────────────────────────────
 
 /**
- * Whether the Repeat row offers "After done": for an item of its own with no length — 'length' says it has one (the choice
- * shows, and why it can't be picked). null: never for a repeat or a day of one, a training session, a project's task, a
- * subtask, one linked to a thing (a film is watched once) or an iPhone event (`plain` says it is none of those).
+ * Whether the Repeat row offers "After done": for an item of its own — never a repeat or a day of one, a training session, a
+ * project's task, a subtask, one linked to a thing (a film is watched once) or an iPhone event (`plain` says it is none of
+ * those).
  */
-export function afterDoneOffer(
-  f: { time: string | null; duration: number | null; scope: 'day' | 'all' }, ctx: { plain: boolean; savedRepeat: boolean; day: boolean },
-): 'yes' | 'length' | null {
-  if (!ctx.plain || ctx.savedRepeat || ctx.day) return null
-  return f.time && f.duration ? 'length' : 'yes'
-}
+export const offersAfterDone = (ctx: { plain: boolean; savedRepeat: boolean; day: boolean }): boolean => ctx.plain && !ctx.savedRepeat && !ctx.day
 
 // ── End Repeat's first values ────────────────────────────────────────────────
 

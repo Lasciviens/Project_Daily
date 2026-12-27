@@ -4,6 +4,7 @@ import { confirmDelete } from '../../shared/modals'
 import { changeTap, stateOfTap, takeTapBack, useKeptWrite } from '../../shared/outbox'
 import { qk } from '../../shared/query'
 import { removeRowsFromCache } from '../../shared/query/cachePatch'
+import { WONT_COME_BACK } from '../todo/afterDone'
 import { keptQuickAdd, type QuickAddTap } from './keptQuickAdd'
 import { ON_ITS_WAY_TEXT, SENT_TEXT, unsentItem } from './unsentItems'
 
@@ -37,6 +38,7 @@ export function useUnsentItem() {
     if (!was || !await can(id)) return false
     return await confirmDelete<QuickAddTap>({
       title: `Delete “${was.input.title}”?`,
+      message: was.input.repeatAfter ? WONT_COME_BACK : undefined,
       remove: async () => {
         // The connection may have come back while the question stood there.
         if (!await can(id) || !await takeTapBack(id)) throw new Error(ON_ITS_WAY_TEXT)

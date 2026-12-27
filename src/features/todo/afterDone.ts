@@ -26,6 +26,9 @@ export function comesBack(t: RuleRow & Pick<Task, 'source_type'> & Partial<Pick<
   return t.schedule_block_id || t.project_id || t.hevy_routine_id || t.source_type === 'training_session' ? null : ruleOfTask(t)
 }
 
+/** The delete's question for an open one: its next one is made by its tick, so there will be none. */
+export const WONT_COME_BACK = 'It won’t come back.'
+
 /** "4 weeks", "1 day". */
 export const afterDoneSpan = ({ every, unit }: AfterDone): string => `${every} ${unit}${every === 1 ? '' : 's'}`
 /** "4 weeks after done", "1 day after done". */

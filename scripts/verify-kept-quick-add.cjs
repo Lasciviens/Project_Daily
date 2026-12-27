@@ -85,7 +85,7 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
   console.log('5. Every quick add, every action on a row that waits')
   // Home's and Work's line is one component since 256 (QuickAddLine).
   check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', '<QuickAddLine domain="personal"'], ['src/features/work/components/WorkToolbar.tsx', 'domain="work"'],
-    ['src/features/items/components/QuickAddLine.tsx', 'useQuickAdd(domain, like)'], ['src/shared/components/CommandPalette.tsx', 'useQuickAdd(\'personal\')']]
+    ['src/features/items/components/QuickAddLine.tsx', 'useQuickAdd(domain, like)'], ['src/shared/components/CommandPalette.tsx', 'useQuickAdd(\'personal\', like)']]
     .every(([f, has]) => src(f).includes(has) && !/useSaveItem|itemFromQuickAdd/.test(src(f))))
   const given = src('src/features/todo/hooks/useTaskActions.ts').match(/return \{\n\s*setDone[\s\S]*?\n {2}\}/)?.[0] ?? ''
   check('a task\'s actions say that it isn\'t sent yet', ['setDone', 'cancel', 'reopen', 'setStatus', 'toggleFocus', 'moveToDay', 'moveToToday'].every(n => given.includes(`${n}: stored(${n})`)))

@@ -70,7 +70,7 @@ export interface AfterForm { every: string; unit: AfterDoneUnit }
 
 export interface PlanForm extends RepeatFormFields {
   /** It comes back this long after it is done (256), for a one-off; null = it doesn't. Never beside a repeat on set days
-   *  (`recurrence`); picking it takes the length off (withAfterDone). */
+   *  (`recurrence`: withAfterDone). */
   after: AfterForm | null
   /** What is saved as the title (quick add's words taken out; the field shows what was typed). */
   title: string
@@ -213,8 +213,8 @@ export function afterWords(a: AfterForm): string {
   return rule ? afterDoneText(rule) : 'After done'
 }
 
-/** "After done" picked, or changed: no set days beside it, and no length (it is for a thing without one). */
-export const withAfterDone = (after: AfterForm): Partial<PlanForm> => ({ ...NO_REPEAT, after, duration: null, badEnd: null })
+/** "After done" picked, or changed: no set days beside it. */
+export const withAfterDone = (after: AfterForm): Partial<PlanForm> => ({ ...NO_REPEAT, after })
 
 const NO_REPEAT: RepeatFormFields = {
   recurrence: 'none', weeklyDays: WEEKDAYS, monthWeekday: null, customKind: 'every', repeatEvery: '2', repeatUnit: 'week', repeatDates: [],
@@ -627,8 +627,7 @@ function partPatch(p: QuickPart, r: QuickAddResult, f: PlanForm, today: string):
   if (p === 'date') return { date: r.date }
   // A time needs a day: an undated item read with a time is today's.
   if (p === 'time') return { time: r.time, ...(f.date || r.date ? {} : { date: today }) }
-  // A length said takes the place of an after-done rule picked before it (it has none), as set days do.
-  if (p === 'length') return { duration: r.durationMinutes, ...(f.after && !f.duration ? { after: null } : {}) }
+  if (p === 'length') return { duration: r.durationMinutes }
   if (p === 'after') return withAfterDone(afterForm(r.afterDone)!)
   const start = r.date ?? f.date ?? today
   return { ...NO_REPEAT, after: null, ...repeatFormFromRow(repeatFromQuick(r.repeat!, start)), ...(f.date ? {} : { date: start }) }
@@ -640,15 +639,16 @@ function keysOf(p: QuickPart, patch: Partial<PlanForm>): (keyof PlanForm)[] {
 
 /**
  * An earlier item picked from the list under the title (256): its title, area, category, priority, labels, length, list and
- * after-done rule — never its day. What the text said (\`read\`: a day, a time, a repeat) stays; set days or a length it
- * named beat the earlier one's rule. One without a rule leaves the Repeat row as it is.
+ * after-done rule — never its day. What the text said (\`read\`: a day, a time, a length, a repeat) stays; set days it named
+ * beat the earlier one's rule. One without a rule leaves the Repeat row as it is.
  */
 export function withEarlierItem(f: PlanForm, e: EarlierItem, read: QuickAddResult | null, listTitle: string | null): PlanForm {
-  const after = read?.repeat || read?.durationMinutes ? null : afterForm(read?.afterDone ?? e.repeatAfter)
+  const after = read?.repeat ? null : afterForm(read?.afterDone ?? e.repeatAfter)
   const next: PlanForm = {
     ...f, title: e.title, domain: e.domain, priority: e.priority, labels: e.labels, labelsTouched: true,
     googleListTitle: listTitle ?? DOMAIN_LABEL[e.domain],
-    ...(after ? withAfterDone(after) : f.after ? {} : { duration: read?.durationMinutes ?? e.durationMinutes ?? f.duration, badEnd: null }),
+    duration: read?.durationMinutes ?? e.durationMinutes ?? f.duration, badEnd: null,
+    ...(after ? withAfterDone(after) : {}),
   }
   return e.category && e.category !== next.category ? { ...next, ...withCategory(next, e.category) } : next
 }
@@ -730,13 +730,13 @@ export function withEnd(f: Pick<PlanForm, 'date' | 'time'> & Partial<Pick<PlanFo
  * minutes before" means nothing all day, "On the day (09:00)" nothing with a time).
  */
 export function withAllDaySwitch(
-  f: Pick<PlanForm, 'googlePick'> & Partial<Pick<PlanForm, 'alerts' | 'calendarTouched' | 'duration' | 'after'>>, on: boolean, target: GoogleTarget, nextTime: string,
+  f: Pick<PlanForm, 'googlePick'> & Partial<Pick<PlanForm, 'alerts' | 'calendarTouched' | 'duration'>>, on: boolean, target: GoogleTarget, nextTime: string,
 ): Partial<PlanForm> {
   const alerts = f.alerts === undefined ? undefined : alertsOnAllDaySwitch(f.alerts)
   const kept = alerts === undefined || same(alerts, f.alerts) ? {} : withCalendarField({ calendarTouched: f.calendarTouched ?? [] }, 'alerts', alerts)
   if (on) return { ...(target === 'calendar' || target === 'both' ? withAllDay(f) : withTime(null)), badEnd: null, ...kept }
-  // A length waiting for its time (an earlier item's) is used; one that comes back after done has none (256).
-  return { time: nextTime, duration: f.after ? null : f.duration ?? 60, badEnd: null, ...kept }
+  // A length waiting for its time (an earlier item's, 256) is used.
+  return { time: nextTime, duration: f.duration ?? 60, badEnd: null, ...kept }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

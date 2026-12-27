@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Combobox, ComboboxInput, ComboboxOptions, ComboboxOption } from '@headlessui/react'
 import {
-  Apple, BookOpen, Cake, Clapperboard, CornerDownLeft, Dumbbell, FolderKanban, Gamepad2, ListChecks, NotebookPen, Plus, Repeat, Search, ShoppingBag, SquarePen, Star, Target, Tv,
+  Apple, BookOpen, Cake, Circle, Clapperboard, CornerDownLeft, Dumbbell, FolderKanban, Gamepad2, History, ListChecks, NotebookPen, Plus, Repeat, Search, ShoppingBag, SquarePen, Star, Target, Tv,
   UtensilsCrossed, X, type LucideIcon,
 } from 'lucide-react'
 import { NAV } from '../../app/navigation'
@@ -12,6 +12,9 @@ import { asked, GROUP_LABEL, groupRows, knownTasks, namesPage, SEARCH_FROM, type
 import { parseQuickAdd } from '../../features/items/quickAdd'
 import { readAsParts } from '../../features/items/sheetRules'
 import { useQuickAdd } from '../../features/items/useQuickAdd'
+import { earlierLine, likeEarlier, pickedLine, stillLike, type EarlierItem } from '../../features/items/earlierItems'
+import { useEarlierItems } from '../../features/items/useEarlierItems'
+import { LikeLine } from '../../features/items/components/LikeLine'
 import { useEntityModal } from '../modals'
 import { Truncate } from '../ui'
 import { FailedRead } from './FailedRead'
@@ -28,7 +31,8 @@ type NavItem = { kind: 'nav'; id: string; label: string; icon: LucideIcon; path:
 type FoundItem = { kind: 'found'; row: SearchRow }
 type CreateItem = { kind: 'create'; id: 'create-task'; label: string; query: string }
 type OpenItem = { kind: 'open'; id: 'open-item'; label: string; query: string }
-type ResultItem = NavItem | FoundItem | CreateItem | OpenItem
+type LikeItem = { kind: 'like'; earlier: EarlierItem }
+type ResultItem = NavItem | FoundItem | CreateItem | OpenItem | LikeItem
 
 // "Go to" targets come from the one navigation registry (src/app/navigation.ts).
 const NAV_ITEMS: NavItem[] = NAV.map(e => ({
@@ -71,9 +75,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const modal = useEntityModal()
   // "add …" is a quick add (step 3 of the item screen plan): read as the item screen's title reads it, added at once
   // through the one item save — or taken to the item screen.
-  const quick = useQuickAdd('personal')
   const today = useTodayStr()
   const [query, setQuery] = useState('')
+  // An earlier item picked under "add …" (256), and whether the words are taken as they are (its title would be read).
+  const [picked, setPicked] = useState<{ item: EarlierItem; keepText: boolean } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // The sheet reaches under a phone's keyboard: its last rows can be scrolled up over it.
   const keyboard = useKeyboardInset()
@@ -94,7 +99,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const trimmed = query.trim()
   const isQuickAdd = trimmed.toLowerCase().startsWith('add ')
   const addQuery = isQuickAdd ? trimmed.slice(4).trim() : ''
-  const read = useMemo(() => (addQuery ? parseQuickAdd(addQuery, today) : null), [addQuery, today])
+  const keepText = !!picked?.keepText && !!stillLike(picked.item, addQuery)
+  const read = useMemo(() => (addQuery && !keepText ? parseQuickAdd(addQuery, today) : null), [addQuery, keepText, today])
+  const addTitle = read ? read.title : addQuery
+  const like = stillLike(picked?.item ?? null, addTitle)
+  const quick = useQuickAdd('personal', like)
+  const earlier = useEarlierItems(like ? '' : addTitle)
   const words = asked(query)
   const isSearching = words.length >= SEARCH_FROM && !isQuickAdd
   const search = useAppSearch(query, isSearching)
@@ -135,14 +145,28 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       return
     }
 
+    // An earlier item, as in every quick add: an open one is opened, a done one fills the line and is added by Enter or Add.
+    if (item.kind === 'like') {
+      if (item.earlier.open) {
+        onClose()
+        modal.open({ kind: 'task', id: item.earlier.taskId })
+        return
+      }
+      const line = pickedLine(item.earlier, read, today)
+      setQuery(`add ${line.text}`)
+      setPicked({ item: item.earlier, keepText: line.keepText })
+      inputRef.current?.focus({ preventScroll: true })
+      return
+    }
+
     if (item.kind === 'open') {
       onClose()
-      quick.open(item.query, false, today)
+      quick.open(item.query, keepText, today)
       return
     }
     if (!item.query) return
     // The item save says what was added (or the error) itself.
-    if (await quick.add(item.query, parseQuickAdd(item.query, today), today)) onClose()
+    if (await quick.add(item.query, item.query === addQuery ? read : parseQuickAdd(item.query, today), today, like ? i => likeEarlier(like, i) : undefined)) onClose()
   }
 
   // Its key says where it stands: moved, its rows mount again, so the first row on the screen is the first one for Enter too.
@@ -169,6 +193,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           value={query}
           onChange={e => setQuery(e.target.value)}
           displayValue={() => query}
+          // A pick closes the list for the library though it stays on the screen: Enter then still adds.
+          onKeyDown={e => {
+            if (e.key !== 'Enter' || !addQuery || e.currentTarget.getAttribute('aria-expanded') === 'true') return
+            e.preventDefault()
+            void handleSelect({ kind: 'create', id: 'create-task', label: '', query: addQuery })
+          }}
           placeholder="Search everything or “add …”"
           aria-label="Search or jump to"
           className="min-h-[56px] w-full bg-transparent text-lead font-medium text-fg placeholder:font-normal placeholder:text-fg-faint focus:outline-none"
@@ -198,6 +228,21 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             <Tile icon={SquarePen} />
             <span className="flex-1">Open in New Item</span>
           </ComboboxOption>
+        )}
+        {isQuickAdd && like && <LikeLine like={like} parse={read} onClear={() => { setPicked(null); inputRef.current?.focus({ preventScroll: true }) }} className="px-3 py-1.5" />}
+        {isQuickAdd && earlier.length > 0 && (
+          <>
+            <p className="section-label px-3 pb-1 pt-2">Earlier items</p>
+            {earlier.map(e => (
+              <ComboboxOption key={e.taskId} value={{ kind: 'like', earlier: e } as LikeItem} className={`${OPTION} py-1`}>
+                <Tile icon={e.open ? Circle : History} />
+                <span className="min-w-0 flex-1">
+                  <Truncate className="font-medium">{e.title}</Truncate>
+                  <Truncate className="text-meta tabular-nums text-fg-muted">{earlierLine(e)}</Truncate>
+                </span>
+              </ComboboxOption>
+            ))}
+          </>
         )}
 
         {isSearching && search.trouble === 'offline' && <p role="status" className="px-3 pt-2 text-body text-fg-muted">No connection. Pages and today’s tasks only.</p>}
