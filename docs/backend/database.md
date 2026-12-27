@@ -764,9 +764,11 @@ What it does and why: `docs/features/repeat-after-done.md`.
 
 - `tasks.after_done_every` + `after_done_unit` (both or neither: `tasks_after_done_rule`), `after_done_of` (the task whose tick made this one; unique, ON DELETE SET NULL, so `app_delete_rows` follows it by itself).
 - `trg_tasks_after_done` (AFTER UPDATE of `status` or `completed_at`, only when one of them changed on a task with a rule) runs as the writer. It turns `app.google_sync_write` and `app.icloud_readback` off for its own writes and back on after (169, 177 D), steps aside inside Activity's Undo (read from the call stack, as 156), and ignores a write that flips `google_deleted`.
+- A tick at `-infinity` (a time the database takes) makes none, and moves none: `isfinite` in `after_done_returns` and beside Done on.
 - `after_done_next(task)` is the next one as the tick makes it; `after_done_untouched(done, next)` builds it again and compares. A new column the owner writes joins both.
-- `tasks_after_done_owner()` is the one SECURITY DEFINER function: a foreign key admits any account's id, and the check must see a row that row security hides. It refuses with 23503 and can't be called by hand.
-- `app_similar_items(text, limit)`: the caller's rights, reads only. Each different title is normalized once and the fit worked out in place, as 253 does (80–90 ms on 9 000 tasks with 9 000 different titles; a call of `search_fit` per title took 0.4–2 s).
+- **A task's links to other rows, all checked for every writer now:** 210's things (`trg_tasks_links` → `task_link_ok`, IT011), `after_done_of` (`trg_tasks_after_done_owner`, 23503) and, an old gap closed here, `google_tasklist_id` (`trg_tasks_google_list_owner`, IT011). The last looks only when the list is set or changed: a row that has held another account's list since before is still edited and ticked, and its next one gets none. A list that is not there any more becomes null, as the foreign key leaves a task whose list goes (a quick add kept without a connection may name one).
+- The two owner checks are the only SECURITY DEFINER functions here: a foreign key admits any account's id, and the check must see a row that row security hides. Neither can be called by hand.
+- `app_similar_items(text, limit)`: the caller's rights, reads only. Each different title is normalized once and the fit worked out in place, as 257 does (80–90 ms on 9 000 tasks with 9 000 different titles; a call of `search_fit` per title took 0.4–2 s).
 - **Checks:** `scripts/verify-db-after-done.mjs` with `scripts/db-tests/after-done/` (every migration, 256 twice).
 
 ## Edge Function Rules

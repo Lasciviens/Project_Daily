@@ -55,7 +55,7 @@ export interface ItemInput {
   durationMinutes: number | null
   deadline?: { date: string; time: string | null } | null
   repeat?: RepeatInput | null
-  /** It comes back this long after it is done (256): a one-off with no length, never beside `repeat`. null = it doesn't;
+  /** It comes back this long after it is done (256): a one-off, never beside `repeat`. null = it doesn't;
    *  absent = keep. */
   repeatAfter?: AfterDone | null
   google: GoogleTarget

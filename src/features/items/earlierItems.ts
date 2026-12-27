@@ -10,6 +10,7 @@ import { formatDate } from '../../shared/utils/dateFormat'
 import { formatDurationMinutes } from '../../shared/utils/formatDuration'
 import type { TimeBlockCategory } from '../daily/types'
 import type { ItemInput } from './itemTypes'
+import { parseQuickAdd, type QuickAddResult } from './quickAdd'
 
 /** An earlier item, each title once: an open one, or one as it was last done. */
 export interface EarlierItem {
@@ -60,25 +61,34 @@ export const earlierWords = (title: string): string => {
 export const earlierWhen = (e: Pick<EarlierItem, 'open' | 'day'>): string =>
   (e.open ? (e.day ? `open, ${formatDate(e.day)}` : 'open') : e.day ? `last done ${formatDate(e.day)}` : 'done before')
 
+/** Its line in words where there is no room for a mark: "last done 28.11.2026 · 4 weeks after done". */
+export const earlierLine = (e: EarlierItem): string => [earlierWhen(e), ...(e.repeatAfter ? [afterDoneText(e.repeatAfter)] : [])].join(' · ')
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A picked one counts while the title is still its own: other words are another item. */
 export const stillLike = (picked: EarlierItem | null, title: string): EarlierItem | null => (picked && same(picked.title, title) ? picked : null)
+
+/** A quick add's line once a done one is picked: its title, with the day, time and length already typed. A title that would
+ *  itself be read ("Gym 17:30") stays as it is, and nothing is read from it. */
+export function pickedLine(e: EarlierItem, parse: QuickAddResult | null, today: string): { text: string; keepText: boolean } {
+  return parseQuickAdd(e.title, today) ? { text: e.title, keepText: true } : { text: [e.title, ...(parse?.read ?? [])].join(' '), keepText: false }
+}
 
 /** What the text itself says of the item. */
 type Said = Pick<ItemInput, 'time' | 'durationMinutes' | 'repeatAfter'> & { repeat?: unknown; google?: ItemInput['google'] }
 
 /**
  * A quick add like a picked earlier one: its area, priority, labels, category, length, Google Tasks list and after-done rule —
- * never its day. Set days or a length in the text beat its rule and its length.
+ * never its day. A length or a rule in the text beats its own, and so do set days its rule.
  */
 export const likeEarlier = (e: EarlierItem, item: ItemInput): ItemInput => ({ ...item, ...likeFields(e, item) })
 function likeFields(e: EarlierItem, item: Said): Partial<ItemInput> {
-  const rule = item.repeat || item.durationMinutes ? null : item.repeatAfter ?? e.repeatAfter
+  const rule = item.repeat ? null : item.repeatAfter ?? e.repeatAfter
   return {
     domain: e.domain, priority: e.priority,
     ...(e.labels.length ? { labels: e.labels } : {}),
     ...(e.category ? { category: e.category, ...(item.repeat ? {} : { details: { category: e.category } }) } : {}),
-    durationMinutes: item.durationMinutes ?? (item.time && !rule ? e.durationMinutes : null),
+    durationMinutes: item.durationMinutes ?? (item.time ? e.durationMinutes : null),
     ...(rule ? { repeatAfter: rule } : {}),
     ...((item.google === 'tasks' || item.google === 'both') && e.googleTasklistId ? { googleTaskList: e.googleTasklistId } : {}),
   }

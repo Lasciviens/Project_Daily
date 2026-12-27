@@ -24,25 +24,34 @@ export interface EffectTarget { title: string | null; status: string | null; wat
 export interface TickOutcome { effect: TickEffect; now: EffectTarget }
 
 /** Done: "Task done · Kettle bought — check it in Shop" / "· wish fulfilled" / "· phase done" / "· Dune marked watched" /
- *  "· S01E03 marked watched" / "Done · back on 24.01.2027" (`back`: the day it comes back, 256; the short lead leaves room
- *  for a late tick's button on the phone); plain "Task done" else. */
-export function doneMessage(outcomes: readonly TickOutcome[], back?: string | null): string {
+ *  "· S01E03 marked watched" / "Done · back on 24.01.2027" (`back`: the day it comes back, 256; `short`: "back 24.01.2027",
+ *  so one line of the phone holds it beside a late tick's button or "sent later"); plain "Task done" else. */
+export function doneMessage(outcomes: readonly TickOutcome[], back?: string | null, short = false): string {
   const parts = outcomes.map(({ effect, now }) => effect.effect === 'shop_bought'
     ? `${now.title ? `${now.title} bought` : 'bought'} — check it in Shop`
     : effect.effect === 'movie_watched' ? `${now.title ?? 'movie'} marked watched`
     : effect.effect === 'episode_watched' ? episodeDone(effect)
     : effect.effect === 'wish_done' ? 'wish fulfilled' : 'phase done')
-  return [back && !parts.length ? 'Done' : 'Task done', ...parts, back && backText(back)].filter(Boolean).join(' · ')
+  return [back && !parts.length ? 'Done' : 'Task done', ...parts, back && `${short ? 'back' : 'back on'} ${formatDate(back)}`].filter(Boolean).join(' · ')
 }
 
-/** "back on 24.01.2027" — the day a task that repeats after done comes back (256). */
-export const backText = (day: string) => `back on ${formatDate(day)}`
+/** Done on (219): "Done on 26.12.2026", and for one that comes back after done "Done 26.12.2026 · back 23.01.2027": both dates
+ *  and Undo in one line of the phone. */
+export const doneOnMessage = (day: string, back?: string | null): string =>
+  (back ? `Done ${formatDate(day)} · back ${formatDate(back)}` : `Done on ${formatDate(day)}`)
+
+/** What a reopen or a cancel did to the next one of a task that repeats after done (256): taken off again (the day it was on),
+ *  left where the owner had put it (its day), or, an open one cancelled, there will be none. */
+export interface NextChange { gone?: string | null; next?: { due_date: string | null } | null; ends?: boolean }
+const nextWords = (c: NextChange): string | null => (c.gone ? `no longer back on ${formatDate(c.gone)}`
+  : c.next?.due_date ? `the next one stays on ${formatDate(c.next.due_date)}` : c.ends ? 'won’t come back' : null)
 
 /** Reopened or cancelled (`lead`): what was undone ("back on the wishlist", "wish open again", "phase open again",
  *  "watch removed"), or that the owner's own change was kept (the database undoes an effect only while the thing still
- *  holds what it set). A watch whose follow-up read failed says nothing rather than guess. `kept`: the day of the next one
- *  of a task that repeats after done (256), left where the owner had put it. */
-export function reopenMessage(outcomes: readonly TickOutcome[], lead = 'Task reopened', kept?: string | null): string {
+ *  holds what it set). A watch whose follow-up read failed says nothing rather than guess. `change`: the next one of a task
+ *  that repeats after done: "Reopened · no longer back on 24.01.2027", "Cancelled · won’t come back"; the short lead keeps
+ *  it in one line of the phone. */
+export function reopenMessage(outcomes: readonly TickOutcome[], lead: 'Task reopened' | 'Task cancelled' = 'Task reopened', change: NextChange = {}): string {
   const parts = outcomes.flatMap(({ effect, now }) => {
     // A movie or an episode: the tick's watch is gone (removed), or the owner had changed it (kept).
     if (isWatch(effect)) return now.watchLeft === undefined ? [] : [now.watchLeft ? 'your watch kept' : 'watch removed']
@@ -51,7 +60,8 @@ export function reopenMessage(outcomes: readonly TickOutcome[], lead = 'Task reo
     if (effect.effect === 'wish_done') return [undone ? 'wish open again' : 'your wish kept']
     return [undone ? 'phase open again' : 'phase kept']
   })
-  return [lead, ...parts, ...(kept ? [`the next one stays on ${formatDate(kept)}`] : [])].join(' · ')
+  const next = nextWords(change)
+  return [next && !parts.length ? (lead === 'Task reopened' ? 'Reopened' : 'Cancelled') : lead, ...parts, ...(next ? [next] : [])].join(' · ')
 }
 
 /** The tick's own time of a watch the untick removed (216) — Undo ticks the plan again at it, so the watch comes back

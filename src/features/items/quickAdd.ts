@@ -19,8 +19,7 @@
 //            every month · monthly · every 2 months
 //    after   every 4 weeks after done · 4 weeks after done · every week after
 //            done — it comes back that long after it was last done (256). Such
-//            an item has no set days and no length: beside it "every Mon" and
-//            "1h" stay in the title
+//            an item has no set days: beside it "every Mon" stays in the title
 //  What it never reads: a bare number ("Buy 3 eggs", "Call 112", "at 5"); a
 //  dotted pair with a one-digit month ("version 1.2"); "sun", "sat" and "wed"
 //  on their own (English words — "on sat" reads); "daily", "weekly" and
@@ -47,7 +46,7 @@ export interface QuickAddResult {
   time?: string
   durationMinutes?: number
   repeat?: QuickRepeat
-  /** "4 weeks after done": it comes back that long after it is done; never beside `repeat` or `durationMinutes`. */
+  /** "4 weeks after done": it comes back that long after it is done; never beside `repeat`. */
   afterDone?: { every: number; unit: 'day' | 'week' | 'month' }
   /** The words read, as typed, in text order. */
   read: string[]
@@ -350,12 +349,8 @@ const KINDS: Kind[] = [
   { key: 'date', match: dateMatcher },
 ]
 
-/** With "… after done" in the text: no set days and no length are read (the rule has neither). */
-const AFTER_KINDS: Kind[] = [
-  { key: 'afterDone', match: afterDoneMatcher },
-  { key: 'time', match: timeMatcher },
-  { key: 'date', match: dateMatcher },
-]
+/** With "… after done" in the text: no set days are read (the rule has none). */
+const AFTER_KINDS: Kind[] = [{ key: 'afterDone', match: afterDoneMatcher }, ...KINDS.slice(1)]
 
 /** What the text says, or null when it reads nothing (the text is all title). */
 export function parseQuickAdd(text: string, today: string): QuickAddResult | null {
@@ -374,8 +369,8 @@ export function parseQuickAdd(text: string, today: string): QuickAddResult | nul
       if (hit) break
     }
     if (!hit) {
-      // "every Mon" and "17:30-18:30" beside "after done" stay whole in the title: half of one is never read as a day or a time.
-      const whole = after ? repeatMatcher(words, i, { today, first: i === 0, r }) ?? rangeMatcher(words, i, { today, first: i === 0, r }) : null
+      // "every Mon" beside "after done" stays whole in the title: its Mon is never read as a day.
+      const whole = after ? repeatMatcher(words, i, { today, first: i === 0, r }) : null
       i += whole?.take ?? 1
       continue
     }

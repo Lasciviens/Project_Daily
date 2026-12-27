@@ -8,6 +8,7 @@ import { isUnsent, UNSENT_TEXT } from '../../items/unsentItems'
 import { useUnsentItem } from '../../items/useUnsentItem'
 import type { TrainingPlanRef } from '../../training/api/trainingPlanApi'
 import { isOpenTask, isTrainingTask, movesToToday } from '../taskRules'
+import { comesBack, WONT_COME_BACK } from '../afterDone'
 import { useCancelTask, useDeleteTask, useDoneOn, useToggleTask, useUpdateTask } from './useTodos'
 import type { Task, TaskStatus } from '../types'
 import { UNCHECKED_TEXT, useImportSend } from '../../calendar/imports/useImportMarks'
@@ -90,7 +91,8 @@ export function useTaskActions() {
     if (day && done && askJob({ ...day, title: task.title, details: task.details, taskId: task.id },
       () => { void quietly(repeatDay.mutateAsync({ ...day, action: 'done', title: task.title })) })) return Promise.resolve()
     if (day) return quietly(repeatDay.mutateAsync({ ...day, action: done ? 'done' : 'undo', title: task.title }))
-    return quietly(toggle.mutateAsync({ id: task.id, isDone: done, title: task.title }))
+    const after = comesBack(task)
+    return quietly(toggle.mutateAsync({ id: task.id, isDone: done, title: task.title, ...(after ? { after } : {}) }))
   }
 
   /** Cancel keeps a record (unlike Delete) — a done task too; a training
@@ -110,7 +112,7 @@ export function useTaskActions() {
       }))
     }
     // A done plan's effect (a watch, a purchase draft …) is undone and said — the same helper as the untick (216).
-    return quietly(cancelTask.mutateAsync({ id: task.id, was: { status: task.status, is_focused: task.is_focused, completed_at: task.completed_at } }))
+    return quietly(cancelTask.mutateAsync({ id: task.id, was: { status: task.status, is_focused: task.is_focused, completed_at: task.completed_at }, returns: !!comesBack(task) }))
   }
 
   /** Back to open: a done one is unticked, a cancelled one restored (Undo skip for a session). */
@@ -188,7 +190,8 @@ export function useTaskActions() {
       else if (outcome === 'kept') toast.info(NOT_SENT_TEXT)
       return
     }
-    await remove.run([task.id], { title: `Delete “${task.title}”?`, done: 'Item deleted', afterUndo })
+    // An open one that repeats after done ends with it (256): the question says so.
+    await remove.run([task.id], { title: `Delete “${task.title}”?`, message: isOpenTask(task) && comesBack(task) ? WONT_COME_BACK : undefined, done: 'Item deleted', afterUndo })
   }
 
   /** The item screen; `row` opens it at that row ("Set parent…", "Move to list…", a Waiting chip — step 3). */

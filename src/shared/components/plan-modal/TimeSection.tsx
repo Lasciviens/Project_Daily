@@ -11,7 +11,7 @@
 //                bubbles, and the next dates
 //    End Repeat  Never / On a day / After N times (193, EndRepeatRows)
 //    After done  Repeat's last choice (256, AfterDoneRows): N days, weeks or
-//                months after it was last done — a one-off with no length
+//                months after it was last done — for a one-off
 //  Stored as before: a day, a start and a length (itemScreenRules).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -36,7 +36,7 @@ import {
 import { afterWords, withAfterDone, withAllDaySwitch, withCalendarField, withDate, withEnd, withSpanEnd, withSpanStart, type PlanForm } from './planForm'
 import { AFTER_DONE_FIRST } from '../../../features/todo/afterDoneDay'
 import type { FieldChoice } from '../FieldSelect'
-import { afterDoneOffer, END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
+import { offersAfterDone, END_PROBLEM_TEXT, endOf, endOnWheel, minutesOf, timeOfMinutes, type FieldGoes, type ScreenField } from './itemScreenRules'
 import type { TaskSection } from '../../../features/todo/types'
 import type { PlanModalConfig, RecurrenceMode } from './planModal.types'
 
@@ -93,7 +93,7 @@ export function TimeSection({
   savedSection?: TaskSection | null
   /** An edit of a task: its id (when it was last done). */
   taskId?: string | null
-  /** It may come back after done (256): an item of its own (itemScreenRules.afterDoneOffer). */
+  /** It may come back after done (256): an item of its own (itemScreenRules.offersAfterDone). */
   plain?: boolean
   /** An edit of a done or cancelled one: its after-done rule is shown, not changed (its tick has acted). */
   closed?: boolean
@@ -105,7 +105,7 @@ export function TimeSection({
   const showDate = !pickingDates && (savedKind !== 'repeat' || day || repeatAnchorOf(form) !== null)
   const canRepeat = !day && savedKind !== 'one-off' && !isScheduleFieldHidden('recurrence', config)
   const { after } = form
-  const offer = isScheduleFieldHidden('recurrence', config) ? null : afterDoneOffer(form, { plain: plain && !closed, savedRepeat: savedKind === 'repeat', day })
+  const offers = !isScheduleFieldHidden('recurrence', config) && offersAfterDone({ plain: plain && !closed, savedRepeat: savedKind === 'repeat', day })
   // An iPhone event keeps its day (IT024: its slot never goes while the item stays).
   const allowNoDate = !repeating && !day && !form.spans
   const date = form.date ?? today
@@ -143,14 +143,14 @@ export function TimeSection({
   // A saved one-off never turns into a repeat on set days here; it may come back after done.
   const kinds: FieldChoice<RepeatChoice>[] = [
     ...(canRepeat || repeating ? repeatChoices : repeatChoices.filter(o => o.value === 'none')),
-    ...(offer || after ? [{ value: 'after' as const, label: 'After done', hint: offer === 'length' ? 'For an item with no length' : 'Comes back after you last did it', disabled: offer === 'length' }] : []),
+    ...(offers || after ? [{ value: 'after' as const, label: 'After done', hint: 'Comes back after you last did it' }] : []),
   ]
   const pickKind = (kind: RepeatChoice) => {
     if (kind === 'after') patch(withAfterDone(after ?? { every: String(AFTER_DONE_FIRST.every), unit: AFTER_DONE_FIRST.unit }))
     else onRepeat({ ...pickRecurrence(form, kind, weekdayOfIso(date)), ...(after ? { after: null } : {}) })
   }
   // An undated one shows it only when it has one: a day comes with its first tick.
-  const repeatShows = !day && (!!after || (dated && (canRepeat || repeating || offer === 'yes')))
+  const repeatShows = !day && (!!after || (dated && (canRepeat || repeating || offers)))
 
   return (
     <>
@@ -168,7 +168,7 @@ export function TimeSection({
           <ToggleRow label="All-day" mark={clockMark} on={!form.time}
             onChange={on => {
                 if (on && form.time) setHeldTime({ time: form.time, duration: form.duration, alerts: form.alerts, calendarTouched: form.calendarTouched })
-              patch(!on && heldTime ? { ...heldTime, ...(after ? { duration: null } : {}), badEnd: null } : withAllDaySwitch(form, on, target, nextTime))
+              patch(!on && heldTime ? { ...heldTime, badEnd: null } : withAllDaySwitch(form, on, target, nextTime))
             }} />
 
           <Row label="Starts" mark={form.time ? clockMark : timeMark}>
@@ -195,7 +195,7 @@ export function TimeSection({
               </span>
             </Row>
           )}
-          {form.time && (!after || !!length) && (
+          {form.time && (
             <Row label="Ends" mark={clockMark}>
               <span className="flex shrink-0 items-center gap-1.5">
                 {end ? (
@@ -225,7 +225,7 @@ export function TimeSection({
               {form.time ? (
                 <DayTimeline
                   day={timelineDay} start={minutesOf(form.time)} length={length}
-                  own={own} locked={!!form.badEnd} point={!!after && !length} dayNote={repeating ? `Next ${displayDate(timelineDay)}` : undefined}
+                  own={own} locked={!!form.badEnd} dayNote={repeating ? `Next ${displayDate(timelineDay)}` : undefined}
                   onChange={(start, len) => patch({ time: timeOfMinutes(start), duration: len, badEnd: null })}
                 />
               ) : (

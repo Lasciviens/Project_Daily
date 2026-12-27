@@ -409,7 +409,7 @@ console.log('\n== 10. Step 3: one screen for everything ==')
   check('…the search bar\'s a Personal one, as before', S.itemFromQuickAdd('Call Ola', null, '2026-11-11', false).domain === 'personal')
   const quick = src('src/features/items/useQuickAdd.ts')
   check('Work\'s and the search bar\'s quick add go through useQuickAdd (one item save), never a bare task create',
-    /<QuickAddLine\s+domain="work"/.test(src('src/features/work/components/WorkToolbar.tsx')) && /useQuickAdd\(domain, like\)/.test(src('src/features/items/components/QuickAddLine.tsx')) && /useQuickAdd\('personal'\)/.test(src('src/shared/components/CommandPalette.tsx'))
+    /<QuickAddLine\s+domain="work"/.test(src('src/features/work/components/WorkToolbar.tsx')) && /useQuickAdd\(domain, like\)/.test(src('src/features/items/components/QuickAddLine.tsx')) && /useQuickAdd\('personal', like\)/.test(src('src/shared/components/CommandPalette.tsx'))
     && !/useCreateTask/.test(src('src/shared/components/CommandPalette.tsx')) && !/useCreateTask/.test(src('src/features/work/pages/WorkPage.tsx'))
     && /save\.mutateAsync\(input\)/.test(quick))
   check('…Open takes the text to the item screen, whose title reads it (defaults.typed)', /typed: t/.test(quick)

@@ -29,7 +29,7 @@ const fnOf = (text, head) => { const at = text.indexOf(head); return at < 0 ? ''
   if (/\bnet\.http_|vault\./i.test(sql)) problems.push('a call outside the database')
   if (/grant [^;]*\banon\b/i.test(sql)) problems.push('a grant to anon')
   const definers = [...sql.matchAll(/function public\.(\w+)\((?:(?!\$\$)[\s\S])*?security definer/gi)].map(m => m[1])
-  if (definers.join() !== 'tasks_after_done_owner') problems.push(`SECURITY DEFINER on ${definers} (only the owner check of the link may read past row security)`)
+  if (definers.join() !== 'tasks_after_done_owner,tasks_google_list_owner') problems.push(`SECURITY DEFINER on ${definers} (only the two owner checks may read past row security)`)
   // The newest item save, copied: every line of 220's is still there, and every new one belongs to the field.
   const save = 'create or replace function public.app_save_item(p_item jsonb)'
   const now = fnOf(text, save).split('\n'), was = fnOf(read('220_icloud_import.sql'), save).split('\n')
