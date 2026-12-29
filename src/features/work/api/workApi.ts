@@ -13,18 +13,18 @@ export async function fetchWorkNote(): Promise<WorkNote | null> {
   return data ?? null
 }
 
-export async function upsertWorkNote(content: string): Promise<WorkNote> {
+/** Writes the note only over the version it was typed on (`over`; null = there was none yet) — null when another device
+ *  wrote since: nothing is written then (workNote.storeNote reads that one and keeps both). */
+export async function writeWorkNote(content: string, over: WorkNote | null): Promise<WorkNote | null> {
   const user = await requireUser()
-  const { data, error } = await supabase
-    .from('work_notes')
-    .upsert(
-      { user_id: user.id, content, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' }
-    )
-    .select()
-    .single()
+  const updated_at = new Date().toISOString()
+  const { data, error } = over
+    ? await supabase.from('work_notes').update({ content, updated_at })
+      .eq('user_id', user.id).eq('updated_at', over.updated_at).select().maybeSingle()
+    : await supabase.from('work_notes').upsert({ user_id: user.id, content, updated_at }, { onConflict: 'user_id', ignoreDuplicates: true })
+      .select().maybeSingle()
   if (error) throw error
-  return data
+  return data ?? null
 }
 
 export async function fetchPinnedLinks(): Promise<WorkPinnedLink[]> {
