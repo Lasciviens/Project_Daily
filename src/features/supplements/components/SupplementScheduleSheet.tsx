@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { FormFooter, Button, MetaLine } from '../../../shared/ui'
 import { DateInput } from '../../../shared/components/DateInput'
@@ -11,13 +11,13 @@ import { usePushNotifications } from '../../../shared/hooks/usePushNotifications
 import { useIngredientLibrary } from '../../recipes/hooks/useIngredientLibrary'
 import { useRecipes } from '../../recipes/hooks/useRecipes'
 import {
-  useDeleteSupplementSchedule, useDoseHistory, useSaveSupplementSchedule, useSupplementStock,
+  useDeleteSupplementSchedule, useDoseHistory, usePauseStart, useSaveSupplementSchedule, useSupplementStock,
 } from '../hooks/useSupplements'
 import {
   CUSTOM_UNITS, REMIND_EVERY, daysBetween, newScheduleForm, nextTime, scheduleProblem, scheduleRowFromForm, scheduleToForm,
   type EndsMode, type ScheduleForm,
 } from '../scheduleForm'
-import { doseLabel, formatAmount, isPaused, resumePause, type RemindMode, type SupplementSchedule } from '../supplementDoses'
+import { doseLabel, exceptAfterPause, formatAmount, isPaused, resumePause, type RemindMode, type SupplementSchedule } from '../supplementDoses'
 import { WhatField } from './WhatField'
 import { plural, portionWord } from '../../recipes/foodAmount'
 import { TimeChip } from './TimeChip'
@@ -58,12 +58,14 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
   const today = useTodayStr()
   const [form, setForm] = useState<ScheduleForm>(() => (schedule ? scheduleToForm(schedule) : newScheduleForm(today, title)))
   const set = (p: Partial<ScheduleForm>) => setForm(f => ({ ...f, ...p }))
+  const [newPack, setNewPack] = useState(false)
   const [valuesOpen, setValuesOpen] = useState(() => !!schedule && (schedule.calories > 0 || schedule.protein_g > 0))
   const ids = { amount: useId(), notes: useId(), stock: useId() }
 
   const { data: foods = [] } = useIngredientLibrary()
   const { data: recipes = [] } = useRecipes()
   const save = useSaveSupplementSchedule()
+  const pauseStart = usePauseStart(schedule?.id ?? null)
   const del = useDeleteSupplementSchedule()
   const history = useDoseHistory(schedule)
   const stock = useSupplementStock(schedule ? [schedule] : []).get(schedule?.id ?? '')
@@ -80,18 +82,25 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
     ? (amount === food.serving_grams ? `= ${food.serving_label}` : `= ${formatAmount(amount / food.serving_grams)} × ${food.serving_label}`)
     : null
   const saving = save.isPending
+  // "New pack": the same number, counted again from Save.
+  const recount = newPack && schedule?.stock_amount != null
   // A pause still on (or ahead); an ended one is history and the row waits as "+ Pause".
   const pauseOn = isPaused({ paused_from: form.pausedFrom, paused_until: form.pausedUntil }, today)
 
   // An opened, still empty Notes or Stock row is no change.
-  const changed = useDirty({ ...form, notes: form.notes || null, stock: form.stock || null })
+  const changed = useDirty({ ...form, notes: form.notes || null, stock: form.stock || null, newPack })
   const close = useGuardedClose(changed && !saving, onClose)
 
   async function onSave() {
     if (saving || !problem.check()) return
     if (schedule && !changed) { onClose(); return }
     try {
-      await save.mutateAsync({ input: scheduleRowFromForm(form), id: schedule?.id })
+      const input = scheduleRowFromForm(form)
+      const except = schedule && exceptAfterPause(schedule, { from: input.paused_from, until: input.paused_until }, today)
+      await save.mutateAsync({
+        input: { ...input, ...(except && { except_dates: except }), ...(recount && input.stock_amount != null && { stock_set_at: new Date().toISOString() }) },
+        id: schedule?.id,
+      })
       onClose()
     } catch { /* the hook reported it */ }
   }
@@ -239,13 +248,20 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
                 <input type="text" inputMode="numeric" value={form.refillDays} onChange={e => set({ refillDays: e.target.value })}
                   className="input input-sm w-12 text-center tabular-nums" aria-label="Warn this many days before it runs out" />
                 <span>days ahead</span>
-                <button type="button" onClick={() => set({ stock: null })} className={chipClass('remove')}>No stock</button>
+                <button type="button" onClick={() => { set({ stock: null }); setNewPack(false) }} className={chipClass('remove')}>No stock</button>
               </div>
-              <MetaLine className="text-meta tabular-nums text-fg-muted" items={[
-                Number(form.stock) > 0 && amount > 0 && `≈ ${Math.floor(Number(form.stock) / amount)} doses`,
-                schedule?.stock_amount != null && Number(form.stock) === schedule.stock_amount && stock &&
-                  `${formatAmount(stock.left)} left now${stock.days != null ? ` · ≈ ${stock.days} days` : ''}`,
-              ]} />
+              <div className="flex flex-wrap items-center gap-x-2">
+                <MetaLine className="text-meta tabular-nums text-fg-muted" items={[
+                  Number(form.stock) > 0 && amount > 0 && `≈ ${Math.floor(Number(form.stock) / amount)} doses`,
+                  recount && 'new count',
+                  !recount && schedule?.stock_amount != null && Number(form.stock) === schedule.stock_amount && stock &&
+                    `${formatAmount(stock.left)} left now${stock.days != null ? ` · ≈ ${stock.days} days` : ''}`,
+                ]} />
+                {schedule?.stock_amount != null && (
+                  <button type="button" aria-pressed={newPack} onClick={() => setNewPack(v => !v)} title="New pack: count this amount again from now"
+                    className={chipClass(newPack ? 'set' : 'add')}>{newPack && <Check aria-hidden />}New pack</button>
+                )}
+              </div>
             </div>
           </FactRow>
         )}
@@ -268,7 +284,7 @@ export function SupplementScheduleSheet({ schedule, title, onClose }: {
           {form.source.kind === 'custom' && !valuesOpen && <AddFact label="Calories" onClick={() => setValuesOpen(true)} />}
           {form.notes == null && <AddFact label="Notes" onClick={() => set({ notes: '' })} />}
           {form.stock == null && <AddFact label="Stock" onClick={() => set({ stock: '' })} />}
-          {!pauseOn && <AddFact label="Pause" onClick={() => set({ pausedFrom: today, pausedUntil: null })} />}
+          {!pauseOn && <AddFact label="Pause" onClick={() => set({ pausedFrom: pauseStart, pausedUntil: null })} />}
         </div>
 
         {history && (
