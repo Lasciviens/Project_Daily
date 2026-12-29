@@ -33,3 +33,6 @@ export function useFirstLoaded<T>(value: T | null | undefined, query: FreshnessI
   }
   return snap
 }
+
+/** Said in the place of a loading copy while there is no connection: the read waits, and goes out by itself once there is one. */
+export const WAITS_FOR_CONNECTION = 'No connection. It opens as soon as there is one.'
