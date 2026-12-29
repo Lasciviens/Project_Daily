@@ -153,12 +153,12 @@ function ShopItemEditor({ item, defaults = {}, onWish, onClose, categories }: Pr
         const rest: Partial<typeof fields> = { ...fields }
         delete rest.category_id
         // Only what was changed here: the rest may have been written elsewhere since this window opened.
-        const patch = changedOnly(categoryTouched ? fields : rest, opened)
+        const patch = changedOnly(categoryTouched ? fields : rest, opened, ['price', 'currency'])
         if (Object.keys(patch).length) await updateItem.mutateAsync({
           id: item.id,
           quiet: true,
           // A price edited by hand is the owner's own, never an AI estimate any more.
-          patch: { ...patch, ...('price' in patch ? { price_source: draft.price != null ? 'manual' as const : null } : {}) },
+          patch: { ...patch, ...(draft.price !== opened.price ? { price_source: draft.price != null ? 'manual' as const : null } : {}) },
         })
       } else {
         // A new row here is an errand (a wish is added in the one body): what, where, a note.

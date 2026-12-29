@@ -23,11 +23,13 @@ export default function QuickNotesWidget() {
 
   // The save on its way and its words: one at a time, so a second never reads the first as another device's.
   const flight = useRef<{ sent: string; done: ReturnType<typeof mutateAsync> } | null>(null)
+  // What a save without an answer sent: it may be stored all the same (workNote.storeNote).
+  const unanswered = useRef<string | null>(null)
   const save = useCallback((words: TypedNote) => {
     setFailed(null)
-    const done = mutateAsync(words)
+    const done = mutateAsync({ ...words, sent: unanswered.current })
     flight.current = { sent: words.text, done }
-    done.then(({ row }) => { setTyped(now => afterSave(now, words.text, row)); setSaved(true) }, () => setFailed(words.text))
+    done.then(({ row }) => { unanswered.current = null; setTyped(now => afterSave(now, words.text, row)); setSaved(true) }, () => { unanswered.current = words.text; setFailed(words.text) })
       .finally(() => { flight.current = null })
   }, [mutateAsync])
 

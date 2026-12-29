@@ -242,7 +242,7 @@ console.log('\nThe product link (the price watch, the wishlist card, the record 
 console.log('\nTyped amounts of money (29.12.2026: a pasted "1.299,50" was kept as 1.2995)')
 {
   const { parsePrice } = require('../src/features/shop/priceRead')
-  check('a thousands dot, a thousands space and both decimal marks are read as shops write them', eq(['1.299,50', '1 299,50', '1,299.50', '12.990', '1.299', '129,5', '129.5', '1.2', ''].map(parsePrice), [1299.5, 1299.5, 1299.5, 12990, 1299, 129.5, 129.5, 1.2, null]))
+  check('a thousands dot, a thousands space and both decimal marks are read as shops write them', eq(['1.299,50', '1 299,50', '1,299.50', '12.990', '1.299', '129,5', '129.5', '1.2', '1,299,500', '1.299.500', ''].map(parsePrice), [1299.5, 1299.5, 1299.5, 12990, 1299, 129.5, 129.5, 1.2, 1299500, 1299500, null]))
   const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '../src/features/shop')
   const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.tsx$/.test(f)).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')])
   const plainFields = files.flatMap(([f, s]) => [...s.matchAll(/<DecimalInput[\s\S]*?\/>/g)].map(m => [f, m[0]]))

@@ -18,7 +18,9 @@ export function TitleNote({ id, stored, onSave }: { id: string; stored: string; 
   useEffect(() => { sent.current = null }, [stored])
   const save = () => {
     const next = note.trim()
-    if (next === stored.trim() || next === sent.current) return
+    // As stored again: words kept from a failed save were taken back by hand.
+    if (next === stored.trim()) { noteSaved(id, true, '', ''); return }
+    if (next === sent.current) return
     sent.current = next
     void onSave(next || null).then(ok => { noteSaved(id, !!ok, note, stored); if (!ok) sent.current = null })
   }

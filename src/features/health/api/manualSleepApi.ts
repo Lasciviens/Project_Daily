@@ -66,7 +66,14 @@ export async function upsertManualSleepEntry(input: ManualSleepInput): Promise<M
     .upsert(rows, { onConflict: 'user_id,metric_name,recorded_at,source' })
     .select('id')
   if (error) throw error
-  return { written: ((data ?? []) as { id: string }[]).map(r => String(r.id)), before: (before.data ?? []) as unknown as ManualSleepRow[] }
+  const written = ((data ?? []) as { id: string }[]).map(r => String(r.id)), stood = (before.data ?? []) as unknown as ManualSleepRow[]
+  // The rows' key is a local hour: a night corrected in another time zone lies beside the first entry, and would count twice.
+  const replaced = stood.map(r => String(r.id)).filter(id => !written.includes(id))
+  if (replaced.length) {
+    const gone = await supabase.from('health_metrics').delete().in('id', replaced).eq('user_id', user.id).eq('source', 'manual')
+    if (gone.error) throw gone.error
+  }
+  return { written, before: stood }
 }
 
 /** Takes one save back: an earlier entry's rows stand as they were, and rows the save added go (the Watch's own night,

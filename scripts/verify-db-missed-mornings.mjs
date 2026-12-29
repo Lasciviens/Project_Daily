@@ -82,6 +82,11 @@ try {
   if (once !== jobs()) step('258 twice', () => { throw new Error('ERROR a second run changed the jobs') })
   step('260 second run', () => psql(a, ['--single-transaction', '-f', APART]))
   if (once !== jobs()) step('260 twice', () => { throw new Error('ERROR a second run changed the jobs') })
+  // A job somebody switched off keeps its place: taken over, it would come back switched on.
+  psql(a, ['-c', "update cron.job set schedule = '*/5 * * * *', active = false where jobname = 'lascis-icloud-calendar'"])
+  step('260 with a job switched off', () => psql(a, ['--single-transaction', '-f', APART]))
+  if (psql(a, ['-At', '-c', "select schedule || ' ' || active from cron.job where jobname = 'lascis-icloud-calendar'"]).trim() !== '*/5 * * * * false') step('260 switched off', () => { throw new Error('ERROR a job that was switched off runs again') })
+  psql(a, ['-c', "update cron.job set schedule = '3-59/5 * * * *', active = true where jobname = 'lascis-icloud-calendar'"])
   const together = busiest(psql(a, ['-At', '-F', '|', '-c', 'select jobname, schedule from cron.job']).trim().split('\n').map(l => l.split('|')))
   if (together.length > 3) step('jobs per minute', () => { throw new Error(`ERROR ${together.length} jobs start in the same minute: ${together.join(', ')} (give a new one its own minute)`) })
   if (process.env.SHOW) console.log(`busiest minute: ${together.join(', ')}`)

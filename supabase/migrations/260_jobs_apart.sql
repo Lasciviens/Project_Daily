@@ -14,7 +14,7 @@
 -- The supplement reminders stay on the quarter: a dose is due at its own time. The morning push stays at 07:00 UTC.
 --
 -- Security: the commands are the stored ones, taken over unread and unchanged. A database without pg_cron, or without one
--- of these jobs, is left as it is; a second run changes nothing. verify-db-missed-mornings counts the jobs per minute.
+-- of these jobs, is left as it is, and so is a job somebody switched off; a second run changes nothing. verify-db-missed-mornings counts the jobs per minute.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 do $$
@@ -32,7 +32,7 @@ begin
         ('lascis-connections-settle',  '11-59/15')
       ) as v(name, minutes)
       join cron.job c on c.jobname = v.name
-     where c.schedule <> v.minutes || ' * * * *'
+     where c.schedule <> v.minutes || ' * * * *' and c.active
   loop
     perform cron.unschedule(j.jobname);
     perform cron.schedule(j.jobname, j.at, j.command);

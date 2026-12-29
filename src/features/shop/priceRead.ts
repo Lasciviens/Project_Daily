@@ -144,7 +144,7 @@ export function parsePrice(v: unknown): number | null {
     s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
   } else if (lastComma > -1) {
     // "1299,50" is a decimal; "9,990" (three digits after) is a thousands mark.
-    s = /,\d{3}$/.test(s) && s.indexOf(',') === lastComma ? s.replace(',', '') : s.replace(',', '.')
+    s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.')
   } else if (lastDot > -1 && /\.\d{3}$/.test(s) && s.indexOf('.') !== lastDot) {
     s = s.replace(/\./g, '')
   } else if (lastDot > -1 && /^\d{1,3}\.\d{3}$/.test(s)) {

@@ -358,6 +358,14 @@ const manualNight = async () => {
   check('manual night: a correction writes over the same rows', [rows.length, hours()], [4, 6.25])
   await M.undoManualSleep(fixed)
   check('manual night: its Undo puts the earlier entry back as it was', rows.map(r => [r.id, r.value]), before.map(r => [r.id, r.value]))
+  // Entered in Oslo, corrected in Istanbul: the rows' local hour is another one.
+  const zone = process.env.TZ
+  process.env.TZ = 'Europe/Istanbul'
+  const abroad = await M.upsertManualSleepEntry({ date: '2026-07-17', totalHours: 7.5, stageProportions: null })
+  check('manual night: corrected in another time zone it is still one night', [rows.length, hours()], [4, 7.5])
+  await M.undoManualSleep(abroad)
+  check('manual night: …and Undo brings the earlier entry back', [rows.length, hours()], [4, 8])
+  if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone
   const form = require('fs').readFileSync(require('path').join(__dirname, '../src/features/health/components/ManualSleepForm.tsx'), 'utf8')
   check('manual night: "7,5" is 7.5 (a text field through sanitizeDecimal, never type="number")', [/type="number"/.test(form), /setHours\(sanitizeDecimal\(e\.target\.value\)\)/.test(form)], [false, true])
   const hooks = require('fs').readFileSync(require('path').join(__dirname, '../src/features/health/hooks/useAddManualSleep.ts'), 'utf8')

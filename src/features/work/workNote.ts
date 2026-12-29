@@ -3,7 +3,11 @@
 import type { WorkNote } from './types'
 
 /** Words in the box that aren't stored yet, and the note they were typed over (null = there was none). */
-export interface TypedNote { text: string; over: WorkNote | null }
+export interface TypedNote {
+  text: string; over: WorkNote | null
+  /** The words of a save that got no answer: found stored, they are this device's own, not another's. */
+  sent?: string | null
+}
 
 /** What the box shows: what is typed, else the note as the server last answered — also one written elsewhere since. */
 export const shownNote = (typed: TypedNote | null, note: WorkNote | null | undefined): string => typed?.text ?? note?.content ?? ''
@@ -53,7 +57,7 @@ export async function storeNote(
     const now = await read()
     // Stored already: an earlier try of this save whose answer got lost.
     if (now?.content === text) return { row: now, both }
-    if (now && now.content !== (over?.content ?? '')) {
+    if (now && now.content !== (over?.content ?? '') && now.content !== typed.sent) {
       text = keepBoth(now.content, over?.content ?? '', text)
       both = true
     }

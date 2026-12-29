@@ -31,7 +31,8 @@ export function GameNotes({ game }: { game: Pick<Game, 'id' | 'play_notes'> }) {
 
   const commit = () => {
     const next = draft.trim()
-    if (next === saved.trim()) return
+    // As stored again: words kept from a failed save were taken back by hand.
+    if (next === saved.trim()) { noteSaved(game.id, true, '', ''); return }
     pending.current = null
     send(game.id, next)
   }

@@ -53,7 +53,7 @@ export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => vo
       period_start: draft.period_start,
       period_end:   draft.period_end,
       period_label: draft.period_label,
-    }, opened)
+    }, opened, ['period_start', 'period_end', 'period_label'])
     if (!Object.keys(patch).length) { onClose(); return }
     update.mutate({ id: wish.id, patch }, { onSuccess: onClose })
   }
