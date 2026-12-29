@@ -1,4 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
+import { callOf, startBreak, withBreak } from '../../shared/net/dbBreak'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
 import { orHiccup } from '../../shared/net/hiccup'
 import { NOT_RENEWED } from '../../shared/net/notRenewed'
@@ -65,8 +66,9 @@ function replacedSignIn(body: BodyInit | null | undefined): Response | null {
 }
 
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const res = await sentFetch(input, init)
-  return isCallTo('/rest/v1/', input) ? orHiccup(res) : res
+  // A call to the data, but not one that goes nowhere (nobody's): that one says nothing about the database.
+  if (!isCallTo('/rest/v1/', input) || asNobody(input, init)) return sentFetch(input, init)
+  return orHiccup(await withBreak(callOf(input, init), () => sentFetch(input, init)))
 }
 
 async function sentFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -105,6 +107,7 @@ async function sentFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 /** Where supabase-js keeps this project's session in localStorage (its own default name). */
 export const supabaseSessionKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
 
+startBreak()
 export const supabase = createClient(supabaseUrl, supabaseKey, { global: { fetch: appFetch } })
 
 /** The session once the server has answered, however long that takes. Only the app's own "who is signed in" asks this way (useAuth). */

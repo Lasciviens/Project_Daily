@@ -28,6 +28,7 @@ import { WorkoutSessionBody } from './WorkoutSessionBody'
 import { WorkoutPictures } from './WorkoutPictures'
 import { PlannedSessionBody } from './PlannedSessionBody'
 import { FailedRead } from '../../../../shared/components/FailedRead'
+import { unanswered } from '../../../../shared/query/unanswered'
 
 function StatusLine({ pill, children }: { pill: ReactNode; children?: ReactNode }) {
   return (
@@ -186,7 +187,7 @@ export function TrainingSessionView({ request, onClose }: { request: SessionRequ
     )
     actions = <SessionMenu items={planItems.more} busy={planItems.busy} />
   } else if (anchorFailed) {
-    const failed = anchor.query.isError
+    const failed = anchor.query.isError || unanswered(anchor.query)
     title = shown.workoutId ? 'Can’t open this workout' : 'Can’t open this session'
     body = failed
       ? <FailedRead what={shown.workoutId ? 'this workout' : 'this session'} onRetry={() => { void anchor.query.refetch() }} retrying={anchor.query.isFetching} />

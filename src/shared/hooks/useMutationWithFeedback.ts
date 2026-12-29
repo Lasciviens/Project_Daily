@@ -4,6 +4,7 @@ import { logError } from '../utils/logError'
 import { invalidate, type InvalidationGroup } from '../query/invalidate'
 import { dueNow, inOrder, showTap, takeBack } from '../query/instantWrites'
 import { afterWaiting } from '../outbox/door'
+import { lookNow } from '../net/dbBreak'
 
 // THE mutation primitive (THEME.md §10). Every failure is GUARANTEED to be
 // toasted and logged to app_error_logs — forgetting an onError no longer means
@@ -98,6 +99,8 @@ export function useMutationWithFeedback<TData, TVariables = void, TContext = unk
       // What was tapped before and still waits on this device goes first (shared/outbox): this write may be about one of them —
       // a delete of a line that is not stored yet would find nothing, and the line would come after it.
       if (rest.networkMode !== 'always') await afterWaiting()
+      // While the database gets its break (net/dbBreak) a save that reads first may ask at once.
+      lookNow()
       const label = resolve(loadingMessage, variables)
       const tid = label ? toast.loading(label) : undefined
       try {

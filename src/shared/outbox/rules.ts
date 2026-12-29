@@ -1,5 +1,6 @@
 // Pure rules of the outbox (outbox.ts): what a kept tap looks like, which failures mean "the server was not reached",
 // what the line over the page says. Checked by scripts/verify-outbox.cjs.
+import { ON_BREAK } from '../net/dbBreak'
 import { NOT_RENEWED } from '../net/notRenewed'
 
 /** One tap: its own id — which is also the id of what it makes, so sending it twice makes it once — and when it was. */
@@ -60,8 +61,9 @@ export const inTapOrder = (list: readonly Waiting[]): Waiting[] => [...list].sor
 
 const NO_LINE = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline|fetch failed|the request timed out/i
 /** PostgREST has no connection to the database (000–003); the database stopped it for time, a lock or a restart; the sign-in
- *  could not be renewed, or a gateway answered (integrations/supabase/client.ts). */
-const NOT_NOW = new Set(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', '57014', '55P03', '40001', '40P01', '53300', '57P01', '57P02', '57P03', 'not_renewed', 'not_reached'])
+ *  could not be renewed, or a gateway answered (integrations/supabase/client.ts); a read before the write was not sent, as the
+ *  database gets its break (net/dbBreak.ts). */
+const NOT_NOW = new Set(['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', '57014', '55P03', '40001', '40P01', '53300', '57P01', '57P02', '57P03', 'not_renewed', 'not_reached', ON_BREAK])
 
 /** No connection at all, for any call. */
 export const noLine = (err: unknown): boolean => NO_LINE.test(String((err as { message?: unknown } | null)?.message ?? '')) || (err as { message?: unknown } | null)?.message === NOT_RENEWED

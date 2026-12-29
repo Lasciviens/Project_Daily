@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useMutationState } from '@tanstack/react-query'
 import { outboxState, watchOutbox } from '../outbox/door'
 import { lineOf, type Line } from '../outbox/rules'
+import { databaseOnBreak, watchBreak } from '../net/dbBreak'
+import { renewalTrouble, watchRenewal } from '../net/renewal'
 import { cx } from '../ui'
 
 /** How long "Back online" stays, and how long it takes to leave. */
@@ -17,6 +19,8 @@ const LEAVE_MS = 200
 export function OfflineBanner() {
   const [state, setState] = useState<'online' | 'offline' | 'back' | 'waiting' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
   const box = useSyncExternalStore(watchOutbox, outboxState)
+  const resting = useSyncExternalStore(watchBreak, databaseOnBreak), renewing = useSyncExternalStore(watchRenewal, renewalTrouble)
+  const spoken = resting || renewing
   const paused = useMutationState({ filters: { status: 'pending', predicate: m => m.state.isPaused }, select: m => m.mutationId })
   // What waited in memory when the connection came back: only these are counted, never a tap made since.
   const [held, setHeld] = useState<number[]>([])
@@ -54,6 +58,8 @@ export function OfflineBanner() {
   const line = state === 'leaving' ? last : now
   if (state === 'online' || !line) return null
   const good = line.tone === 'success'
+  // Online, but the server or the database gives no answer: the line over the page says it, with what is kept (ReadTrouble).
+  if (!good && state !== 'offline' && spoken) return null
   return (
     <div
       role="status"

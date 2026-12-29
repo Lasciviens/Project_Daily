@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useOnline } from '../../shared/hooks/useOnline'
+import { databaseOnBreak, LOOK_EVERY_MS, lookNow, watchBreak } from '../../shared/net/dbBreak'
+import { lookAtDatabase } from '../../shared/net/lookAtDatabase'
 import { askNow, renewalTrouble, watchRenewal } from '../../shared/net/renewal'
+import { outboxState, watchOutbox } from '../../shared/outbox/door'
+import { changes } from '../../shared/outbox/rules'
 import { readsInTrouble } from '../../shared/query/readTrouble'
 import { Button } from '../../shared/ui'
 import { holdChrome } from '../store'
@@ -13,8 +17,8 @@ const TOGETHER_MS = 150
 /**
  * One line over the page while something of the owner's own data on it could not be read (readTrouble.ts): a card without
  * its data looks like one with nothing in it. It goes by itself once the reads are in. Its code comes right after the page.
- * The same line says when the sign-in can't be renewed (net/renewal.ts): what is read or saved waits for that. Without any
- * connection the offline banner speaks instead.
+ * The same line says when the sign-in can't be renewed (net/renewal.ts): what is read or saved waits for that; and when the
+ * database gets its break (net/dbBreak.ts). Without any connection the offline banner speaks instead.
  */
 export function ReadTrouble() {
   const qc = useQueryClient()
@@ -26,6 +30,12 @@ export function ReadTrouble() {
   const waits = trouble && online
   const [renewing, renewAgain] = useAskAgain()
   useCatchUp(trouble)
+  const resting = useSyncExternalStore(watchBreak, databaseOnBreak)
+  useLooks(resting)
+  useCatchUp(resting)
+  // Taps kept meanwhile are said in the same line: the offline banner keeps quiet then.
+  const { kept, loose } = useSyncExternalStore(watchOutbox, outboxState)
+  const keeps = loose > 0 ? `No answer · keep the app open: ${changes(kept + loose)}.` : kept > 0 ? `No answer · ${changes(kept)} kept.` : null
   const place = useRef<HTMLDivElement>(null)
   useKeepsPlace(place)
 
@@ -45,12 +55,14 @@ export function ReadTrouble() {
 
   const again = () => {
     setAsking(true)
+    lookNow()
     void qc.refetchQueries({ type: 'active', predicate: q => failed.current.has(q.queryHash) }).finally(() => setAsking(false))
   }
   return (
     // Always there, so a screen reader hears what comes into it.
     <div ref={place} role="status">
-      {waits ? <Line says="The server can’t be reached." more="It tries again by itself." asking={renewing} onAgain={renewAgain} />
+      {waits ? <Line says={keeps ?? 'The server can’t be reached.'} more="It tries again by itself." asking={renewing} onAgain={renewAgain} />
+        : resting && online ? <Line says={keeps ?? 'No answer from the server.'} more="The app looks again every 20 seconds, then everything loads by itself." asking={asking} onAgain={() => { setAsking(true); void lookAtDatabase().finally(() => setAsking(false)) }} />
         : there && <Line says="Some data didn’t load." more="What looks empty may not be." asking={asking} onAgain={again} />}
     </div>
   )
@@ -88,6 +100,15 @@ function useKeepsPlace(place: RefObject<HTMLDivElement | null>): void {
   }, [place])
 }
 
+/** While the database gets its break, a small read of the line's own looks every 20 seconds (dbBreak): never a page's, which may have none. */
+function useLooks(resting: boolean): void {
+  useEffect(() => {
+    if (!resting) return
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void lookAtDatabase() }, LOOK_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [resting])
+}
+
 /** "Try again" for the sign-in's renewal: asks at once, and is busy for a moment, so the tap is seen also when nothing changes. */
 function useAskAgain(): [asking: boolean, askAgain: () => void] {
   const [asking, setAsking] = useState(false)
@@ -102,7 +123,7 @@ function useAskAgain(): [asking: boolean, askAgain: () => void] {
   return [asking, askAgain]
 }
 
-/** The sign-in is renewed after all: what the screen could not read meanwhile, or still shows from the kept copy, is read
+/** The sign-in is renewed after all, or the database answers again: what the screen could not read meanwhile, or still shows from the kept copy, is read
  *  now, without a tap. */
 function useCatchUp(trouble: boolean): void {
   const qc = useQueryClient()

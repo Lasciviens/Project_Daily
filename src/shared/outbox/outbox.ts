@@ -1,3 +1,4 @@
+import { lookNow } from '../net/dbBreak'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { toast } from '../../app/store'
 import { storedSessionUserId } from '../../security/storedSession'
@@ -105,6 +106,7 @@ export function expect<V extends object, A>(write: KeptWrite<V, A>, input: V, ta
  */
 export async function sendOrKeep<V extends object, A>(write: KeptWrite<V, A>, input: V, tap: Tap): Promise<A | typeof WAITING> {
   const mine = expect(write, input, tap)
+  lookNow()
   if (!mine) return write.send(input, tap)
   // A sign-out while it waited or was on its way: it belongs to the account that is gone, and is neither sent nor written down.
   const still = () => {
@@ -175,6 +177,7 @@ async function run(): Promise<void> {
       // Asked again right before it goes: the steps above take their time, and a sign-out may have come between.
       if (storedSessionUserId() !== w.userId || !list.some(x => x.id === w.id)) return
       try {
+        lookNow()
         const answer = await within(write.send(input, w))
         await forget(w)
         saved++

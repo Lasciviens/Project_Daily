@@ -75,12 +75,12 @@ select pg_temp.ok(public.morning_catch_up('2027-01-05 07:20Z'), 'a broken job: t
 select pg_temp.ok((select count(*) from public.notifications where kind = 'important_date' and due_on = '2027-01-05' and dedupe_key like '%:0') = 1, '…and the other job still ran');
 alter function public.notifications_daily_gone(timestamptz) rename to notifications_daily;
 
--- 8. The log: 14 days stay.
+-- 8. The log: 7 days stay (258 said 14; 261).
 insert into cron.job_run_details (jobid, status, return_message, start_time, end_time)
 select 1, 'succeeded', '1 row', now() - i * interval '1 day', now() - i * interval '1 day' + interval '1 second' from generate_series(0, 40) i;
 insert into cron.job_run_details (jobid, status, return_message) values (1, 'failed', 'server restarted');
-select pg_temp.ok(public.cron_log_tidy() between 26 and 27, 'rows older than 14 days go');
-select pg_temp.ok((select count(*) from cron.job_run_details) between 15 and 16, 'the last 14 days and a row without a time stay');
+select pg_temp.ok(public.cron_log_tidy() between 33 and 34, 'rows older than 7 days go');
+select pg_temp.ok((select count(*) from cron.job_run_details) between 8 and 9, 'the last 7 days and a row without a time stay');
 select pg_temp.ok(public.cron_log_tidy() = 0, 'a second run finds nothing');
 select pg_temp.ok((select schedule = '35 2 * * *' from cron.job where jobname = 'lascis-cron-log-tidy') and (select count(*) = 1 from cron.job where jobname = 'lascis-morning-catch-up' and schedule = '20 6-9 * * *'), 'one job each, at their times');
 

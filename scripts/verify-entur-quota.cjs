@@ -42,7 +42,7 @@ async function main() {
     check('the screens recognise it as before (the word "Rate")', busy.message.includes('Rate'))
     check('never retried', C.enturRetry(0, busy) === false && C.enturRetry(1, busy) === false)
     check('any other error keeps the app\'s one retry', C.enturRetry(0, new Error('EnTur 500')) === true && C.enturRetry(1, new Error('EnTur 500')) === false)
-    check('the app\'s usual retry is still one', /retry: 1,/.test(src('src/app/queryClient.ts')))
+    check('the app\'s usual retry is still one', /retry: \(failures, error\) => failures < 1 && /.test(src('src/app/queryClient.ts')))
     check('a repeating read waits one quota window after a 429 (2 minutes, the window on live answers), else keeps its pace',
       C.ENTUR_QUOTA_WAIT_MS === 120_000 && C.enturPace(60_000)({ state: { error: busy } }) === 120_000 && C.enturPace(60_000)({ state: { error: null } }) === 60_000 && C.enturPace(30_000)({ state: { error: new Error('x') } }) === 30_000)
   }

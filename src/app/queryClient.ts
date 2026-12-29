@@ -1,21 +1,26 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { STALE } from '../shared/query'
 import { storedSessionUserId } from '../security/storedSession'
 import { startOutbox } from '../shared/outbox/door'
 import { startQueryPersistence } from '../shared/query/persist'
+import { isDatabaseFailure } from '../shared/query/readTrouble'
+import { keepWhatWasRead } from '../shared/query/unanswered'
+import { databaseOnBreak } from '../shared/net/dbBreak'
 import { KEPT_WRITES } from './keptWrites'
 
 // The app's one query client and the gate its reads wait behind. Its own module, so the start can use both
 // before React has drawn anything (openedPageReads.ts) and the providers read the same ones.
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: keepWhatWasRead }),
   defaultOptions: {
     queries: {
       staleTime: STALE.default,
       // An answer nobody is looking at stays a day, so the device copy (persist.ts) holds the pages opened
       // lately and not only the one on screen when the app closed. The copy itself drops what is a week old.
       gcTime: STALE.day,
-      retry: 1,
+      // Once more, but not at a database on its break: that would be the same answer twice as often.
+      retry: (failures, error) => failures < 1 && !(databaseOnBreak() && isDatabaseFailure(error)),
     },
   },
 })
