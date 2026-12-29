@@ -45,7 +45,8 @@ const KIND_ICON: Record<SearchKind, LucideIcon> = {
   shop: ShoppingBag, project: FolderKanban, wish: Star, date: Cake, goal: Target, diary: NotebookPen,
 }
 
-const OPTION = 'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-row px-3 text-body text-fg-2 data-[focus]:bg-surface-hover data-[focus]:text-fg'
+// `scroll-mt-16`: a row reached with ↑ stops under the field, not behind it.
+const OPTION = 'flex min-h-[44px] scroll-mt-16 cursor-pointer items-center gap-3 rounded-row px-3 text-body text-fg-2 data-[focus]:bg-surface-hover data-[focus]:text-fg'
 
 /** A row's icon, on its tile. */
 function Tile({ icon: Icon, accent }: { icon: LucideIcon; accent?: boolean }) {
@@ -122,10 +123,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   // Pages come first when one has the name, else (a page's other words fit) last.
   const pages = useMemo(() => (isSearching ? [...navResults].sort((a, b) => Number(namesPage(b.label, words)) - Number(namesPage(a.label, words))) : navResults), [isSearching, navResults, words])
   const pagesFirst = isSearching && pages.length > 0 && namesPage(pages[0].label, words)
-  // Nothing has the words: they can become a task (also under this device's tasks that only have the letters).
+  // Nothing has the words: they can become a task.
   const offersTask = isSearching && !search.waiting && pages.length === 0 && (groups.length === 0 || search.rows?.length === 0)
   const asTask = useMemo(() => (offersTask ? parseQuickAdd(words, today) : null), [offersTask, words, today])
 
+  const adding = useRef(false)
   async function handleSelect(item: ResultItem | null) {
     if (!item) return
 
@@ -164,9 +166,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       quick.open(item.query, keepText, today)
       return
     }
-    if (!item.query) return
+    // One save at a time: Enter twice, or a tap while the first is on its way, is one item.
+    if (!item.query || adding.current) return
+    adding.current = true
     // The item save says what was added (or the error) itself.
-    if (await quick.add(item.query, item.query === addQuery ? read : parseQuickAdd(item.query, today), today, like ? i => likeEarlier(like, i) : undefined)) onClose()
+    const added = await quick.add(item.query, item.query === addQuery ? read : parseQuickAdd(item.query, today), today, like ? i => likeEarlier(like, i) : undefined).finally(() => { adding.current = false })
+    if (added) onClose()
   }
 
   // Its key says where it stands: moved, its rows mount again, so the first row on the screen is the first one for Enter too.
@@ -195,6 +200,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           displayValue={() => query}
           // A pick closes the list for the library though it stays on the screen: Enter then still adds.
           onKeyDown={e => {
+            // One Escape closes the search: the library would take the first one to close its list, which is always here.
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return }
             if (e.key !== 'Enter' || !addQuery || e.currentTarget.getAttribute('aria-expanded') === 'true') return
             e.preventDefault()
             void handleSelect({ kind: 'create', id: 'create-task', label: '', query: addQuery })
@@ -212,7 +219,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         {isQuickAdd && (
           <ComboboxOption
             value={{ kind: 'create', id: 'create-task', label: `Create task: ${addQuery}`, query: addQuery } as CreateItem}
-            disabled={!addQuery}
+            disabled={!addQuery || quick.busy}
             className={`${OPTION} data-[disabled]:cursor-default data-[disabled]:opacity-60`}
           >
             <Tile icon={Plus} accent />
@@ -258,7 +265,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         {offersTask && (
           <>
             {groups.length === 0 && !search.trouble && <p role="status" className="px-3 pb-1 pt-3 text-body text-fg-muted">No matches.</p>}
-            <ComboboxOption value={{ kind: 'create', id: 'create-task', label: `Add as a task: ${words}`, query: words } as CreateItem} className={`${OPTION} py-1`}>
+            <ComboboxOption value={{ kind: 'create', id: 'create-task', label: `Add as a task: ${words}`, query: words } as CreateItem} disabled={quick.busy} className={`${OPTION} py-1 data-[disabled]:cursor-default data-[disabled]:opacity-60`}>
               <Tile icon={Plus} accent />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Add as a task</span>

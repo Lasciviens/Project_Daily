@@ -17,6 +17,8 @@ The words match in any order and by their beginning; capitals, accents, æ / ø 
 `app_search(words)` answers at most 6 of a kind and 40 in all, the best fit first, then the newest; what is over (a done task, an ended repeat, a sold thing, a finished project) comes after what is not. When more than 40 fit, the kinds share the room.
 
 - **By more than the title:** a film or show also by its original title and year, a book by author and series, a game by its year, a wish by its place.
+- **Only what has the words.** Without an answer of the database (offline, its first one on the way, nothing found) it shows the tasks this device has, by the same words. A looser match (the letters in this order, as before 27.12.2026) is gone: "tent" had shown six unrelated tasks, and Enter opened the first.
+- **One save at a time:** Enter twice on "add …" adds one item.
 - **A word in the middle of another** ("har" in "orchard") counts from three letters on: two letters are in the middle of nearly everything.
 - **Tasks:** every section, open ones first; cancelled ones are left out. Of a repeat's days (each is a task since 156) only the open one: the repeat itself is found. Of done tasks with one name only the newest.
 - **Dates and goals:** an important date by its name, with the next day it falls; a goal of your own words by them (a past year's after the others). A counted goal (books, workouts) has no name to look for: it is on the Goals page.
@@ -25,7 +27,7 @@ The words match in any order and by their beginning; capitals, accents, æ / ø 
 
 ## While it reads
 
-- The database is asked 200 ms after the last key, and each search is a query of its own: typing on gives the earlier call up, so an older answer never lands over a newer one. The last answer stays on screen while the next is on its way, when it is the same search typed on or corrected (the same first two letters).
+- The database is asked 300 ms after the last key (a thumb needs about 260 ms a letter), and each search is a query of its own: typing on gives the earlier call up, so an older answer never lands over a newer one. The last answer stays on screen while the next is on its way, when it is the same search typed on or corrected (the same first two letters).
 - Until the first answer, without a connection, or when the read failed, it finds pages and the tasks this device has (Today and Inbox), as the search did before; it says "No connection. Pages and today's tasks only." or "Couldn't search everything." with Try again.
 - A database without 257: the same, with no word about it.
 - On a phone the sheet keeps one height, so the field stays where it is while results come and go, above the keyboard; the last rows can be scrolled up over it (`useKeyboardInset`; not yet seen on a device).

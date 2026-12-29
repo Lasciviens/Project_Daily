@@ -190,15 +190,19 @@ export function MealPlanWeek() {
       <Card padded={false} className="hidden overflow-hidden @[64rem]:block">
         <div className="grid gap-1.5 p-3" style={{ gridTemplateColumns: '5.5rem repeat(7, minmax(0, 1fr))' }}>
           <div />
-          {days.map(day => (
+          {days.map(day => {
+            const isToday = formatLocalDate(day) === today, off = holidayShort(formatLocalDate(day))
+            return (
             <div key={day.toISOString()} className="flex flex-col items-center py-1.5 text-center">
               <p className="section-label">{formatWeekday(day)}</p>
-              <p className={dayCircle({ today: (formatLocalDate(day) === today) }, cx('w-7 text-ui font-bold', !(formatLocalDate(day) === today) && 'text-fg'))}>{day.getDate()}</p>
+              {/* A public holiday's number is red, as in every week strip. */}
+              <p title={off ?? undefined} data-tone={off ? 'danger' : undefined} className={dayCircle({ today: isToday }, cx('w-7 text-ui font-bold', !isToday && (off ? 'tone-text' : 'text-fg')))}>{day.getDate()}{off && <span className="sr-only">, {off}</span>}</p>
               <p className="text-micro normal-case tracking-normal tabular-nums text-fg-muted">
                 {kcalByDay.get(formatLocalDate(day)) ? `${num(Math.round(kcalByDay.get(formatLocalDate(day))!))} kcal` : '—'}
               </p>
             </div>
-          ))}
+            )
+          })}
 
           {SLOT_OPTIONS.map(({ id: slot, label }) => (
             <Fragment key={slot}>

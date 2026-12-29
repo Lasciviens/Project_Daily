@@ -1083,10 +1083,13 @@ export function UnifiedPlanModal({
   }
 
   // An earlier item picked under a new item's title (256): a done one fills the form — what the text said besides the title
-  // stays — and an open one opens instead of a second one (what was typed was only its title).
-  function onEarlier(e: EarlierItem) {
+  // stays — and an open one opens instead of a second one. More than the title filled in (notes, a label, a place): it asks
+  // before that goes, as × does.
+  async function onEarlier(e: EarlierItem) {
     if (e.open) {
-      onClose()
+      const more = formValuesKey(keepQuickText(form, quickBase, openedForm.title)) !== formValuesKey(openedForm)
+      if (more && (await closeNew()) === false) return
+      if (!more) onClose()
       entityModal.open({ kind: 'task', id: e.taskId })
       return
     }
@@ -1206,8 +1209,16 @@ export function UnifiedPlanModal({
     return 'saved'
   }
 
+  // Enter in a new item's title: adds, as in every form. On a phone the key is Done and closes the keyboard: there is more to
+  // fill in below, and Add stands above.
+  function onTitleEnter() {
+    if (window.matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement | null)?.blur()
+    else if (!saving) void handleSave()
+  }
+
   // A new item: Add. useSaveItem says the result ("Added · 15.10.2026
   // 17:30–18:30 · on Google Calendar"); a throw here only stops the flow.
+  const adding = useRef(false)
   async function handleSave() {
     if (!form.title.trim()) { toast.error('Give it a name'); return }
     if (repeatIssue) { toast.error(repeatIssue); return }
@@ -1219,9 +1230,12 @@ export function UnifiedPlanModal({
       else if (await waiting.onChange(tap)) onClose()
       return
     }
-    if (!(await confirmNoTwin(form, null))) return
-    setSaving(true)
+    // One save at a time, from the first question on (Enter twice).
+    if (adding.current) return
+    adding.current = true
     try {
+      if (!(await confirmNoTwin(form, null))) return
+      setSaving(true)
       const f = await withTitleAdded(form)
       if (!f) return
       const input = inputOf(f, item, hasGoogleTasks(target) ? await resolveGoogleList(f.googleListTitle) : undefined)
@@ -1234,6 +1248,7 @@ export function UnifiedPlanModal({
     } catch {
       // The hook already said why.
     } finally {
+      adding.current = false
       setSaving(false)
     }
   }
@@ -1254,7 +1269,8 @@ export function UnifiedPlanModal({
   const closing = useRef<Promise<boolean> | null>(null)
   // A new item with something in it (typed, picked, brought from a quick add) asks before it goes (THEME §8).
   const newHolds = !editMode && !blocked && (!!defaults?.typed?.trim() || formValuesKey(form) !== formValuesKey(openedForm))
-  const closeNew = useGuardedClose(newHolds, onClose)
+  // Not while its save waits for a connection: it is on its way, there is nothing to discard.
+  const closeNew = useGuardedClose(newHolds && !saving, onClose)
   function requestClose(): Promise<boolean> {
     if (!editMode || blocked) return Promise.resolve(closeNew()).then(closed => closed !== false)
     closing.current ??= closeEdit().finally(() => { closing.current = null })
@@ -1281,7 +1297,10 @@ export function UnifiedPlanModal({
         }
       }
     }
-    const done = await autosave.flush()
+    const sending = autosave.flush()
+    // Without a connection the change goes out by itself once there is one (its result is told then): the screen doesn't wait.
+    const done = navigator.onLine === false ? await Promise.race([sending, new Promise<null>(r => { window.setTimeout(() => r(null), 200) })]) : await sending
+    if (!done) { onClose(); return true }
     // The Send names the queue row the marks name now (a This day edit: the day's slot), as read now (p_seen).
     if (sends && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE, rows)
     else if (asks && done.kind === 'done') toast.info(WAITS_TEXT)
@@ -1433,6 +1452,7 @@ export function UnifiedPlanModal({
         <ItemForm
           form={form} patch={patch} config={config}
           typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText} onEarlier={offersEarlier ? onEarlier : undefined}
+          onTitleEnter={!editMode && !waiting ? onTitleEnter : undefined}
           creating={!editMode && !waiting} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
           keptTarget={item?.google}
           occurrenceDate={scheduleBlock ? occurrenceDate : null}

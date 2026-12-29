@@ -1107,7 +1107,7 @@ async function retryWeeklyDigest(userId: string): Promise<Sent> {
 /** The morning push (one per Oslo day): today's summary and the push_morning notices as one line (claimed here, put back
  *  when it does not go). Its address carries no ids: tapping it opens Home, and every notice it named stays unread
  *  until the owner opens it (owner, 09.12.2026: "Some how they disappears."). */
-async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empty' | 'already sent today' }> {
+async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empty' | 'already sent today' | 'not recorded' }> {
   const stamp = new Date().toISOString()
   const today = osloToday()
   const notices = await claimNotices(userId, 'push_morning', stamp)
@@ -1128,6 +1128,12 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
     await unclaimNotices(userId, notices, stamp)
     return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'already sent today' }
   }
+  // No record, no push (29.12.2026; before, it went all the same): without the day's guard every later run that morning
+  // (258's catch-up) would send it again, up to four. The catch-up is the second try.
+  if (record === 'failed') {
+    await unclaimNotices(userId, notices, stamp)
+    return { sent: 0, pruned: 0, devices: 0, devicesUnknown: false, morning: 'not recorded' }
+  }
   // url is scope-relative — the service worker prepends registration.scope (…/Project_Daily/), so the hash route
   // resolves under the PWA base. The tag is the day's, so it never replaces another push.
   let res: Delivery = { sent: 0, pruned: 0, devices: devices.length, devicesUnknown: false }
@@ -1138,7 +1144,7 @@ async function sendMorning(userId: string): Promise<Delivery & { morning?: 'empt
     // Kept as delivered only when a device took it, or there is no device (the bell has it): devices that all refused
     // (or a send that threw) leave no record, and the Morning notices go back (review, 14.12.2026).
     if (noDeviceTook(res)) {
-      if (typeof record === 'object') await undoMorningRecord(userId, record.id, stamp)
+      await undoMorningRecord(userId, record.id, stamp)
       await unclaimNotices(userId, notices, stamp)
     }
   }
@@ -1371,6 +1377,7 @@ Deno.serve(async (req) => {
     const now = await sendNotices(userId, 'now').catch(() => NOTHING_SENT)
     // A Monday digest no device took goes again on Tuesday.
     const digest = await retryWeeklyDigest(userId).catch(() => NOTHING_SENT)
+    if (res.morning === 'not recorded') return json({ ok: false, error: 'the morning push could not be recorded: not sent', ...res, releases, now, digest }, 503)
     return answer({ ...res, releases, now, digest }, res.devicesUnknown || !!now.devicesUnknown || !!digest.devicesUnknown)
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500)

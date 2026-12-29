@@ -24,7 +24,7 @@ import { useTaskById } from '../../../features/todo/hooks/useTodos'
 import { useTimeBlock, useScheduleBlock, linkedTimeBlockQuery } from '../../../features/daily/hooks/useSchedule'
 import type { EntityModalProps } from '../../modals/types'
 import type { PlanModalConfig, PlanResult } from './planModal.types'
-import { isFreshForMount, useFirstLoaded } from '../../modals/useFirstLoaded'
+import { isFreshForMount, useFirstLoaded, WAITS_FOR_CONNECTION } from '../../modals/useFirstLoaded'
 import { isTrainingTask } from '../../../features/todo/taskRules'
 import type { Task } from '../../../features/todo/types'
 import type { ScheduleBlock, TimeBlock } from '../../../features/daily/types'
@@ -69,6 +69,7 @@ type LoadState = { loading?: boolean; loadError?: { message: string; onRetry?: (
 
 function loadStateOf(query: UseQueryResult<unknown>, loaded: boolean, what: string): LoadState {
   if (loaded) return {}
+  if (query.fetchStatus === 'paused') return { loadError: { message: WAITS_FOR_CONNECTION } }
   if (query.isFetching) return { loading: true }
   if (query.isError) return { loadError: { message: `Couldn't load this ${what}.`, onRetry: () => { void query.refetch() } } }
   if (query.isSuccess) return { loadError: { message: `This ${what} no longer exists.` } }

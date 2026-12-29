@@ -849,6 +849,14 @@ jobs:
         env:
           DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
+      # Migration 258 (a morning the database missed): the night's notice jobs run again without telling anything twice, the
+      # morning push is asked for once while the day has no record of it, the timed jobs' log keeps 14 days, nothing for the
+      # browser. On every migration; 258 runs twice.
+      - name: Missed mornings database scenarios
+        run: node scripts/verify-db-missed-mornings.mjs
+        env:
+          DEPLOY_TEST_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
   # Every scripts/verify-*.cjs|mjs, several at a time, as its own job beside
   # the build above, so it adds no waiting time unless it is slower than the
   # build (measured 21–24 s against ~80 s). The step summary lists each

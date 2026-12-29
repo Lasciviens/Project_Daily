@@ -36,7 +36,7 @@ interface Props {
 // "small emojis please and better naming") — where the grid is wide enough, the
 // kinds' emoji marks on a phone (upright or sideways) or a narrow grid.
 export function MonthWidget({ hidden, onToggle, onDayClick, highlightDate, big }: Props) {
-  const [viewDate, setViewDate] = useState(new Date())
+  const [viewDate, setViewDate] = useState(() => highlightDate ?? new Date())
   const today = useTodayStr()
 
   // Structurally independent of the day view, but its position still follows

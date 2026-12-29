@@ -849,3 +849,9 @@ Before proposing any new table:
   RPC with the caller's own rights — SECURITY DEFINER owned by `authenticated`, so
   Postgres refuses a role change inside — that only an app user may call and that
   refuses settings and SQL-running built-ins — 185). No DDL, no dynamic SQL built from model output.
+
+## 29.12.2026: the timed jobs' log, and what a standstill leaves out (258)
+
+- On the morning of 29.12.2026 the database did not answer from shortly before 07:00 to 08:11 (Oslo) and was started anew. Supabase had written "Your project is depleting its Disk IO Budget". The cause is not found. Not it, by the owner's own numbers: the whole database (218 MB) fits in its cache (224 MB), normal use reads and writes a few MB an hour, the health import writes some hundred rows at a time, and in the two weeks before no timed job failed or took longer than a few seconds.
+- `cron.job_run_details` had 62 664 rows (71 MB, a third of the database): pg_cron never cleans it, and reads it from end to end at every start. `cron_log_tidy()` keeps 14 days, nightly at 02:35 UTC. The file shrinks by itself about two weeks after the first run, once the rows at its end have gone.
+- To look into the next one: `cron.job_run_details` shows failed and slow jobs by the hour ("job startup timeout" = the server could not even start a worker), `pg_postmaster_start_time()` the last start; `extensions.pg_stat_statements` only counts since then.

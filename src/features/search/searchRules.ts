@@ -178,25 +178,16 @@ export interface KnownTask {
   id: string; title: string; status: string; domain: string; due_date: string | null; due_time?: string | null; completed_at?: string | null
   source_type?: string | null; hevy_routine_id?: string | null
 }
-/** The letters in this order somewhere in the title: how the search found the app's own tasks before it asked the database. */
-function hasLetters(title: string, query: string): boolean {
-  const t = title.toLowerCase(), q = query.toLowerCase()
-  let at = 0
-  for (let i = 0; i < t.length && at < q.length; i++) if (t[i] === q[at]) at++
-  return at === q.length
-}
-
 /**
  * The tasks this device already has (Today and Inbox), for as long as the database hasn't answered: while its first answer is on
- * the way, without a connection, or when it found nothing. The ones with the words, the best first; none has them: the ones with
- * the letters in that order.
+ * the way, without a connection, or when it found nothing. Only the ones with the words, the best first: a task that merely has
+ * the letters somewhere is no answer ("tent" had shown six, and Enter opened the first).
  */
 export function knownTasks(tasks: readonly KnownTask[], query: string, today: string): SearchRow[] {
   const words = searchWords(query)
   if (!words.length) return []
-  const fits = tasks.map(t => ({ t, fit: fitOf({ title: t.title, year: null }, words) })).filter(x => x.fit <= 3)
-  const found = fits.length ? fits.sort((a, b) => a.fit - b.fit).map(x => x.t) : tasks.filter(t => hasLetters(t.title, query))
-  return found.slice(0, 8).flatMap(t => readRow({
+  const fits = tasks.map(t => ({ t, fit: fitOf({ title: t.title, year: null }, words) })).filter(x => x.fit <= 3).sort((a, b) => a.fit - b.fit)
+  return fits.slice(0, 8).flatMap(({ t }) => readRow({
     kind: t.hevy_routine_id || t.source_type === 'training_session' ? 'session' : 'task', id: t.id, title: t.title,
     facts: { state: t.status, day: t.due_date, time: t.due_time, done_at: t.completed_at, domain: t.domain },
   }, today) ?? [])

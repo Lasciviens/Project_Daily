@@ -291,8 +291,11 @@ const DATES_NAMED = 2
 
 function datesSection(i: BriefInput): BriefSection | null {
   const lines: BriefLine[] = []
-  if (i.holiday) lines.push({ text: i.holiday })
+  // Today's lines before tomorrow's: a holiday that is only tomorrow's stands after today's dates.
+  const holiday = i.holiday ? { text: i.holiday } : null, tomorrows = !!i.holiday?.startsWith('Tomorrow')
+  if (holiday && !tomorrows) lines.push(holiday)
   for (const [when, names] of [['Today', i.dates?.today ?? []], ['Tomorrow', i.dates?.tomorrow ?? []]] as const) {
+    if (when === 'Tomorrow' && holiday && tomorrows) lines.push(holiday)
     if (!names.length) continue
     const more = names.length - DATES_NAMED
     lines.push({ text: `${when}: ${names.slice(0, DATES_NAMED).join(', ')}${more > 0 ? ` +${more} more` : ''}`, tone: when === 'Today' ? 'info' : undefined, href: '/dates' })

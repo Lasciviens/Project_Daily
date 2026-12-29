@@ -101,6 +101,7 @@ sent'`) when the devices could not be read (no push at all, never "every stored 
   `{trigger:'supplements'}` only when a dose's reminder is due — same secret, same
   subscriptions, nothing more to set up. To see it run (read only):
   `select start_time, status, return_message from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'lascis-supplement-reminders') order by start_time desc limit 5;`
+- Missed (the database was down at that minute): `lascis-morning-catch-up` asks for it again at 07:20, 08:20 and 09:20 UTC (258).
 - Timing: the cron is `'0 7 * * *'` = **07:00 UTC ≈ 09:00 Oslo in summer
   (CEST) / 08:00 in winter (CET)**. To change it, re-run
   `cron.schedule('lascis-morning-push', '<expr>', …)`.

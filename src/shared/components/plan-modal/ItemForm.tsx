@@ -70,6 +70,8 @@ interface Props {
   onKeepText: () => void
   /** A new item: earlier ones that fit its title are offered under it, and this takes the one picked (256). */
   onEarlier?: (item: EarlierItem) => void
+  /** Enter in the title of a new item. */
+  onTitleEnter?: () => void
   creating: boolean
   today: string
   nextTime: string
@@ -127,7 +129,7 @@ const DEFAULT_ALERT_HINT: Partial<Record<ReturnType<typeof fieldGoes>, string>> 
 }
 
 export function ItemForm({
-  form, patch, config, typed, onTitle, parse, onKeepText, onEarlier, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
+  form, patch, config, typed, onTitle, parse, onKeepText, onEarlier, onTitleEnter, creating, today, nextTime, googleConnected, calendarApp, keptTarget,
   occurrenceDate, savedKind, savedRepeat, savedZone, exceptDates, showMarks, appleNotes, refused, own, onDelete, deleting,
   urlIssue, endIssue, savedSection, taskId, fill, phone, daySkipped, plain, closed,
 }: Props) {
@@ -175,7 +177,7 @@ export function ItemForm({
           <Locked on={readOnly}>
             <div className="flex items-start gap-2 px-3.5 py-2">
               <label htmlFor={titleId} className="sr-only">Title</label>
-              <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating} title={form.title} onEarlier={onEarlier} below={readLine}
+              <TitleField id={titleId} value={typed} onChange={onTitle} autoFocus={creating} title={form.title} onEarlier={onEarlier} onEnter={onTitleEnter} below={readLine}
                 placeholder={creating ? 'e.g. Gym 17:30 1h every Mon Wed Fri' : 'Title'} />
               {/* ✨ fills the iPhone's fields too: not on an event they can't change. */}
               {!readOnly && fill?.button}
@@ -300,7 +302,7 @@ function Locked({ on, children }: { on: boolean; children: ReactNode }) {
 }
 
 
-function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarlier, below }: {
+function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarlier, onEnter, below }: {
   id: string
   value: string
   onChange: (text: string) => void
@@ -309,6 +311,7 @@ function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarl
   /** The title in the text (without the words read from it): what earlier items are looked for by. */
   title: string
   onEarlier?: (item: EarlierItem) => void
+  onEnter?: () => void
   below: RefObject<HTMLElement | null>
 }) {
   const ref = useGrow(value)
@@ -318,7 +321,7 @@ function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarl
     return (
       <EarlierField
         as="textarea" id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}
-        title={title} onChange={type} onPick={onEarlier} field={ref} below={below} {...typingHints('title', 'sentence', 'done')} className={look}
+        title={title} onChange={type} onPick={onEarlier} onEnter={onEnter} field={ref} below={below} {...typingHints('title', 'sentence', 'done')} className={look}
       />
     )
   }
@@ -326,7 +329,7 @@ function TitleField({ id, value, onChange, autoFocus, placeholder, title, onEarl
     <textarea
       ref={ref} id={id} rows={1} value={value} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} placeholder={placeholder}
       onChange={e => type(e.target.value)}
-      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+      onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); if (!e.nativeEvent.isComposing) onEnter?.() }}
       {...typingHints('title', 'sentence', 'done')}
       className={look}
     />

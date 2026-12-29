@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } fr
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react'
 import { X } from 'lucide-react'
 import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
+import { useOnline } from '../hooks/useOnline'
 import { useSheetDrag } from '../hooks/useSheetDrag'
 import { useModalDepth } from './ModalLayer'
 import { usePopupTrail } from './popupTrail'
@@ -67,11 +68,13 @@ export interface ModalShellProps {
  */
 export function ModalShell({
   open: openProp, onClose, onSubmit, title, subtitle, wrapTitle, headerActions, hero, heroToEdge, footer,
-  size = 'md', mobile = 'sheet', dismissible = true, layer = 'modal',
+  size = 'md', mobile = 'sheet', dismissible: canDismiss = true, layer = 'modal',
   bodyClassName, panelClassName, ariaLabel, compact = false, children,
 }: ModalShellProps) {
   const open = openProp ?? true
   const depth = useModalDepth()
+  // A save under way holds the popup, but not one that waits for a connection: it goes out by itself later, wherever the owner is.
+  const online = useOnline(), dismissible = canDismiss || !online
   const close = () => (dismissible ? onClose() : undefined)
   useHistoryDismiss(open, close, dismissible)
   const rootEl = useRef<HTMLElement | null>(null)
@@ -115,7 +118,8 @@ export function ModalShell({
         <DialogPanel
           ref={setPanel}
           transition={!grow.grows}
-          onKeyDown={onSubmit && dismissible ? e => {
+          // `canDismiss`: a save under way, also one that waits for a connection, is not sent a second time.
+          onKeyDown={onSubmit && canDismiss ? e => {
             const el = e.target as Element
             // React bubbles a key from a popup opened over this one: only what is drawn in this panel counts.
             if (!e.currentTarget.contains(el) || !isSubmitKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing }, pressedIn(el))) return

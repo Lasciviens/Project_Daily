@@ -17,7 +17,7 @@ export function StandingWords({ goal, standing, className }: { goal: GoalFigures
 export function GoalFigure({ goal, big }: { goal: GoalFigures; big?: boolean }) {
   const { now, word, aim } = goalFigure(goal)
   return (
-    <span className="min-w-0 whitespace-nowrap tabular-nums">
+    <span className="shrink-0 whitespace-nowrap tabular-nums">
       <span className={cx('text-fg', big ? 'text-title font-bold' : 'font-semibold')}><Rolling>{now}</Rolling></span>
       {aim && <span className={cx('text-fg-muted', big ? 'ml-1.5 text-body' : 'ml-1')}>{[word, aim].filter(Boolean).join('\u00a0')}</span>}
     </span>

@@ -166,7 +166,7 @@ export function AppShell() {
         'relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [@media(pointer:fine)]:[scrollbar-gutter:stable]',
         phone && 'pb-[calc(var(--app-tabbar-h)+env(safe-area-inset-bottom)+16px)]',
       )}
-      onScroll={e => { const y = (e.target as HTMLElement).scrollTop; reportScroll(y); scrollPositions.set(pathname, y) }}
+      onScroll={e => { const m = e.target as HTMLElement, y = m.scrollTop; reportScroll(y, m.scrollHeight - m.clientHeight); scrollPositions.set(pathname, y) }}
       {...pullToRefresh.containerProps}
     >
       {phone && (

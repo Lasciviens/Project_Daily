@@ -50,8 +50,12 @@ cache().then(() => {
   check('coming or going, it leaves the page where it is, also on an iPhone, and the phone\'s bars with it', /CSS\.supports\('overflow-anchor', 'auto'\)\) return/.test(line) && /holdChrome\(by\)\s*scroller\.scrollTop \+= by/.test(line) && /holdChrome = \(by: number\): void => \{ lastChromeY \+= by \}/.test(read('src/app/store.ts')))
   check('once, over every page, and not in the first download', (shell.match(/<ReadTrouble \/>/g) ?? []).length === 1 && shell.indexOf('<ReadTrouble />') < shell.indexOf('<Outlet />') && /lazyPart\('read-trouble'/.test(parts) && /\{pageShown && <Suspense fallback=\{null\}><ReadTrouble \/>/.test(shell))
   check('it says so and offers to try again, by the one rule', /role="status"/.test(line) && /What looks empty may not be/.test(line) && /predicate: q => failed\.current\.has\(q\.queryHash\)/.test(line))
-  const own = ['src/features/notifications/hooks/useNotifications.ts', 'src/features/devRequests/hooks/useDevRequests.ts']
+  const own = ['src/features/notifications/hooks/useUnread.ts', 'src/features/devRequests/hooks/useDevRequests.ts']
   check('the frame\'s own reads (the bell\'s number, the Requests drawer) are not the page\'s', own.every(f => (read(f).match(/meta: NOT_THE_PAGE/g) ?? []).length === 1))
+  const store = read('src/app/store.ts').match(/reportScroll: \(y, end\) => set\(s => \{[\s\S]*?\n  \}\),/)?.[0] ?? ''
+  check('the phone\'s header never answers the browser\'s own move at the end of a page (it had switched 147 times in 5 s)', /if \(y <= 0\) return s\.chromeHidden \? \{ chromeHidden: false \} : s\n[\s\S]*if \(Date\.now\(\) < chromeSettles\) return s/.test(store) && /end > HIDES_FROM \+ CHROME_ROOM/.test(store) && /y < last - 6 && y < end - 1\) hidden = false/.test(store) && /chromeSettles = Date\.now\(\) \+ CHROME_SETTLES_MS/.test(store) && /reportScroll\(y, m\.scrollHeight - m\.clientHeight\)/.test(shell))
+  const pending = read('src/shared/modals/EntityModalPending.tsx'), popup = read('src/shared/modals/ModalShell.tsx')
+  check('a popup without a connection says so, and one whose save waits for it can be closed', /const offline = query\.fetchStatus === 'paused'/.test(pending) && /WAITS_FOR_CONNECTION/.test(pending) && /dismissible = canDismiss \|\| !online/.test(popup))
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 })

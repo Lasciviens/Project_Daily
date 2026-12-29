@@ -12,7 +12,7 @@ const LEAVE_MS = 200
  * The one line about the connection (THEME §7 "Back online"; its words: shared/outbox/rules.lineOf). Offline: that ticks and
  * logs are kept on this device, and how many wait — with "Keep the app open" only for a change that would be lost with it.
  * Back, or a start with something left to send: the same pill turns green, says it, and leaves. A change that fails says
- * so itself.
+ * so itself. It stands under the page's bar and lets every tap through: Search, Ask AI and Requests are most wanted offline.
  */
 export function OfflineBanner() {
   const [state, setState] = useState<'online' | 'offline' | 'back' | 'waiting' | 'leaving'>(() => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'))
@@ -58,7 +58,7 @@ export function OfflineBanner() {
     <div
       role="status"
       data-tone={line.tone}
-      className={cx('fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-toast flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-2 text-meta font-medium shadow-menu transition-[background-color,border-color,color,opacity] duration-200',
+      className={cx('pointer-events-none fixed left-1/2 top-[calc(env(safe-area-inset-top)+var(--app-header-h)+0.25rem)] z-toast flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-2 text-meta font-medium shadow-menu transition-[background-color,border-color,color,opacity] duration-200',
         good ? 'tone-solid border-transparent' : 'border-line-strong bg-surface text-fg', state === 'leaving' && 'opacity-0')}
     >
       {!good && <span className="tone-dot" aria-hidden />}

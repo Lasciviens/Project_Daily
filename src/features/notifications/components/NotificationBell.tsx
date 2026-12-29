@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react'
 import { Skeleton, cx } from '../../../shared/ui'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
-import { useFeedFollowsUnread, useUnreadNotices } from '../hooks/useNotifications'
+import { useFeedFollowsUnread, useUnreadNotices } from '../hooks/useUnread'
 import { useAppIconBadge } from '../hooks/useAppIconBadge'
 
 // The center's list is its own download (217 made it a full center: tabs, the type list, swipe): the shell carries only

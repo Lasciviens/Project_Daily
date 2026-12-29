@@ -55,8 +55,9 @@ push), once each — the dedupe key holds the thing, the day and which warning.
 - **A missed night** gives the current warning only, never a burst. **A later warning** about the same thing archives the
   earlier one still unread: both would read the same words by then.
 - **What is no longer true is archived** by three triggers: the day moved, the subscription was switched off, the thing left,
-  the date lost its reminders, or the row was deleted. A new price, name or note keeps the notice. Never deleted. Undo of a
-  sale or a delete does not bring an archived notice back; the next warning still comes.
+  the date lost its reminders, or the row was deleted. A new price, name or note keeps the notice. Never deleted. When that is undone
+  (the toast's Undo, Activity's, or by hand) the warning comes back unread, without a second push (259); one you archived
+  yourself stays away.
 - **Shop → Needs a look** keeps its own rows for a closing return and an ending complaint right, so the two Shop kinds are not
   listed there a second time (`SHOP_NOTICE_KINDS`).
 - **From the bell** a row opens the thing's popup where you are. **A push** lands on its page with the id
