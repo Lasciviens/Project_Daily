@@ -21,6 +21,16 @@
 //  └─────────────────────────────────────────────────────────────────────────────┘
 //
 //  CHANGELOG
+//  2026-12-29 · v38 · Nothing typed goes astray. This day | All days: a change
+//                    is saved on the side it was made on before the switch, and
+//                    the other side shows its own values (sides, otherSide) — a
+//                    day moved to 10:00, then any change on All days, used to
+//                    move every day; "Undo changes" goes once both sides were
+//                    saved. Closing with a form that can't be saved (a bad
+//                    link, no title) asks "Close without saving your last
+//                    change?" like a failed save, instead of dropping all typed
+//                    after it. A day or time picked by hand stays when its word
+//                    leaves the title (applyQuickAdd), and Read as leaves it out.
 //  2026-12-26 · v37 · Repeat after done, and earlier items (owner, 26.12.2026:
 //                    "Repeat after done; to exact match the words might be
 //                    hard. So when I start to type bring similar cases so I
@@ -819,7 +829,7 @@ import { useItemFill } from './useItemFill'
 import { ItemScreenEmbedContext } from './itemScreenEmbed'
 import {
   afterProblem, applyQuickAdd, buildInitialForm, detailsOf, detailsProblem, formContentKey, formValuesKey, inputFromForm, keepQuickText, onlyDetailsChanged,
-  repeatEndIssue, repeatOfForm, revertedForm, shapeOf, switchScope, urlProblem, withEarlierItem, type PlanForm, type QuickBase, type SheetItemInput,
+  NO_SIDES, otherSide, readNow, repeatEndIssue, repeatOfForm, revertedForm, savedOtherSide, shapeOf, sideSaved, switchScope, urlProblem, withEarlierItem, type PlanForm, type QuickBase, type SheetItemInput,
 } from './planForm'
 import { isScheduleFieldHidden, nextPlanTime, recurrenceProblem, repeatAnchorOfRow } from './planModal.config'
 import { stillLike, type EarlierItem } from '../../../features/items/earlierItems'
@@ -942,6 +952,9 @@ export function UnifiedPlanModal({
   const dayDetails = useRepeatDayDetails()
   // The form as the edit opened ("Undo changes" puts it back as one save).
   const [openedForm, setOpenedForm] = useState<PlanForm>(form)
+  // This day | All days: each side as it was saved here, and the side asked for while the other's change is on its way.
+  const [sides, setSides] = useState(NO_SIDES)
+  const [switching, setSwitching] = useState<'day' | 'all' | null>(null)
   // Where it shows: Google needs its connection; an item whose area is on Apple Calendar (2b-2) doesn't — its choice
   // is shown and kept either way (Google Tasks still follows the real connection, in the database).
   // The server's own rule and inputs (icloudEvents.itemArea): the chip names the calendar the item really goes to.
@@ -1020,6 +1033,8 @@ export function UnifiedPlanModal({
       const s = seedAll()
       setForm(s.form)
       setOpenedForm(s.form)
+      setSides(NO_SIDES)
+      setSwitching(null)
       autosave.reset(formContentKey(s.form))
       setTyped(s.typed)
       setParse(s.parse)
@@ -1182,6 +1197,7 @@ export function UnifiedPlanModal({
     // work day's log: those alone, the day stays the repeat's (no split, no EXDATE, no extra event).
     if (scheduleBlock && occurrenceDate && f.scope === 'day' && onlyDetailsChanged(autosave.savedKey, f)) {
       await dayDetails.mutateAsync({ scheduleBlockId: scheduleBlock.id, date: occurrenceDate, details: detailsOf(f) })
+      setSides(s => sideSaved(s, f, true))
       return 'saved'
     }
     const lastDay = savedDay.current ?? shownDay
@@ -1205,6 +1221,7 @@ export function UnifiedPlanModal({
     savedDay.current = input.date
     // ✨: a kept fill is reported with the values it was saved with (useItemFill; nothing when no fill was kept).
     fill.reportSaved(f)
+    setSides(s => sideSaved(s, f))
     onSaved?.(resultOf(input, saved, base))
     return 'saved'
   }
@@ -1254,8 +1271,8 @@ export function UnifiedPlanModal({
   }
 
   // "Undo changes" (an edit, after a save): everything since it opened, put back as one save — sent at once, even a
-  // slot taken away (asked for, not a stray tap). Not after a This day / All days switch: its saves went to two scopes.
-  const canUndo = editMode && !blocked && autosave.savedOnce && form.scope === openedForm.scope
+  // slot taken away (asked for, not a stray tap). Not once the other side of This day | All days was saved: that is no one save.
+  const canUndo = editMode && !blocked && autosave.savedOnce && form.scope === openedForm.scope && !savedOtherSide(sides, openedForm)
     && formValuesKey(form) !== formValuesKey(openedForm)
   function undoChanges() {
     const back = revertedForm(openedForm, form)
@@ -1304,15 +1321,15 @@ export function UnifiedPlanModal({
     // The Send names the queue row the marks name now (a This day edit: the day's slot), as read now (p_seen).
     if (sends && done.kind === 'done') await importSend.sendWaiting(refNow(), SEND_TITLE, rows)
     else if (asks && done.kind === 'done') toast.info(WAITS_TEXT)
-    // A failed save never traps the screen: the owner decides (the save's own toast said why). Back comes here too.
-    const leave = done.kind !== 'failed' || await entityModal.confirm({
+    // A save that failed, or a form that can't be saved, never traps the screen: the owner decides what is lost (a failed
+    // save's own toast said why). Back comes here too.
+    const leave = done.kind === 'done' || await entityModal.confirm({
       title: 'Close without saving your last change?',
-      message: "It couldn't be saved. Close now, or stay and try again.",
+      message: done.kind === 'problem' ? `Not saved: ${done.reason}. Close now, or stay and fix it.` : "It couldn't be saved. Close now, or stay and try again.",
       confirmLabel: 'Close without saving',
       cancelLabel: 'Stay',
     })
     if (!leave) return false
-    if (done.kind === 'problem') toast.warning(`Your last change wasn't saved: ${done.reason}`)
     onClose()
     return true
   }
@@ -1401,16 +1418,35 @@ export function UnifiedPlanModal({
   // One heading wherever the screen opens (owner's point 11); a caller's own heading is no longer used.
   const heading = editMode || blocked || waiting ? 'Edit Item' : 'New Item'
 
-  // A repeating item opened on one of its days: which one the edit is for. Switching it changes nothing by itself:
-  // with nothing waiting, the switched form is what is saved (only a change after it saves, to that scope).
-  function switchTo(scope: 'day' | 'all') {
-    const next = switchScope(form, scope)
-    if (formContentKey(form) === autosave.savedKey) autosave.reset(formContentKey(next))
-    setForm(next)
+  // A repeating item opened on one of its days: which one the edit is for. A change belongs to the side it was made on:
+  // what waits is saved there first, then the other side shows its own values (planForm.otherSide) — a day moved to 10:00
+  // never moves every day. A change that can't go now keeps the screen where it is and says why.
+  async function switchTo(scope: 'day' | 'all') {
+    if (scope === form.scope) { setSwitching(null); return }
+    if (fill.reviewing) { toast.info('First tap Use these or Cancel'); return }
+    if (!allSaved) {
+      if (problem) { toast.warning(`Not saved yet: ${problem}`); return }
+      // D11: an invited iPhone event's change goes only on the close's Send.
+      if (phone?.invitees && phoneFieldsChanged(form as unknown as Record<string, unknown>, JSON.parse(autosave.savedKey) as Record<string, unknown>)) {
+        toast.info('Close it first: this change asks before it is sent')
+        return
+      }
+      if (navigator.onLine === false) { toast.info('No connection — your last change is saved first'); return }
+    }
+    setSwitching(scope)
+    if ((await autosave.flush()).kind !== 'done') setSwitching(null)
+  }
+  const allSaved = formContentKey(form) === autosave.savedKey
+  if (switching && allSaved && !fill.reviewing) {
+    setSwitching(null)
+    const own = otherSide(sides, openedForm, form, switching)
+    autosave.reset(formContentKey(own))
+    setForm(own)
+    setTyped(own.title)
   }
 
   const scopeSwitch = scheduleBlock && occurrenceDate && !blocked
-    ? <SegmentedControl size="xs" options={SCOPES} value={form.scope} onChange={switchTo} />
+    ? <SegmentedControl size="xs" options={SCOPES} value={switching ?? form.scope} onChange={s => { void switchTo(s) }} />
     : undefined
   // What this item plans (210/211): the Linked chip opens the thing — one picked in the details (215) once picked.
   const linked = form.linkTouched ? screenLinkOf(null, form.link) : screenLinkOf(task, source?.link)
@@ -1451,7 +1487,7 @@ export function UnifiedPlanModal({
         <div className="contents" onBlur={autosave.settle}>
         <ItemForm
           form={form} patch={patch} config={config}
-          typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText} onEarlier={offersEarlier ? onEarlier : undefined}
+          typed={typed} onTitle={onTitle} parse={parse && readNow(form, quickBase, parse)} onKeepText={onKeepText} onEarlier={offersEarlier ? onEarlier : undefined}
           onTitleEnter={!editMode && !waiting ? onTitleEnter : undefined}
           creating={!editMode && !waiting} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
           keptTarget={item?.google}
