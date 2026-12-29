@@ -15,6 +15,7 @@ import { DEV_REQUEST_UI_ATTR } from '../pick/pickDom'
 import { usePageContextReader } from '../pick/usePageContext'
 import { DevRequestCard } from './DevRequestCard'
 import { pageOptionFor } from './devRequestMeta'
+import { useLatch } from '../../../shared/hooks/useLatch'
 import { SideDrawer } from '../../../shared/modals/SideDrawer'
 import { useEntityModal } from '../../../shared/modals'
 import { Button, EmptyState, FoldArrow, IconButton, RowList, Skeleton, Truncate, cx } from '../../../shared/ui'
@@ -44,7 +45,7 @@ export function DevRequestsDrawer() {
   const { pathname } = useLocation()
   const modal = useEntityModal()
   const readPage = usePageContextReader()
-  const { data: requests = [], isLoading, isSuccess } = useDevRequests()
+  const { data: requests = [], isLoading, isSuccess } = useDevRequests({ on: useLatch(isOpen) })
   const setStatus = useSetDevRequestsStatus()
   const markPrompted = useMarkDevRequestsPrompted()
   const remove = useDeleteDevRequests()

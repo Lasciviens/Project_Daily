@@ -53,8 +53,12 @@ export function useGoalReport(windowDays: GoalWindow) {
   })
   const active = useHealthDaily('active_energy', from, to)
   const basal = useHealthDaily('basal_energy_burned', from, to)
-  const weights = useBodyweightSeries(weightFrom, today)
-  const scale = useHealthMetricsBatch(SCALE_METRICS, scaleFrom, today)
+  // Both from the same day on, so the scale's rows are one read; and only once the phase's start is known, or all of it is
+  // read twice (the days before it asked for in vain). Each keeps its own days below.
+  const bodyFrom = earlier(weightFrom, scaleFrom)
+  const known = phase.isLoaded
+  const weights = useBodyweightSeries(bodyFrom, today, { enabled: known })
+  const scale = useHealthMetricsBatch(SCALE_METRICS, bodyFrom, today, { enabled: known })
   const reports = useBodyCompositionReports()
 
   const diaryRows = diary.data, activeRows = active.data, basalRows = basal.data, weightRows = weights.data
@@ -74,7 +78,7 @@ export function useGoalReport(windowDays: GoalWindow) {
     for (const [metric, pts] of Object.entries(scalePoints ?? {})) {
       for (const p of pts) {
         const v = Number(p.value?.qty)
-        if (Number.isFinite(v)) apple.push({ metric, date: p.date, recordedAt: p.recorded_at, source: p.source, value: v })
+        if (p.date >= scaleFrom && Number.isFinite(v)) apple.push({ metric, date: p.date, recordedAt: p.recorded_at, source: p.source, value: v })
       }
     }
     const scaleReports: ScaleReport[] = (reportRows ?? []).flatMap(r => {
@@ -82,19 +86,20 @@ export function useGoalReport(windowDays: GoalWindow) {
       return date ? [{ date, weightKg: Number(r.weight_kg), fatPct: Number(r.body_fat_percent), fatMassKg: Number(r.body_fat_mass_kg), leanMassKg: Number(r.lean_body_mass_kg), musclePct: r.muscle_percent != null ? Number(r.muscle_percent) : null }] : []
     })
 
+    const weighIns = weightRows.filter(p => p.date >= weightFrom).map(p => ({ date: p.date, kg: p.kg }))
     return buildGoalReport({
       from, to,
       phase: phase.phase,
       phaseStartDate: phaseStart,
       intake: diaryRows.map(r => ({ date: r.date, kcal: Number(r.calories) || 0, proteinG: Number(r.protein_g) || 0 })),
       energy: [...energy.values()],
-      weights: weightRows.map(p => ({ date: p.date, kg: p.kg })),
-      weightHistory: weightRows.map(p => ({ date: p.date, kg: p.kg })),
+      weights: weighIns,
+      weightHistory: weighIns,
       readings: compositionReadings(apple, scaleReports),
       goals: { weightKg: goals.settings.goalWeightKg, bodyFatPct: goals.settings.goalBodyFatPct, muscleMassKg: goals.settings.goalMuscleMassKg },
       targetKcal: phase.isLoaded ? phase.targetKcal : null,
     })
-  }, [diaryRows, activeRows, basalRows, weightRows, scalePoints, reportRows, scaleReady, reportsReady, from, to, phase.phase, phase.isLoaded, phase.targetKcal, phaseStart, goals.settings])
+  }, [diaryRows, activeRows, basalRows, weightRows, scalePoints, reportRows, scaleReady, reportsReady, from, to, weightFrom, scaleFrom, phase.phase, phase.isLoaded, phase.targetKcal, phaseStart, goals.settings])
 
   return {
     report, from, to, goals, phase,

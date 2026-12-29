@@ -10,9 +10,12 @@ import type { AiCallsFilter, AiJobSettings, AiSettings } from '../types'
 
 // Developer → AI's reads and writes (and Settings → Subscriptions' Anthropic card, which reads `describe`).
 
+/** `on`: false = not asked yet (the Ask AI panel stands ready, closed, on every page). */
+const ON = { on: true }
+
 /** What the `claude` function says about itself. */
-export function useClaudeDescribe() {
-  return useQuery({ queryKey: qk.claude.describe(), queryFn: describeClaude, staleTime: STALE.default })
+export function useClaudeDescribe({ on } = ON) {
+  return useQuery({ queryKey: qk.claude.describe(), queryFn: describeClaude, staleTime: STALE.default, enabled: on })
 }
 
 /** This Oslo month's usage, per day, job, mode and model, with the month it is for. */
@@ -47,8 +50,8 @@ export function useAiCall(id: string | null) {
 }
 
 /** The stored settings row, or null with none (the function's defaults apply: ledgerRules.readSettings). */
-export function useAiSettings() {
-  return useQuery({ queryKey: qk.claude.settings(), queryFn: fetchAiSettings, staleTime: STALE.default })
+export function useAiSettings({ on } = ON) {
+  return useQuery({ queryKey: qk.claude.settings(), queryFn: fetchAiSettings, staleTime: STALE.default, enabled: on })
 }
 
 export function useAiJobSettings() {
@@ -56,13 +59,13 @@ export function useAiJobSettings() {
 }
 
 /** The tools the owner changed (none: every tool is at its default). */
-export function useToolSettings() {
-  return useQuery({ queryKey: qk.claude.toolSettings(), queryFn: fetchToolSettings, staleTime: STALE.default })
+export function useToolSettings({ on } = ON) {
+  return useQuery({ queryKey: qk.claude.toolSettings(), queryFn: fetchToolSettings, staleTime: STALE.default, enabled: on })
 }
 
 /** The owner's own words for Ask AI, as stored. */
-export function useChatInstructions() {
-  return useQuery({ queryKey: qk.claude.chatInstructions(), queryFn: fetchChatInstructions, staleTime: STALE.default })
+export function useChatInstructions({ on } = ON) {
+  return useQuery({ queryKey: qk.claude.chatInstructions(), queryFn: fetchChatInstructions, staleTime: STALE.default, enabled: on })
 }
 
 /** One chat tool's mode, on the tap. */

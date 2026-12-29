@@ -16,6 +16,7 @@ import { selectSidebarCollapsed, useSidebarStore, useUIStore } from '../store'
 import { collapsesSidebar, isFullHeightRoute } from '../navigation'
 import { AppBootstrap } from './AppBootstrap'
 import { preloadPages } from '../pages'
+import { useLatch } from '../../shared/hooks/useLatch'
 import { AIPanel, DevRequestsDrawer, OfflineBanner, ReadTrouble, SHELL_PARTS } from './shellParts'
 import { AppSidebar } from './AppSidebar'
 import { AppTopBar } from './AppTopBar'
@@ -103,7 +104,8 @@ export function AppShell() {
   }, [pageShown, qc])
   // Ask AI and Requests mount closed once their code is in, as they did at
   // start before, so the first open slides in like every later one. Opened
-  // before that, they mount at once. Once mounted they stay (a chat keeps its answer).
+  // before that, they mount at once. Once mounted they stay (a chat keeps its answer). Mounted closed they read nothing:
+  // each asks the server only from its first opening on.
   const aiShown = useLatch(useUIStore(s => s.isAIOpen) || (partsIn && AIPanel.isLoaded()))
   const requestsShown = useLatch(useUIStore(s => s.isDevRequestsOpen) || (partsIn && DevRequestsDrawer.isLoaded()))
 
@@ -214,11 +216,4 @@ export function AppShell() {
 function OnShown({ onShown }: { onShown: (shown: true) => void }) {
   useEffect(() => onShown(true), [onShown])
   return null
-}
-
-/** True from the first render `on` is true, and from then on. */
-function useLatch(on: boolean): boolean {
-  const [latched, setLatched] = useState(on)
-  if (on && !latched) setLatched(true)
-  return latched || on
 }

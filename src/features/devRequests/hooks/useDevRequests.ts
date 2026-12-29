@@ -22,9 +22,11 @@ const QK = qk.devRequests.all
 let listReadFrom = 0
 export const devRequestsReadFrom = () => listReadFrom
 
-export function useDevRequests() {
+/** `on`: false = not asked yet (the drawer stands ready, closed, on every page). */
+export function useDevRequests({ on } = { on: true }) {
   return useQuery({
     queryKey: QK,
+    enabled: on,
     meta: NOT_THE_PAGE,
     queryFn: async () => {
       const started = Date.now()
