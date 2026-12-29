@@ -5,6 +5,7 @@ import { useDeleteWish, useUpdateWish } from '../hooks/useWishes'
 import { linkBad } from '../wishRules'
 import { WishForm, type WishDraft } from './WishForm'
 import type { WishItem } from '../types'
+import { changedOnly } from '../../../shared/utils/changedOnly'
 
 function draftOf(w: WishItem): WishDraft {
   return {
@@ -29,6 +30,7 @@ export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => vo
   const update = useUpdateWish()
   const remove = useDeleteWish()
   const [draft, setDraft] = useState<WishDraft>(() => draftOf(wish))
+  const [opened] = useState(wish)
   const dirty = useDirty(draft)
   const busy = update.isPending || remove.busy
   const close = useGuardedClose(dirty && !busy, onClose)
@@ -38,26 +40,22 @@ export function WishSheet({ wish, onClose }: { wish: WishItem; onClose: () => vo
   function save() {
     if (!problem.check()) return
     if (!dirty) { onClose(); return }
-    const title = draft.title.trim()
-    update.mutate(
-      {
-        id: wish.id,
-        patch: {
-          title,
-          notes:        draft.notes.trim() || null,
-          kind:         draft.kind,
-          priority:     draft.priority,
-          status:       draft.status,
-          city:         draft.city.trim() || null,
-          country:      draft.country.trim() || null,
-          url:          draft.url.trim() || null,
-          period_start: draft.period_start,
-          period_end:   draft.period_end,
-          period_label: draft.period_label,
-        },
-      },
-      { onSuccess: onClose },
-    )
+    // Only what was changed here: the rest may have been written elsewhere since this window opened.
+    const patch = changedOnly({
+      title:        draft.title.trim(),
+      notes:        draft.notes.trim() || null,
+      kind:         draft.kind,
+      priority:     draft.priority,
+      status:       draft.status,
+      city:         draft.city.trim() || null,
+      country:      draft.country.trim() || null,
+      url:          draft.url.trim() || null,
+      period_start: draft.period_start,
+      period_end:   draft.period_end,
+      period_label: draft.period_label,
+    }, opened)
+    if (!Object.keys(patch).length) { onClose(); return }
+    update.mutate({ id: wish.id, patch }, { onSuccess: onClose })
   }
 
   async function del() {

@@ -887,6 +887,9 @@ The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; 
   ("Keep the app open" only for one that is not), and so does a line that is dead though the browser calls it online; back, the same
   pill turns green, says "saving 2 changes", then "2 changes saved", and leaves. It stands under the page's bar and lets taps
   through (`pointer-events-none`): the search is most wanted offline.
+- **An edit window sends only what was changed in it** (29.12.2026, `shared/utils/changedOnly`, against the row as it was when the
+  window opened): the window may stand on this device's kept copy, and a field nobody touched must not put that copy over what another
+  device wrote since. Project, phase, wish and Shop's errand do; a new edit window does too.
 - **A popup without a connection.** One that can't load its row says "No connection. It opens as soon as there is one."
   (`EntityModalPending`, `WAITS_FOR_CONNECTION`), never a loading copy that stays; and a save that waits for the connection doesn't
   hold it: `ModalShell`'s `dismissible` is off only for a save under way.

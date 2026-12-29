@@ -9,6 +9,7 @@ import { NEW_CATEGORY, ShopItemForm, type MissingField, type ShopDraft } from '.
 import { QuickPriceLines } from './quick/QuickPriceLines'
 import type { WishDefaults } from './record/createDraft'
 import type { ShopCategory, ShopItem, ShopList } from '../types'
+import { changedOnly } from '../../../shared/utils/changedOnly'
 
 const MISSING_WORDS: Record<MissingField, string> = { title: 'Give it a name', newTop: 'Name the new category', newSub: 'Name the new subcategory', url: 'Use a link that starts with https://' }
 
@@ -81,6 +82,7 @@ function ShopItemEditor({ item, defaults = {}, onWish, onClose, categories }: Pr
   const removeItems = useDeleteShopItems()
   const check = useQuietCheck()
   const [seed] = useState<ShopDraft>(() => draftOf(item, defaults, categories))
+  const [opened] = useState(item)
   const [draft, setDraft] = useState<ShopDraft>(seed)
   const [saving, setSaving] = useState(false)
   const editing = !!item
@@ -143,21 +145,20 @@ function ShopItemEditor({ item, defaults = {}, onWish, onClose, categories }: Pr
         region:       draft.region || null,
         planned_date: draft.plannedDate || null,
       }
-      if (item) {
+      if (item && opened) {
         // The category is written only when its controls changed: a category
         // made on another device and not loaded here yet seeds as "No
         // category", and saving a typo fix must not clear it.
         const categoryTouched = draft.topId !== seed.topId || draft.subId !== seed.subId
         const rest: Partial<typeof fields> = { ...fields }
         delete rest.category_id
-        await updateItem.mutateAsync({
+        // Only what was changed here: the rest may have been written elsewhere since this window opened.
+        const patch = changedOnly(categoryTouched ? fields : rest, opened)
+        if (Object.keys(patch).length) await updateItem.mutateAsync({
           id: item.id,
           quiet: true,
-          patch: {
-            ...(categoryTouched ? fields : rest),
-            // A price edited by hand is the owner's own, never an AI estimate any more.
-            ...(draft.price !== item.price ? { price_source: draft.price != null ? 'manual' : null } : {}),
-          },
+          // A price edited by hand is the owner's own, never an AI estimate any more.
+          patch: { ...patch, ...('price' in patch ? { price_source: draft.price != null ? 'manual' as const : null } : {}) },
         })
       } else {
         // A new row here is an errand (a wish is added in the one body): what, where, a note.
