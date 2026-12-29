@@ -118,7 +118,8 @@ export function ModalShell({
         <DialogPanel
           ref={setPanel}
           transition={!grow.grows}
-          onKeyDown={onSubmit && dismissible ? e => {
+          // `canDismiss`: a save under way, also one that waits for a connection, is not sent a second time.
+          onKeyDown={onSubmit && canDismiss ? e => {
             const el = e.target as Element
             // React bubbles a key from a popup opened over this one: only what is drawn in this panel counts.
             if (!e.currentTarget.contains(el) || !isSubmitKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, repeat: e.repeat, defaultPrevented: e.defaultPrevented, isComposing: e.nativeEvent.isComposing }, pressedIn(el))) return

@@ -29,6 +29,9 @@ let lastChromeY = 0
 /** Until when a scroll is the bars' own doing: they take or give room as they go, so the browser moves the page a little. */
 let chromeSettles = 0
 const CHROME_SETTLES_MS = 350
+/** What the header gives back when it goes: its 52px and the phone's clock room (62px), rounded up. */
+const CHROME_ROOM = 120
+const HIDES_FROM = 64
 /** The page is about to be scrolled by the app itself, to hold it still: no finger moved, so the phone's bars stay as they are. */
 export const holdChrome = (by: number): void => { lastChromeY += by }
 
@@ -49,13 +52,16 @@ export const useUIStore = create<UIState>((set) => ({
   reportScroll: (y, end) => set(s => {
     const last = lastChromeY
     lastChromeY = y
-    // Without this the header flutters at the end of a short page: hidden, the page is shorter, the browser moves it back up,
+    // At the top it is always there, whatever else is going on: from here no scroll can bring it back.
+    if (y <= 0) return s.chromeHidden ? { chromeHidden: false } : s
+    // Without this the header flutters at the end of a page: hidden, the page scrolls less far, the browser moves it back up,
     // and that reads as a finger going up (29.12.2026, the Goals page).
     if (Date.now() < chromeSettles) return s
     // Hide once past a threshold scrolling down; show on any real upward move.
     // Small dead-zone so scroll jitter can't flap the header.
     let hidden = s.chromeHidden
-    if (y > last + 6 && y > 64) hidden = true
+    // Only on a page that still scrolls past that point without the header: a shorter one keeps it.
+    if (y > last + 6 && y > HIDES_FROM && (hidden || end > HIDES_FROM + CHROME_ROOM)) hidden = true
     else if (y < last - 6 && y < end - 1) hidden = false
     if (hidden === s.chromeHidden) return s
     chromeSettles = Date.now() + CHROME_SETTLES_MS
