@@ -618,7 +618,7 @@ check('1. …the landing marks it read and acted through the one hook (useActOnN
   qc.setQueryData(['x'], { pages: [[{ id: 'a' }, { id: 'b' }]], pageParams: [null] })
   C.removeRowsFromPagedCache(qc, ['x'], new Set(['a']))
   check('2. …a plain paged list still works as before', qc.getQueryData(['x']).pages, [[{ id: 'b' }]])
-  const hooks = read('src/features/notifications/hooks/useNotifications.ts') + read('src/features/notifications/hooks/useNoticeMoves.ts')
+  const hooks = read('src/features/notifications/hooks/useNotifications.ts') + read('src/features/notifications/hooks/useUnread.ts') + read('src/features/notifications/hooks/useNoticeMoves.ts')
   check('2. the feed\'s next page comes from its page; a changed count refreshes every list (the bell calls it; a refresh already running is kept)',
     [/getNextPageParam: \(last\): NoticeCursor \| undefined => last\?\.next \?\? undefined/.test(hooks), /queryFn: \(\{ pageParam \}\) => fetchNoticePage\(/.test(hooks),
       /if \(last\.current !== undefined && last\.current !== count\) refreshLists\(qc\)/.test(hooks)

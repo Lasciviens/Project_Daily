@@ -29,8 +29,9 @@ export function useYearGoals(year: number) {
 export function useHomeGoals() {
   const today = useTodayStr()
   const year = Number(today.slice(0, 4))
-  const running = useQuery(shownFresh(year))
-  const next = useQuery({ ...shownFresh(year + 1), enabled: inLastWeek(today) && running.data?.length === 0 })
+  // Home opens many times a day: it asks again once the answer is five minutes old, or a change in the app moved a figure.
+  const running = useQuery(goalsQuery(year))
+  const next = useQuery({ ...goalsQuery(year + 1), enabled: inLastWeek(today) && running.data?.length === 0 })
   return {
     today,
     shown: homeGoals(today, running.data ?? [], next.data ?? []),

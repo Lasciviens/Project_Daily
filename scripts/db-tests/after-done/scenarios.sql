@@ -292,6 +292,15 @@ select public.t_ok(not exists (select 1 from public.tasks where after_done_of = 
 update public.tasks set status = 'open' where id = public.t_id('c1');
 update public.tasks set status = 'done' where id = public.t_id('c1');
 select public.t_ok((public.t_next('c1')).status = 'open', 'Undo of the cancel: it goes on, and its tick makes the next');
+-- 259: ticked by mistake, the next one cancelled, the tick taken back: the real tick later makes a new one.
+select public.t_new('m', '{"title":"Mistake","google":"none"}');
+update public.tasks set status = 'done' where id = public.t_id('m');
+select public.t_set('m1', (public.t_next('m')).id::text);
+update public.tasks set status = 'cancelled' where id = public.t_id('m1');
+update public.tasks set status = 'open' where id = public.t_id('m');
+select public.t_ok((public.t_task('m1')).status = 'cancelled' and (public.t_task('m1')).after_done_of is null, 'reopened: a cancelled next one lets go of it and stays cancelled');
+update public.tasks set status = 'done' where id = public.t_id('m');
+select public.t_ok((public.t_next('m')).status = 'open' and (public.t_next('m')).id <> public.t_id('m1'), '…and ticked again it comes back');
 select public.t_new('cd', '{"title":"Cancel a done one","google":"none"}');
 update public.tasks set status = 'done' where id = public.t_id('cd');
 update public.tasks set status = 'cancelled' where id = public.t_id('cd');
@@ -445,9 +454,13 @@ select public.t_ok((select s.duration_minutes = 45 and s.category = 'work' and s
 select public.t_ok((select count(*) = 1 from public.app_similar_items('blabaer flote')), 'æ, å and ø don''t matter');
 select public.t_ok((select count(*) = 0 from public.app_similar_items(q)), 'nothing for ' || coalesce(quote_literal(q), 'null')) from (values ('co'), (''), ('  c '), ('zzz'), (null), ('%%%')) x(q);
 select public.t_ok((select count(*) = 0 from (values ('coffee'), ('cof mach'), ('machine cof'), ('offe'), ('the coffee machine clean'), ('ola coffee'), ('Clean, the coffee  machine'), ('buy'), ('BLÅBÆR og'), ('fløte blå'), ('a b c'), ('100%'), ('a_b')) q(q),
-    lateral (select array(select distinct public.search_norm(t.title) from public.tasks t where t.user_id = '00000000-0000-0000-0000-000000000001' and t.status <> 'cancelled' and public.search_fit(t.title, q.q) is not null order by 1) as want,
+    lateral (select array(select distinct public.search_norm(t.title) from public.tasks t where t.user_id = '00000000-0000-0000-0000-000000000001' and t.status <> 'cancelled' and public.search_fit(t.title, q.q) is not null
+                      and (public.search_fit(t.title, q.q) < 3 or (select max(length(w)) from unnest(string_to_array(public.search_norm(q.q), ' ')) w) >= 3) order by 1) as want,
                     array(select public.search_norm(s.title) from public.app_similar_items(q.q, 10) s order by 1) as got) x where x.want <> x.got),
-  'it finds exactly what 252''s search_fit finds, its fit worked out in place');
+  'it finds what 252''s search_fit finds, its fit worked out in place; the middle of a word from three letters on (259)');
+insert into public.tasks (title) values ('Go to the bank'), ('Category tools');
+select public.t_ok((select array_agg(s.title) = array['Go to the bank'] from public.app_similar_items('go to') s), 'two short words don''t find a word''s middle');
+delete from public.tasks where title in ('Go to the bank', 'Category tools');
 select public.t_ok((select count(*) = 1 from public.app_similar_items('coffee', 1)) and (select count(*) = 3 from public.app_similar_items('coffee', 1000000)), 'the limit is kept in bounds');
 insert into public.tasks (title, due_date, after_done_every, after_done_unit) values ('Coffee', '2027-06-01', 4, 'week');
 insert into public.tasks (title, status, completed_at) select 'Coffee ' || n, 'done', now() from generate_series(1, 9) n;

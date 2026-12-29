@@ -634,6 +634,10 @@ Everything below is the lead's or the builder's reading, not the owner's words.
   (the record query: `kind = 'weekly_digest'`, `due_on` from that Monday). Never another day: a kind switched to Weekly
   mid-week makes no surprise digest on a Thursday, and the Monday job and the retry never split one week in two.
   Whatever is still left waits for the next Monday's digest.
+- **A missed morning is made up for** (258, after the database stood still over 07:00 UTC on 29.12.2026): pg_cron starts a
+  job once, at its minute. `lascis-morning-catch-up` (06:20, 07:20, 08:20 and 09:20 UTC) runs the night's notice jobs again,
+  which tell nothing twice, the connection check only when it has not finished that Oslo day, and asks `push-send` for the
+  morning push while the day has no record of it. The record is the guard: never two mornings a day (`verify-db-missed-mornings`).
 - The morning push (068's `lascis-morning-push`) carries the `push_morning` notices of the last 2 days as
   **one line** ("🔔 PlayStation sign-in ends in 7 days, … +1") — no second push. **One per Oslo day** (09.12.2026: a second run on
   the same day could send a second one): it reads the devices first (none readable: nothing is recorded or sent, below),

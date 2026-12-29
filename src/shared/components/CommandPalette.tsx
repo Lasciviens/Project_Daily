@@ -195,6 +195,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           displayValue={() => query}
           // A pick closes the list for the library though it stays on the screen: Enter then still adds.
           onKeyDown={e => {
+            // One Escape closes the search: the library would take the first one to close its list, which is always here.
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return }
             if (e.key !== 'Enter' || !addQuery || e.currentTarget.getAttribute('aria-expanded') === 'true') return
             e.preventDefault()
             void handleSelect({ kind: 'create', id: 'create-task', label: '', query: addQuery })

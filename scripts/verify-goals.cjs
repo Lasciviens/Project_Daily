@@ -96,7 +96,7 @@ eq('…the next year\'s only when this one has none, in that week', [R.homeGoals
 console.log('\nOne read, one place')
 const hooks = src('src/features/goals/hooks/useGoals.ts'), api = src('src/features/goals/api/goalsApi.ts'), sheet = src('src/features/goals/components/GoalSheet.tsx'), card = src('src/features/home/components/GoalsHomeCard.tsx')
 eq('every figure comes from goals_progress: Goals reads no other feature\'s rows', [(api.match(/\.rpc\('goals_progress'/g) ?? []).length, /\.from\('(?!goals')/.test(api), /from '\.\.\/\.\.\/(books|media|games|training|health)\//.test(hooks + api)], [1, false, false])
-eq('a screen that shows the figures asks again when it opens', (hooks.match(/shownFresh\(/g) ?? []).length, 3)
+eq('the Goals page asks again each time it opens; Home, opened many times a day, once the answer is five minutes old', [(hooks.match(/shownFresh\(/g) ?? []).length, /const running = useQuery\(goalsQuery\(year\)\)/.test(hooks), /staleTime: STALE\.default/.test(hooks)], [1, true, true])
 eq('the goal weight is written through Health\'s own hook, never into a goal', [/useDayTargets\(\{ report: !!goal \}\)/.test(sheet), /target: kind === 'weight' \? null : target/.test(sheet)], [true, true])
 eq('what changes a figure refreshes it: a watch, a workout, a book, a game, the goal weight', [/episodeWatched: \[[^\]]*qk\.goals\.all/.test(src('src/shared/query/invalidate.ts')), /\n {2}media: \[[^\]]*qk\.goals\.all/.test(src('src/shared/query/invalidate.ts')), /\n {2}training: \[[^\]]*qk\.goals\.all/.test(src('src/shared/query/invalidate.ts')),
   ...['books/hooks/useLibrary.ts', 'games/hooks/useGames.ts', 'daily/hooks/useDayTargets.ts'].map(f => /qk\.goals\.all/.test(src(`src/features/${f}`)))], [true, true, true, true, true, true])

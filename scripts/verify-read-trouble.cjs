@@ -50,7 +50,7 @@ cache().then(() => {
   check('coming or going, it leaves the page where it is, also on an iPhone, and the phone\'s bars with it', /CSS\.supports\('overflow-anchor', 'auto'\)\) return/.test(line) && /holdChrome\(by\)\s*scroller\.scrollTop \+= by/.test(line) && /holdChrome = \(by: number\): void => \{ lastChromeY \+= by \}/.test(read('src/app/store.ts')))
   check('once, over every page, and not in the first download', (shell.match(/<ReadTrouble \/>/g) ?? []).length === 1 && shell.indexOf('<ReadTrouble />') < shell.indexOf('<Outlet />') && /lazyPart\('read-trouble'/.test(parts) && /\{pageShown && <Suspense fallback=\{null\}><ReadTrouble \/>/.test(shell))
   check('it says so and offers to try again, by the one rule', /role="status"/.test(line) && /What looks empty may not be/.test(line) && /predicate: q => failed\.current\.has\(q\.queryHash\)/.test(line))
-  const own = ['src/features/notifications/hooks/useNotifications.ts', 'src/features/devRequests/hooks/useDevRequests.ts']
+  const own = ['src/features/notifications/hooks/useUnread.ts', 'src/features/devRequests/hooks/useDevRequests.ts']
   check('the frame\'s own reads (the bell\'s number, the Requests drawer) are not the page\'s', own.every(f => (read(f).match(/meta: NOT_THE_PAGE/g) ?? []).length === 1))
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

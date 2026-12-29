@@ -37,28 +37,29 @@ const required = process.env.BUNDLE_BUDGET_REQUIRED === '1'
 // Whole tens, with 8 kB of room or more when they are set (26.12.2026). Until then every row was set to the measured size
 // plus 1 kB, with its history behind it: a kilobyte in the shell rewrote all 18 rows, so two open PRs always met here (32
 // changes in 12 days; the owner: "why is there always a conflict these days?"). So: touch a row only when its page is
-// over, raise it by ten, and write the reason in the PR, never here. What a change adds is in the numbers this prints.
-const SHELL_KB = 390
+// over, raise it by ten, and write the reason in the PR, never here. (All were set anew once, on 29.12.2026: the shell had
+// become 64 kB smaller, and a wide limit would let it come back.) What a change adds is in the numbers this prints.
+const SHELL_KB = 340
 const PAGE_KB = {                                          // the shell plus the page's own code
-  'src/features/home/pages/HomePage.tsx': 640,
-  'src/features/daily/pages/DailyPage.tsx': 610,
-  'src/features/recipes/pages/RecipesPage.tsx': 560,
-  'src/features/settings/pages/SettingsPage.tsx': 610,
-  'src/features/games/test-game/TestGamePage.tsx': 480,
-  'src/features/training/pages/TrainingPage.tsx': 520,
-  'src/features/health/pages/HealthPage.tsx': 490,
-  'src/features/developer/pages/DeveloperPage.tsx': 450,
-  'src/features/shop/pages/ShopPage.tsx': 460,
-  'src/features/media/pages/MediaPage.tsx': 440,
-  'src/features/projects/pages/ProjectPage.tsx': 470,
-  'src/features/work/pages/WorkPage.tsx': 470,
-  'src/features/books/pages/BooksPage.tsx': 430,
-  'src/features/wishes/pages/WishesPage.tsx': 410,
-  'src/features/dates/pages/DatesPage.tsx': 400,
-  'src/features/goals/pages/GoalsPage.tsx': 420,
-  'src/features/notifications/pages/NotificationsPage.tsx': 420,
-  'src/features/football/pages/FootballPage.tsx': 410,
-  'src/features/projects/pages/ProjectsPage.tsx': 410,
+  'src/features/home/pages/HomePage.tsx': 620,
+  'src/features/daily/pages/DailyPage.tsx': 600,
+  'src/features/recipes/pages/RecipesPage.tsx': 510,
+  'src/features/settings/pages/SettingsPage.tsx': 600,
+  'src/features/games/test-game/TestGamePage.tsx': 420,
+  'src/features/training/pages/TrainingPage.tsx': 500,
+  'src/features/health/pages/HealthPage.tsx': 430,
+  'src/features/developer/pages/DeveloperPage.tsx': 410,
+  'src/features/shop/pages/ShopPage.tsx': 430,
+  'src/features/media/pages/MediaPage.tsx': 400,
+  'src/features/projects/pages/ProjectPage.tsx': 450,
+  'src/features/work/pages/WorkPage.tsx': 450,
+  'src/features/books/pages/BooksPage.tsx': 380,
+  'src/features/wishes/pages/WishesPage.tsx': 360,
+  'src/features/dates/pages/DatesPage.tsx': 340,
+  'src/features/goals/pages/GoalsPage.tsx': 370,
+  'src/features/notifications/pages/NotificationsPage.tsx': 370,
+  'src/features/football/pages/FootballPage.tsx': 400,
+  'src/features/projects/pages/ProjectsPage.tsx': 370,
 }
 
 let passed = 0

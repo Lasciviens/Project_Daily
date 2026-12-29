@@ -201,3 +201,67 @@ select pg_temp.ok((select holidays from public.notification_morning_lines where 
 -- ════ 8. A deleted account takes its rows along ══════════════════════════════════════
 delete from auth.users where id = :'u2';
 select pg_temp.ok((select count(*) = 0 from public.important_dates where user_id = :'u2') and (select count(*) = 0 from public.notifications where user_id = :'u2'), 'a deleted account takes its dates and notices along');
+
+-- ════ 259: a warning comes back with its thing ════════════════════════════════
+reset role;
+delete from public.notifications;
+create function pg_temp.back(p_thing text) returns text language sql as $$
+  select coalesce(string_agg(n.kind || case when n.read_at is null then ' unread' else ' archived' end, ', ' order by n.kind, n.dedupe_key), '-') from public.notifications n where n.link_id = p_thing::uuid
+$$;
+-- The scenarios are one transaction, so one now(): what "happened" is moved back by hand, the audit row and the notice together.
+create function pg_temp.earlier(p_thing text, p_ago interval) returns void language sql as $$
+  update public.notifications set read_at = read_at - p_ago where link_id = p_thing::uuid and read_at is not null;
+  update public.audit_logs set created_at = created_at - p_ago where row_id = p_thing and created_at = now();
+$$;
+insert into public.shop_items (id, user_id, title, status, bought_at, warranty_until, return_by) values ('50000000-0000-4000-8000-000000000259', :'u1', 'Camera', 'bought', '2026-12-01',
+  (now() at time zone 'Europe/Oslo')::date + 20, (now() at time zone 'Europe/Oslo')::date + 2);
+insert into public.service_subscriptions (id, user_id, service, billing_cycle, renews_on, active) values ('5b000000-0000-4000-8000-000000000259', :'u1', 'Netflix', 'monthly', (now() at time zone 'Europe/Oslo')::date + 2, true);
+insert into public.important_dates (id, user_id, name, month, day, remind_days) select 'da7e0000-0000-4000-8000-000000000259', :'u1', 'Tante Solveig', extract(month from d), extract(day from d), '{7}'
+  from (select (now() at time zone 'Europe/Oslo')::date + 7 as d) x;
+select public.deadlines_daily(now());
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends unread, warranty_ends unread' and pg_temp.back('5b000000-0000-4000-8000-000000000259') = 'subscription_renews unread'
+  and pg_temp.back('da7e0000-0000-4000-8000-000000000259') = 'important_date unread', 'three things, their warnings unread');
+select pg_temp.earlier(x, interval '3 days') from (values ('50000000-0000-4000-8000-000000000259'), ('5b000000-0000-4000-8000-000000000259'), ('da7e0000-0000-4000-8000-000000000259')) v(x);
+
+update public.shop_items set disposal = 'sold', disposed_on = '2026-12-29' where id = '50000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends archived, warranty_ends archived', 'sold: archived');
+select pg_temp.earlier('50000000-0000-4000-8000-000000000259', interval '2 hours');
+update public.shop_items set notes = 'a note in between' where id = '50000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends archived, warranty_ends archived', 'another change of the sold thing brings nothing back');
+update public.notifications set pushed_at = now() - interval '1 day' where link_id = '50000000-0000-4000-8000-000000000259';
+update public.shop_items set disposal = null, disposed_on = null where id = '50000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends unread, warranty_ends unread', 'the sale undone: both back, unread');
+select pg_temp.ok((select bool_and(pushed_at is not null) from public.notifications where link_id = '50000000-0000-4000-8000-000000000259'), '…and not pushed again');
+
+update public.notifications set read_at = now() - interval '5 hours' where link_id = '50000000-0000-4000-8000-000000000259' and kind = 'return_ends';
+update public.shop_items set disposal = 'sold', disposed_on = '2026-12-29' where id = '50000000-0000-4000-8000-000000000259';
+update public.shop_items set disposal = null, disposed_on = null where id = '50000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends archived, warranty_ends unread', 'one the owner had archived stays archived');
+
+update public.shop_items set disposal = 'sold', disposed_on = '2026-12-29' where id = '50000000-0000-4000-8000-000000000259';
+update public.shop_items set disposal = null, disposed_on = null, warranty_until = (now() at time zone 'Europe/Oslo')::date + 25 where id = '50000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('50000000-0000-4000-8000-000000000259') = 'return_ends archived, warranty_ends archived', 'back with another day: the old day''s warning is not true and stays away');
+
+update public.service_subscriptions set active = false where id = '5b000000-0000-4000-8000-000000000259';
+select pg_temp.earlier('5b000000-0000-4000-8000-000000000259', interval '1 hour');
+update public.service_subscriptions set active = true where id = '5b000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('5b000000-0000-4000-8000-000000000259') = 'subscription_renews unread', 'a subscription switched off and on');
+update public.important_dates set day = case when day > 14 then 1 else 20 end where id = 'da7e0000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('da7e0000-0000-4000-8000-000000000259') = 'important_date archived', 'a date moved away');
+select pg_temp.earlier('da7e0000-0000-4000-8000-000000000259', interval '1 hour');
+update public.important_dates set day = extract(day from (now() at time zone 'Europe/Oslo')::date + 7) where id = 'da7e0000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('da7e0000-0000-4000-8000-000000000259') = 'important_date unread', '…and back');
+-- Deleted, and put back as Undo does it: the same row again.
+create temp table gone as select * from public.important_dates where id = 'da7e0000-0000-4000-8000-000000000259';
+delete from public.important_dates where id = 'da7e0000-0000-4000-8000-000000000259';
+select pg_temp.earlier('da7e0000-0000-4000-8000-000000000259', interval '1 minute');
+select pg_temp.ok(pg_temp.back('da7e0000-0000-4000-8000-000000000259') = 'important_date archived', 'deleted: archived');
+insert into public.important_dates select * from gone;
+select pg_temp.ok(pg_temp.back('da7e0000-0000-4000-8000-000000000259') = 'important_date unread', 'Undo of a delete brings its warning back');
+-- The browser's own change does the same with its own rights.
+select set_config('request.jwt.claim.sub', :'u1', true) \g /dev/null
+set local role authenticated;
+update public.service_subscriptions set active = false where id = '5b000000-0000-4000-8000-000000000259';
+update public.service_subscriptions set active = true where id = '5b000000-0000-4000-8000-000000000259';
+select pg_temp.ok(pg_temp.back('5b000000-0000-4000-8000-000000000259') = 'subscription_renews unread', 'the app''s own Undo, with the owner''s own rights');
+reset role;
