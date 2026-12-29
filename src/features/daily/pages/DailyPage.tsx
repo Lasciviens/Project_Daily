@@ -182,7 +182,8 @@ function useGreeting() {
     return () => clearInterval(id)
   }, [])
   const h = now.getHours()
-  const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  // Home's words for the same hour (briefRules.greetingFor, which is no part of this page's download; verify-daily-brief compares them).
+  const greeting = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Winding down'
   return { greeting, timeStr: formatTime(now) }
 }
 

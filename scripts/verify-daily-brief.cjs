@@ -25,6 +25,9 @@ check('08 → Good morning', greetingFor(8) === 'Good morning')
 check('13 → Good afternoon', greetingFor(13) === 'Good afternoon')
 check('19 → Good evening', greetingFor(19) === 'Good evening')
 check('23 → Winding down', greetingFor(23) === 'Winding down')
+const personal = /const greeting = (h < 5 [^\n]+)/.exec(require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/pages/DailyPage.tsx'), 'utf8'))?.[1]
+const personalAt = personal && new Function('h', `return ${personal}`)
+check('Personal greets with the same words at every hour', !!personalAt && Array.from({ length: 24 }, (_, h) => h).every(h => personalAt(h) === greetingFor(h)))
 
 console.log('\n2 · Focus task: overdue > priority > due time')
 check('overdue beats high', pickFocusTask([task('A', 'high'), task('B', 'low', true)]).title === 'B')
