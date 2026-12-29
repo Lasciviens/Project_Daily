@@ -5,6 +5,7 @@ import { fetchRewatchRound } from '../api/tvApi'
 import { getTVSeasons } from '../api/tmdbApi'
 import { airedRegularEpisodes, doneInRound, nextInRound, roundProgress } from '../watches'
 import { seasonQuery } from './seasonQuery'
+import { todayStr } from '../../../shared/utils/dateUtils'
 
 // "What should I watch next?" computed from ACTUAL watched-episode rows
 // (user_tv_episodes), not from the entry's cached counters — the cache was
@@ -38,7 +39,7 @@ async function withEpisode(qc: QueryClient, tmdbId: number, season: number, epis
   try {
     const ep = (await seasonOf(qc, tmdbId, season)).episodes?.find(e => e.episode_number === episode)
     const airDate = ep?.air_date ?? null
-    return { episodeTitle: ep?.name ?? null, airDate, released: airDate != null ? airDate <= new Date().toISOString().slice(0, 10) : false }
+    return { episodeTitle: ep?.name ?? null, airDate, released: airDate != null ? airDate <= todayStr() : false }
   } catch {
     return { episodeTitle: null, airDate: null, released: true }
   }
@@ -104,7 +105,7 @@ async function computeNextEpisode(
       episode:      candEpisode,
       episodeTitle: ep?.name ?? null,
       airDate,
-      released:     airDate != null ? airDate <= new Date().toISOString().slice(0, 10) : false,
+      released:     airDate != null ? airDate <= todayStr() : false,
     }
   } catch {
     // TMDB unreachable — still return the computed position, just without

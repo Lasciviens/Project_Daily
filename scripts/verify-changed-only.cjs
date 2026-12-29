@@ -1,3 +1,4 @@
+// The owner's words are never lost or written over (29.12.2026).
 // What an edit window sends: only what was changed in it, so a window opened on an hours-old kept copy never writes that copy
 // over what another device wrote since (29.12.2026). src/shared/utils/changedOnly.ts against made-up rows, and its callers.
 const fs = require('fs')
@@ -24,6 +25,17 @@ for (const [name, file, snapshots] of [
   const s = src(file)
   check(`${name}: compared with the row as the window opened, never the live one`, (s.match(/const \[opened\] = useState\(/g) ?? []).length === snapshots && (s.match(/changedOnly\([\s\S]*?, opened\)/g) ?? []).length === snapshots)
 }
+
+// A box that saves itself, whose save failed as its popup closed (shared/utils/unsavedText).
+const U = require('../src/shared/utils/unsavedText')
+U.noteSaved('film', false, 'typed words', 'old note')
+check('a failed save keeps the words for the next time the box opens', U.unsavedText('film', 'old note') === 'typed words' && U.unsavedText('other', '') === null)
+check('…something newer stored since wins, and then they are gone', U.unsavedText('film', 'newer note') === null && U.unsavedText('film', 'old note') === null)
+U.noteSaved('game', false, 'a', ''); U.noteSaved('game', true, 'a', '')
+check('a save that succeeds lets them go', U.unsavedText('game', '') === null)
+U.noteSaved('film', false, 'private', ''); U.forgetUnsavedText()
+check('signing out empties it', U.unsavedText('film', '') === null && /forgetUnsavedText\(\)/.test(src('src/security/accountState.ts')))
+check('Media\'s and Games\' own notes use it', ['src/features/media/components/TitleNote.tsx', 'src/features/games/popup/GameNotes.tsx'].every(f => /useState\(\(\) => unsavedText\(/.test(src(f)) && /noteSaved\(/.test(src(f))))
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

@@ -7,6 +7,7 @@ import type { CinemaVisit } from '../api/cinemaApi'
 import { useDeleteCinemaVisit, useMovieCinemaVisits, useSaveCinemaVisit } from '../hooks/useCinemaVisits'
 import type { UserMovieEntry } from '../types'
 import { CinemaVisitSheet } from './CinemaVisitSheet'
+import { useOneTap } from '../../../shared/ui/oneTap'
 
 /** The local yyyy-MM-dd of a stored timestamp (a Trakt time near midnight must not move a day). */
 function localDay(iso: string | null): string {
@@ -34,10 +35,12 @@ export function CinemaVisits({ entry }: { entry: UserMovieEntry }) {
   const del = useDeleteCinemaVisit()
   const [editing, setEditing] = useState<CinemaVisit | 'new' | null>(null)
   const marked = visits.length > 0
+  const once = useOneTap()
   // Offered once it's watched (or being watched); visits already saved always show.
   if (!marked && entry.status !== 'completed' && entry.status !== 'watching') return null
 
   async function toggle() {
+    if (!once()) return
     haptic('light')
     if (!marked) {
       await save.mutateAsync({ id: null, input: { movie_id: entry.movie_id, watched_on: localDay(entry.watched_at) || null } }).catch(() => null)

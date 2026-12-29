@@ -37,7 +37,7 @@ export function GameProgress({ game }: { game: TgGame }) {
       </div>
       <section>
         <h3 className="section-label mb-1.5 [@media(max-height:499px)]:sr-only">Status</h3>
-        <div role="group" aria-label="Status" className="grid grid-cols-3 gap-2 md:grid-cols-2 [@media(max-height:499px)]:grid-cols-3 [@media(max-height:499px)]:gap-1.5 [@media(max-height:499px)]:[&>button]:h-10">
+        <div role="group" aria-label="Status" className="grid grid-cols-3 gap-2 md:grid-cols-2 [@media(max-height:499px)]:grid-cols-3 [@media(max-height:499px)]:gap-1.5 [@media(max-height:499px)]:[&>button]:h-10 md:[&>button]:gap-1.5 md:[&>button]:px-2">
           {OPTIONS.map(s => (
             <button
               key={s} type="button" data-tone={PLAY_STATUS_TONE[s]} aria-pressed={status === s} onClick={() => pick(s)}

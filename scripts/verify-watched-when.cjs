@@ -45,4 +45,24 @@ eq(offersSpread(0), false, 'no episodes: not offered')
   const renderers = files.filter(f => /<WatchedWhenSheet\b/.test(fs.readFileSync(f, 'utf8'))).map(rel)
   eq(renderers, ['features/media/hooks/useWatchedWhenPrompt.tsx'], 'only the hook renders the sheet')
 }
+// A tap answers for good, so half of a double tap is none (29.12.2026: "Unknown date" had been answered by the second tap on Completed).
+{
+  const src = f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8')
+  let listener = null, now = 1000
+  const before = { document: global.document, performance: Object.getOwnPropertyDescriptor(global, 'performance') }
+  global.document = { addEventListener: (type, fn, capture) => { eq([type, capture], ['click', true], 'heard before anything on the page') ; listener = fn } }
+  Object.defineProperty(global, 'performance', { value: { now: () => now }, configurable: true })
+  const { dropStrayTap, STRAY_TAP_MS } = require('../src/shared/ui/strayTap')
+  const click = detail => { let stopped = false; listener({ detail, preventDefault() {}, stopPropagation() { stopped = true } }); return stopped }
+  dropStrayTap()
+  eq([click(1), click(0)], [true, false], 'a tap right after is dropped, Enter and a screen reader never are')
+  now += STRAY_TAP_MS + 1
+  eq(click(1), false, 'a moment later every tap counts again')
+  Object.defineProperty(global, 'performance', before.performance); global.document = before.document
+  const sheet = src('src/features/media/components/WatchedWhenSheet.tsx')
+  eq([/useEffect\(\(\) => \{ dropStrayTap\(\) \}, \[\]\)/.test(sheet), /dropStrayTap\(\)\s*onDone\(\{ kind \}\)/.test(sheet)], [true, true], 'the sheet drops it as it comes up and as it goes')
+  // The local day: in the first hours of an Oslo day the UTC one is yesterday, on New Year's night last year.
+  eq([/const day = \(iso: string \| null\) => localDayOf\(iso\) \?\? ''/.test(src('src/features/books/components/BookSheet.tsx')), /toISOString\(\)\.slice\(0, 10\)/.test(src('src/features/media/hooks/useNextEpisode.ts'))], [true, false], 'a book\'s dates and "is it out yet" go by the local day')
+}
+
 console.log(`verify-watched-when: ${n} assertions passed`)

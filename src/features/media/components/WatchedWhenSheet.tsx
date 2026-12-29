@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, CalendarRange, CheckCheck, CircleHelp, Pencil } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button } from '../../../shared/ui'
@@ -6,6 +6,7 @@ import { DatePanel } from '../../../shared/components/DatePanel'
 import { formatDate } from '../../../shared/utils/dateFormat'
 import { todayStr } from '../../../shared/utils/dateUtils'
 import { middayIso, watchedWhenOptions, type WatchedWhen, type WatchedWhenOption } from '../watchedWhen'
+import { dropStrayTap } from '../../../shared/ui/strayTap'
 
 function Option({ icon, label, hint, onClick }: { icon: ReactNode; label: string; hint?: string | null; onClick: () => void }) {
   return (
@@ -54,9 +55,12 @@ export function WatchedWhenSheet({ ask, onDone }: { ask: WatchedWhenAsk; onDone:
   const [picking, setPicking] = useState(false)
   // A day, never a time (owner rule): stored as midday local so no zone moves it.
   const [value, setValue] = useState(() => todayStr())
+  // One tap answers for good: half of a double tap, on what opened it or on what comes back under it, is no answer.
+  useEffect(() => { dropStrayTap() }, [])
   const choose = (kind: WatchedWhenOption) => {
-    if (kind === 'other') setPicking(true)
-    else onDone({ kind })
+    if (kind === 'other') { setPicking(true); return }
+    dropStrayTap()
+    onDone({ kind })
   }
   const hint = (kind: WatchedWhenOption) => (kind === 'release' ? ask.releaseLabel : kind === 'spread' ? 'Between two days' : null)
   return (

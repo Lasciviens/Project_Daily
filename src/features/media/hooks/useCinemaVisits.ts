@@ -27,6 +27,8 @@ export function useSaveCinemaVisit() {
     action: 'save_cinema_visit',
     mutationFn: ({ id, input }: { id: string | null; input: CinemaVisitInput }) => saveCinemaVisit(id, input),
     successMessage: (_r, { id }) => (id ? 'Cinema visit saved' : 'Cinema visit added'),
+    // The chip reads the list: until the visit is in it, a second tap would add another one.
+    refresh: 'wait',
     invalidates: [qk.media.cinemaVisits()],
   })
 }

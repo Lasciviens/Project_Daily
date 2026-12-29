@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { ErrorLogTab } from '../components/ErrorLogTab'
 import { ActivityLogTab } from '../components/ActivityLogTab'
@@ -24,14 +24,12 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 export function DeveloperPage() {
-  // ?tab= deep-links straight to one tab instead of always landing on Activity.
+  // The tab is in the address, so a link (a notice, an Ask AI answer) switches it also while the page is open.
   const [params, setParams] = useSearchParams()
-  const initial = TABS.some(t => t.id === params.get('tab')) ? params.get('tab') as Tab : 'activity'
-  const [tab, setTab] = useState<Tab>(initial)
+  const tab = TABS.find(t => t.id === params.get('tab'))?.id ?? 'activity'
   useIdlePreload(OTHER_TABS)
 
   function selectTab(next: Tab) {
-    setTab(next)
     // A tab's own view (?view= and ?learn=, the AI tab's) doesn't follow to another tab.
     setParams(p => { p.set('tab', next); p.delete('view'); p.delete('learn'); return p }, { replace: true })
   }
@@ -51,7 +49,7 @@ export function DeveloperPage() {
             title="Developer"
             art={<DeveloperHeroArt />}
           >
-            <PageTabs label="Developer sections" tabs={TABS} value={tab} onChange={selectTab} />
+            <PageTabs label="Developer sections" follow tabs={TABS} value={tab} onChange={selectTab} />
       </PageHeader>
 
       {tab === 'activity'    && <ActivityLogTab />}

@@ -39,7 +39,7 @@ export function BooksPage() {
   return (
     <PageContainer>
       <PageHeader title="Books" art={<BooksHeroArt />}>
-        <PageTabs label="Books sections" tabs={TABS} value={tab} onChange={select} />
+        <PageTabs label="Books sections" follow tabs={TABS} value={tab} onChange={select} />
       </PageHeader>
       <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'library' && <LibraryTab />}
