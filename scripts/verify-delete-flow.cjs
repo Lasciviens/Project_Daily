@@ -245,6 +245,8 @@ const tick = () => new Promise(r => setTimeout(r, 0))
         'late tick: a task\'s tick keeps its words and adds the day; its tap is Done on')
       ok(/lateTickDay\(task, v\.date, today\)/.test(items) && /toast\.doneWith\('Day done', lateTickStep\(late\.day, \(\) => \{ void doneOn\.setDoneOn\(late\.task, late\.day\) \}\), undoIt\)/.test(items),
         'late tick: a repeat day\'s tick keeps its Undo and adds the day ("Day done · On … · Undo"); its tap is Done on')
+      ok(/dropLateTickOffer\(id\)\s+if \(!isDone\)/.test(todos) && /if \(day && !newer\) lateTickOffered\(id, /.test(todos) && /if \(a\.changed\) dropLateTickOffer\(a\.taskId\)/.test(items),
+        'late tick: its offer goes with the tick (unticked, skipped or cancelled: nothing to date any more)')
       ok(/const doneOn = useDoneOn\(\)/.test(actions) && /const setDoneOn = doneOn\.setDoneOn/.test(actions), 'late tick: the item screen\'s Done on is the same action')
       ok(/const on = `On \$\{formatWeekdayDate\(day\)\}`/.test(todos) && /tip: `\$\{on\} /.test(todos), 'late tick: "On <weekday> DD.MM.YYYY", its tip starting with its words')
     }

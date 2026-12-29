@@ -148,6 +148,7 @@ Not a push: toasts (an action's own result), the RP6 widgets and the iPhone Shor
     list's key carries its page shape (`v2` in `qk.notifications.feed`, still under `qk.notifications.feeds()`) and its
     pages are read defensively (`feedRows`): an older build's kept copy (`Notice[][]`) is never read as the new shape and
     never crashes the list.
+  - Back with the drop-down open closes it and leaves the page as it is (`useHistoryDismiss`, 29.12.2026).
   - The drop-down's list is its own download (`lazyPart`, preloaded when the app is idle): the shell carries only the bell.
 - **The bell** sits next to the avatar in the top bar and in the phone header (`NotificationBell`). A red count shows
   the unread notifications (99+ above 99) of the kinds this build can show — a kind a newer database knows is never

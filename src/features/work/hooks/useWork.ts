@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from '../../../app/store'
 import { qk, STALE } from '../../../shared/query'
 import { useMutationWithFeedback } from '../../../shared/hooks/useMutationWithFeedback'
 import { useRowsDelete } from '../../../shared/hooks/useRowsDelete'
 import { mapRowsInCache } from '../../../shared/query/cachePatch'
 import type { WorkWeeklyGoal } from '../types'
+import { storeNote, type TypedNote } from '../workNote'
 import {
   fetchWorkNote,
-  upsertWorkNote,
+  writeWorkNote,
   fetchPinnedLinks,
   createPinnedLink,
   fetchWeeklyGoals,
@@ -19,13 +21,21 @@ export function useWorkNote() {
 }
 
 // Autosave: silent on success (the widget shows "Saved"), but a failure is
-// always toasted + logged — it used to vanish without a trace.
-export function useUpsertWorkNote() {
+// always toasted + logged — it used to vanish without a trace. The stored row
+// is the result; when another device wrote since, both texts are kept and said.
+export function useSaveWorkNote() {
+  const qc = useQueryClient()
   return useMutationWithFeedback({
-    action: 'upsert_work_note',
-    silent: 'autosave while typing — the widget shows "Saved"',
+    action: 'save_work_note',
+    silent: 'autosave while typing — the widget shows "Saved"; both texts kept is its own toast',
     errorFallback: "Couldn't save your notes",
-    mutationFn: (content: string) => upsertWorkNote(content),
+    // The owner's words stay out of the error log, as the Diary's.
+    logPayload: false,
+    mutationFn: (typed: TypedNote) => storeNote(typed, writeWorkNote, fetchWorkNote),
+    onSuccess: ({ row, both }) => {
+      qc.setQueryData(qk.work.note(), row)
+      if (both) toast.info('Notes changed on another device too — both are kept')
+    },
     invalidates: [qk.work.note()],
   })
 }

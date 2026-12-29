@@ -11,6 +11,7 @@ import type { Task } from '../../todo/types'
 import { TASKS_BOARD, TASK_SECTION_GROUPS, TASK_SECTIONS, type TaskGroup, type TaskSection } from '../dailyBoards'
 import { useSpanLastDays } from '../hooks/useSchedule'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
 import { PHONE_LIST } from '../../todo/phoneRow'
 import { useTodayStr } from '../../../shared/hooks/useToday'
@@ -60,7 +61,7 @@ function Section({ title, tasks, tone }: { title: string; tasks: Task[]; tone: T
 }
 
 export function TasksPanel() {
-  const { data: read, isLoading } = useAllTasks()
+  const { data: read, isLoading, isError, isFetching, refetch } = useAllTasks()
   // D8: an unticked iPhone calendar's items are left out of the groups and their counts — in the view only (the read
   // stays as it is: NEVER_HIDES).
   const hidden = useHiddenImport()
@@ -88,6 +89,9 @@ export function TasksPanel() {
       </Card>
     )
   }
+
+  // A list that didn't load says so, never "all caught up" (THEME §5).
+  if (isError && read === undefined) return <FailedRead what="your tasks" onRetry={() => { void refetch() }} retrying={isFetching} className="max-w-2xl" />
 
   const empty = g.overdue.length + g.openNow.length + g.today.length
     + g.upcoming.length + g.noDate.length + g.done.length === 0

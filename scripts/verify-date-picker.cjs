@@ -30,6 +30,8 @@ check('what is shown is DD.MM.YYYY and HH:MM', /formatDate\(date\)/.test(input) 
 
 console.log('\nWhat a pick does')
 check('it is the value when the panel closes, never when its field goes away with the sheet', /useEffect\(\(\) => \{\s*if \(open\) return[\s\S]*?if \(d && !live && !same\(d, v\)\) change\(d\)/.test(pop) && !/return \(\) => \{[^}]*change\(/.test(pop))
+check('Back closes the panel alone and keeps the pick', /useHistoryDismiss\(open, close\)/.test(pop))
+check('…and a page\'s day bar hands it over once the picker\'s own history entry is gone', /whenHistorySettled\(\(\) => onPick\(v\.date\)\)/.test(code(`${C}DateNav.tsx`)))
 check('Esc takes it back, also where every pick is the value at once', /e\.key === 'Escape'\) \{ if \(live && draft\) onChange\(opened\); setDraft\(null\) \}/.test(pop) && (pop.match(/onKeyDown=\{onEsc\}/g) ?? []).length === 2)
 check('the month and the wheel load after the page, before a tap', /lazyPart\('date-panel', \(\) => import\('\.\/DatePanel'\)/.test(pop) && /useIdlePreload\(PANEL\)/.test(pop))
 check('Reset empties only a field that may be empty', /const back = optional \? empty : opened/.test(pop))

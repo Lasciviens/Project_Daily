@@ -22,6 +22,7 @@ import { railToggleFrom, workLayout, type WorkSection } from '../workBoard'
 import { useRememberedFlag } from '../../../shared/hooks/useLayoutMemory'
 import { useHiddenImport } from '../../calendar/imports/useImportMarks'
 import { useSpanLastDays } from '../../daily/hooks/useSchedule'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { useTodayStr } from '../../../shared/hooks/useToday'
 
 /** The loading copy of the counts: "N done", "N active", "N overdue" pills' widths. */
@@ -39,7 +40,9 @@ function usePersisted<T extends string>(key: string, initial: T): [T, (v: T) => 
 }
 
 export function WorkPage() {
-  const { data: read, isLoading, isError } = useWorkTasks()
+  const { data: read, isLoading, isError, isFetching, refetch } = useWorkTasks()
+  // The tasks didn't load: the page says so in their place — never "No tasks", never a 0 nobody read (THEME §5).
+  const unread = isError && read === undefined
   // D8: an unticked iPhone calendar's items are left out of the whole page — its counts, columns and week too — in
   // the view only (the read stays as it is: NEVER_HIDES).
   const hidden = useHiddenImport()
@@ -123,7 +126,7 @@ export function WorkPage() {
       </div>
     ) : (
       <RowList scope={scope} className="flex min-w-0 flex-col gap-4">
-        <FocusStrip tasks={asReal(focusedTasks, tasks)} onMarkDone={id => handleStatusChange(id, 'done')} onClearFocus={clearFocus} onEdit={act.edit} />
+        {!unread && <FocusStrip tasks={asReal(focusedTasks, tasks)} onMarkDone={id => handleStatusChange(id, 'done')} onClearFocus={clearFocus} onEdit={act.edit} />}
         {overdueTasks.length > 0 && <OverdueStrip tasks={asReal(overdueTasks, tasks)} count={filtered.filter(isLate).length} scope={scope} focusedTaskIds={focusedIds} {...cardActions} />}
         <WorkToolbar
           view={view}
@@ -136,12 +139,13 @@ export function WorkPage() {
           shown={filtered.filter(onPage).length}
         />
         {/* The search or the priority left nothing on the page: said once, with Clear, on the board as in the list. */}
-        {view === 'board' && clearFilters && !filtered.some(onPage) ? <NoTasksMatch onClear={clearFilters} /> : view === 'board'
+        {unread ? <FailedRead what="your work tasks" onRetry={() => { void refetch() }} retrying={isFetching} />
+          : view === 'board' && clearFilters && !filtered.some(onPage) ? <NoTasksMatch onClear={clearFilters} /> : view === 'board'
           ? <WorkBoard tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} filtered={!!clearFilters} onAddTask={openNew} onDropStatus={handleDrop} {...cardActions} />
           : <WorkListView tasks={filtered} placed={placedShown} scope={scope} focusedTaskIds={focusedIds} onClearFilters={clearFilters} onAddTask={openNew} {...cardActions} />}
       </RowList>
     ),
-    rail: isLoading ? null : <aside aria-label="Work side panel" className="min-w-0"><WorkSidebar tasks={tasks} /></aside>,
+    rail: isLoading ? null : <aside aria-label="Work side panel" className="min-w-0"><WorkSidebar tasks={unread ? null : tasks} /></aside>,
   }
 
   return (
@@ -162,7 +166,7 @@ export function WorkPage() {
                   <span aria-hidden className="flex items-center gap-1.5">
                     {(overdueRoom ? COUNT_ROOM : COUNT_ROOM.slice(0, 2)).map(w => <Skeleton key={w} rounded="rounded-full" className={`h-5 ${w}`} />)}
                   </span>
-                ) : <span className="flex items-center gap-1.5" aria-label="Today at a glance">
+                ) : unread ? null : <span className="flex items-center gap-1.5" aria-label="Today at a glance">
                   <TonePill tone={STATUS_TONE.done} className="tabular-nums"><Check aria-hidden className="h-3 w-3" />{counts.done} done</TonePill>
                   <TonePill tone={STATUS_TONE.in_progress} className="tabular-nums"><Zap aria-hidden className="h-3 w-3" />{counts.inProgress} active</TonePill>
                   {counts.overdue > 0 && (
