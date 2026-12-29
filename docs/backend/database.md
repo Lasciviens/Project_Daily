@@ -606,7 +606,7 @@ harmless.
 - **Two timers** (pg_cron, UTC, the guard pattern; secrets from Vault inside the job):
   `lascis-ai-report-make` (`0 3,4 * * 1`: 05:00 Oslo in winter and summer, the
   function picks the one in its window) and `lascis-ai-report-check`
-  (`*/15 * * * *`, with `where exists (queued report) or exists (push_due and
+  (every 15 minutes, since 260 from :06 on, with `where exists (queued report) or exists (push_due and
   pushed_at is null)`: it calls nothing while no report waits and no push is owed;
   the function sends the owed push only from 07:00 to 22:00 Oslo time). Both send
   `x-claude-schedule-key` = HMAC-SHA256(`'claude-schedule-v1'`, the Vault secret
@@ -854,4 +854,5 @@ Before proposing any new table:
 
 - On the morning of 29.12.2026 the database did not answer from shortly before 07:00 to 08:11 (Oslo) and was started anew. Supabase had written "Your project is depleting its Disk IO Budget". The cause is not found. Not it, by the owner's own numbers: the whole database (218 MB) fits in its cache (224 MB), normal use reads and writes a few MB an hour, the health import writes some hundred rows at a time, and in the two weeks before no timed job failed or took longer than a few seconds.
 - `cron.job_run_details` had 62 664 rows (71 MB, a third of the database): pg_cron never cleans it, and reads it from end to end at every start. `cron_log_tidy()` keeps 14 days, nightly at 02:35 UTC. The file shrinks by itself about two weeks after the first run, once the rows at its end have gone.
+- Six timed jobs had started in the same second of every full hour (Apple Calendar, Google Tasks, the notices' push, the supplement reminders, the AI reports' check, the stopped connections): each has its own minute since 260 (Apple Calendar :03, the push :01, Google Tasks :04, the reports' check :06, the stopped connections :11; as often as before). The supplement reminders stay on the quarter, a dose is due at its own time. At most three start together (Monday 07:00 UTC). Whether that hour's peak was the cause is not known.
 - To look into the next one: `cron.job_run_details` shows failed and slow jobs by the hour ("job startup timeout" = the server could not even start a worker), `pg_postmaster_start_time()` the last start; `extensions.pg_stat_statements` only counts since then.
