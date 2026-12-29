@@ -271,3 +271,15 @@ export function routineToWorkoutExercises(routine: HevyRoutine): FormExercise[] 
     sets: ex.sets.map(s => ({ ...s, reps: s.reps || s.rep_range_start, rep_range_start: '', rep_range_end: '' })),
   }))
 }
+
+/** The log form's title when a routine is picked: that routine's, unless the owner typed one of their own (`last` is
+ *  the routine picked before). */
+export function prefillTitle(title: string, last: string | undefined, next: string): string {
+  return !title.trim() || title === last ? next : title
+}
+
+/** The same exercises with the same sets, whatever their form keys: nothing typed since they were filled in. */
+export function sameExercises(a: readonly FormExercise[], b: readonly FormExercise[]): boolean {
+  const plain = (xs: readonly FormExercise[]) => JSON.stringify(xs, (k, v: unknown) => (k === '_key' || (k === 'rpe' && !v) ? undefined : v))
+  return plain(a) === plain(b)
+}

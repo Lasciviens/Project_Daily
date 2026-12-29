@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import { ExerciseThumb, ExerciseGifPicker } from '../exerciseMedia'
-import { exerciseTypeLabel } from '../hevyEnums'
+import { exerciseTypeLabel, muscleLabel } from '../hevyEnums'
 import { CreateExerciseModal } from './CreateExerciseModal'
 import type { HevyExerciseTemplate } from '../types.hevy'
 import { Dumbbell, Plus } from 'lucide-react'
@@ -36,10 +36,10 @@ function TemplateCard({ t }: { t: HevyExerciseTemplate }) {
       <ExerciseGifPicker templateId={t.id} title={t.title} />
       <div className="flex flex-wrap items-center gap-1">
         {t.primary_muscle_group && (
-          <span className="chip border-transparent bg-surface-hover font-semibold capitalize text-fg">{t.primary_muscle_group}</span>
+          <span className="chip border-transparent bg-surface-hover font-semibold text-fg">{muscleLabel(t.primary_muscle_group)}</span>
         )}
         {muscles.map(m => (
-          <span key={m} className="chip capitalize text-fg-muted">{m}</span>
+          <span key={m} className="chip text-fg-muted">{muscleLabel(m)}</span>
         ))}
       </div>
     </div>
@@ -59,7 +59,7 @@ function MuscleGroup({ name, templates, forceOpen }: { name: string; templates: 
         className="flex min-h-[44px] w-full items-center justify-between px-4 py-2 transition-colors hover:bg-surface-hover"
       >
         <div className="flex items-center gap-2">
-          <span className="text-body font-semibold capitalize text-fg">{name}</span>
+          <span className="text-body font-semibold text-fg">{muscleLabel(name)}</span>
           <span className="count-badge">{templates.length}</span>
         </div>
         <FoldArrow open={isOpen} />
