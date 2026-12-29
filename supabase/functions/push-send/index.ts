@@ -96,6 +96,9 @@ async function nextTrainingFor(userId: string, today: string): Promise<(NextCand
 /** A planned training session as "next" reads it. `toDo`: not done, not skipped. `countsUntil`: the last day a
  *  workout still completes it (its week, 167) — a session whose day passed counts only until then. */
 interface NextCandidate { title: string; routineId: string | null; date: string; toDo: boolean; countsUntil: string | null }
+/** A candidate the server read from the rows: its time, and whether it is done or was skipped (the phone's "2 of 4 sessions
+ *  this week": the week's own, skipped left out, as the app's sessionState.weekCount). */
+type ServerCandidate = NextCandidate & { startTime: string | null; done: boolean; skipped: boolean }
 
 /** The program's order: the weekly schedule's training plans by their first weekday (Monday first), then time (S22). */
 function trainingProgramOrder(templates: readonly { title: string; category?: string | null; days_of_week?: readonly number[] | null; start_time?: string | null }[],
@@ -138,11 +141,11 @@ function trainingCandidatesFrom(input: {
   tasks: readonly { title: string | null; due_date: string | null; due_time?: string | null; status: string; closed_reason?: string | null; hevy_routine_id?: string | null; hevy_workout_id?: string | null; first_plan_date?: string | null; schedule_block_id?: string | null; occurrence_date?: string | null; blocks?: readonly { date: string | null; start_time?: string | null }[] | null }[]
   templates: readonly { id: string; title: string; category?: string | null; days_of_week?: readonly number[] | null; start_time?: string | null; effective_from?: string | null; except_dates?: readonly string[] | null; repeat_kind?: string | null; repeat_until?: string | null }[]
   routines: readonly { id: string; title: string }[]
-}): (NextCandidate & { startTime: string | null })[] {
+}): ServerCandidate[] {
   const addDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
   const key = (t: string) => t.trim().toLowerCase()
   const byTitle = new Map(input.routines.map(r => [key(r.title), r.id]))
-  const out: (NextCandidate & { startTime: string | null })[] = []
+  const out: ServerCandidate[] = []
   const taken = new Set<string>()
   for (const t of input.tasks) {
     if (t.schedule_block_id && t.occurrence_date) taken.add(`${t.schedule_block_id}:${t.occurrence_date}`)
@@ -151,11 +154,12 @@ function trainingCandidatesFrom(input: {
     if (!date) continue
     const routineId = t.hevy_routine_id ?? byTitle.get(key(t.title ?? '')) ?? null
     const toDo = !t.hevy_workout_id && (input.isOpen(t.status) || (t.status === 'cancelled' && t.closed_reason === 'missed'))
+    const done = !!t.hevy_workout_id || t.status === 'done'
     const week = addDays(t.first_plan_date ?? date, 6)
     const late = addDays(date, 6)
     const countsUntil = date >= input.today ? date : t.hevy_routine_id ? (week < late ? week : late) : null
     const start = (t.blocks ?? []).find(b => b.date === date)?.start_time ?? t.due_time ?? null
-    out.push({ title: t.title ?? 'Training', routineId, date, toDo, countsUntil, startTime: start ? start.slice(0, 5) : null })
+    out.push({ title: t.title ?? 'Training', routineId, date, toDo, done, skipped: !toDo && !done, countsUntil, startTime: start ? start.slice(0, 5) : null })
   }
   for (const p of input.templates) {
     if (p.category !== 'training' || (p.repeat_kind ?? 'weekly') !== 'weekly') continue
@@ -163,7 +167,7 @@ function trainingCandidatesFrom(input: {
       const dow = new Date(`${d}T12:00:00Z`).getUTCDay()
       if (!(p.days_of_week ?? []).includes(dow) || (p.effective_from && d < p.effective_from) || (p.repeat_until && d > p.repeat_until)) continue
       if ((p.except_dates ?? []).includes(d) || taken.has(`${p.id}:${d}`)) continue
-      out.push({ title: p.title, routineId: byTitle.get(key(p.title)) ?? null, date: d, toDo: true, countsUntil: d, startTime: p.start_time ? p.start_time.slice(0, 5) : null })
+      out.push({ title: p.title, routineId: byTitle.get(key(p.title)) ?? null, date: d, toDo: true, done: false, skipped: false, countsUntil: d, startTime: p.start_time ? p.start_time.slice(0, 5) : null })
     }
   }
   return out

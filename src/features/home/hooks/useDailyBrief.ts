@@ -7,7 +7,7 @@ import { useTodayOverview } from './useTodayOverview'
 import { useWeather } from './useWeather'
 import { useWeatherExtras } from './useWeatherExtras'
 import { useCurrencyRates } from './useCurrencyRates'
-import { useWeekTrainingStats } from './useWeekTrainingStats'
+import { useWeekPlanned, useWeekTrainingStats } from './useWeekTrainingStats'
 import { useDayTasks } from '../../todo/hooks/useTodos'
 import { isOverdueOn } from '../../todo/taskRules'
 import { useDayNutrition } from '../../daily/hooks/useDayNutrition'
@@ -17,7 +17,6 @@ import { useTVSeries } from '../../media/hooks/useTVSeries'
 import { useMovies } from '../../media/hooks/useMovies'
 import { useNextEpisode } from '../../media/hooks/useNextEpisode'
 import type { UserTVEntry } from '../../media/types'
-import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { useHourNow } from '../../../shared/hooks/useHourNow'
 import { num } from '../../../shared/utils/number'
 import { useTodayStr } from '../../../shared/hooks/useToday'
@@ -118,7 +117,7 @@ export function useDailyBrief(labelled: boolean): BriefState {
   const { rain: rainSoon, pending: radarPending } = useWeatherExtras()
   const { data: currency, isLoading: currencyLoading, isError: currencyError } = useCurrencyRates()
   const training = useWeekTrainingStats()
-  const { data: profile, isLoading: profileLoading, isError: profileError } = useAthleteProfile()
+  const { planned, isLoading: plannedLoading } = useWeekPlanned()
   const { data: nutrition, isLoading: nutritionLoading, isError: nutritionError } = useDayNutrition(date)
   const { targets } = useDayTargets()
   const { data: waterMl, isLoading: waterLoading, isError: waterError } = useWaterDay(date)
@@ -136,7 +135,8 @@ export function useDailyBrief(labelled: boolean): BriefState {
   const brief = useMemo(() => {
     const next = overview.nextUp
     const nt = overview.nextTraining
-    const trainingToday = nt && nt.date === date ? nt : null
+    // A missed session still open is today's training, without its own (past) day's time — as the phone's brief says it.
+    const trainingToday = nt && nt.date <= date ? { title: nt.title, startTime: nt.date === date ? nt.startTime : null } : null
     const lastAt = training.lastWorkoutAt
 
     const input: BriefInput = {
@@ -159,11 +159,11 @@ export function useDailyBrief(labelled: boolean): BriefState {
         remainingCount: overview.upcoming.length,
       },
       training: {
-        today: trainingToday ? { title: trainingToday.title, startTime: trainingToday.startTime } : null,
+        today: trainingToday,
         next: nt && !trainingToday ? { title: nt.title, date: nt.date, dayLabel: dayLabel(nt.date) } : null,
         daysSinceLastWorkout: lastAt ? differenceInCalendarDays(new Date(), new Date(lastAt)) : null,
-        weekSessions: training.hasData ? training.sessions : null,
-        weekTarget: profile?.training_days_per_week ?? null,
+        weekSessions: planned ? planned.done : training.hasData ? training.sessions : null,
+        weekPlanned: planned?.planned ?? null,
       },
       say: num,
       labelled,
@@ -193,7 +193,7 @@ export function useDailyBrief(labelled: boolean): BriefState {
       nokTry: currency ? { rate: currency.primary.rate, changePct: currency.primary.changePct } : null,
     }
     return buildDailyBrief(input)
-  }, [hour, date, dates, day.open, day.counts.done, day.ready, day.isError, overview, training, profile, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
+  }, [hour, date, dates, day.open, day.counts.done, day.ready, day.isError, overview, training, planned, weather, rainSoon, currency, nutrition, targets, waterMl, tvEntries, movieEntries, current, nextEp, labelled])
 
   // Each section shows once its own reads are in, never waiting for another's; the card keeps the room of the
   // ones still on the way (DailyBrief), so a section landing late doesn't push the cards under it.
@@ -202,13 +202,13 @@ export function useDailyBrief(labelled: boolean): BriefState {
     const out = new Set<BriefSectionId>()
     if (tasksLoading) out.add('tasks')
     if (overview.isLoading) out.add('schedule')
-    if (training.isLoading || profileLoading || overview.isLoading) out.add('training')
+    if (training.isLoading || plannedLoading || overview.isLoading) out.add('training')
     if (weatherLoading) out.add('day')
     if (nutritionLoading || waterLoading) out.add('nutrition')
     if (tvLoading || moviesLoading || nextEpLoading) out.add('watch')
     if (currencyLoading) out.add('money')
     return out
-  }, [tasksLoading, overview.isLoading, training.isLoading, profileLoading, weatherLoading, nutritionLoading, waterLoading,
+  }, [tasksLoading, overview.isLoading, training.isLoading, plannedLoading, weatherLoading, nutritionLoading, waterLoading,
     tvLoading, moviesLoading, nextEpLoading, currencyLoading])
 
   // The day's own reads: a failure says so where the section goes (its other reads answer as nothing to say).
@@ -224,13 +224,13 @@ export function useDailyBrief(labelled: boolean): BriefState {
   // A read that failed with nothing to show: its section's shown / not shown teaches the memory nothing.
   const unsure = useMemo(() => {
     const out = new Set<BriefSectionId>()
-    if (training.isError || (profileError && profile === undefined)) out.add('training')
+    if (training.isError) out.add('training')
     if (weatherError && weather === undefined) out.add('day')
     if ((nutritionError && nutrition === undefined) || (waterError && waterMl === undefined)) out.add('nutrition')
     if ((tvError && tvEntries === undefined) || (moviesError && movieEntries === undefined) || (nextEpError && nextEp === undefined)) out.add('watch')
     if (currencyError && currency === undefined) out.add('money')
     return out
-  }, [training.isError, profileError, profile, weatherError, weather, nutritionError, nutrition, waterError, waterMl,
+  }, [training.isError, weatherError, weather, nutritionError, nutrition, waterError, waterMl,
     tvError, tvEntries, moviesError, movieEntries, nextEpError, nextEp, currencyError, currency])
   const late = useMemo(() => new Set<BriefSectionId>(radarPending && weather ? ['day'] : []), [radarPending, weather])
   return { brief, hour, headlineLoading: tasksLoading || overview.isLoading, pending, failed, unsure, late }
