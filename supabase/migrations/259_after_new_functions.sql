@@ -89,7 +89,8 @@ drop trigger if exists trg_tasks_after_done_let_go on public.tasks;
 create trigger trg_tasks_after_done_let_go
   after update of status on public.tasks
   for each row
-  when (old.status = 'done' and new.status <> 'done' and coalesce(new.after_done_every, old.after_done_every) is not null)
+  -- Reopened, not cancelled: a done one thrown away keeps the series as the owner ended it, also after its Undo.
+  when (old.status = 'done' and new.status in ('open', 'in_progress', 'waiting') and coalesce(new.after_done_every, old.after_done_every) is not null)
   execute function public.tasks_after_done_let_go();
 
 -- ── C ───────────────────────────────────────────────────────────────────────

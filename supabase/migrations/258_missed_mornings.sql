@@ -6,10 +6,10 @@
 -- cron.job_run_details, which nothing ever cleaned, held 62 664 rows since July: 71 MB, a third of the database, read
 -- from end to end at every start of the server.
 --
--- 1. morning_catch_up(now) — at :20 from 06:20 to 09:20 UTC. The night's jobs that write notices are run again
---    (notifications_daily, deadlines_daily: a second run finds every notice there already, 217 and 254); the connection
---    check only when it has not finished this Oslo day (connection_checks, 248: it reads the clock, so a second run could
---    say more than the first). It answers whether this day's morning push is still missing.
+-- 1. morning_catch_up(now) — at :20 from 06:20 to 09:20 UTC. When the night was missed, its jobs that write notices are run
+--    now (notifications_daily 05:40, deadlines_daily 05:42, connections_check 05:50). Missed: the last of them has not
+--    finished this Oslo day (connection_checks, 248). After a normal night nothing runs again: an ordinary morning is as it
+--    was. It answers whether this day's morning push is still missing.
 -- 2. The job sends it then, exactly as the 07:00 job does. push-send itself keeps it to one a day: the record of the day
 --    (morning_summary) is the guard, a second call finds it and sends nothing.
 -- 3. cron_log_tidy() — nightly: the log's rows older than 14 days go. The file gets smaller by itself once its end is
@@ -30,31 +30,31 @@ as $$
 declare
   v_today date := (p_now at time zone 'Europe/Oslo')::date;
 begin
-  begin
-    perform public.notifications_daily(p_now);
-  exception when others then
-    raise warning 'morning_catch_up: notifications_daily (%)', sqlstate;
-  end;
-  begin
-    perform public.deadlines_daily(p_now);
-  exception when others then
-    raise warning 'morning_catch_up: deadlines_daily (%)', sqlstate;
-  end;
   if exists (select 1 from public.app_allowed_users a
               where not exists (select 1 from public.connection_checks c
                                  where c.user_id = a.user_id and (c.checked_at at time zone 'Europe/Oslo')::date = v_today)) then
+    begin
+      perform public.notifications_daily(p_now);
+    exception when others then
+      raise warning 'morning_catch_up: notifications_daily (%)', sqlstate;
+    end;
+    begin
+      perform public.deadlines_daily(p_now);
+    exception when others then
+      raise warning 'morning_catch_up: deadlines_daily (%)', sqlstate;
+    end;
     begin
       perform public.connections_check(p_now);
     exception when others then
       raise warning 'morning_catch_up: connections_check (%)', sqlstate;
     end;
   end if;
-  -- Missing: its own time is over, the account has a device, and the day has no record of it.
+  -- Missing: its own time is over, there is a device, and the day has no record of it. push-send serves one account, the
+  -- owner's: a second one in the lock never gets a record, so one record of the day is enough.
   return (p_now at time zone 'UTC')::time >= time '07:05'
-     and exists (select 1 from public.app_allowed_users a
-                  where exists (select 1 from public.push_live_subscriptions(a.user_id))
-                    and not exists (select 1 from public.notifications n
-                                     where n.user_id = a.user_id and n.dedupe_key = 'morning_summary:' || to_char(v_today, 'YYYY-MM-DD')));
+     and exists (select 1 from public.app_allowed_users a where exists (select 1 from public.push_live_subscriptions(a.user_id)))
+     and not exists (select 1 from public.app_allowed_users a join public.notifications n on n.user_id = a.user_id
+                      where n.dedupe_key = 'morning_summary:' || to_char(v_today, 'YYYY-MM-DD'));
 end
 $$;
 revoke all on function public.morning_catch_up(timestamptz) from public, anon, authenticated;

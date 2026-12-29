@@ -301,6 +301,13 @@ update public.tasks set status = 'open' where id = public.t_id('m');
 select public.t_ok((public.t_task('m1')).status = 'cancelled' and (public.t_task('m1')).after_done_of is null, 'reopened: a cancelled next one lets go of it and stays cancelled');
 update public.tasks set status = 'done' where id = public.t_id('m');
 select public.t_ok((public.t_next('m')).status = 'open' and (public.t_next('m')).id <> public.t_id('m1'), '…and ticked again it comes back');
+-- 259: a done one thrown away, its series ended before: Undo (ticked at its own time) doesn't start it again.
+select public.t_new('e', '{"title":"Ended","google":"none"}');
+update public.tasks set status = 'done' where id = public.t_id('e');
+update public.tasks set status = 'cancelled' where after_done_of = public.t_id('e');
+update public.tasks set status = 'cancelled' where id = public.t_id('e');
+update public.tasks set status = 'done', completed_at = now() - interval '1 hour' where id = public.t_id('e');
+select public.t_ok((select count(*) = 1 and bool_and(status = 'cancelled') from public.tasks where after_done_of = public.t_id('e')), 'cancelled and undone: the series the owner ended stays ended');
 select public.t_new('cd', '{"title":"Cancel a done one","google":"none"}');
 update public.tasks set status = 'done' where id = public.t_id('cd');
 update public.tasks set status = 'cancelled' where id = public.t_id('cd');

@@ -29,6 +29,11 @@ select public.morning_catch_up('2026-12-29 08:20Z');
 select pg_temp.ok(pg_temp.notices('important_date') = 1, 'a second run makes nothing twice');
 select pg_temp.ok((select checked_at from public.connection_checks where user_id = :'u1') = '2026-12-29 06:20Z', 'one connection check a day');
 
+-- After a normal night nothing runs again: a date added since is told the next night, as always.
+insert into public.important_dates (user_id, name, kind, month, day, remind_days) values (:'u1', 'Added at breakfast', 'birthday', 12, 29, '{0}');
+select public.morning_catch_up('2026-12-29 07:20Z');
+select pg_temp.ok(pg_temp.notices('important_date') = 1, 'the night ran: the catch-up tells nothing new');
+
 -- 3. No device: nothing to send to, so no call.
 select pg_temp.ok(not public.morning_catch_up('2026-12-29 07:20Z'), 'no device: no push is missing');
 select pg_temp.ok(pg_temp.job('2026-12-29 07:20Z') = 0, '…and the job calls nobody');
@@ -50,6 +55,13 @@ select pg_temp.ok(pg_temp.job('2026-12-30 07:20Z') = 1, 'a new day has its own')
 select pg_temp.ok(public.morning_catch_up('2026-12-29 23:30Z'), 'the day is Oslo''s');
 
 -- 6. An account outside the owner lock is nobody's morning.
+-- (First: a second account in the lock with a phone. push-send serves the owner alone, so that one never has a record.)
+insert into auth.sessions (id, user_id) values ('00000000-0000-4000-8000-00000000cccc', :'u2');
+insert into public.app_allowed_users (user_id) values (:'u2') on conflict do nothing;
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, touch_screen, session_id, last_seen_at)
+values (:'u2', 'https://web.push.apple.com/made-up-3', 'k', 'a', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', true, '00000000-0000-4000-8000-00000000cccc', now());
+select pg_temp.ok(pg_temp.job('2026-12-29 09:20Z') = 0, 'the owner''s record is there: a second account''s phone asks for nothing');
+delete from public.push_subscriptions where user_id = :'u2';
 delete from public.app_allowed_users where user_id = :'u2';
 select public.notify_delivery(:'u1', 'morning_summary', 'Good morning', array['1 open task'], '{}', '2026-12-31 07:00Z');
 insert into auth.sessions (id, user_id) values ('00000000-0000-4000-8000-00000000bbbb', :'u2');

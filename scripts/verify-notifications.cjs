@@ -895,9 +895,10 @@ async function pushSendRuns() {
   r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, live: { data: [], error: null }, digestOnRecord: true })
   check('1. …no device at all: the record stays (the bell has it), nothing goes back', [r.rpcs.some(x => x[0] === 'notify_delivery'), r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.some(x => x[0] === 'notifications_unclaim')], [true, false, false])
   r = await run({ at: WED, body: morning, delivery: { data: null, error: { code: 'XX000' } }, send: 'fail', digestOnRecord: true })
-  check('1. …a record that failed (no id) is not undone; the push was still tried', [r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.filter(x => x[0] === 'send').length > 0], [false, true])
-  r = await run({ at: WED, body: morning, delivery: { data: null, error: { code: 'XX000' } }, digestOnRecord: true })
-  check('6. …a record that fails (an error, not null) still lets the morning push go (best effort)', r.sent.filter(p => p.title === '🌅 Good morning').length, 1)
+  check('1. …a record that failed (no id) is not undone, and nothing was sent', [r.rpcs.some(x => x[0] === 'notify_delivery_undo'), r.rpcs.filter(x => x[0] === 'send').length], [false, 0])
+  r = await run({ at: WED, body: morning, claims: { push_morning: [notice(M1, 'sign_in_expiring', { service: 'psn', due_on: '2026-12-16' })] }, delivery: { data: null, error: { code: 'XX000' } }, digestOnRecord: true })
+  check('6. …no record, no morning push: without the day\'s guard 258\'s catch-up would send it up to four times; its notices go back and it says so with a 503',
+    [r.sent.filter(p => p.title === '🌅 Good morning').length, r.rpcs.some(x => x[0] === 'notifications_unclaim' && x[1].p_ids.includes(M1)), r.status, r.body.ok, r.body.morning], [0, true, 503, false, 'not recorded'])
 
   r = await run({ at: WED, body: { trigger: 'notifications' }, claims: { push_now: [notice(N1, 'sign_in_failed'), notice(W1, 'claude_key_rejected', { service: 'anthropic' })] }, live: { data: null, error: { code: '42883', message: 'boom' } } })
   check('8. fails closed: when the live devices can\'t be read, nothing is sent (never to every stored row), the notices are claimed again next run, and it is logged',
