@@ -191,7 +191,10 @@ export type Phase = 'cut' | 'maintain' | 'gain'
 const gapKg = (d: number) => fmt(Math.max(0.1, Math.ceil(Math.abs(d) * 10 - 1e-9) / 10), 1)
 
 export function weightAim(p: {
+  /** The tile's number (the period's average): what the band is read from. */
   kg: number | null
+  /** The newest weigh-in: how far the goal is, whatever the period on screen. */
+  lastKg?: number | null
   heightCm: number | null | undefined
   goalWeightKg?: number | null
   phase?: Phase | null
@@ -217,7 +220,7 @@ export function weightAim(p: {
   const join = (...xs: string[]) => xs.filter(Boolean).join(' ') || undefined
   if (goal != null) {
     const g = fmt(goal, goal % 1 ? 1 : 0)
-    const gap = round(kg - goal, 1)
+    const gap = round((p.lastKg ?? kg) - goal, 1)
     const ref = rangeText ? `For reference, ${rangeText}.` : ''
     if (Math.abs(gap) <= 0.5) return { status: 'keep', text: `your goal of ${g} kg — you’re there, keep it.`, more: join(ref) }
     return {

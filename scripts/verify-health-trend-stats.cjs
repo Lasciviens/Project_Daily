@@ -147,6 +147,14 @@ check('§6b.5 …or kept as zero (minDays 0)',
 check('§6b.6 weekly figure of a day = that day', T.weeklyTotal(mins, TUE, TUE), 30)
 check('§6b.7 weekly figure of 7 days = their total', T.weeklyTotal(mins, addDays(TUE, -6), TUE), 210)
 check('§6b.8 weekly figure of 14 days = the average week', T.weeklyTotal(mins, addDays(TUE, -13), TUE), 210)
+// 29.12.2026: 60 days of readings (252 min a week) read "41 of 150 · Below the guideline" over a year.
+const since60 = series(TUE, 60, () => 36)
+check('§6b.10 a year or 90 days with 60 days recorded: their average week', [T.weeklyTotal(since60, addDays(TUE, -364), TUE), T.weeklyTotal(since60, addDays(TUE, -89), TUE), T.weeklyTotal(since60, addDays(TUE, -29), TUE)], [252, 252, 252])
+check('§6b.11 a period after the first reading keeps all its days (a week off counts)', T.weeklyTotal([...since60.filter(d => d.date < addDays(TUE, -6))], addDays(TUE, -13), TUE), 126)
+check('§6b.12 three days recorded are never made into a week', [T.weeklyTotal(series(TUE, 3, () => 30), addDays(TUE, -29), TUE), T.recordedDays(addDays(TUE, -6), TUE, TUE), T.recordedDays(TUE, TUE, TUE)], [90, 7, 1])
+check('§6b.13 the first day of a series', [T.firstDay([]), T.firstDay(since60)], [null, addDays(TUE, -59)])
+const hero = require('fs').readFileSync(require('path').join(__dirname, '../src/features/health/components/overview/useHealthHero.ts'), 'utf8')
+check('§6b.14 strength days divide by the same recorded days, and their bars start with them', [/\(v \* 7\) \/ recordedDays\(F, A, since\)/.test(hero), /addDaysIso\(ws, 6\) >= exercise\.since/.test(hero)], [true, true])
 check('§6b.9 no readings → null', T.weeklyTotal([], addDays(TUE, -6), TUE), null)
 
 // ─── §7 timeOfDaySpread ──────────────────────────────────────────────────────

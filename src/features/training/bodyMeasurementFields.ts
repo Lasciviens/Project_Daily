@@ -1,3 +1,4 @@
+import { FAT_MAX, FAT_MIN, KG_MAX, KG_MIN, LEAN_MAX, LEAN_MIN } from '../health/bodyweight'
 import { formatTrainingDate } from './dateFormat'
 
 // ─── Field definitions ────────────────────────────────────────────────────────
@@ -53,6 +54,15 @@ export function fmtMeasDate(dateStr: string): string {
 // Hevy has no way to delete a whole day's entry, so a save that would leave
 // the day with no values at all is refused here with a reason.
 
+/** What a body can measure: the limits the weight trend reads with (bodyweight.ts), and a tape. A forgotten comma
+ *  ("799" for 79,9) is refused here instead of going to Hevy and staying out of the trend. */
+function limitsOf(f: FieldDef): { min: number; max: number } {
+  if (f.key === 'weight_kg') return { min: KG_MIN, max: KG_MAX }
+  if (f.key === 'fat_percent') return { min: FAT_MIN, max: FAT_MAX }
+  if (f.key === 'lean_mass_kg') return { min: LEAN_MIN, max: LEAN_MAX }
+  return { min: 1, max: 300 }
+}
+
 export type MeasurementValues = Record<MeasKey, string>
 export type StoredMeasurement = Partial<Record<MeasKey, number | null>>
 
@@ -71,7 +81,9 @@ export function buildMeasurementPayload(
       continue
     }
     const n = Number(raw)
-    if (!Number.isFinite(n) || n < 0) return { payload, error: `${f.label} isn't a valid number.` }
+    if (!Number.isFinite(n)) return { payload, error: `${f.label} isn't a valid number.` }
+    const { min, max } = limitsOf(f)
+    if (n < min || n > max) return { payload, error: `${f.label}: ${min} to ${max} ${f.unit}.` }
     payload[f.key] = n
     remaining++
   }

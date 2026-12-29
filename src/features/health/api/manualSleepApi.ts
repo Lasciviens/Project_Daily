@@ -7,6 +7,14 @@ export interface ManualSleepInput {
   stageProportions: { deep: number; core: number; rem: number } | null // null → use DEFAULT_STAGE_SPLIT
 }
 
+const ROW = 'id, user_id, metric_name, date, recorded_at, unit, source, source_family, value'
+export interface ManualSleepRow {
+  id: string; user_id: string; metric_name: string; date: string; recorded_at: string
+  unit: string | null; source: string; source_family: string; value: unknown
+}
+/** One save of a night: the ids it wrote, and the rows of an earlier entry as they were. */
+export interface ManualSleepWrite { written: string[]; before: ManualSleepRow[] }
+
 // Typical adult sleep-stage split (Apple's own published averages) — used
 // only when there's no real Watch-tracked history yet to estimate from.
 const DEFAULT_STAGE_SPLIT = { deep: 0.15, core: 0.60, rem: 0.25 }
@@ -26,8 +34,13 @@ const DEFAULT_STAGE_SPLIT = { deep: 0.15, core: 0.60, rem: 0.25 }
 //
 // source_family: 'manual' is written explicitly — the column defaults to
 // 'apple', so every manual correction used to be labelled Apple (H-19).
-export async function upsertManualSleepEntry(input: ManualSleepInput): Promise<void> {
+//
+// Answers what Undo needs (undoManualSleep): the ids it wrote, and the rows of an earlier entry it wrote over.
+export async function upsertManualSleepEntry(input: ManualSleepInput): Promise<ManualSleepWrite> {
   const user = await requireUser()
+  const before = await supabase.from('health_metrics').select(ROW)
+    .eq('user_id', user.id).eq('metric_name', 'sleep_analysis').eq('source', 'manual').eq('date', input.date)
+  if (before.error) throw before.error
   const split = input.stageProportions ?? DEFAULT_STAGE_SPLIT
   const baseMs = new Date(`${input.date}T08:00:00`).getTime()
 
@@ -48,8 +61,24 @@ export async function upsertManualSleepEntry(input: ManualSleepInput): Promise<v
     },
   }))
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('health_metrics')
     .upsert(rows, { onConflict: 'user_id,metric_name,recorded_at,source' })
+    .select('id')
+  if (error) throw error
+  return { written: ((data ?? []) as { id: string }[]).map(r => String(r.id)), before: (before.data ?? []) as unknown as ManualSleepRow[] }
+}
+
+/** Takes one save back: an earlier entry's rows stand as they were, and rows the save added go (the Watch's own night,
+ *  which a manual one only covers, shows again). */
+export async function undoManualSleep({ written, before }: ManualSleepWrite): Promise<void> {
+  const user = await requireUser()
+  if (before.length) {
+    const back = await supabase.from('health_metrics').upsert(before, { onConflict: 'user_id,metric_name,recorded_at,source' })
+    if (back.error) throw back.error
+  }
+  const added = written.filter(id => !before.some(r => r.id === id))
+  if (!added.length) return
+  const { error } = await supabase.from('health_metrics').delete().in('id', added).eq('user_id', user.id).eq('source', 'manual')
   if (error) throw error
 }
