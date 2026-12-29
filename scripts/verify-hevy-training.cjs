@@ -209,6 +209,27 @@ console.log('\n== bodyMeasurementFields.buildMeasurementPayload ==')
   check('nothing entered on a new day → asks for a value', r3.error === 'Enter at least one value.')
   const r4 = buildMeasurementPayload('2026-09-27', { ...blank, weight_kg: '.' }, null)
   check('a lone "." counts as empty', r4.error === 'Enter at least one value.')
+  // 29.12.2026: 0 kg and 799 kg (a forgotten comma) went to Hevy with "Measurement saved", and the trend left them out.
+  const said = v => buildMeasurementPayload('2026-09-27', { ...blank, ...v }, null).error
+  check('a value no body has is refused with its limits', said({ weight_kg: '0' }) === 'Weight: 25 to 300 kg.' && said({ weight_kg: '799' }) === 'Weight: 25 to 300 kg.'
+    && said({ fat_percent: '182' }) === 'Body fat: 2 to 75 %.' && said({ lean_mass_kg: '6' }) === 'Lean mass: 15 to 200 kg.' && said({ waist_cm: '0' }) === 'Waist: 1 to 300 cm.')
+  check('…and ordinary ones pass, the limits themselves too', [{ weight_kg: '79.9' }, { weight_kg: '25' }, { weight_kg: '300' }, { fat_percent: '18' }, { waist_cm: '83.2' }].every(v => said(v) === null))
+  const BW = require('../src/features/health/bodyweight')
+  check('they are the limits the weight trend reads with (one source)', BW.mergeBodyweight({ scale: [], report: [], hevy: [{ date: '2026-09-27', at: '1', kg: BW.KG_MAX, fatPct: null }, { date: '2026-09-28', at: '2', kg: BW.KG_MAX + 1, fatPct: null }] }).length === 1)
+}
+
+// ─── The log form's prefill (29.12.2026: Upper A picked, then Lower A, was sent to Hevy as "Upper A") ─────────────
+console.log('\n== routineForm: picking a routine in Log workout ==')
+{
+  check('the title follows the routine until one is typed', rf.prefillTitle('', undefined, 'Upper A') === 'Upper A' && rf.prefillTitle('Upper A', 'Upper A', 'Lower A') === 'Lower A'
+    && rf.prefillTitle('My own', 'Upper A', 'Lower A') === 'My own')
+  const routine = { id: 'r', title: 'Upper A', exercises: [{ exercise_template_id: 't', title: 'Bench', notes: null, sets: [{ type: 'normal', weight_kg: 80, reps: null, rep_range_start: 5, rep_range_end: 8 }] }] }
+  const filled = rf.routineToWorkoutExercises(routine)
+  const typed = filled.map(e => ({ ...e, sets: e.sets.map(s => ({ ...s, reps: '6' })) }))
+  check('exercises count as typed only when something changed (form keys aside)', rf.sameExercises(filled, rf.routineToWorkoutExercises(routine)) && !rf.sameExercises(typed, filled) && rf.sameExercises([], [])
+    && !rf.sameExercises(filled.map(e => ({ ...e, sets: e.sets.map(s => ({ ...s, rpe: '8' })) })), filled))
+  check('the form asks before it replaces typed ones', /!sameExercises\(form\.exercises, last \? routineToWorkoutExercises\(last\) : \[\]\)\s*&& !\(await entityModal\.confirm\(/.test(
+    require('fs').readFileSync(require('path').join(__dirname, '../src/features/training/components/LogHevyWorkoutModal.tsx'), 'utf8')))
 }
 
 // ─── workoutDates ───────────────────────────────────────────────────────────

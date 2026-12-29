@@ -12,12 +12,12 @@ import { shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
 import { useNow } from '../../home/hooks/useNow'
 import { DAYS_FOOD, dropFromDays } from '../../daily/dayCache'
 import {
-  countTakenSince, fetchDoseFacts, fetchSupplementSchedule, fetchSupplementSchedules, removeTakenLines, saveSupplementSchedule,
+  fetchDoseFacts, fetchStockLines, fetchSupplementSchedule, fetchSupplementSchedules, removeTakenLines, saveSupplementSchedule,
   setDoseState, setSupplementPause, type SupplementScheduleInput,
 } from '../api/supplementsApi'
 import { FACTS, lineKey, patchFacts, refOf, sameDose, withState } from '../doseCache'
 import {
-  doseHistory, dosesOn, isPaused, localNow, stockLeft,
+  doseHistory, dosesOn, exceptAfterPause, isPaused, localNow, pauseStartDay, pauseWords, resumePause, stockLeft,
   type Dose, type DoseFacts, type DoseHistory, type LocalNow, type StockLeft, type SupplementSchedule, type TakenDose,
 } from '../supplementDoses'
 import { doseKey, dosesTap, keptSkip, keptTake, keptUnskip, named, showSkipped, type DosesTap, type NamedDose } from './keptDoses'
@@ -97,16 +97,16 @@ export function useSupplementStock(schedules: readonly SupplementSchedule[]): Ma
   const counted = schedules.filter(s => s.stock_amount != null && s.stock_set_at)
   const results = useQueries({
     queries: counted.map(s => ({
-      queryKey: qk.supplements.stock(s.id, s.stock_set_at!),
-      queryFn: () => countTakenSince(s.id, s.stock_set_at!),
+      queryKey: qk.supplements.stockLines(s.id, s.stock_set_at!),
+      queryFn: () => fetchStockLines(s.id, s.stock_set_at!),
       staleTime: STALE.default,
     })),
   })
   const today = useTodayStr()
   const out = new Map<string, StockLeft>()
   counted.forEach((s, i) => {
-    const n = results[i]?.data
-    const left = n == null ? null : stockLeft(s, n, today)
+    const lines = results[i]?.data
+    const left = lines == null ? null : stockLeft(s, lines, today)
     if (left) out.set(s.id, left)
   })
   return out
@@ -176,15 +176,30 @@ export function useDeleteSupplementSchedule() {
   })
 }
 
+/** Pause or resume a schedule. A pause starts today, or tomorrow once a dose of today is taken; the days of a pause that
+ *  ended before it stay days without doses (exceptAfterPause). */
 export function usePauseSupplement() {
   const qc = useQueryClient()
   return useMutationWithFeedback({
     action: 'pause_supplement_schedule',
-    successMessage: (row: SupplementSchedule) => (isPaused(row, todayStr()) ? `${row.title} paused` : `${row.title} resumed`),
-    mutationFn: ({ id, from, until }: { id: string; from: string | null; until: string | null }) => setSupplementPause(id, from, until),
+    successMessage: (row: SupplementSchedule) => (isPaused(row, todayStr()) ? pauseWords(row, todayStr()) : `${row.title} resumed`),
+    mutationFn: async ({ schedule: s, resume }: { schedule: SupplementSchedule; resume: boolean }) => {
+      const today = todayStr()
+      if (resume) { const r = resumePause(s, today); return setSupplementPause(s.id, r.from, r.until) }
+      const { taken } = await qc.fetchQuery(doseFactsQuery(today, today))
+      const next = { from: pauseStartDay(s.id, taken, today), until: null }
+      return setSupplementPause(s.id, next.from, next.until, exceptAfterPause(s, next, today))
+    },
     onSuccess: row => putRowsInCache(qc, qk.supplements.all, [row]),
     invalidates: [qk.supplements.all],
   })
+}
+
+/** The day "+ Pause" in the schedule popup starts from (pauseStartDay), read from the history's own answer. */
+export function usePauseStart(scheduleId: string | null): string {
+  const today = useTodayStr()
+  const { data } = useDoseFacts(shiftDateStr(today, -27), today, !!scheduleId)
+  return scheduleId ? pauseStartDay(scheduleId, data?.taken ?? [], today) : today
 }
 
 /** Undo of a Take: the lines it wrote go again. */

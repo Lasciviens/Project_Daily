@@ -3,7 +3,6 @@ import { CalendarClock, Check, PauseCircle, TriangleAlert } from 'lucide-react'
 import { Button, Card, MetaLine, RowList, SkeletonText, Truncate, cx } from '../../../shared/ui'
 import { DoneMark } from '../../../shared/ui/DoneMark'
 import { useEntityModal } from '../../../shared/modals/useEntityModal'
-import { formatDate } from '../../../shared/utils/dateFormat'
 import { chipClass } from '../../../shared/components/plan-modal/fieldStyles'
 import { repeatSummary } from '../../daily/recurrence'
 import type { DayMeal } from '../../daily/api/dayNutritionApi'
@@ -12,7 +11,7 @@ import {
 } from '../hooks/useSupplements'
 import { useUntakeDose } from '../hooks/useUntakeDose'
 import { isAsked } from '../doseCache'
-import { doseLabel, dueDoses, isPaused, resumePause } from '../supplementDoses'
+import { doseLabel, dueDoses, isPaused, pauseWords } from '../supplementDoses'
 import { DoseLine, type DoseActions } from './DoseLine'
 
 export interface SupplementDosesCardProps {
@@ -71,7 +70,7 @@ export function SupplementDosesCard({ date, meals, mealsReady, renderRows, rende
     snooze: d => snooze.mutate({ dose: d }),
     untake: d => void untake(d),
     edit: d => openSchedule(d.scheduleId),
-    pause: d => pause.mutate({ id: d.scheduleId, from: now.date, until: null }),
+    pause: d => { const schedule = schedules.find(s => s.id === d.scheduleId); if (schedule) pause.mutate({ schedule, resume: false }) },
   }
   const empty = doses.length === 0 && others.length === 0
   // A skipped one is settled too, but a day of skips alone is nothing to tick off.
@@ -141,9 +140,9 @@ export function SupplementDosesCard({ date, meals, mealsReady, renderRows, rende
               <div key={s.id} className="flex min-w-0 items-center gap-1.5 text-meta text-fg-muted">
                 <PauseCircle aria-hidden className="h-3.5 w-3.5 shrink-0" />
                 <button type="button" onClick={() => openSchedule(s.id)} className="min-w-0 text-left hover:text-fg">
-                  <Truncate>{s.title} paused{s.paused_until ? ` until ${formatDate(s.paused_until)}` : ''}</Truncate>
+                  <Truncate>{pauseWords(s, now.date)}</Truncate>
                 </button>
-                <button type="button" disabled={pause.isPending} onClick={() => pause.mutate({ id: s.id, ...resumePause(s, now.date) })}
+                <button type="button" disabled={pause.isPending} onClick={() => pause.mutate({ schedule: s, resume: true })}
                   className={chipClass('quiet', 'ml-auto text-accent-600')}>Resume</button>
               </div>
             ))}

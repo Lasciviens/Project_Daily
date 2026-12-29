@@ -47,6 +47,8 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
   const state = saving ? null : dose.status
   const early = state === 'upcoming' && dose.date === now.date
   const when = doseWhen(dose, now)
+  // A taken dose says what was taken, whatever the schedule's dose is now.
+  const label = dose.takenLabel ?? dose.label
   const meta = [dose.time, when, dose.status === 'taken' && kcal != null && kcal > 0 && `${Math.round(kcal)} kcal`]
 
   const items: { label: string; icon: typeof Circle; run: () => void; danger?: boolean }[] = []
@@ -69,8 +71,8 @@ export function DoseLine({ dose, now, actions, saving, kcal }: {
       </span>
       <button type="button" onClick={() => actions.edit(dose)}
         className="flex min-h-[40px] min-w-0 flex-1 flex-col justify-center text-left transition-colors hover:text-accent-600 @[34rem]:flex-row @[34rem]:items-center @[34rem]:justify-start @[34rem]:gap-2">
-        <Truncate fullText={`${dose.title} ${dose.label}`} className={cx('text-body', dose.status === 'skipped' || dose.status === 'taken' ? 'text-fg-2' : 'text-fg')}>
-          {dose.title} <span className="tabular-nums text-fg-muted">{dose.label}</span>
+        <Truncate fullText={`${dose.title} ${label}`} className={cx('text-body', dose.status === 'skipped' || dose.status === 'taken' ? 'text-fg-2' : 'text-fg')}>
+          {dose.title} <span className="tabular-nums text-fg-muted">{label}</span>
         </Truncate>
         <MetaLine items={meta} className={cx('shrink-0 text-meta tabular-nums',
           dose.status === 'missed' ? 'text-danger' : dose.status === 'due' ? 'text-warn' : 'text-fg-muted')} />

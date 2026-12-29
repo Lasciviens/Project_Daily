@@ -1,6 +1,6 @@
 import { supabase } from '../../../integrations/supabase/client'
 import { requireUser } from '../../../shared/utils/requireUser'
-import type { DoseFacts, DoseState, RemindMode, SupplementSchedule, TakenDose } from '../supplementDoses'
+import type { DoseFacts, DoseState, RemindMode, StockLine, SupplementSchedule, TakenDose } from '../supplementDoses'
 import type { RepeatKind, RepeatUnit } from '../../daily/recurrence'
 
 // Supplement schedules (migration 160): supplement_schedules, the dose states
@@ -130,7 +130,11 @@ export interface SupplementScheduleInput {
   paused_until:          string | null
   notes:                 string | null
   stock_amount:          number | null
+  /** Only for a new pack of the same size: the count starts again (160's trigger starts it itself when the number changes). */
+  stock_set_at?:         string
   refill_days:           number
+  /** Only when a new pause takes an ended one's place (exceptAfterPause). */
+  except_dates?:         string[]
 }
 
 /** Creates a schedule, or saves one (`id`); answers the stored row. */
@@ -144,11 +148,12 @@ export async function saveSupplementSchedule(input: SupplementScheduleInput, id?
   return toSchedule(data as unknown as Record<string, unknown>)
 }
 
-/** Pause from a day (until a day, or until resumed: null), or resume (both null). */
-export async function setSupplementPause(id: string, pausedFrom: string | null, pausedUntil: string | null): Promise<SupplementSchedule> {
+/** Pause from a day (until a day, or until resumed: null), or resume (both null). `except`: the schedule's skipped days
+ *  with an ended pause's in them, when this pause takes its place (exceptAfterPause). */
+export async function setSupplementPause(id: string, pausedFrom: string | null, pausedUntil: string | null, except: string[] | null = null): Promise<SupplementSchedule> {
   const user = await requireUser()
   const { data, error } = await withPortion(cols => supabase.from('supplement_schedules')
-    .update({ paused_from: pausedFrom, paused_until: pausedUntil })
+    .update({ paused_from: pausedFrom, paused_until: pausedUntil, ...(except && { except_dates: except }) })
     .eq('id', id).eq('user_id', user.id).select(cols).single())
   if (error) throw writeError(error)
   return toSchedule(data as unknown as Record<string, unknown>)
@@ -162,6 +167,8 @@ function toTaken(r: Record<string, unknown>): TakenDose {
     dose_time: String(r.dose_time),
     created_at: String(r.created_at),
     calories: numOrNull(r.calories),
+    quantity: numOrNull(r.quantity),
+    unit: strOrNull(r.unit),
   }
 }
 function toState(r: Record<string, unknown>): DoseState {
@@ -183,7 +190,7 @@ async function fetchTakenDoses(from: string, to: string): Promise<TakenDose[] | 
   const taken: TakenDose[] = []
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase.from('food_log_entries')
-      .select('id, supplement_schedule_id, date, dose_time, created_at, calories')
+      .select('id, supplement_schedule_id, date, dose_time, created_at, calories, quantity, unit')
       .not('supplement_schedule_id', 'is', null)
       .eq('status', 'eaten')
       .gte('date', from).lte('date', to)
@@ -223,18 +230,24 @@ export async function fetchDoseFacts(from: string, to: string): Promise<DoseFact
   return taken ? { taken, states: await states } : { taken: [], states: [] }
 }
 
-/** Doses of a schedule taken since its stock was counted (created at or after `since`). */
-export async function countTakenSince(scheduleId: string, since: string): Promise<number> {
-  const { count, error } = await supabase.from('food_log_entries')
-    .select('id', { count: 'exact', head: true })
-    .eq('supplement_schedule_id', scheduleId)
-    .eq('status', 'eaten')
-    .gte('created_at', since)
-  if (error) {
-    if (notMigrated(error)) return 0
-    throw error
+/** What the doses of a schedule taken since its stock was counted used: their lines' amounts (created at or after `since`). */
+export async function fetchStockLines(scheduleId: string, since: string): Promise<StockLine[]> {
+  const lines: StockLine[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase.from('food_log_entries')
+      .select('id, quantity, unit')
+      .eq('supplement_schedule_id', scheduleId)
+      .eq('status', 'eaten')
+      .gte('created_at', since)
+      .order('created_at', { ascending: true }).order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+    if (error) {
+      if (notMigrated(error)) return []
+      throw error
+    }
+    lines.push(...((data ?? []) as Record<string, unknown>[]).map(r => ({ quantity: numOrNull(r.quantity), unit: strOrNull(r.unit) })))
+    if ((data?.length ?? 0) < PAGE) return lines
   }
-  return count ?? 0
 }
 
 export interface DoseRef { scheduleId: string; date: string; time: string }

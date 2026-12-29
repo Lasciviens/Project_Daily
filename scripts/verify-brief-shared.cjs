@@ -49,7 +49,7 @@ const T = (title, priority, overdue, dueTime = null) => ({ title, priority, over
 const words = (i) => fromCopy.buildDailyBrief(i).sections.flatMap(s => s.lines.map(l => l.text))
 const morning = {
   hour: 8.5, today: '2026-11-23', tasks: { open: [T('Pay rent', 'high', true), T('Call Ola', 'low', false, '14:00')], doneToday: 2 },
-  training: { today: { title: 'Push', startTime: '18:00' }, next: null, weekSessions: 2, weekTarget: 4 },
+  training: { today: { title: 'Push', startTime: '18:00' }, next: null, weekSessions: 2, weekPlanned: 4 },
   nutrition: { kcal: 1035, kcalTarget: 2300, proteinG: 98, proteinTarget: 160 },
   watch: { next: { title: 'Harbour Lights', tmdbId: 1, season: 1, episode: 4, episodeTitle: 'The Pier' }, wishlist: [{ title: 'Midnight Kitchen', tmdbId: 2, mediaType: 'tv', releaseDate: '2021-03-01' }] },
 }

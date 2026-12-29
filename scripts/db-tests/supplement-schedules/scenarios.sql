@@ -127,6 +127,10 @@ select t_ok((select updated_at > created_at and stock_set_at = created_at from p
   'S3 an edit moves updated_at; the stock clock stays while the stock does');
 update public.supplement_schedules set stock_amount = 450 where id = t_id('K');
 select t_ok((select stock_set_at > created_at from public.supplement_schedules where id = t_id('K')), 'S3 a new stock count restarts its clock');
+-- "New pack" (29.12.2026): the same number counted again. The trigger keeps the clock it is given.
+update public.supplement_schedules set stock_amount = 450, stock_set_at = '2026-10-20 07:00+00' where id = t_id('K');
+select t_ok((select stock_set_at = '2026-10-20 07:00+00' and stock_amount = 450 from public.supplement_schedules where id = t_id('K')),
+  'S3 a new pack of the same size: the count starts at the clock the save gives');
 reset role;
 select t_ok((select count(*) from audit_logs where table_name = 'supplement_schedules' and operation = 'INSERT' and actor = 'web') = 5
   and exists (select 1 from audit_logs where table_name = 'supplement_schedules' and operation = 'UPDATE' and new_data ->> 'notes' = 'with water'),
@@ -243,7 +247,13 @@ select t_ok((select string_agg(distinct to_char(dose_date, 'DD'), ',' order by t
                from public.supplement_doses(t_id('u1'), '2026-10-18', '2026-11-02', '2026-10-17 12:00+02') where schedule_id = t_id('K'))
               = '18,19,23,24,25,26,27,28,29,30,31',
   'S6 no doses while paused (20–22.10) or after the end (31.10)');
-update public.supplement_schedules set paused_from = null, paused_until = null, ends_on = null where id = t_id('K');
+-- A second pause: the first one's days are in except_dates (exceptAfterPause), so they still have no doses.
+update public.supplement_schedules set paused_from = '2026-10-29', paused_until = null, except_dates = '{2026-10-20,2026-10-21,2026-10-22}' where id = t_id('K');
+select t_ok((select array_agg(d::date order by d) from generate_series('2026-10-18'::date, '2026-10-30'::date, interval '1 day') d
+             where (select public.supplement_schedule_on(s, d::date) from public.supplement_schedules s where s.id = t_id('K')))
+            = '{2026-10-18,2026-10-19,2026-10-23,2026-10-24,2026-10-25,2026-10-26,2026-10-27,2026-10-28}',
+  'S6 a second pause leaves the first one''s days without doses (except_dates)');
+update public.supplement_schedules set paused_from = null, paused_until = null, ends_on = null, except_dates = '{}' where id = t_id('K');
 select t_ok((select dose_label from public.supplement_doses(t_id('u1'), '2026-10-15', '2026-10-15', '2026-10-16 12:00+02') where schedule_id = t_id('R')) = '1 portion'
   and public.supplement_dose_label(2, 'capsule') = '2 capsules' and public.supplement_dose_label(1, 'capsule') = '1 capsule'
   and public.supplement_dose_label(0.5, 'tablet') = '0.5 tablet'

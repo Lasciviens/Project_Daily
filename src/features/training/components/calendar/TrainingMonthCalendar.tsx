@@ -50,7 +50,7 @@ export function TrainingMonthCalendar() {
   const { from, to } = monthGridRange(weeks)
   const bounds = useMemo(() => localDayBoundsIso(from, to), [from, to])
 
-  const { data: workouts = [] } = useHevyWorkoutsRange(from, to)
+  const { data: workouts = [], isError: workoutsFailed } = useHevyWorkoutsRange(from, to)
   const { data: activities = [] } = useStravaActivities({ from: bounds.fromISO, to: bounds.toISO, limit: 500 })
   const { data: plansByDate, isError: plansFailed } = useTrainingPlansByDate(from, to)
   const { data: profile } = useAthleteProfile()
@@ -83,6 +83,7 @@ export function TrainingMonthCalendar() {
         <Legend />
       </div>
       {plansFailed && <p className="text-meta text-warn">The planned sessions couldn't be read — the days show workouts only.</p>}
+      {workoutsFailed && workouts.length === 0 && <p className="text-meta text-warn">Your workouts couldn't be read — the days and the week counts leave them out.</p>}
       <div data-step-view={view.year * 12 + view.month}>
         <MonthGrid
           weeks={weeks}

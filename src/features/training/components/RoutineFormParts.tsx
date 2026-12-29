@@ -3,6 +3,7 @@ import { Combobox, ComboboxInput, ComboboxOptions, ComboboxOption } from '@headl
 import { X } from 'lucide-react'
 import { SET_TYPE_OPTIONS, type SetType } from '../setTypeMeta'
 import { RPE_OPTIONS, sanitizeDecimal, sanitizeInteger, type FormSet, type setFieldsForType } from '../routineForm'
+import { muscleLabel } from '../hevyEnums'
 import type { HevyExerciseTemplate } from '../types.hevy'
 import { Select } from '../../../shared/components/Select'
 
@@ -62,7 +63,7 @@ export function ExerciseSearch({ templates, onSelect, invalid }: ExerciseSearchP
               >
                 <span className="font-medium">{t.title}</span>
                 {t.primary_muscle_group && (
-                  <span className="ml-auto text-meta capitalize text-fg-muted">{t.primary_muscle_group}</span>
+                  <span className="ml-auto text-meta text-fg-muted">{muscleLabel(t.primary_muscle_group)}</span>
                 )}
               </ComboboxOption>
             ))}

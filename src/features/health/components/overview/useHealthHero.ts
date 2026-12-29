@@ -9,7 +9,7 @@ import {
   addDaysIso, mean, median, personalBaseline, summarizeWindow, type Baseline, type DayValue, type HealthWindow,
 } from '../../healthWindowStats'
 import {
-  nightBounds, summarizeVitals, timeOfDaySpread, usualRange, vitalState, weekStartsFor, weekTotals, weeklyTotal,
+  firstDay, nightBounds, recordedDays, summarizeVitals, timeOfDaySpread, usualRange, vitalState, weekStartsFor, weekTotals, weeklyTotal,
   type ClockNight, type UsualRange, type VitalState, type VitalsSummary, type WeekBucket,
 } from '../../healthTrendStats'
 import {
@@ -115,6 +115,8 @@ export interface HealthHero {
     strengthSeries: DayValue[]
     /** The Mondays of the weeks the period touches, newest first (at least two). */
     weekStarts: string[]
+    /** The first day the Watch or Hevy recorded anything in what was read; null without data. */
+    since: string | null
     cls: Classification | null
     strengthCls: Classification | null
     isLoading: boolean
@@ -175,7 +177,10 @@ export function exerciseWeeks(exercise: HealthHero['exercise'], anchor: string):
   const opts = { weekStarts: exercise.weekStarts, to: anchor }
   return {
     minutes: weekTotals(exercise.series, opts),
-    strength: weekTotals(exercise.strengthSeries.map(d => ({ date: d.date, value: 1 })), { ...opts, minDays: 0 }),
+    // A week without a workout is a zero, a week before anything was recorded is no bar (the minutes have none either).
+    strength: weekTotals(exercise.strengthSeries.map(d => ({ date: d.date, value: 1 })), {
+      ...opts, minDays: 0, weekStarts: exercise.weekStarts.filter(ws => !exercise.since || addDaysIso(ws, 6) >= exercise.since),
+    }),
   }
 }
 
@@ -281,19 +286,21 @@ export function useHealthHero(win: HealthWindow): HealthHero {
     }
     const strengthSeries = [...perDay.entries()].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date))
     const daysWithLift = inSpan(strengthSeries, F, A).length
-    // Per week, like the guideline (WHO: 2 days a week); a day is that day's 0 or 1.
-    const perWeek = (v: number) => (isDay ? v : (v * 7) / days)
+    // Per week, like the guideline (WHO: 2 days a week); a day is that day's 0 or 1. Counted from the first day the
+    // Watch or Hevy recorded anything: weeks before it are no weeks without training.
+    const since = firstDay([...series, ...strengthSeries])
+    const perWeek = (v: number) => (isDay ? v : (v * 7) / recordedDays(F, A, since))
     const strengthDays = perWeek(daysWithLift)
     return {
       series, minutes, previous, strengthDays,
       strengthMin: hevyQ.data ? Math.round(perWeek(strengthMs / 60_000)) : null,
-      strengthSeries, weekStarts,
+      strengthSeries, weekStarts, since,
       // The guideline is per week, so a single day isn't judged against it.
       cls: !isDay && minutes != null ? classify('weekly_exercise_minutes', minutes, ctx) : null,
       strengthCls: !isDay && hevyQ.data ? classify('strength_days', strengthDays, ctx) : null,
       isLoading: exQ.isLoading || hevyQ.isLoading,
     }
-  }, [exQ.daily, exQ.isLoading, hevyQ.data, hevyQ.isLoading, F, A, prevFrom, prevTo, isDay, days, weekStarts, ctx])
+  }, [exQ.daily, exQ.isLoading, hevyQ.data, hevyQ.isLoading, F, A, prevFrom, prevTo, isDay, weekStarts, ctx])
 
   const rhr = useMemo<HealthHero['rhr']>(() => {
     const series = rhrQ.daily
@@ -377,12 +384,12 @@ export function useHealthHero(win: HealthWindow): HealthHero {
   const aims = useMemo<HealthHero['aims']>(() => ({
     sleep: sleepAim({ avg7: sleep.value, wakeSd: sleep.wake?.sd ?? null }),
     steps: stepsAim({ avg7: steps.partial ? null : steps.value, age: ctx.age }),
-    // The guideline is weekly: a single day gets the plain aim.
-    exercise: exerciseAim(isDay ? { minutes7: null, strengthDays7: null } : { minutes7: exercise.minutes, strengthDays7: exercise.strengthDays }),
+    // The guideline is weekly: a single day gets the plain aim, and so do minutes that didn't load (no "150 to go").
+    exercise: exerciseAim(isDay || (exercise.minutes == null && exQ.isError) ? { minutes7: null, strengthDays7: null } : { minutes7: exercise.minutes, strengthDays7: exercise.strengthDays }),
     rhr: restingHrAim({ value: rhr.value, baselineMedian: rhr.baseline?.median ?? null, delta: rhr.delta }),
-    weight: weightAim({ kg: weight.value ?? weight.lastKg, heightCm: ctx.heightCm, goalWeightKg, phase, whtr: weight.whtr, goalLoaded }),
+    weight: weightAim({ kg: weight.value ?? weight.lastKg, lastKg: weight.lastKg, heightCm: ctx.heightCm, goalWeightKg, phase, whtr: weight.whtr, goalLoaded }),
     vitals: vitalsAim({ ...vitals.summary, hrv: hrvAim({ value: vitals.hrv, range: vitals.hrvRange }) }),
-  }), [sleep.value, sleep.wake, steps.partial, steps.value, isDay, exercise.minutes, exercise.strengthDays, rhr.value, rhr.baseline, rhr.delta,
+  }), [sleep.value, sleep.wake, steps.partial, steps.value, isDay, exercise.minutes, exQ.isError, exercise.strengthDays, rhr.value, rhr.baseline, rhr.delta,
     weight.value, weight.lastKg, weight.whtr, vitals.summary, vitals.hrv, vitals.hrvRange, ctx.age, ctx.heightCm, goalWeightKg, phase, goalLoaded])
 
   return {

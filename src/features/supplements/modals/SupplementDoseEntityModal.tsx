@@ -43,7 +43,7 @@ function OneDose({ dose, now, onClose }: { dose: Dose; now: LocalNow; onClose: (
 
   return (
     <ModalShell onClose={onClose} size="sm"
-      title={`${dose.title} ${dose.label}`}
+      title={`${dose.title} ${dose.takenLabel ?? dose.label}`}
       subtitle={<MetaLine as="span" items={[dose.time, today ? 'today' : formatWeekdayDate(dose.date), doseWhen(dose, now)]} />}>
       {!openDose ? (
         <p className="text-body text-fg-2">
@@ -120,7 +120,7 @@ function DueDoses({ doses, date, now, handled, onClose }: {
             return (
               <li key={d.key} className="flex items-center gap-1.5 px-1 py-1.5">
                 <div className="min-w-0 flex-1">
-                  <Truncate className="text-body text-fg" fullText={`${d.title} ${d.label}`}>{d.title} <span className="text-fg-muted">{d.label}</span></Truncate>
+                  <Truncate className="text-body text-fg" fullText={`${d.title} ${d.takenLabel ?? d.label}`}>{d.title} <span className="text-fg-muted">{d.takenLabel ?? d.label}</span></Truncate>
                   <MetaLine className="text-meta tabular-nums text-fg-muted" items={[d.time, doseWhen(d, now)]} />
                 </div>
                 {isOpen && (

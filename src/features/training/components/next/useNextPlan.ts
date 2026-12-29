@@ -16,6 +16,8 @@ import type { NextTrainingSession } from '../../trainingPlanModel'
 
 export interface NextPlan {
   isLoading: boolean
+  /** The routines or the workouts didn't load: nothing can be said about the next session. */
+  failed: boolean
   needsCurrentProgram: boolean
   pick: NextRoutinePick | null
   routine: HevyRoutine | null
@@ -47,14 +49,15 @@ export function useNextPlan(): NextPlan {
   // the block's source (the routine it was planned from).
   const range = nextSessionRange(today)
   const { data: blocks } = useTrainingBlocks(range.from, range.to)
-  const { data: routines, isLoading: loadingRoutines } = useHevyRoutines()
+  const { data: routines, isLoading: loadingRoutines, isError: routinesError } = useHevyRoutines()
   const { data: program, isLoading: loadingProgram } = useCurrentProgramRoutines()
-  const { data: history, isLoading: loadingHistory } = useTrainingHistory()
+  const { data: history, isLoading: loadingHistory, isError: historyError } = useTrainingHistory()
 
+  const failed = (routinesError && !routines) || (historyError && !history)
   const isLoading = progress.isLoading || loadingSession || loadingRoutines || loadingProgram || loadingHistory
 
   return useMemo<NextPlan>(() => {
-    const empty: NextPlan = { isLoading, needsCurrentProgram: progress.needsCurrentProgram, pick: null, routine: null, session: session ?? null, rows: [], alerts: [], alertByExercise: new Map(), today, lastTrained: null, minutes: null, doneToday: null }
+    const empty: NextPlan = { isLoading, failed, needsCurrentProgram: progress.needsCurrentProgram, pick: null, routine: null, session: session ?? null, rows: [], alerts: [], alertByExercise: new Map(), today, lastTrained: null, minutes: null, doneToday: null }
     if (isLoading || !routines || !history) return empty
 
     const block = session?.kind === 'block' ? blocks?.find(b => b.id === session.id) : undefined
@@ -86,5 +89,5 @@ export function useNextPlan(): NextPlan {
       ...empty, pick, routine, rows, alerts, alertByExercise: byExercise, lastTrained: lastAny, doneToday,
       minutes: routine ? usualMinutes(history.workouts ?? [], routine.id) : null,
     }
-  }, [isLoading, progress, session, blocks, routines, program, history, today])
+  }, [isLoading, failed, progress, session, blocks, routines, program, history, today])
 }

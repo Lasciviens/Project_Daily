@@ -71,7 +71,10 @@ export function RecoveryTrend({
   // That day's reading, or the period's average.
   const value = readings.length ? readings.reduce((a, d) => a + d.value, 0) / readings.length : null
   const fmt = (v: number) => num(v, decimals)
-  const sign = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v))}`
+  const sign = (v: number) => {
+    const r = Number(v.toFixed(decimals)) // the sign of the number shown: a −0.02 reads "±0.0", never "−0.0"
+    return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${fmt(Math.abs(v))}`
+  }
 
   if (isLoading) return <div className="h-[140px] rounded-row skeleton" aria-hidden />
   if (value == null) return null

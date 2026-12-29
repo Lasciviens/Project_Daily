@@ -151,8 +151,9 @@ export const qk = {
     schedule: (id: string) => ['supplements', 'schedule', id] as const,
     /** Taken lines and dose states from `from` to `to`. */
     facts: (from: string, to: string) => ['supplements', 'facts', from, to] as const,
-    /** Doses taken since a stock was counted, per schedule. */
-    stock: (id: string, since: string) => ['supplements', 'stock', id, since] as const,
+    /** The lines a schedule's doses wrote since its stock was counted (its own word: `stock` was a number until 29.12.2026,
+     *  and a device may still keep one). */
+    stockLines: (id: string, since: string) => ['supplements', 'stock-lines', id, since] as const,
   },
   shop: {
     all: ['shop'] as const,

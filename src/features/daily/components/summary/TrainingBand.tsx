@@ -119,7 +119,7 @@ export function TrainingBand({ date }: { date: string }) {
   const time = open && planStartHHMM(open.plan)
   const line = loading || plans.isLoading || weekView.isLoading ? <LineLoading />
     : (workouts.isError && !workouts.data) || plans.isError || weekView.isError ? LINE_FAILED : <>
-      <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session ? ' done' : time ? ` ${time}` : ''}
+      <Fig>{session ? session.workout.title || 'Workout' : open ? open.plan.title : 'Rest day'}</Fig>{session || open?.status === 'done' ? ' done' : time ? ` ${time}` : ''}
       {' · '}<Fig>{planned > 0 ? `${doneCount} of ${planned}` : week.sessions}</Fig>{planned > 0 ? '' : week.sessions === 1 ? ' session' : ' sessions'}{monday === mondayOf(today) ? ' this week' : ' that week'}
     </>
 

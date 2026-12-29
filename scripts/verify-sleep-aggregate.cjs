@@ -311,6 +311,60 @@ check('§8.3 extractSleepSessions on an unknown night → empty',
   check('§11.5 a block with 20 min of its own outside the night is kept', round(computeSleepSummary([other, tail])[0].total), 7.98)
 }
 
+// ─── A night added by hand can be taken back (29.12.2026) ────────────────────
+// manualSleepApi against a small stand-in for health_metrics: the unique key, select, upsert and delete.
+const Module = require('module')
+let rows = []
+const KEY = r => [r.user_id, r.metric_name, new Date(r.recorded_at).getTime(), r.source].join('|')
+const table = () => {
+  const where = []
+  let act = () => rows.filter(r => where.every(f => f(r)))
+  const q = {
+    select: () => q,
+    eq: (c, v) => { where.push(r => r[c] === v); return q },
+    in: (c, vs) => { where.push(r => vs.includes(r[c])); return q },
+    delete: () => { act = () => { const gone = rows.filter(r => where.every(f => f(r))); rows = rows.filter(r => !gone.includes(r)); return gone }; return q },
+    upsert: next => {
+      act = () => [].concat(next).map(n => {
+        const i = rows.findIndex(r => KEY(r) === KEY(n))
+        const row = { id: n.id ?? rows[i]?.id ?? `n${rows.length + 1}`, ...n }
+        if (i >= 0) rows[i] = row; else rows.push(row)
+        return row
+      })
+      return q
+    },
+    then: (res, rej) => Promise.resolve({ data: structuredClone(act()), error: null }).then(res, rej),
+  }
+  return q
+}
+const load = Module._load
+Module._load = function (request) {
+  if (/integrations\/supabase\/client$/.test(request)) return { supabase: { from: table } }
+  if (/shared\/utils\/requireUser$/.test(request)) return { requireUser: async () => ({ id: 'u' }) }
+  return load.apply(this, arguments)
+}
+const manualNight = async () => {
+  const M = require('../src/features/health/api/manualSleepApi.ts')
+  const watch = { id: 'w', user_id: 'u', metric_name: 'sleep_analysis', date: '2026-07-17', recorded_at: '2026-07-17T05:00:00Z', source: 'Watch', value: { totalSleep: 7 } }
+  rows = [watch]
+  const hours = () => round(rows.filter(r => r.source === 'manual').reduce((a, r) => a + r.value.qty, 0))
+  const first = await M.upsertManualSleepEntry({ date: '2026-07-17', totalHours: 8, stageProportions: null })
+  check('manual night: added beside the Watch\'s own row', [rows.length, hours()], [4, 8])
+  await M.undoManualSleep(first)
+  check('manual night: Undo leaves exactly the Watch\'s row', rows, [watch])
+  await M.upsertManualSleepEntry({ date: '2026-07-17', totalHours: 8, stageProportions: null })
+  const before = structuredClone(rows)
+  const fixed = await M.upsertManualSleepEntry({ date: '2026-07-17', totalHours: 6.25, stageProportions: null })
+  check('manual night: a correction writes over the same rows', [rows.length, hours()], [4, 6.25])
+  await M.undoManualSleep(fixed)
+  check('manual night: its Undo puts the earlier entry back as it was', rows.map(r => [r.id, r.value]), before.map(r => [r.id, r.value]))
+  const form = require('fs').readFileSync(require('path').join(__dirname, '../src/features/health/components/ManualSleepForm.tsx'), 'utf8')
+  check('manual night: "7,5" is 7.5 (a text field through sanitizeDecimal, never type="number")', [/type="number"/.test(form), /setHours\(sanitizeDecimal\(e\.target\.value\)\)/.test(form)], [false, true])
+  const hooks = require('fs').readFileSync(require('path').join(__dirname, '../src/features/health/hooks/useAddManualSleep.ts'), 'utf8')
+  check('manual night: Remove goes through the shared delete (asks, then Undo)', /useRowsDelete\(\{ table: 'health_metrics'/.test(hooks), true)
+}
+
+manualNight().then(() => {
 // ─── Report ──────────────────────────────────────────────────────────────────
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length) {
@@ -319,3 +373,4 @@ if (failures.length) {
   process.exit(1)
 }
 console.log('All sleep aggregation assertions hold.\n')
+}).catch(err => { console.error(err); process.exit(1) })

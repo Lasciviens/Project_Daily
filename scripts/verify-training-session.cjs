@@ -385,6 +385,19 @@ eq(S.weekStartOf('2026-03-29'), '2026-03-23', 'across the DST change')
   eq(/p_days < -6 or p_days > 14/.test(mig) && /v_end := d0 \+ 6/.test(mig), true, 'the offer\'s bounds are the move\'s (1–14 later, 1–6 earlier, the anchor\'s day and six after)')
 }
 
+// ── The Log's "Planned: Upper A · Mark done" (29.12.2026: offered on a Lower A workout, against 167 and 213) ──
+{
+  const fs = require('fs'), path = require('path')
+  eq([S.mayCoverSession('la', 'ua'), S.mayCoverSession('ua', 'UA'), S.mayCoverSession(null, 'ua'), S.mayCoverSession('la', null)], [false, true, true, true],
+    'a workout is offered for a planned session only where a routine is missing, or it is the session\'s own')
+  const list = fs.readFileSync(path.join(__dirname, '../src/features/training/components/HevyWorkoutsList.tsx'), 'utf8')
+  eq(/find\(t => mayCoverSession\(w\.routine_id, t\.hevy_routine_id/.test(list) && /matchedTask=\{taskFor\(workout\)\}/.test(list), true, 'the Log asks that rule')
+  eq(/setPage\(to\); top\.current\?\.scrollIntoView/.test(list) && (list.match(/setPage\(/g) || []).length, 1, 'Next and Previous start the other page at its first workout')
+  eq(/isError && workouts\.length === 0 \? \(\s*<FailedRead/.test(list), true, 'a failed read is never "No workouts yet"')
+  const band = fs.readFileSync(path.join(__dirname, '../src/features/daily/components/summary/TrainingBand.tsx'), 'utf8')
+  eq(/session \|\| open\?\.status === 'done' \? ' done'/.test(band), true, 'Personal\'s line says "done" for a session a workout on another day closed')
+}
+
 // ── Guard: one status, one writer (owner, 12.10.2026: "shared components and
 //    hooks, so this can't come back") ──
 {

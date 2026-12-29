@@ -18,6 +18,7 @@ const REPO = path.join(__dirname, '..')
 const { buildDailyBrief } = require('../src/features/home/briefRules.ts')
 const { dayTasks, isOverdueOn, isOpenTask } = require('../src/features/todo/taskRules.ts')
 const NEXT = require('../src/features/training/plan/nextRule.ts')
+const SESSION = require('../src/features/training/plan/sessionState.ts')
 
 let ok = 0, bad = 0
 const check = (name, cond, detail) => { if (cond) { ok++; console.log('  ✓', name) } else { bad++; console.log('  ✗', name, detail === undefined ? '' : String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500)) } }
@@ -133,6 +134,14 @@ const tables = (over = {}) => structuredClone({
     const first = ahead[0]
     const week = db.hevy_workouts.filter(w => w.start_time >= '2026-11-15T23:00:00.000Z').length + db.strava_activities.filter(a => a.start_date >= '2026-11-15T23:00:00.000Z').length
     const last = [...db.hevy_workouts].sort((a, b) => b.start_time.localeCompare(a.start_time))[0]
+    // "2 of 4 sessions": the app's own count (sessionState.weekCount over planWeek) of the same rows.
+    const planned = SESSION.weekCount(SESSION.planWeek({
+      today: TODAY, monday: '2026-11-16', order: [], trainedToday: false,
+      sessions: own.filter(t => t.due_date >= '2026-11-16' && t.due_date <= '2026-11-22').map((t, i) => ({
+        key: String(i), title: t.title, routineId: t.hevy_routine_id ?? null, date: t.due_date,
+        status: SESSION.sessionStatus({ date: t.due_date, today: TODAY, taskStatus: t.status, taskWorkoutId: t.hevy_workout_id ?? null, taskRoutineId: t.hevy_routine_id ?? null, firstDate: t.first_plan_date ?? t.due_date }),
+      })),
+    }))
     const eaten = db.food_log_entries.filter(e => e.date === TODAY)
     const tgt = db.day_targets[0]
     return {
@@ -143,7 +152,7 @@ const tables = (over = {}) => structuredClone({
       training: {
         today: todayBlock ? { title: todayBlock.title, startTime: todayBlock.start_time ? todayBlock.start_time.slice(0, 5) : null } : null,
         next: next && !todayBlock ? { title: next.title, date: next.date, dayLabel: 'Friday' } : null,
-        daysSinceLastWorkout: last ? Math.round((Date.parse(`${TODAY}T12:00:00Z`) - Date.parse(`${new Date(last.start_time).toLocaleDateString('en-CA')}T12:00:00Z`)) / 86_400_000) : null, weekSessions: last || week > 0 ? week : null, weekTarget: db.athlete_profile[0]?.training_days_per_week ?? null,
+        daysSinceLastWorkout: last ? Math.round((Date.parse(`${TODAY}T12:00:00Z`) - Date.parse(`${new Date(last.start_time).toLocaleDateString('en-CA')}T12:00:00Z`)) / 86_400_000) : null, weekSessions: planned.planned > 0 ? planned.done : last || week > 0 ? week : null, weekPlanned: planned.planned || null,
       },
       nutrition: { kcal: eaten.reduce((a, e) => a + e.calories, 0), kcalTarget: tgt.calories, proteinG: eaten.reduce((a, e) => a + e.protein_g, 0), proteinTarget: tgt.protein_g, waterMl: db.water_log_entries.reduce((a, e) => a + e.amount_ml, 0), waterTarget: tgt.water_ml },
     }
@@ -159,7 +168,14 @@ const tables = (over = {}) => structuredClone({
   check('overdue tasks are counted (Pay the rent, Waiting for Ola), the waiting one as open, the headline names them (today\'s training session is a task too)', /2 tasks overdue/.test(text) && /5 open tasks · 2 overdue/.test(text), text)
   check('done today counts what was closed today by completed_at in Oslo time (00:30 included, yesterday and cancelled not): two done', /· 2 done/.test(text), text)
   check('training: today\'s session is named and no "Next planned" line follows it (Home hides the next one when one is today)', /Training today at 18:00: Upper A/.test(text) && !/Next planned/.test(text), text)
-  check('training: the sessions this week come with the target (Hevy since Monday + Strava): 3 of 4', /3 of 4 sessions this week/.test(text), text)
+  check('training: "of N" is this week\'s planned sessions, never the two workouts and the Strava walk of the week', /- 0 of 2 sessions this week\./.test(text), text)
+  const oneDone = tables(); oneDone.tasks.push(task('Upper A', { id: 'ua-mon', due_date: '2026-11-16', due_time: '18:00:00', hevy_routine_id: 'ua', source_type: 'training_session', first_plan_date: '2026-11-16', status: 'done', hevy_workout_id: 'w1' }))
+  oneDone.tasks.push(task('Lower B', { id: 'lb-tue', due_date: '2026-11-17', hevy_routine_id: 'lb', source_type: 'training_session', first_plan_date: '2026-11-17', status: 'cancelled' }))
+  text = await compare('Monday\'s session done, Tuesday\'s skipped', oneDone)
+  check('…the done one counts, the skipped one is not planned any more', /- 1 of 3 sessions this week\./.test(text), text)
+  const unplanned = tables(); unplanned.tasks = unplanned.tasks.filter(t => !t.hevy_routine_id && t.source_type !== 'training_session')
+  text = await compare('nothing planned this week', unplanned)
+  check('…nothing planned: every session since Monday (Hevy + Strava), without an "of"', /- 3 sessions this week\./.test(text), text)
   const noToday = tables(); noToday.time_blocks = noToday.time_blocks.filter(b => b.title !== 'Upper A'); noToday.tasks = noToday.tasks.filter(t => t.title !== 'Upper A')
   text = await compare('no session today', noToday)
   check('…with no session today the days since the last workout and the next planned one show', /Rest day — last workout yesterday/.test(text) && /Next planned: Lower B/.test(text), text)

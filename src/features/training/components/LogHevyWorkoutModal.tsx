@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Dumbbell, Plus, X } from 'lucide-react'
-import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
+import { ModalShell, entityModal, useDirty, useFormProblem, useGuardedClose } from '../../../shared/modals'
 import { Button, EmptyState, FormFooter, Truncate } from '../../../shared/ui'
 import { DateTimeInput } from '../../../shared/components/TimeField'
 import { formatTime } from '../../../shared/utils/dateFormat'
@@ -9,7 +9,7 @@ import { useLogHevyWorkout } from '../hooks/useHevyWorkouts'
 import { useHevyRoutines } from '../hooks/useHevyRoutines'
 import { useHevyExerciseTemplates } from '../hooks/useHevyExerciseTemplates'
 import {
-  MAX_WORKOUT_MINUTES, blankExercise, blankSet, newKey, routineToWorkoutExercises, sanitizeInteger, setFieldsForType,
+  MAX_WORKOUT_MINUTES, blankExercise, blankSet, newKey, prefillTitle, routineToWorkoutExercises, sameExercises, sanitizeInteger, setFieldsForType,
   validateWorkoutForm, workoutFormToPayload, workoutTimes,
   type FormSet, type WorkoutForm,
 } from '../routineForm'
@@ -58,11 +58,15 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
 
   // Hevy's POST /v1/workouts has no routine_id, so a routine can only
   // PREFILL the form — the logged workout isn't linked to it.
-  function prefillFromRoutine(id: string) {
-    setPrefillId(id)
+  // Another routine takes its title along while the title is still the last one's; one typed by hand stays. Exercises
+  // typed or changed since are never replaced without asking.
+  async function prefillFromRoutine(id: string) {
     const routine = routines.find(r => r.id === id)
-    if (!routine) return
-    setForm(f => ({ ...f, title: f.title || routine.title, exercises: routineToWorkoutExercises(routine) }))
+    const last = routines.find(r => r.id === prefillId)
+    if (routine && !sameExercises(form.exercises, last ? routineToWorkoutExercises(last) : [])
+      && !(await entityModal.confirm({ title: 'Replace the exercises?', message: `“${routine.title}” takes the place of the ones in the form.`, confirmLabel: 'Replace' }))) return
+    setPrefillId(id)
+    if (routine) setForm(f => ({ ...f, title: prefillTitle(f.title, last?.title, routine.title), exercises: routineToWorkoutExercises(routine) }))
   }
 
   function addExercise(t: HevyExerciseTemplate) {
@@ -130,7 +134,7 @@ function LogHevyWorkoutForm({ onClose }: { onClose: () => void }) {
           {routines.length > 0 && (
             <div>
               <label htmlFor="log-workout-routine" className="field-label">Prefill from routine (optional)</label>
-              <Select id="log-workout-routine" value={prefillId} onChange={e => prefillFromRoutine(e.target.value)} className="select w-full">
+              <Select id="log-workout-routine" value={prefillId} onChange={e => { void prefillFromRoutine(e.target.value) }} className="select w-full">
                 <option value="">None</option>
                 {routines.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
               </Select>

@@ -152,13 +152,26 @@ export function weekTotals(
   })
 }
 
+/** The days of [from, to] an average week is worked out over: a period longer than a week starts at `since`, the first
+ *  day anything was recorded, when that is later. 60 days of readings in a year are 60 days, not 365; never under a
+ *  week, so two days are never made into one. */
+export function recordedDays(from: string, to: string, since: string | null): number {
+  const days = daysBetweenIso(from, to) + 1
+  if (days <= 7 || !since || since <= from) return days
+  return Math.max(7, daysBetweenIso(since, to) + 1)
+}
+
+/** The first day of a series, null when it is empty. */
+export const firstDay = (series: readonly DayValue[]): string | null =>
+  series.reduce<string | null>((first, d) => (first == null || d.date < first ? d.date : first), null)
+
 /** A running total over [from, to] as a weekly figure: one day's own total,
  *  a 7-day period's total, or the average week of a longer period (total × 7
- *  ÷ days). null without a reading. */
+ *  ÷ the days since the first reading, `recordedDays`). null without a reading. */
 export function weeklyTotal(series: readonly DayValue[], from: string, to: string): number | null {
   const vals = valuesIn(series, from, to)
   if (!vals.length) return null
-  const days = daysBetweenIso(from, to) + 1
+  const days = recordedDays(from, to, firstDay(series))
   const total = vals.reduce((a, b) => a + b, 0)
   return days === 1 ? total : (total * 7) / days
 }

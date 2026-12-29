@@ -402,7 +402,15 @@ export function planWeek(input: {
   return { monday, sunday, sessions, next, offer: shiftOfferOf(sessions, { today, trainedToday, program: input.program }) }
 }
 
-/** This week's count, as the strip, Daily's Training box and Results' Consistency card show it: the week's own
+/** May a workout be offered for a planned session of its day ("Planned: Upper A · Mark done")? A workout represents
+ *  itself (167): it stands in only where a routine is missing, its own or the session's — one done on another routine's
+ *  day leaves that session to do (213). */
+export function mayCoverSession(workoutRoutineId: string | null | undefined, sessionRoutineId: string | null | undefined): boolean {
+  if (!workoutRoutineId || !sessionRoutineId) return true
+  return workoutRoutineId.toLowerCase() === sessionRoutineId.toLowerCase()
+}
+
+/** This week's count, as the strip, Home (wherever it says "of N"), Daily's Training box and Results' Consistency card show it: the week's own
  *  sessions (not last week's still open), a skipped one left out — done of planned. */
 export function weekCount(week: Pick<TrainingWeek, 'monday' | 'sunday' | 'sessions'>): { done: number; planned: number } {
   const own = week.sessions.filter(s => s.date >= week.monday && s.date <= week.sunday && s.mark !== 'skipped')

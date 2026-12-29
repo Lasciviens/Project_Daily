@@ -259,7 +259,7 @@ async function main() {
       delete require.cache[file]
       try { return require(file) } finally { Module._load = load; delete require.cache[file] }
     }
-    const takenRow = { id: 'e1', supplement_schedule_id: 's1', date: '2026-12-21', dose_time: '08:00:00', created_at: '2026-12-21T07:05:00Z', calories: 0 }
+    const takenRow = { id: 'e1', supplement_schedule_id: 's1', date: '2026-12-21', dose_time: '08:00:00', created_at: '2026-12-21T07:05:00Z', calories: 0, quantity: 5, unit: 'g' }
     const stateRow = { schedule_id: 's1', dose_date: '2026-12-21', dose_time: '20:00:00', skipped_at: '2026-12-21T21:00:00Z', snoozed_until: null, last_reminded_at: null, reminders_sent: 1 }
     {
       const c = fakeClient(); const api = loadApi(c)
@@ -293,7 +293,7 @@ async function main() {
       const read = api.fetchDoseFacts('2026-12-21', '2026-12-21'); await nextTask()
       c.answer('supplement_dose_state', { data: null, error: { code: '42P01', message: 'relation "supplement_dose_state" does not exist' } })
       c.answer('food_log_entries', { data: [takenRow], error: null })
-      eq(await read, { taken: [{ id: 'e1', supplement_schedule_id: 's1', date: '2026-12-21', dose_time: '08:00:00', created_at: '2026-12-21T07:05:00Z', calories: 0 }], states: [] }, 'a missing states table reads as no states, as before')
+      eq(await read, { taken: [takenRow], states: [] }, 'a missing states table reads as no states, as before')
     }
     {
       const c = fakeClient(); const api = loadApi(c)
