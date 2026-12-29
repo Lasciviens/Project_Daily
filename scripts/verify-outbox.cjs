@@ -233,7 +233,7 @@ const tap = n => ({ id: id(n), at: at(n) })
     heard(503, '<html>upstream</html>', 'text/html'), heard(502, '', 'text/plain'), heard(522, 'error code: 522', 'text/plain'), heard(429, '{"message":"rate limit"}', 'application/json'), heard(429, '{"code":"over_request_rate_limit"}', 'application/json'),
   ])).every(b => b?.code === 'not_reached' && R.notReached(b) && !/html/.test(b.message)))
   check('the database\'s own words stay as they are', (await heard(503, '{"code":"PGRST002","message":"x"}', 'application/json')).code === 'PGRST002' && (await heard(500, '{"code":"XX000","message":"x"}', 'application/json')).code === 'XX000' && (await heard(409, '{"code":"23505","message":"x"}', 'application/json')).code === '23505')
-  check('every call to the data goes through it', /isCallTo\('\/rest\/v1\/', input\) \? orHiccup\(res\) : res/.test(src('src/integrations/supabase/client.ts')))
+  check('every call to the data goes through it', /if \(!isCallTo\('\/rest\/v1\/', input\) \|\| asNobody\(input, init\)\) return sentFetch\(input, init\)\n[\s\S]{0,160}return orHiccup\(await withBreak\(/.test(src('src/integrations/supabase/client.ts')))
 
   console.log('5. How the app uses it')
   const list = src('src/app/keptWrites.ts'), entries = [...list.matchAll(/^ {2}(\w+): \(\) => (?:import\('([^']+)'\)\.then\(m => m\.(\w+)\)|Promise\.resolve\((\w+)\))/gm)]
