@@ -422,7 +422,7 @@ select pg_temp.ok(pg_temp.is('daily_check', '2026-12-26 05:50+00') = 'fresh 24.1
 select pg_temp.ok((select count(*) = 0 from public.notifications where service = 'daily_check') and pg_temp.check_at('2026-12-30 05:50+00') >= 0
   and pg_temp.is('daily_check', '2026-12-30 05:50+00') = 'fresh 30.12 05:50', '…it writes no notice about itself, and its next run counts again');
 select pg_temp.ok((select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job where jobname like 'lascis-connections-%')
-  = 'lascis-connections-check 50 5 * * *, lascis-connections-settle */15 * * * *', 'its two timers');
+  = 'lascis-connections-check 50 5 * * *, lascis-connections-settle 11-59/15 * * * *', 'its two timers (the second on minutes of its own since 260)');
 do $$
 declare r record;
 begin
