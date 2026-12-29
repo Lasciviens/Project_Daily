@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { DecimalInput } from '../../recipes/components/foodLogKit'
+import { MoneyInput } from './MoneyInput'
 import { SHOP_CURRENCIES } from '../shopModel'
 import type { ShopCurrency } from '../types'
 import { Select } from '../../../shared/components/Select'
@@ -22,7 +22,7 @@ export function MoneyEditor({ amount, currency, onAmount, onCurrency, label, aut
 }) {
   return (
     <div className="flex min-h-[40px] w-full max-w-xs items-center input-ground rounded-input border border-transparent transition-[border-color,box-shadow] duration-100 focus-within:border-accent-500 focus-within:shadow-[0_0_0_3px_rgb(var(--accent-500)/0.18)] [@media(pointer:coarse)]:min-h-[44px]">
-      <DecimalInput value={amount} onValue={onAmount} aria-label={label} placeholder="0" autoFocus={autoFocus}
+      <MoneyInput value={amount} onValue={onAmount} aria-label={label} placeholder="0" autoFocus={autoFocus}
         className="min-w-0 flex-1 self-stretch bg-transparent pl-3 text-body tabular-nums text-fg outline-none placeholder:text-fg-faint focus-visible:outline-none" />
       <Select value={currency} onChange={e => onCurrency(e.target.value as ShopCurrency)} aria-label={`${label} currency`}
         className="my-1 mr-1 shrink-0 cursor-pointer self-stretch rounded-control bg-transparent pl-1.5 text-meta font-semibold text-fg-muted outline-none hover:text-fg focus-visible:bg-surface-hover focus-visible:text-fg focus-visible:outline-none">

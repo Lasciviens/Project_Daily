@@ -81,6 +81,7 @@ check('hhmm reads PostgREST times and typed ones', [D.hhmm('08:00:00'), D.hhmm('
 check('minutes since midnight', [D.minutesOf('00:00'), D.minutesOf('22:00:00')], [0, 1320])
 
 console.log('a schedule\'s days')
+const NONE_FACTS = { taken: [], states: [] }
 check('every day from its start, not before', [D.scheduleOn(S({}), '2026-09-30'), D.scheduleOn(S({}), '2026-10-01')], [false, true])
 check('not after its end', [D.scheduleOn(S({ ends_on: '2026-10-10' }), '2026-10-10'), D.scheduleOn(S({ ends_on: '2026-10-10' }), '2026-10-11')], [true, false])
 const paused = S({ paused_from: '2026-10-20', paused_until: '2026-10-22' })
@@ -90,6 +91,28 @@ check('isPaused: a pause still on (or ahead), not one that ended', [D.isPaused(p
 check('Resume: a pause from before today ends yesterday (its days stay paused, not missed); one from today goes',
   [D.resumePause({ paused_from: '2026-10-10' }, '2026-10-16'), D.resumePause({ paused_from: '2026-10-16' }, '2026-10-16')],
   [{ from: '2026-10-10', until: '2026-10-15' }, { from: null, until: null }])
+const takenOn = date => [{ id: 't', supplement_schedule_id: 'k', date, dose_time: '08:00:00', created_at: '' }]
+check('a pause starts today, or tomorrow once a dose of today is taken (it would drop out of the day)',
+  [D.pauseStartDay('k', takenOn('2026-10-15'), '2026-10-16'), D.pauseStartDay('k', takenOn('2026-10-16'), '2026-10-16'), D.pauseStartDay('other', takenOn('2026-10-16'), '2026-10-16')],
+  ['2026-10-16', '2026-10-17', '2026-10-16'])
+check('"Kreatin paused", "… until", "… from" a day still to come', [
+  D.pauseWords(S({ paused_from: '2026-10-16' }), '2026-10-16'), D.pauseWords(S({ paused_from: '2026-10-10', paused_until: '2026-10-20' }), '2026-10-16'),
+  D.pauseWords(S({ paused_from: '2026-10-17' }), '2026-10-16')], ['Kreatin paused', 'Kreatin paused until 20.10.2026', 'Kreatin paused from 17.10.2026'])
+// A second pause: the first one's days stay days without doses (29.12.2026: 14 of them turned "missed").
+const ended = S({ times: ['08:00'], days_of_week: [1, 2, 3, 4, 5], except_dates: ['2026-10-02'], paused_from: '2026-10-08', paused_until: '2026-10-12' })
+const again = { from: '2026-10-20', until: null }
+const except = D.exceptAfterPause(ended, again, '2026-10-20')
+check('a new pause keeps an ended one\'s scheduled days in except_dates, beside the ones already there', except, ['2026-10-02', '2026-10-08', '2026-10-09', '2026-10-12'])
+const history = s => D.doseHistory(s, NONE_FACTS, at('2026-10-20', '09:00'), 14)
+check('…so the last days\' missed doses are the same before and after it', history({ ...ended, except_dates: except, paused_from: again.from, paused_until: null }), history(ended))
+check('nothing to keep: no pause before, one still on, the same one saved again, a new one that covers it', [
+  D.exceptAfterPause(S({}), again, '2026-10-20'), D.exceptAfterPause(S({ paused_from: '2026-10-18' }), again, '2026-10-20'),
+  D.exceptAfterPause(S({ paused_from: '2026-10-18', paused_until: '2026-10-25' }), again, '2026-10-20'),
+  D.exceptAfterPause(ended, { from: '2026-10-08', until: '2026-10-12' }, '2026-10-20'), D.exceptAfterPause(ended, { from: '2026-10-05', until: null }, '2026-10-20')], [null, null, null, null, null])
+check('every way to pause goes through the two rules (the card and the dose menu, the popup)', [
+  /pauseStartDay\(s\.id, taken, today\)[\s\S]{0,200}exceptAfterPause\(s, next, today\)/.test(read('src/features/supplements/hooks/useSupplements.ts')),
+  /exceptAfterPause\(schedule, \{ from: input\.paused_from, until: input\.paused_until \}, today\)/.test(read('src/features/supplements/components/SupplementScheduleSheet.tsx')),
+  /pausedFrom: pauseStart, pausedUntil: null/.test(read('src/features/supplements/components/SupplementScheduleSheet.tsx'))], [true, true, true])
 check('the repeat rule is recurrence.ts\'s (weekdays)', ['2026-10-16', '2026-10-17'].map(d => D.scheduleOn(S({ days_of_week: [1, 2, 3, 4, 5] }), d)), [true, false])
 
 console.log('a dose\'s state')
@@ -150,10 +173,24 @@ const hist = D.doseHistory(S({ times: ['08:00'], effective_from: '2026-10-10' })
 }, at('2026-10-16', '07:00'))
 check('10.–15.10: 1 taken, 1 skipped, 4 missed; today\'s open dose isn\'t missed yet', hist, { taken: 1, skipped: 1, missed: 4 })
 const stocked = S({ times: ['08:00'], stock_amount: 500, stock_set_at: '2026-10-01T00:00:00Z' })
-check('500 g, 5 g a day, 60 taken: 200 g ≈ 40 days', D.stockLeft(stocked, 60, '2026-10-16'), { left: 200, days: 40, refill: false })
-check('within refill_days: time to buy more', D.stockLeft(stocked, 95, '2026-10-16'), { left: 25, days: 5, refill: true })
-check('nothing left: refill, never below 0', D.stockLeft(stocked, 120, '2026-10-16'), { left: 0, days: 0, refill: true })
-check('no stock kept: null', D.stockLeft(S({}), 3, '2026-10-16'), null)
+const lines = (n, quantity = 5, unit = 'g') => Array.from({ length: n }, () => ({ quantity, unit }))
+check('500 g, 5 g a day, 60 taken: 200 g ≈ 40 days', D.stockLeft(stocked, lines(60), '2026-10-16'), { left: 200, days: 40, refill: false })
+check('within refill_days: time to buy more', D.stockLeft(stocked, lines(95), '2026-10-16'), { left: 25, days: 5, refill: true })
+check('nothing left: refill, never below 0', D.stockLeft(stocked, lines(120), '2026-10-16'), { left: 0, days: 0, refill: true })
+check('no stock kept: null', D.stockLeft(S({}), lines(3), '2026-10-16'), null)
+check('a dose changed from 5 g to 3 g never recounts the 96 taken at 5 g (29.12.2026: 20 g left became 212)',
+  D.stockLeft(S({ times: ['08:00'], stock_amount: 500, stock_set_at: 'x', dose_amount: 3 }), lines(96), '2026-10-16'), { left: 20, days: 6, refill: true })
+check('a line edited in the diary counts what it says; one without an amount, or in another unit, one dose of the schedule',
+  D.stockUsed({ dose_amount: 5, dose_unit: 'g' }, [...lines(1, 10), ...lines(1, null, null), ...lines(1, 1, 'scoop'), ...lines(1, 0)]), 20)
+const labelled = (line, s = {}) => D.dosesOn([S({ times: ['08:00'], dose_amount: 3, ...s })], '2026-10-16',
+  { taken: line ? [{ id: 't', supplement_schedule_id: 'k', date: '2026-10-16', dose_time: '08:00', created_at: '2026-10-16T06:05:00Z', ...line }] : [], states: [] }, at('2026-10-16', '09:00'))[0]
+check('a taken dose says what was taken; the schedule\'s dose stays the label (160\'s too)',
+  [labelled({ quantity: 5, unit: 'g' }).takenLabel, labelled({ quantity: 5, unit: 'g' }).label, labelled({}).takenLabel, labelled(null).takenLabel,
+    labelled({ quantity: 2, unit: 'serving' }, { dose_unit: 'serving', portion_label: 'glass' }).takenLabel], ['5 g', '3 g', '3 g', null, '2 glasses'])
+// The queries behind it: the amounts are read, and "New pack" restarts the count with the same number.
+const supApi = read('src/features/supplements/api/supplementsApi.ts'), sheet = read('src/features/supplements/components/SupplementScheduleSheet.tsx')
+check('the stock and the taken doses read the lines\' own amounts', [/\.select\('id, quantity, unit'\)/.test(supApi), /'id, supplement_schedule_id, date, dose_time, created_at, calories, quantity, unit'/.test(supApi)], [true, true])
+check('"New pack" sends a new count clock with the same amount', /recount && input\.stock_amount != null && \{ stock_set_at: new Date\(\)\.toISOString\(\) \}/.test(sheet) && /New pack<\/button>/.test(sheet), true)
 check('doses a day: two times every day = 2; weekdays ≈ 1.43', [D.dosesPerDay(S({}), '2026-10-16'), Math.round(D.dosesPerDay(S({ times: ['08:00', '20:00'], days_of_week: [1, 2, 3, 4, 5] }), '2026-10-16') * 100) / 100], [2, 1.43])
 
 console.log('what a dose line says')

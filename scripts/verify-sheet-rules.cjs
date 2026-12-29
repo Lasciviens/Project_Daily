@@ -174,7 +174,22 @@ console.log('\n== 5. The form: a saved item ==')
   check('a repeat opens as its rule (Mon Wed Fri), its start, its time', rep.recurrence === 'weekly' && same(rep.weeklyDays, [1, 3, 5]) && rep.date === '2026-10-01' && rep.time === '17:30')
   const day = F.switchScope(rep, 'day')
   check('This day shows the day; All days the start again', day.scope === 'day' && day.date === TODAY && F.switchScope(day, 'all').date === '2026-10-01')
-  check('no day to switch to: nothing changes', F.switchScope(F.buildInitialForm({ mode: 'recurring', item: R.itemFromRows(null, null, plan), today: TODAY, nextTime: '16:00' }), 'day').scope === 'all')
+  // A change belongs to the side it was made on (29.12.2026: a stand-up moved to 10:00 today moved every day).
+  const moved = { ...day, time: '10:00', title: 'Today only', placeTouched: true }
+  let sides = F.sideSaved(F.NO_SIDES, moved)
+  const all = F.otherSide(sides, rep, moved, 'all')
+  check('This day saved, then All days: the repeat\'s own values and start', all.scope === 'all' && all.date === '2026-10-01' && F.formValuesKey(all) === F.formValuesKey(rep) && !all.placeTouched)
+  check('…and back: the day\'s own', F.formContentKey(F.otherSide(sides, rep, all, 'day')) === F.formContentKey(moved))
+  const rule = { ...rep, title: 'Every day' }
+  check('All days saved first: an untouched day follows it', F.otherSide(F.sideSaved(F.NO_SIDES, rule), rep, rule, 'day').title === 'Every day')
+  sides = F.sideSaved(sides, { ...all, title: 'Every day' })
+  check('…a day changed on its own keeps its own', F.otherSide(sides, rep, { ...all, title: 'Every day' }, 'day').title === 'Today only')
+  const log = { ...day, details: { ...day.details, where: 'office' }, detailsTouched: true }
+  const logged = F.otherSide(F.sideSaved(F.sideSaved(F.NO_SIDES, log, true), rule), rep, rule, 'day')
+  check('a day\'s log saved alone: the day follows the repeat and keeps its log', logged.title === 'Every day' && logged.details.where === 'office')
+  check('Undo changes is for one side: gone once the other one was saved', !F.savedOtherSide(F.sideSaved(F.NO_SIDES, rule), rep) && F.savedOtherSide(F.sideSaved(F.NO_SIDES, moved), rep)
+    && F.savedOtherSide(F.sideSaved(F.NO_SIDES, rule), day) && F.savedOtherSide(F.sideSaved(F.NO_SIDES, log, true), rep))
+  check('no day to switch to: nothing changes', F.otherSide(F.NO_SIDES, off, off, 'day') === off && F.switchScope(F.buildInitialForm({ mode: 'recurring', item: R.itemFromRows(null, null, plan), today: TODAY, nextTime: '16:00' }), 'day').scope === 'all')
 }
 
 console.log('\n== 6. Saving: the form as ItemInput ==')
@@ -221,7 +236,7 @@ console.log('\n== 7. Quick add in the title fills the chips; Keep text puts them
   const start = { ...seed(), duration: null }
   const p1 = parseQuickAdd('Gym 17:30', TODAY)
   const s1 = F.applyQuickAdd(start, {}, null, p1, TODAY)
-  check('a read time fills the time chip', s1.form.time === '17:30' && s1.form.duration === null && same(s1.base, { time: { time: null } }))
+  check('a read time fills the time chip', s1.form.time === '17:30' && s1.form.duration === null && same(s1.base, { time: { was: { time: null }, put: { time: '17:30' } } }))
   const p2 = parseQuickAdd('Gym 17:30 1h every Mon Wed Fri', TODAY)
   const s2 = F.applyQuickAdd(s1.form, s1.base, p1, p2, TODAY)
   check('typing on: the length and the repeat follow', s2.form.duration === 60 && s2.form.recurrence === 'weekly' && same(s2.form.weeklyDays, [1, 3, 5]))
@@ -231,10 +246,24 @@ console.log('\n== 7. Quick add in the title fills the chips; Keep text puts them
   check('a chip changed by hand stays while the text still says the same', s3.form.time === '18:00')
   const p4 = parseQuickAdd('Gym 1h every Mon Wed Fri', TODAY)
   const s4 = F.applyQuickAdd(s3.form, s3.base, p3, p4, TODAY)
-  check('a part the text no longer says goes back to what the chip held', s4.form.time === null && s4.form.duration === 60)
+  check('…also when its word leaves the text: what was picked by hand is never lost (29.12.2026)', s4.form.time === '18:00' && s4.form.duration === 60)
+  const s5 = F.applyQuickAdd(s2.form, s2.base, p2, p4, TODAY)
+  check('a part the text no longer says goes back to what the chip held, when nobody changed it', s5.form.time === null && s5.form.duration === 60)
+  {
+    // "Gym tomorrow 17:30", then 20.01.2027 picked under Starts, then "tomorrow" taken out of the title.
+    const q1 = parseQuickAdd('Gym tomorrow 17:30', TODAY), g1 = F.applyQuickAdd(start, {}, null, q1, TODAY)
+    const picked = { ...g1.form, date: '2027-01-20' }
+    check('the Read as line drops a day that was picked by hand since', q1.date !== undefined && F.readNow(g1.form, g1.base, q1).date === q1.date
+      && F.readNow(picked, g1.base, q1).date === undefined && F.readNow(picked, g1.base, q1).time === '17:30')
+    const q2 = parseQuickAdd('Gym 17:30', TODAY), g2 = F.applyQuickAdd(picked, g1.base, q1, q2, TODAY)
+    check('…and the picked day stays when "tomorrow" goes; the time still goes with its word', g2.form.date === '2027-01-20' && g2.form.time === '17:30'
+      && same([F.applyQuickAdd(g2.form, g2.base, q2, null, TODAY).form].map(f => [f.date, f.time]), [['2027-01-20', null]]))
+    const w1 = parseQuickAdd('Bins every 2 weeks', TODAY), h1 = F.applyQuickAdd({ ...seed() }, {}, null, w1, TODAY)
+    check('a day picked beside a read repeat never keeps the repeat when its words go', F.applyQuickAdd({ ...h1.form, date: '2027-01-20' }, h1.base, w1, null, TODAY).form.recurrence === 'none')
+  }
   const kept = F.keepQuickText(s4.form, s4.base, 'Gym 1h every Mon Wed Fri')
   check('Keep text: every part back, the title as typed',
-    kept.duration === null && kept.recurrence === 'none' && kept.time === null && kept.title === 'Gym 1h every Mon Wed Fri')
+    kept.duration === null && kept.recurrence === 'none' && kept.time === '18:00' && kept.title === 'Gym 1h every Mon Wed Fri')
   const undated = { ...seed(), date: null }
   const r = F.applyQuickAdd(undated, {}, null, parseQuickAdd('Water plants every Sunday', TODAY), TODAY)
   check('a repeat on an undated item starts today', r.form.date === TODAY && same(r.form.weeklyDays, [0]))

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CopyButton } from '../../../shared/components/CopyButton'
+import { FailedRead } from '../../../shared/components/FailedRead'
 import { RefreshCw } from 'lucide-react'
 import { ModalShell } from '../../../shared/modals/ModalShell'
 import { Button, Skeleton } from '../../../shared/ui'
@@ -30,7 +31,9 @@ export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: 
   }), [lastDayOf])
   const { start, end } = weekBounds(today)
   const { data: goals = [], isLoading: goalsLoading } = useWeeklyGoals(start)
-  const { data: note, isLoading: noteLoading } = useWorkNote()
+  const { data: note, isLoading: noteLoading, isError: noteFailed, isFetching: noteAsked, refetch: readNote } = useWorkNote()
+  // Notes that didn't load are not "no notes": the text waits for them, it is never written without them.
+  const unread = noteFailed && note === undefined
   const write = useWriteWeek()
   const input = useMemo(() => weekInput(tasks, goals, note?.content, today, rules), [tasks, goals, note, today, rules])
   const nothing = input.closed.length === 0 && input.open.length === 0 && input.goals.length === 0 && !input.notes
@@ -49,22 +52,24 @@ export default function WeekSheet({ tasks, onClose }: { tasks: Task[]; onClose: 
   }
   // Once, when the goals and the note have loaded (a second run is the "Write again" button).
   useEffect(() => {
-    if (loading || started.current || nothing) return
+    if (loading || unread || started.current || nothing) return
     started.current = true
     write.mutate(input as unknown as Record<string, unknown>, { onSuccess: r => { setText(r.text); setCost(r.costUsd) } })
-  }, [loading, nothing, write, input])
+  }, [loading, unread, nothing, write, input])
 
   const facts = `${input.closed.length} closed · ${input.open_total} open${input.overdue_total ? ` (${input.overdue_total} overdue)` : ''} · ${input.goals.filter(g => g.done).length} of ${input.goals.length} goals`
   return (
     <ModalShell onClose={onClose} title="Write my week" subtitle={`${formatDateRange(new Date(`${start}T00:00:00`), new Date(`${end}T00:00:00`))} · ${facts}`} size="md" compact
       footer={
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => run(true)} disabled={loading || nothing || write.isPending} title="Write again — a second AI call: the text you have now is kept for Undo">Write again</Button>
+          <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => run(true)} disabled={loading || unread || nothing || write.isPending} title="Write again — a second AI call: the text you have now is kept for Undo">Write again</Button>
           <Button size="sm" variant="ghost" onClick={onClose} className="ml-auto">Close</Button>
           <CopyButton size="sm" variant="primary" text={text} disabled={!text.trim()}>Copy</CopyButton>
         </div>
       }>
-      {nothing && !loading ? (
+      {unread ? (
+        <FailedRead what="your notes" onRetry={() => { void readNote() }} retrying={noteAsked} />
+      ) : nothing && !loading ? (
         <p className="text-body text-fg-muted">Nothing to write about yet: no Work tasks, goals or notes this week.</p>
       ) : (write.isPending && !text) || loading ? (
         <div className="flex flex-col gap-2" aria-busy="true"><Skeleton className="h-4" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-2/3" /></div>

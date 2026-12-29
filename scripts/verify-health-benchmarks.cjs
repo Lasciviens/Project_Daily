@@ -413,6 +413,8 @@ check('weight 84.4 at 180 cm, no goal: improve to 80.8, 3.6 kg above, set-a-goal
   && /90 cm/.test(wOver.more) && /0\.4–0\.8 kg a week/.test(wOver.more), wOver)
 const wGoal = A.weightAim({ kg: 84.5, heightCm: 180, goalWeightKg: 80, phase: 'cut' })
 check('weight with a goal: aims at the goal, 4.5 kg to lose; sheet still gives the range', wGoal.status === 'improve' && /^80 kg, your goal/.test(wGoal.text) && /4\.5 kg to lose/.test(wGoal.text) && /59\.8–80\.8 kg/.test(wGoal.more), wGoal)
+check('…the distance is from the newest weigh-in, whatever the period\'s average (29.12.2026: 2.0 kg became 3.1 over 90 days)', [80.0, 80.6, 81.1].every(kg =>
+  /2\.0 kg to lose/.test(A.weightAim({ kg, lastKg: 80, heightCm: 181, goalWeightKg: 78, phase: 'cut' }).text)), A.weightAim({ kg: 81.1, lastKg: 80, heightCm: 181, goalWeightKg: 78 }))
 check('weight at goal (±0.5): keep', A.weightAim({ kg: 80.3, heightCm: 180, goalWeightKg: 80 }).status === 'keep')
 check('weight in range, no goal: keep', A.weightAim({ kg: 75, heightCm: 180 }).status === 'keep')
 check('weight over BMI 25 with a healthy waist: keep (likely muscle)', A.weightAim({ kg: 84, heightCm: 180, whtr: 0.46 }).status === 'keep'

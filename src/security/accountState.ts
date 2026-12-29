@@ -2,6 +2,7 @@ import { toast, useCalendarStore } from '../app/store'
 import { forgetCalendarPrefs } from '../features/calendar/areas/calendarPrefsMemory'
 import { forgetWeather } from '../features/home/api/weatherMemory'
 import { forgetLayouts } from '../shared/hooks/useLayoutMemory'
+import { forgetUnsavedText } from '../shared/utils/unsavedText'
 import { forgetOutbox } from '../shared/outbox/door'
 import { forgetKeptAnswers } from '../shared/query/persist'
 import { fetchThisDeviceKind, forgetPushSubscription, readThisSubscription, savePushSubscription } from '../shared/push/pushApi'
@@ -102,6 +103,7 @@ export async function clearAccountState(): Promise<void> {
   try { forgetCalendarPrefs() } catch { /* */ }
   // What the pages looked like when their data last landed (row counts, heights): this account's.
   try { forgetLayouts() } catch { /* */ }
+  try { forgetUnsavedText() } catch { /* */ }
   // Which weigh-in, workout and prices were last looked at here (arrivedMemory.ts), as marks; its memory goes with the reload.
   try { localStorage.removeItem('lasci.lastSeen') } catch { /* */ }
   // Shop: the hand-over steps ticked for this account's things (useShopSelling's HANDOVER_TICKS_KEY).

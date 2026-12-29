@@ -48,7 +48,7 @@ export function FoodBand({ date }: { date: string }) {
         </button>
       }
       line={loading || !isLoaded ? <LineLoading /> : !nut.data ? LINE_FAILED
-        : <><Fig>{num(totals.calories)}</Fig> / {num(goal.kcal)} kcal · <Fig>{totals.protein_g} g</Fig> protein</>}>
+        : <><Fig>{num(totals.calories)}</Fig> / {num(goal.kcal)} kcal{totals.planned ? ' planned' : <> · <Fig>{totals.protein_g} g</Fig> protein</>}</>}>
       {nut.isError && <p className="text-meta text-fg-muted">Couldn't load the day's food — the numbers below may be missing some of it.</p>}
       <div className="@container">
         <div className="grid grid-cols-2 gap-2 @[25rem]:grid-cols-3 @[40rem]:grid-cols-5">

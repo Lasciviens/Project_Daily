@@ -31,5 +31,11 @@ export function wishPeriodLabel(
   return w.period_label ?? windowRangeLabel(w.period_start, w.period_end)
 }
 
+/** The same once it has passed: "This winter" is no longer this one, so its dates stand beside the word. */
+export function passedPeriodLabel(w: Pick<WishItem, 'period_start' | 'period_end' | 'period_label'>): string | null {
+  const days = windowRangeLabel(w.period_start, w.period_end)
+  return w.period_label && days ? `${w.period_label} · ${days}` : w.period_label ?? days
+}
+
 /** A typed link that is not a web address (one stored before this rule may stay). */
 export const linkBad = (url: string, stored: string | null) => !!url.trim() && url.trim() !== (stored ?? '') && !/^https?:\/\/\S+$/i.test(url.trim())

@@ -68,9 +68,13 @@ export function isScaleSource(s: BodyweightSource | null | undefined): boolean {
 
 // Health Auto Export can emit pounds by locale and a scale can misread; a
 // value outside these bounds isn't a human weight in kg / a body-fat reading.
-const KG_MIN = 25, KG_MAX = 300
-const FAT_MIN = 2, FAT_MAX = 75
-const LEAN_MIN = 15, LEAN_MAX = 200
+// Log measurement refuses the same values, so nothing is saved that the trend would then leave out.
+export const KG_MIN = 25
+export const KG_MAX = 300
+export const FAT_MIN = 2
+export const FAT_MAX = 75
+export const LEAN_MIN = 15
+export const LEAN_MAX = 200
 
 function inRange(v: number | null | undefined, min: number, max: number): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null

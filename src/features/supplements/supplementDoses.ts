@@ -21,6 +21,7 @@
 import { addDaysIso, isIsoDay, occursOn, occurrencesBetween, type RepeatRule } from '../daily/recurrence'
 import { plural } from '../recipes/foodAmount'
 import { formatDurationMinutes } from '../../shared/utils/formatDuration'
+import { formatDate } from '../../shared/utils/dateFormat'
 
 export type RemindMode = 'off' | 'once' | 'until_taken'
 export type DoseStatus = 'taken' | 'skipped' | 'due' | 'upcoming' | 'missed'
@@ -65,6 +66,9 @@ export interface TakenDose {
   dose_time:              string
   created_at:             string
   calories?:              number | null
+  /** What the line says was taken ("5", "g") — the schedule's dose may have changed since. */
+  quantity?:              number | null
+  unit?:                  string | null
 }
 
 /** A supplement_dose_state row. */
@@ -95,8 +99,10 @@ export interface Dose {
   key:            string
   scheduleId:     string
   title:          string
-  /** "5 g", "2 capsules", "1 portion". */
+  /** "5 g", "2 capsules", "1 portion" — the schedule's dose. */
   label:          string
+  /** What was taken, in its diary line's own amount ("5 g" after the schedule went to 3 g); null while not taken. */
+  takenLabel:     string | null
   date:           string
   /** 'HH:MM'. */
   time:           string
@@ -150,9 +156,34 @@ export function pausedOn(s: Pick<SupplementSchedule, 'paused_from' | 'paused_unt
   return !!s.paused_from && day >= s.paused_from && (!s.paused_until || day <= s.paused_until)
 }
 
+/** The day a pause that starts now begins: today, or tomorrow when a dose of today is taken already — a paused day has
+ *  no doses, and the taken one would drop out of the day and the history. */
+export function pauseStartDay(scheduleId: string, taken: readonly TakenDose[], today: string): string {
+  return taken.some(t => t.supplement_schedule_id === scheduleId && t.date === today) ? addDaysIso(today, 1) : today
+}
+
+/** A schedule keeps one pause. When a new one takes the place of a pause that ended, the old one's days go to
+ *  except_dates: no doses then, ever, instead of missed ones. Null when there is nothing to keep. */
+export function exceptAfterPause(
+  s: Pick<SupplementSchedule, 'paused_from' | 'paused_until' | 'except_dates'> & RepeatRule,
+  next: { from: string | null; until: string | null }, today: string,
+): string[] | null {
+  if (!s.paused_from || !s.paused_until || s.paused_until >= today) return null
+  if (next.from === s.paused_from && next.until === s.paused_until) return null
+  const kept = { paused_from: next.from, paused_until: next.until }
+  const days = occurrencesBetween(s, s.paused_from, s.paused_until).filter(d => !pausedOn(kept, d))
+  return days.length ? [...new Set([...(s.except_dates ?? []), ...days])].sort() : null
+}
+
 /** Paused today or later, still (a pause that ended is history only). */
 export function isPaused(s: Pick<SupplementSchedule, 'paused_from' | 'paused_until'>, today: string): boolean {
   return !!s.paused_from && (!s.paused_until || today <= s.paused_until)
+}
+
+/** "Iron paused", "Iron paused until 05.01.2027", "Iron paused from 30.12.2026" (not begun yet). */
+export function pauseWords(s: Pick<SupplementSchedule, 'title' | 'paused_from' | 'paused_until'>, today: string): string {
+  const from = s.paused_from && s.paused_from > today ? ` from ${formatDate(s.paused_from)}` : ''
+  return `${s.title} paused${from}${s.paused_until ? ` until ${formatDate(s.paused_until)}` : ''}`
 }
 
 /** Resume: a pause that started before today ends yesterday (its days stay
@@ -228,6 +259,12 @@ function statusOf(date: string, time: string, taken: TakenDose | undefined, skip
   return 'due'
 }
 
+/** A taken dose's own words: its line's amount; the schedule's dose for a line that says none (one just tapped). */
+function lineLabel(s: SupplementSchedule, line: TakenDose): string {
+  return line.quantity != null && line.quantity > 0 && line.unit
+    ? doseLabel(line.quantity, line.unit, s.portion_label) : doseLabel(s.dose_amount, s.dose_unit, s.portion_label)
+}
+
 /** Every dose from `from` to `to` (both included), by day, time, title, id — 160's supplement_doses. */
 export function dosesBetween(schedules: readonly SupplementSchedule[], from: string, to: string, facts: DoseFacts, now: LocalNow): Dose[] {
   if (!isIsoDay(from) || !isIsoDay(to) || to < from) return []
@@ -245,7 +282,8 @@ export function dosesBetween(schedules: readonly SupplementSchedule[], from: str
         const r = resolved.get(t)
         const st = states.get(k)
         out.push({
-          key: k, scheduleId: s.id, title: s.title, label: doseLabel(s.dose_amount, s.dose_unit, s.portion_label), date: day, time: t,
+          key: k, scheduleId: s.id, title: s.title, label: doseLabel(s.dose_amount, s.dose_unit, s.portion_label),
+          takenLabel: r?.line ? lineLabel(s, r.line) : null, date: day, time: t,
           status: statusOf(day, t, r?.line, r?.skip, now),
           entryId: r?.line?.id ?? null, takenAt: r?.line?.created_at ?? null,
           snoozedUntil: st?.snoozed_until ?? null, lastRemindedAt: st?.last_reminded_at ?? null, remindersSent: st?.reminders_sent ?? 0,
@@ -317,11 +355,21 @@ export interface StockLeft {
   refill:   boolean
 }
 
-/** What is left of the stock: stock_amount − dose_amount × doses taken since it
- *  was counted (`takenSince`). Null when the schedule keeps no stock. */
-export function stockLeft(s: SupplementSchedule, takenSince: number, today: string): StockLeft | null {
+/** What a taken line used, as the stock reads it. */
+export type StockLine = Pick<TakenDose, 'quantity' | 'unit'>
+
+/** How much the lines taken since the count used, in the dose's unit: each line's own amount, so a dose changed later
+ *  never recounts the ones already taken. A line without an amount, or in another unit (the unit was changed), counts
+ *  as one dose of today's schedule. */
+export function stockUsed(s: Pick<SupplementSchedule, 'dose_amount' | 'dose_unit'>, lines: readonly StockLine[]): number {
+  return lines.reduce((sum, l) => sum + (l.quantity != null && l.quantity >= 0 && l.unit === s.dose_unit ? l.quantity : s.dose_amount), 0)
+}
+
+/** What is left of the stock: stock_amount − what the lines taken since it was counted used (`stockUsed`). Null when
+ *  the schedule keeps no stock. This is its one copy: the server reminds of doses, never of the stock. */
+export function stockLeft(s: SupplementSchedule, lines: readonly StockLine[], today: string): StockLeft | null {
   if (s.stock_amount == null) return null
-  const left = Math.max(0, s.stock_amount - s.dose_amount * takenSince)
+  const left = Math.max(0, s.stock_amount - stockUsed(s, lines))
   const perDay = dosesPerDay(s, today) * s.dose_amount
   const days = perDay > 0 ? Math.floor(left / perDay) : null
   return { left, days, refill: left <= 0 || (days != null && days <= s.refill_days) }

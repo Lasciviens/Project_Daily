@@ -184,8 +184,11 @@ interface BriefInput {
     today?: { title: string; startTime: string | null } | null
     next?: { title: string; date: string; dayLabel: string } | null
     daysSinceLastWorkout?: number | null
+    /** With `weekPlanned`: the planned sessions done (sessionState.weekCount, the count of every "N of M"). Without:
+     *  every session of the week (Hevy and Strava), said without an "of". */
     weekSessions?: number | null
-    weekTarget?: number | null
+    /** The sessions planned this week, skipped ones left out. */
+    weekPlanned?: number | null
   } | null
   nutrition?: { kcal: number; kcalTarget: number; proteinG: number; proteinTarget: number; waterMl?: number; waterTarget?: number } | null
   watch?: { next?: BriefNextEpisode | null; wishlist?: BriefWishlistTitle[] } | null
@@ -438,9 +441,11 @@ function trainingSection(i: BriefInput): BriefSection | null {
   } else if (t.next) {
     lines.push({ text: `Next planned: ${t.next.title}, ${t.next.dayLabel}.`, href: '/training' })
   }
-  if (t.weekSessions != null && t.weekTarget) {
-    const left = t.weekTarget - t.weekSessions
-    lines.push({ text: left > 0 ? `${t.weekSessions} of ${t.weekTarget} sessions this week.` : `Weekly target reached (${t.weekSessions}/${t.weekTarget}).`, tone: left > 0 ? 'neutral' : 'success' })
+  if (t.weekSessions != null && t.weekPlanned) {
+    const left = t.weekPlanned - t.weekSessions
+    lines.push({ text: left > 0 ? `${t.weekSessions} of ${t.weekPlanned} sessions this week.` : `All ${t.weekPlanned} sessions done this week.`, tone: left > 0 ? 'neutral' : 'success' })
+  } else if (t.weekSessions) {
+    lines.push({ text: `${plural(t.weekSessions, 'session')} this week.` })
   }
   return lines.length ? { id: 'training', title: BRIEF_SECTION_TITLE.training, lines } : null
 }
@@ -957,20 +962,19 @@ async function buildPhoneBrief(userId: string): Promise<string> {
     }
   } catch { failedReads.push('schedule') }
   // Training, as Home's useDailyBrief gives it: today's session (and then no "next"), else the next planned one within two weeks,
-  // the days since the last Hevy workout, the sessions since Monday (Hevy + Strava, as useWeekTrainingStats) and the weekly target.
+  // the days since the last Hevy workout and this week's sessions.
   try {
     // The app's "next" (training/plan/nextRule.ts, mirrored below): a session whose day has come first — a missed one
     // still counting before today's — then the later ones by day.
-    const pick = await nextTrainingFor(userId, today)
+    const { pick, planned } = await nextTrainingFor(userId, today)
     // A missed session still open is today's training, but never with its own (past) day's time.
     if (pick && pick.date <= today) trainingToday = { title: pick.title, startTime: pick.date === today ? pick.startTime : null }
     const next = pick && pick.date > today ? pick : null
     const weekAt = oslo00(mondayOfDay(today))
-    const [hevyWeek, stravaWeek, lastHevy, profile] = await Promise.all([
+    const [hevyWeek, stravaWeek, lastHevy] = await Promise.all([
       supabase.from('hevy_workouts').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('start_time', weekAt),
       supabase.from('strava_activities').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('start_date', weekAt),
       supabase.from('hevy_workouts').select('start_time, hevy_created_at').eq('user_id', userId).order('start_time', { ascending: false, nullsFirst: false }).limit(1),
-      supabase.from('athlete_profile').select('training_days_per_week').eq('user_id', userId).maybeSingle(),
     ])
     const week = (hevyWeek.error || typeof hevyWeek.count !== 'number' ? 0 : hevyWeek.count) + (stravaWeek.error || typeof stravaWeek.count !== 'number' ? 0 : stravaWeek.count)
     const last = ((lastHevy.data ?? []) as AnyRecord[])[0]
@@ -979,13 +983,13 @@ async function buildPhoneBrief(userId: string): Promise<string> {
       ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${osloDayOf(lastAt)}T12:00:00Z`)) / 86_400_000) : null
     const days = next ? Math.round((Date.parse(`${next.date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000) : 0
     const dayLabel = days === 1 ? 'tomorrow' : days < 7 ? new Date(`${next?.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) : briefDmy(String(next?.date))
-    const target = profile.error ? null : num(profile.data?.training_days_per_week, 0)
     input.training = {
       today: trainingToday,
       next: next && !trainingToday ? { title: next.title, date: next.date, dayLabel } : null,
       daysSinceLastWorkout: daysSince,
-      weekSessions: daysSince !== null || week > 0 ? week : null,
-      weekTarget: target && target > 0 ? target : null,
+      // A week with none planned says every session since Monday (Hevy + Strava, as useWeekTrainingStats), without an "of".
+      weekSessions: planned.planned > 0 ? planned.done : daysSince !== null || week > 0 ? week : null,
+      weekPlanned: planned.planned > 0 ? planned.planned : null,
     }
   } catch { /* training left out */ }
   // Food: eaten today against the owner's targets (no targets row: the section is left out).
@@ -1008,9 +1012,9 @@ async function buildPhoneBrief(userId: string): Promise<string> {
   return [brief.greeting, brief.headline.text, ...brief.sections.flatMap(s => ['', `${s.title}:`, ...s.lines.map(l => `- ${l.text}`)])].join('\n')
 }
 
-// The next training session as the app reads it (training/plan/nextRule.ts): this account's training tasks from the
-// Monday a week ago to 14 days ahead and its weekly training plans' days, every read scoped to the account.
-async function nextTrainingFor(userId: string, today: string): Promise<(NextCandidate & { startTime: string | null }) | null> {
+// The next training session and this week's planned sessions as the app reads them (training/plan/nextRule.ts): this
+// account's training tasks from the Monday a week ago to 14 days ahead and its weekly training plans' days, every read scoped to the account.
+async function nextTrainingFor(userId: string, today: string): Promise<{ pick: ServerCandidate | null; planned: { done: number; planned: number } }> {
   const from = new Date(Date.parse(`${mondayOfDay(today)}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)
   const to = dateFromToday(14)
   const [tasks, templates, routines] = await Promise.all([
@@ -1025,7 +1029,14 @@ async function nextTrainingFor(userId: string, today: string): Promise<(NextCand
   const byTitle = new Map(rs.map(r => [r.title.trim().toLowerCase(), r.id]))
   const tpl = (templates.data ?? []) as AnyRecord[] as Parameters<typeof trainingCandidatesFrom>[0]['templates']
   const list = trainingCandidatesFrom({ today, to, isOpen: s => ['open', 'in_progress', 'waiting'].includes(s), tasks: (tasks.data ?? []) as AnyRecord[] as Parameters<typeof trainingCandidatesFrom>[0]['tasks'], templates: tpl, routines: rs })
-  return pickNextCandidate(list, trainingProgramOrder(tpl, title => byTitle.get(title.trim().toLowerCase()) ?? null), today)
+  const monday = mondayOfDay(today)
+  const sunday = new Date(Date.parse(`${monday}T12:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)
+  // The week's own sessions, a skipped one left out: done of planned (the app's sessionState.weekCount).
+  const own = list.filter(s => s.date >= monday && s.date <= sunday && !s.skipped)
+  return {
+    pick: pickNextCandidate(list, trainingProgramOrder(tpl, title => byTitle.get(title.trim().toLowerCase()) ?? null), today),
+    planned: { done: own.filter(s => s.done).length, planned: own.length },
+  }
 }
 
 // <training-next-rule>
@@ -1033,6 +1044,9 @@ async function nextTrainingFor(userId: string, today: string): Promise<(NextCand
 /** A planned training session as "next" reads it. `toDo`: not done, not skipped. `countsUntil`: the last day a
  *  workout still completes it (its week, 167) — a session whose day passed counts only until then. */
 interface NextCandidate { title: string; routineId: string | null; date: string; toDo: boolean; countsUntil: string | null }
+/** A candidate the server read from the rows: its time, and whether it is done or was skipped (the phone's "2 of 4 sessions
+ *  this week": the week's own, skipped left out, as the app's sessionState.weekCount). */
+type ServerCandidate = NextCandidate & { startTime: string | null; done: boolean; skipped: boolean }
 
 /** The program's order: the weekly schedule's training plans by their first weekday (Monday first), then time (S22). */
 function trainingProgramOrder(templates: readonly { title: string; category?: string | null; days_of_week?: readonly number[] | null; start_time?: string | null }[],
@@ -1075,11 +1089,11 @@ function trainingCandidatesFrom(input: {
   tasks: readonly { title: string | null; due_date: string | null; due_time?: string | null; status: string; closed_reason?: string | null; hevy_routine_id?: string | null; hevy_workout_id?: string | null; first_plan_date?: string | null; schedule_block_id?: string | null; occurrence_date?: string | null; blocks?: readonly { date: string | null; start_time?: string | null }[] | null }[]
   templates: readonly { id: string; title: string; category?: string | null; days_of_week?: readonly number[] | null; start_time?: string | null; effective_from?: string | null; except_dates?: readonly string[] | null; repeat_kind?: string | null; repeat_until?: string | null }[]
   routines: readonly { id: string; title: string }[]
-}): (NextCandidate & { startTime: string | null })[] {
+}): ServerCandidate[] {
   const addDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
   const key = (t: string) => t.trim().toLowerCase()
   const byTitle = new Map(input.routines.map(r => [key(r.title), r.id]))
-  const out: (NextCandidate & { startTime: string | null })[] = []
+  const out: ServerCandidate[] = []
   const taken = new Set<string>()
   for (const t of input.tasks) {
     if (t.schedule_block_id && t.occurrence_date) taken.add(`${t.schedule_block_id}:${t.occurrence_date}`)
@@ -1088,11 +1102,12 @@ function trainingCandidatesFrom(input: {
     if (!date) continue
     const routineId = t.hevy_routine_id ?? byTitle.get(key(t.title ?? '')) ?? null
     const toDo = !t.hevy_workout_id && (input.isOpen(t.status) || (t.status === 'cancelled' && t.closed_reason === 'missed'))
+    const done = !!t.hevy_workout_id || t.status === 'done'
     const week = addDays(t.first_plan_date ?? date, 6)
     const late = addDays(date, 6)
     const countsUntil = date >= input.today ? date : t.hevy_routine_id ? (week < late ? week : late) : null
     const start = (t.blocks ?? []).find(b => b.date === date)?.start_time ?? t.due_time ?? null
-    out.push({ title: t.title ?? 'Training', routineId, date, toDo, countsUntil, startTime: start ? start.slice(0, 5) : null })
+    out.push({ title: t.title ?? 'Training', routineId, date, toDo, done, skipped: !toDo && !done, countsUntil, startTime: start ? start.slice(0, 5) : null })
   }
   for (const p of input.templates) {
     if (p.category !== 'training' || (p.repeat_kind ?? 'weekly') !== 'weekly') continue
@@ -1100,7 +1115,7 @@ function trainingCandidatesFrom(input: {
       const dow = new Date(`${d}T12:00:00Z`).getUTCDay()
       if (!(p.days_of_week ?? []).includes(dow) || (p.effective_from && d < p.effective_from) || (p.repeat_until && d > p.repeat_until)) continue
       if ((p.except_dates ?? []).includes(d) || taken.has(`${p.id}:${d}`)) continue
-      out.push({ title: p.title, routineId: byTitle.get(key(p.title)) ?? null, date: d, toDo: true, countsUntil: d, startTime: p.start_time ? p.start_time.slice(0, 5) : null })
+      out.push({ title: p.title, routineId: byTitle.get(key(p.title)) ?? null, date: d, toDo: true, done: false, skipped: false, countsUntil: d, startTime: p.start_time ? p.start_time.slice(0, 5) : null })
     }
   }
   return out

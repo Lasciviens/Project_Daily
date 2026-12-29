@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { noteSaved, unsavedText } from '../../../shared/utils/unsavedText'
 import { useUpdateGame } from '../hooks/useGames'
 import type { Game } from '../types'
 
@@ -6,29 +7,34 @@ import type { Game } from '../types'
 export function GameNotes({ game }: { game: Pick<Game, 'id' | 'play_notes'> }) {
   const update = useUpdateGame(`game-${game.id}`)
   const saved = game.play_notes ?? ''
-  const [draft, setDraft] = useState(saved)
+  // Words whose save failed as the popup closed are still here (shared/utils/unsavedText).
+  const [draft, setDraft] = useState(() => unsavedText(game.id, saved) ?? saved)
   // A save elsewhere replaces the draft only while it is untouched.
   const [base, setBase] = useState(saved)
   if (saved !== base) { setBase(saved); if (draft === base) setDraft(saved) }
 
   // Closing the popup with Back unmounts the box while it still has the focus, so no blur ever comes: an unsaved draft
   // is saved then too.
+  const send = (id: string, text: string) => {
+    void update.mutateAsync({ id, patch: { play_notes: text || null } }).then(() => noteSaved(id, true, text, saved), () => noteSaved(id, false, text, saved))
+  }
   const pending = useRef<{ id: string; text: string } | null>(null)
-  const mutate = useRef(update.mutate)
-  useEffect(() => { mutate.current = update.mutate })
+  const last = useRef(send)
+  useEffect(() => { last.current = send })
   useEffect(() => {
     pending.current = draft.trim() !== saved.trim() ? { id: game.id, text: draft.trim() } : null
   }, [draft, saved, game.id])
   useEffect(() => () => {
     const p = pending.current
-    if (p) mutate.current({ id: p.id, patch: { play_notes: p.text || null } })
+    if (p) last.current(p.id, p.text)
   }, [])
 
   const commit = () => {
     const next = draft.trim()
-    if (next === saved.trim()) return
+    // As stored again: words kept from a failed save were taken back by hand.
+    if (next === saved.trim()) { noteSaved(game.id, true, '', ''); return }
     pending.current = null
-    update.mutate({ id: game.id, patch: { play_notes: next || null } })
+    send(game.id, next)
   }
   return (
     <section>

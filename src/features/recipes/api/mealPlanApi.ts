@@ -84,7 +84,8 @@ const EMPTY_SNAP: Snap = { calories: null, protein_g: null, carbs_g: null, fat_g
 
 // Map the edit popup's plan-input to a food_log_entries 'planned' row: the
 // amount goes into quantity/unit. A food or recipe stores no totals (live on
-// read); a one-off line's typed values are left as they are.
+// read); a one-off line's typed values are left as they are, unless it became
+// another dish (`clear_totals`: "kebab 700 kcal" is no "Green salad" of 700).
 function planInputRow(input: CreateMealPlanEntryInput) {
   const isRecipe = !!input.recipe_id
   const isLib = !!input.library_ingredient_id
@@ -95,7 +96,7 @@ function planInputRow(input: CreateMealPlanEntryInput) {
     custom_title: input.custom_title ?? null,
     quantity: isRecipe ? (input.servings ?? 1) : isLib ? (input.ingredient_quantity ?? null) : null,
     unit:     isRecipe ? 'serving' : isLib ? (input.ingredient_unit ?? 'g') : null,
-    ...(isRecipe || isLib ? EMPTY_SNAP : {}),
+    ...(isRecipe || isLib || input.clear_totals ? EMPTY_SNAP : {}),
   }
 }
 

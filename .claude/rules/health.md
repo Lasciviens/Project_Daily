@@ -16,6 +16,7 @@ Background: `docs/features/health.md`.
 - A night the owner confirmed complete (`sleep_night_confirmations`, 164) is never flagged as incomplete and counts in the baseline — pass the confirmations to every `findIncompleteNights` caller.
 - One bodyweight series, scale first (`bodyweight.ts`); body fat and lean mass come only from the scale in use.
 - A body change smaller than its measurement noise reads "steady" and gets no colour (`weeklyBodyChanges.ts`, `bodyGoal.GOAL_NOISE`); the scale's body score is shown, never judged.
+- An average week divides by the days since the first reading (`recordedDays`), never by the whole period; the kilos to a goal are from the newest weigh-in, never a period's average.
 - No composite health score and no invented derived metric. Aims agree with their band (`aimGuidance.ts`).
 - Charts: hover shows values; only explicit links inside a tooltip navigate; a bar click never does.
 - One date and period control for the whole page (`HealthRangeBar`), and every widget follows it: a day shows that day's value, a longer period its average (exercise: its weekly total) against the period before. Labels say "average" / "total" / "Change", never the period's length. Only a reading that can't be averaged (VO₂ max, a Hevy entry) shows the latest value with its date. No fixed 7-day windows, and no second period control on a card.

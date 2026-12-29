@@ -113,8 +113,11 @@ export interface BriefInput {
     today?: { title: string; startTime: string | null } | null
     next?: { title: string; date: string; dayLabel: string } | null
     daysSinceLastWorkout?: number | null
+    /** With `weekPlanned`: the planned sessions done (sessionState.weekCount, the count of every "N of M"). Without:
+     *  every session of the week (Hevy and Strava), said without an "of". */
     weekSessions?: number | null
-    weekTarget?: number | null
+    /** The sessions planned this week, skipped ones left out. */
+    weekPlanned?: number | null
   } | null
   nutrition?: { kcal: number; kcalTarget: number; proteinG: number; proteinTarget: number; waterMl?: number; waterTarget?: number } | null
   watch?: { next?: BriefNextEpisode | null; wishlist?: BriefWishlistTitle[] } | null
@@ -367,9 +370,11 @@ function trainingSection(i: BriefInput): BriefSection | null {
   } else if (t.next) {
     lines.push({ text: `Next planned: ${t.next.title}, ${t.next.dayLabel}.`, href: '/training' })
   }
-  if (t.weekSessions != null && t.weekTarget) {
-    const left = t.weekTarget - t.weekSessions
-    lines.push({ text: left > 0 ? `${t.weekSessions} of ${t.weekTarget} sessions this week.` : `Weekly target reached (${t.weekSessions}/${t.weekTarget}).`, tone: left > 0 ? 'neutral' : 'success' })
+  if (t.weekSessions != null && t.weekPlanned) {
+    const left = t.weekPlanned - t.weekSessions
+    lines.push({ text: left > 0 ? `${t.weekSessions} of ${t.weekPlanned} sessions this week.` : `All ${t.weekPlanned} sessions done this week.`, tone: left > 0 ? 'neutral' : 'success' })
+  } else if (t.weekSessions) {
+    lines.push({ text: `${plural(t.weekSessions, 'session')} this week.` })
   }
   return lines.length ? { id: 'training', title: BRIEF_SECTION_TITLE.training, lines } : null
 }

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NAV_GROUPS, SIDEBAR_ENTRIES, isActive, type NavEntry } from '../navigation'
@@ -87,8 +88,12 @@ function CollapseToggle({ rail, onToggle }: { rail: boolean; onToggle: () => voi
 function SidebarItem({ entry, rail, active }: { entry: NavEntry; rail: boolean; active: boolean }) {
   const onNav = useNavClick()
   const Icon = entry.icon
+  // The page you are on stays in sight where the list is longer than the window.
+  const row = useRef<HTMLAnchorElement>(null)
+  useEffect(() => { if (active) row.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   return (
     <Link
+      ref={row}
       to={entry.path}
       onClick={onNav(entry.path, { active })}
       aria-current={active ? 'page' : undefined}

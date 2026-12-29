@@ -117,7 +117,7 @@ export function HealthHero({ hero, onViewDay, onOpenSection }: {
           plain={BENCHMARKS.step_count.plain} />
 
         <HeroTile id="exercise" icon={<Dumbbell />} label="Exercise" onOpen={() => setOpen('exercise')} isLoading={exercise.isLoading} failed={hero.failed.exercise}
-          empty={exercise.minutes == null && exercise.strengthDays === 0 ? `No exercise minutes or workouts ${isDay ? 'that day' : 'in this period'}.` : null}
+          empty={exercise.minutes == null && hero.failed.exercise ? 'Couldn’t load the exercise minutes.' : exercise.minutes == null && exercise.strengthDays === 0 ? `No exercise minutes or workouts ${isDay ? 'that day' : 'in this period'}.` : null}
           value={counted(exercise.minutes ?? 0)} unit={exUnit}
           sub={isDay
             ? <>{exercise.strengthDays ? 'A strength workout' : 'No strength workout'} in Hevy</>

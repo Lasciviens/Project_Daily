@@ -245,6 +245,8 @@ const tick = () => new Promise(r => setTimeout(r, 0))
         'late tick: a task\'s tick keeps its words and adds the day; its tap is Done on')
       ok(/lateTickDay\(task, v\.date, today\)/.test(items) && /toast\.doneWith\('Day done', lateTickStep\(late\.day, \(\) => \{ void doneOn\.setDoneOn\(late\.task, late\.day\) \}\), undoIt\)/.test(items),
         'late tick: a repeat day\'s tick keeps its Undo and adds the day ("Day done · On … · Undo"); its tap is Done on')
+      ok(/dropLateTickOffer\(id\)\s+if \(!isDone\)/.test(todos) && /if \(day && !newer\) lateTickOffered\(id, /.test(todos) && /if \(a\.changed\) dropLateTickOffer\(a\.taskId\)/.test(items),
+        'late tick: its offer goes with the tick (unticked, skipped or cancelled: nothing to date any more)')
       ok(/const doneOn = useDoneOn\(\)/.test(actions) && /const setDoneOn = doneOn\.setDoneOn/.test(actions), 'late tick: the item screen\'s Done on is the same action')
       ok(/const on = `On \$\{formatWeekdayDate\(day\)\}`/.test(todos) && /tip: `\$\{on\} /.test(todos), 'late tick: "On <weekday> DD.MM.YYYY", its tip starting with its words')
     }
@@ -289,6 +291,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     'src/features/recipes/api/mealPlanApi.ts': [1, 'the legacy plan table before migration 061'],
     'src/features/recipes/api/foodLogApi.ts': [2, 'a star toggled off (favourite); Undo of Remove from Recent (the undo itself: the row that tap just wrote)'],
     'src/features/supplements/api/supplementsApi.ts': [1, 'Undo of a supplement Take (the undo itself: the lines that Take just wrote)'],
+    'src/features/health/api/manualSleepApi.ts': [2, 'a night added by hand: a correction in another time zone takes the earlier entry it replaces away, and its Undo the rows that save just wrote; removing one goes through useRowsDelete'],
     'src/features/media/reminders/remindersApi.ts': [1, 'a reminder bell toggled off'],
     'src/features/media/api/watchedEpisodesApi.ts': [1, 'Not watched (step 5 brings its Undo)'],
     'src/features/media/api/followsApi.ts': [1, 'a self-filling list deleted with its Trakt list (no Undo: confirmDelete says so); Stop filling and a rule\'s own delete go through useRowsDelete'],

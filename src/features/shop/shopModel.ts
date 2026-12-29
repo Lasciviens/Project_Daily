@@ -158,10 +158,11 @@ export const SORT_LABEL: Record<ShopSort, string> = {
 export const PRIORITY_RANK: Record<ShopPriority, number> = { high: 0, medium: 1, low: 2 }
 
 /** The price in NOK when rates allow, else the bare number (so one currency still sorts right). A general wish sorts by the top of its range. */
-function comparablePrice(item: ShopItem, rates: UsdRates | null): number | null {
-  const price = item.kind === 'general' ? (item.price_max ?? item.price_min ?? null) : item.price
+function comparablePrice(item: ShopItem, rates: UsdRates | null, watch?: ShopPriceWatch | null): number | null {
+  const now = item.kind === 'general' ? null : priceNow(item, watch)
+  const price = item.kind === 'general' ? (item.price_max ?? item.price_min ?? null) : now?.amount ?? null
   if (price == null) return null
-  const c = currencyOf(item)
+  const c = now?.currency ?? currencyOf(item)
   if (!rates || c === 'NOK') return price
   return convertAmount(price, c, 'NOK', rates) ?? price
 }
@@ -170,7 +171,7 @@ const byNewest = (a: ShopItem, b: ShopItem) => (b.created_at ?? '').localeCompar
 const byPlanned = (a: ShopItem, b: ShopItem) =>
   a.planned_date && b.planned_date ? a.planned_date.localeCompare(b.planned_date) : a.planned_date ? -1 : b.planned_date ? 1 : 0
 
-export function sortItems(items: readonly ShopItem[], sort: ShopSort, rates: UsdRates | null = null): ShopItem[] {
+export function sortItems(items: readonly ShopItem[], sort: ShopSort, rates: UsdRates | null = null, watches?: ReadonlyMap<string, ShopPriceWatch>): ShopItem[] {
   const out = [...items]
   switch (sort) {
     case 'priority':
@@ -185,7 +186,7 @@ export function sortItems(items: readonly ShopItem[], sort: ShopSort, rates: Usd
     case 'price-asc': {
       const dir = sort === 'price-desc' ? -1 : 1
       return out.sort((a, b) => {
-        const pa = comparablePrice(a, rates), pb = comparablePrice(b, rates)
+        const pa = comparablePrice(a, rates, watches?.get(a.id)), pb = comparablePrice(b, rates, watches?.get(b.id))
         // Rows without a price go last in both directions.
         if (pa == null || pb == null) return pa == null && pb == null ? byNewest(a, b) : pa == null ? 1 : -1
         return (pa - pb) * dir || byNewest(a, b)
@@ -217,9 +218,9 @@ export function watchedPrice(item: Pick<ShopItem, 'url'>, watch: ShopPriceWatch 
   return SHOP_CURRENCIES.includes(c as ShopCurrency) ? { amount: watch.low, currency: c as ShopCurrency } : null
 }
 
-/** What a row costs now: the last price read from its link, else its own price. */
+/** What a row costs now, as its tile shows it: the last price read from its link (a link whose site refuses reading has none), else its own price. */
 export function priceNow(item: ShopItem, watch?: ShopPriceWatch | null): Money | null {
-  return watchedPrice(item, watch) ?? (item.price == null ? null : { amount: item.price, currency: currencyOf(item) })
+  return (watch?.status === 'not_allowed' ? null : watchedPrice(item, watch)) ?? (item.price == null ? null : { amount: item.price, currency: currencyOf(item) })
 }
 
 /**
@@ -253,7 +254,7 @@ export function modelsByWish(items: readonly ShopItem[]): Map<string, ShopItem[]
 }
 
 /**
- * The rows' prices summed in `target`; without rates only `target`-priced
+ * The rows' prices summed in `target`, each the price its tile shows (`priceNow`); without rates only `target`-priced
  * rows convert. A general wish counts once, as its range (its models never
  * count on their own — `filterWishlist` leaves them out).
  */
@@ -263,9 +264,10 @@ export function totalsIn(items: readonly ShopItem[], target: ShopCurrency, rates
   let unpriced = 0
   const rest = new Map<ShopCurrency, number>()
   for (const item of items) {
-    const range = item.kind === 'general' ? wishRange(item, models?.get(item.id) ?? [], rates, watches) : item.price == null ? null : { min: item.price, max: item.price }
+    const now = item.kind === 'general' ? null : priceNow(item, watches?.get(item.id))
+    const range = item.kind === 'general' ? wishRange(item, models?.get(item.id) ?? [], rates, watches) : now && { min: now.amount, max: now.amount }
     if (!range) { unpriced++; continue }
-    const c = currencyOf(item)
+    const c = now?.currency ?? currencyOf(item)
     const lo = c === target ? range.min : rates ? convertAmount(range.min, c, target, rates) : null
     const hi = c === target ? range.max : rates ? convertAmount(range.max, c, target, rates) : null
     if (lo == null || hi == null) rest.set(c, (rest.get(c) ?? 0) + range.max)

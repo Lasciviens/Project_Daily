@@ -4,7 +4,7 @@ import { ModalShell } from '../../../../shared/modals/ModalShell'
 import { useEntityModal } from '../../../../shared/modals'
 import { ProgressBar, Button, IconButton, Truncate, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { chainFor, chainPath, keptCost, keptWords, type ChainNode, type ChainOverrides } from '../../chainModel'
 import { ChainNameForm } from './ChainName'
 import { add, complete, DISPOSAL_LABEL, minus, PAID_BACK, valueNowOf, ZERO, type Amount, type MoneyCtx } from '../../ownModel'
@@ -109,11 +109,11 @@ export function ChainPopup({ id, items, links, ctx, onClose }: { id: string; ite
                 <div className="grid grid-cols-2 gap-2 text-meta">
                   <label className="flex min-w-0 flex-col">
                     <span className="field-label">Paid</span>
-                    <DecimalInput value={over[n.id]?.paidNok ?? null} onValue={v => set(n.id, 'paidNok', v)} placeholder={complete(real.nodes.find(x => x.id === n.id)?.paid ?? n.paid) ? String(Math.round((real.nodes.find(x => x.id === n.id) ?? n).paid.nok)) : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Paid for ${n.item.title}, NOK`} />
+                    <MoneyInput value={over[n.id]?.paidNok ?? null} onValue={v => set(n.id, 'paidNok', v)} placeholder={complete(real.nodes.find(x => x.id === n.id)?.paid ?? n.paid) ? String(Math.round((real.nodes.find(x => x.id === n.id) ?? n).paid.nok)) : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Paid for ${n.item.title}, NOK`} />
                   </label>
                   <label className="flex min-w-0 flex-col">
                     <span className="field-label">{n.state === 'gone' ? 'Got back' : 'Would sell for'}</span>
-                    <DecimalInput value={over[n.id]?.gotNok ?? null} onValue={v => set(n.id, 'gotNok', v)} placeholder={n.got && complete(n.got) ? String(Math.round(n.got.nok)) : n.state === 'held' ? 'Still yours' : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Got back for ${n.item.title}, NOK`} />
+                    <MoneyInput value={over[n.id]?.gotNok ?? null} onValue={v => set(n.id, 'gotNok', v)} placeholder={n.got && complete(n.got) ? String(Math.round(n.got.nok)) : n.state === 'held' ? 'Still yours' : 'Unknown'} className="input input-sm border-dashed tabular-nums" aria-label={`Got back for ${n.item.title}, NOK`} />
                   </label>
                 </div>
               )}

@@ -57,7 +57,8 @@ export function SubscriptionSheet({ open, sub, service, onClose }: {
     if (!problem.check() || price === undefined) return
     const input: SubscriptionInput = {
       ...form,
-      service: serviceKey(form.service),
+      // A known service by its key; the owner's own name as typed.
+      service: KNOWN_SERVICES.some(k => k.key === serviceKey(form.service)) ? serviceKey(form.service) : form.service.trim(),
       price,
       currency: normalizeCurrency(form.currency),
       name: blank(form.name ?? ''), account: blank(form.account ?? ''), plan: blank(form.plan ?? ''), notes: blank(form.notes ?? ''),

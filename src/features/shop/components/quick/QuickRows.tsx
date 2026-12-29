@@ -20,8 +20,8 @@ import { MoreButton } from '../../../../shared/ui/RowMenu'
 export type RowPrice = { state: 'loading' } | { state: 'error' } | { state: 'ok'; price: GroceryPrice | undefined; today: string }
 
 const TITLE = 'block text-body font-medium leading-5'
-// pt-3 centres the first line on the 44px tick and ⋯ beside it.
-const OPEN = 'min-h-[44px] min-w-0 flex-1 pb-2 pt-3 text-left'
+// pt-3 centres the first line on the tick and ⋯ beside it, which grow and shrink with the Display scale (rem, as this height).
+const OPEN = 'min-h-11 min-w-0 flex-1 pb-2 pt-3 text-left'
 const FACTS = 'mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'
 const MENU_ICON = 'h-4 w-4'
 

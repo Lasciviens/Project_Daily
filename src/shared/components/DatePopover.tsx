@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { cx } from '../ui'
+import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
 import { useIdlePreload } from '../hooks/useIdlePreload'
 import { lazyPart } from '../utils/lazyPage'
 import type { Moment } from './DatePanel'
@@ -13,7 +14,7 @@ const same = (a: Moment, b: Moment) => a.date === b.date && a.time === b.time
 
 /**
  * A field's date (and time) picked in a panel under it, with a small arrow to the field. A pick shows in the field at
- * once and is the value when the panel closes: ✓ or a tap beside it. Esc leaves everything as it was. Reset empties a
+ * once and is the value when the panel closes: ✓, Back or a tap beside it. Esc leaves everything as it was. Reset empties a
  * field that may be empty (`optional`), and puts any other back as it was when the panel opened.
  */
 export function DatePopover({ value, onChange, parts = 'date', first, extra, min, max, optional = false, live = false, disabled, label, title, className, buttonClassName, after, children }: {
@@ -64,7 +65,9 @@ function Field({ value, onChange, parts, first, extra, min, max, optional, live,
     if (open) { setOpened(value); setDraft(null) }
   }
   const pick = (next: Moment) => { setDraft(next); if (live) onChange(next) }
-  // Closed by ✓ or by a tap beside it: what was picked is the value. Never when the field itself goes away with its sheet.
+  // Back closes the panel alone, never the sheet or the page under it, and keeps the pick as a tap beside it does.
+  useHistoryDismiss(open, close)
+  // Closed by ✓, Back or a tap beside it: what was picked is the value. Never when the field itself goes away with its sheet.
   const latest = useRef({ draft, value, onChange })
   useLayoutEffect(() => { latest.current = { draft, value, onChange } })
   useEffect(() => {

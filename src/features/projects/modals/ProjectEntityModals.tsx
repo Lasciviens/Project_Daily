@@ -12,6 +12,7 @@ import { AREA_LABEL, KIND_LABEL, STATUS_LABEL, STATUS_ORDER, TEMPLATES, nextSort
 import { KIND_ICON } from '../projectIcons'
 import type { PhaseStatus, Project, ProjectArea, ProjectKind, ProjectPhase, ProjectStatus } from '../types'
 import { Select } from '../../../shared/components/Select'
+import { changedOnly } from '../../../shared/utils/changedOnly'
 import { LINK_PROBLEM, linkIsBad } from '../../../shared/utils/linkProblem'
 
 const AREA_OPTIONS = (['personal', 'work'] as const).map(value => ({ value, label: AREA_LABEL[value] }))
@@ -105,6 +106,8 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
   const navigate = useNavigate()
   const update = useUpdateProject()
   const del = useDeleteProject()
+  // As it was when the window opened: the save sends only what was changed here.
+  const [opened] = useState(() => ({ ...project, area: project.area ?? 'personal', kind: project.kind ?? 'blank' }))
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [notes, setNotes] = useState(project.notes ?? '')
@@ -124,13 +127,12 @@ function ProjectDetailsSheet({ project, onClose }: { project: Project; onClose: 
     if (!dirty) { onClose(); return }
     if (!problem.check()) return
     try {
-      await update.mutateAsync({ id: project.id, patch: {
-        name: name.trim(), description: description.trim() || null, notes: notes.trim() || null, kind,
+      // Only what changed, so the result says what happened ("Kitchen scale: On hold", "Project saved").
+      const patch = changedOnly({
+        name: name.trim(), description: description.trim() || null, notes: notes.trim() || null, kind, status, area,
         started_on: startedOn || null, target_on: targetOn || null, link_url: link.trim() || null,
-        // Only what changed, so the result says what happened ("Kitchen scale: On hold", "Project saved").
-        ...(status !== project.status ? { status } : {}),
-        ...(area !== (project.area ?? 'personal') ? { area } : {}),
-      } })
+      }, opened)
+      if (Object.keys(patch).length) await update.mutateAsync({ id: project.id, patch })
       onClose()
     } catch { /* the hook said what failed */ }
   }
@@ -233,6 +235,7 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
   const create = useCreatePhase()
   const update = useUpdatePhase()
   const del = useDeletePhase()
+  const [opened] = useState(phase)
   const [name, setName] = useState(phase?.name ?? '')
   const [doneWhen, setDoneWhen] = useState(phase?.done_when ?? '')
   const [targetOn, setTargetOn] = useState(phase?.target_on ?? '')
@@ -248,8 +251,10 @@ function PhaseSheet({ projectId, phase, siblings, onClose }: {
     if (!problem.check()) return
     const fields = { name: name.trim(), done_when: doneWhen.trim() || null, target_on: targetOn || null }
     try {
-      if (phase) await update.mutateAsync({ id: phase.id, patch: { ...fields, ...(status !== phase.status ? { status } : {}) } })
-      else await create.mutateAsync({ input: { project_id: projectId, ...fields }, sortOrder: nextSortOrder(siblings) })
+      if (phase && opened) {
+        const patch = changedOnly({ ...fields, status }, opened)
+        if (Object.keys(patch).length) await update.mutateAsync({ id: phase.id, patch })
+      } else await create.mutateAsync({ input: { project_id: projectId, ...fields }, sortOrder: nextSortOrder(siblings) })
       onClose()
     } catch { /* the hook said what failed */ }
   }

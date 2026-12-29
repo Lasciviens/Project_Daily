@@ -186,7 +186,8 @@ export function unifiedToMeal(row: UnifiedRow, date: string): DayMeal {
     let calories: number, protein_g: number, carbs_g: number, fat_g: number, sugar_g: number
     let fiber_g = 0
     if (row.recipe) {
-      title = row.recipe.title
+      // Two portions say so, as the plan does: 1 220 kcal is no single one.
+      title = servings === 1 ? row.recipe.title : `${row.recipe.title}${eatenQtyLabel(servings, 'serving', row.recipe.serving_label)}`
       calories = (row.recipe.calories ?? 0) * servings; protein_g = (row.recipe.protein_g ?? 0) * servings
       carbs_g = (row.recipe.carbs_g ?? 0) * servings; fat_g = (row.recipe.fat_g ?? 0) * servings
       sugar_g = (row.recipe.sugar_g ?? 0) * servings

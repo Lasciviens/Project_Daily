@@ -4,14 +4,13 @@ import { useEntityModal } from '../../../shared/modals'
 import { Skeleton, EmptyLine, Truncate, AnimatedNumber } from '../../../shared/ui'
 import { Arrived } from '../../../shared/ui/Arrived'
 import { formatDurationSeconds, formatDurationMinutes } from '../../../shared/utils/formatDuration'
-import { useTrainingWeekStreak, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
+import { useTrainingWeekStreak, useWeekPlanned, useWeekTrainingStats } from '../hooks/useWeekTrainingStats'
 import { useTodayStr } from '../../training/hooks/useTrainingSessions'
 import { useNextTrainingSession } from '../../training/hooks/useNextTrainingSession'
 import { useWidgetState } from '../hooks/useWidgetState'
 import { WidgetShell } from './WidgetShell'
 import { GlanceCarousel, type GlanceScreen } from './GlanceCarousel'
 import { TrainingGlanceArt } from './glanceMotifs'
-import { useAthleteProfile } from '../../training/hooks/useAthleteProfile'
 import { TileDetail } from './TileDetail'
 import { useTilePopup } from '../hooks/useTilePopup'
 import { formatWeekdayDate } from '../../../shared/utils/dateFormat'
@@ -90,8 +89,10 @@ function streakLine(weeks: number, thisWeek: number): string {
   return thisWeek > 0 ? 'Keep it burning' : `Train to hit ${weeks + 1}`
 }
 
-/** "Today 16:00" / "Tomorrow" / "Wed 08.10.2026 18:00". */
+/** "Today 16:00" / "Tomorrow" / "Wed 08.10.2026 18:00"; a missed one still open "Open since Mon 28.12.2026", as Training
+ *  says it, never its past time. */
 function nextWhen(date: string, time: string | null, today: string): string {
+  if (date < today) return `Open since ${formatWeekdayDate(date)}`
   const day = dayName(date, today)
   return time ? `${day} ${time}` : day
 }
@@ -105,11 +106,12 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
   const stats = useWeekTrainingStats()
   const streak = useTrainingWeekStreak()
   const { data: next } = useNextTrainingSession()
-  const { data: profile } = useAthleteProfile()
+  const { planned, isLoading: plannedLoading } = useWeekPlanned()
   const today = useTodayStr()
   const popup = useTilePopup()
   const [open, setOpen] = useState(false)
-  const target = profile?.training_days_per_week ?? null
+  // "2 of 4": the planned sessions (weekCount); with none planned, every session of the week.
+  const count = planned?.done ?? stats.sessions
   const w = stats.lastWorkout
   const workoutSeconds = w?.start_time && w.end_time ? (new Date(w.end_time).getTime() - new Date(w.start_time).getTime()) / 1000 : null
   const nextLine = next ? next.title : stats.hasData ? 'No session planned' : 'Nothing synced yet'
@@ -138,7 +140,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
             <div className="shrink-0">{streakBody}</div>
             <div className="min-w-0 flex-1 space-y-1 border-l border-line pl-3">
               <Truncate className="text-ui tabular-nums text-fg-muted">
-                <span className="font-semibold text-fg">{stats.sessions}{target ? ` of ${target}` : ''}</span> this week{stats.minutes > 0 ? ` · ${formatDurationMinutes(stats.minutes)}` : ''}
+                <span className="font-semibold text-fg">{count}{planned ? ` of ${planned.planned}` : ''}</span> this week{stats.minutes > 0 ? ` · ${formatDurationMinutes(stats.minutes)}` : ''}
               </Truncate>
               <Truncate className="text-meta tabular-nums text-fg-muted">
                 {next ? `Next ${nextWhen(next.date, next.startTime, today)} · ${nextLine}` : nextLine}
@@ -171,7 +173,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
     screens.push({
       key: 'week',
       name: 'This week',
-      value: <span className="flex items-baseline gap-1"><AnimatedNumber value={stats.sessions} />{target ? <span className="text-meta font-medium text-fg-muted">of {target} sessions</span> : <span className="text-meta font-medium text-fg-muted">sessions</span>}</span>,
+      value: <span className="flex items-baseline gap-1"><AnimatedNumber value={count} />{planned ? <span className="text-meta font-medium text-fg-muted">of {planned.planned} sessions</span> : <span className="text-meta font-medium text-fg-muted">sessions</span>}</span>,
       hint: stats.minutes > 0 ? `${formatDurationMinutes(stats.minutes)}${stats.km > 0 ? ` · ${stats.km.toFixed(1)} km` : ''}` : 'Nothing logged yet this week',
     })
   }
@@ -198,7 +200,7 @@ export function TrainingTile({ large = false }: { large?: boolean }) {
         icon={<Dumbbell />}
         art={<TrainingGlanceArt />}
         {...(popup ? { onClick: () => setOpen(true) } : { to: '/training' })}
-        loading={stats.isLoading}
+        loading={stats.isLoading || plannedLoading}
         screens={screens}
       />
       {popup && (

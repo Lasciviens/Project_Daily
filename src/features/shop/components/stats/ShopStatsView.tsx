@@ -111,7 +111,7 @@ export function ShopStatsView({ items: allItems, categories, isLoading, scope, o
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <PeriodPicker years={years} value={year} onChange={setPicked} />
         <StatsScopeBar scope={scope} options={options} onChange={setScope} onOpen={() => setScopeOpen(true)} />
       </div>

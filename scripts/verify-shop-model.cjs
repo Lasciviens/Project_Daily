@@ -165,6 +165,11 @@ console.log('general wishes, models and the price watch (137)')
   const models = M.modelsByWish([air, fe, notChosen, tab])
   const t = M.totalsIn([tab, item({ price: 1000, currency: 'NOK' })], 'NOK', null, models, watches)
   check('a general wish counts once, as its range', t.amount === 6490 && t.max === 7990 && t.unpriced === 0 && plain(M.totalsLabel(t)) === '6 490–7 990 NOK', M.totalsLabel(t))
+  // A tile shows the price read from its link: the sums and the price order go by the same one (29.12.2026: Electronics said 6 980 over tiles of 6 180).
+  const tv = item({ id: 'tv', price: 9990, currency: 'NOK', url: 'https://a.example/tv' }), mixer = item({ id: 'mixer', price: 8000, currency: 'NOK' })
+  const read = new Map([['tv', watch('tv', 'https://a.example/tv', 7000)]]), refused = new Map([['tv', { ...watch('tv', 'https://a.example/tv', 7000), status: 'not_allowed' }]])
+  check('a sum counts the price its tile shows, the typed one for a link that may not be read', M.totalsIn([tv, mixer], 'NOK', null, undefined, read).amount === 15000 && M.totalsIn([tv, mixer], 'NOK', null, undefined, refused).amount === 17990)
+  check('…and so does the price order', M.sortItems([tv, mixer], 'price-asc', null, read)[0].id === 'tv' && M.sortItems([tv, mixer], 'price-asc', null, refused)[0].id === 'mixer')
   check('models never show as wishes of their own', M.filterWishlist([tab, air, fe], [], M.NO_FILTERS).map(i => i.id).join() === 'tab')
   check('a Not chosen model is not in "Not any more" (it stays under its wish)', M.droppedItems([notChosen, item({ id: 'gone', status: 'dropped' })]).map(i => i.id).join() === 'gone')
 }
@@ -232,6 +237,16 @@ console.log('\nThe product link (the price watch, the wishlist card, the record 
   check('anything but http(s) is never a link (javascript:, data:, a bare word)', [
     'javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<b>x</b>', 'ftp://example.com/x', 'power.no', '', null,
   ].every(u => SF.webUrl(u) === null && SF.hostOf(u) === null))
+}
+
+console.log('\nTyped amounts of money (29.12.2026: a pasted "1.299,50" was kept as 1.2995)')
+{
+  const { parsePrice } = require('../src/features/shop/priceRead')
+  check('a thousands dot, a thousands space and both decimal marks are read as shops write them', eq(['1.299,50', '1 299,50', '1,299.50', '12.990', '1.299', '129,5', '129.5', '1.2', '1,299,500', '1.299.500', ''].map(parsePrice), [1299.5, 1299.5, 1299.5, 12990, 1299, 129.5, 129.5, 1.2, 1299500, 1299500, null]))
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '../src/features/shop')
+  const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.tsx$/.test(f)).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')])
+  const plainFields = files.flatMap(([f, s]) => [...s.matchAll(/<DecimalInput[\s\S]*?\/>/g)].map(m => [f, m[0]]))
+  check('every amount in Shop is a MoneyInput; only an exchange rate keeps the plain number field', plainFields.length === 3 && plainFields.every(([, t]) => /fx_nok|NOK per/.test(t)), plainFields.map(x => x[0]).join())
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

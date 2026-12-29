@@ -10,9 +10,17 @@
 
 **A search or a priority that leaves nothing** says "No tasks match" with **Clear**, on the board as in the list (26.12.2026); while one is on, an empty column among others says so too. The quick add and the goal line keep their words until the save is answered (a refused one loses nothing), and Pinned links' form says which field is missing (`Enter` adds from either field, Escape folds it).
 
+**Tasks that don't load say so** (29.12.2026): the board, the list, the counts in the header and under Today give way to "Couldn't load your work tasks." with Try again — never "No tasks" or a 0 nobody read; the quick add, the notes and the goals stay, and Write my week waits for them.
+
+**Notes** (`QuickNotesWidget`, `workNote.ts`, `work_notes`: one text an account) save 1.5 s after typing stops, when the box is left and when the page is. The owner's words are never lost (29.12.2026: the box was filled once from the device's copy, so a word typed on the phone replaced what the laptop had written since; after a failed read it stood open and empty, and typing replaced the whole note):
+- While nothing typed waits, the box shows the server's text as it lands — another device's too. Until the note was read it is closed; a failed read says "Couldn't load your notes." with Try again.
+- A save names the version it was typed over (`writeWorkNote` filters on `updated_at`; a first note is inserted only where there is none). Another version there: nothing is written, the newer one is read, and both are kept — the other device's text first, then the lines typed here (`keepBoth`; a line taken out here stays) — and "Notes changed on another device too — both are kept" says so. The Diary has no such case of its own: its box saves over the day's words.
+- A failed save keeps the words with Try again; leaving the page sends them once more. The words stay out of the error log.
+- Checked by `verify-work-note`.
+
 ## Write my week (22.11.2026)
 
-Under "This week" in the side panel: "Write my week" opens a sheet with a short status text for a manager or a team, built from this week's closed Work tasks (Monday–Sunday, by `completed_at`), the weekly goals and the Notes. The open and overdue Work tasks go along (counted over all of them, the first 30 listed). Code finds and counts them; the model writes the sentences (English), and a number it uses that is in none of the facts is refused. The text is editable, has a Copy button and is not saved; with nothing to write about no AI is asked. Details: `docs/features/ai.md`.
+Under "This week" in the side panel: "Write my week" opens a sheet with a short status text for a manager or a team, built from this week's closed Work tasks (Monday–Sunday, by `completed_at`), the weekly goals and the Notes. The open and overdue Work tasks go along (counted over all of them, the first 30 listed). Code finds and counts them; the model writes the sentences (English), and a number it uses that is in none of the facts is refused. The text is editable, has a Copy button and is not saved; with nothing to write about no AI is asked, and with notes that didn't load it says so and waits (Try again) instead of writing without them. Details: `docs/features/ai.md`.
 
 ## Work log (07.12.2026, migration 222)
 

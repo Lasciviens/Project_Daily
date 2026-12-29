@@ -4,6 +4,7 @@ import { SegmentedControl } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { categoryPath, currencyOf, DISCOUNT_WORD, SHOP_CURRENCIES } from '../../shopModel'
 import { DISPOSAL_LABEL, durationLabel, paidOf, complete, savedOf } from '../../ownModel'
 import { initialsOf, tintOf } from '../../wishTile'
@@ -133,7 +134,7 @@ export function buyFacts(c: FactCtx): FactDef[] {
     }] : []),
     { id: 'target', label: 'Target price', filled: v.target_price != null, chip: 'Target price', value: v.target_price != null ? money(v.target_price, cur) : null,
       hint: 'The price watch says when the price is at or below it.',
-      editor: <DecimalInput value={v.target_price ?? null} onValue={t => set({ target_price: t })} aria-label="Target price" className="input w-[10rem] tabular-nums" autoFocus={c.focus} /> },
+      editor: <MoneyInput value={v.target_price ?? null} onValue={t => set({ target_price: t })} aria-label="Target price" className="input w-[10rem] tabular-nums" autoFocus={c.focus} /> },
     { id: 'errand', label: 'Next errand', filled: !!v.errand, value: null,
       toggle: { checked: !!v.errand, onChange: x => set({ errand: x }), text: 'Pick it up on the next errand' } },
   ]
@@ -148,9 +149,9 @@ export function generalFacts(c: FactCtx): FactDef[] {
       value: v.price_min != null && v.price_max != null ? moneyRange(v.price_min, v.price_max, cur) : `${v.price_min != null ? money(v.price_min, cur) : '…'}–${v.price_max != null ? money(v.price_max, cur) : '…'}`,
       editor: (
         <div className="flex max-w-sm items-center gap-2">
-          <DecimalInput value={v.price_min ?? null} onValue={x => set({ price_min: x })} aria-label="From" placeholder="From" className="input min-w-0 flex-1 tabular-nums" autoFocus={c.focus} />
+          <MoneyInput value={v.price_min ?? null} onValue={x => set({ price_min: x })} aria-label="From" placeholder="From" className="input min-w-0 flex-1 tabular-nums" autoFocus={c.focus} />
           <span className="text-fg-faint">–</span>
-          <DecimalInput value={v.price_max ?? null} onValue={x => set({ price_max: x })} aria-label="To" placeholder="To" className="input min-w-0 flex-1 tabular-nums" />
+          <MoneyInput value={v.price_max ?? null} onValue={x => set({ price_max: x })} aria-label="To" placeholder="To" className="input min-w-0 flex-1 tabular-nums" />
           <Select value={cur} onChange={e => set({ currency: e.target.value as ShopCurrency })} aria-label="Currency" className="select w-[6rem] shrink-0">
             {SHOP_CURRENCIES.map(x => <option key={x} value={x}>{x}</option>)}
           </Select>
@@ -189,7 +190,7 @@ export function ownFacts(c: FactCtx, gone: boolean): FactDef[] {
         <MoneyEditor label="Paid" amount={v.price} currency={cur} onAmount={p => set({ price: p })} onCurrency={x => set({ currency: x })} autoFocus={c.focus} />
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="fact-discount" className="text-meta font-medium text-fg-muted">Discount</label>
-          <DecimalInput id="fact-discount" value={v.discount_amount ?? null} onValue={a => set(a == null ? { discount_amount: null, discount_reason: null } : { discount_amount: a, discount_reason: v.discount_reason ?? 'other' })}
+          <MoneyInput id="fact-discount" value={v.discount_amount ?? null} onValue={a => set(a == null ? { discount_amount: null, discount_reason: null } : { discount_amount: a, discount_reason: v.discount_reason ?? 'other' })}
             aria-label="Discount amount" className="input input-sm w-[7rem] tabular-nums" />
           <Select value={v.discount_reason ?? ''} disabled={v.discount_amount == null} aria-label="Why the discount" className="select input-sm w-auto min-w-0"
             onChange={e => set({ discount_reason: (e.target.value || 'other') as ShopDiscountReason })}>

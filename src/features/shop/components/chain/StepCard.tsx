@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { TakeOffButton, IconButton, Truncate, cx } from '../../../../shared/ui'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { complete, gotOf, paidOf } from '../../ownModel'
 import type { DraftStep, FullShopItem, StepProblem, StepView } from '../../chainDraft'
 import { Toggle } from '../shopEditors'
@@ -62,7 +62,7 @@ export function StepCard(p: StepCardProps) {
               <Toggle checked={s.fromPrev} onChange={fromPrev => p.set({ fromPrev })}>Paid with the money from {before.title}</Toggle>
               {s.fromPrev && (
                 <div className="mb-1 ml-[26px] flex items-center gap-2 text-meta text-fg-muted">
-                  <DecimalInput value={s.fromAmount} onValue={fromAmount => p.set({ fromAmount })} placeholder="All of it" aria-label="How much of that money" className="input w-[7.5rem] shrink-0 tabular-nums" />
+                  <MoneyInput value={s.fromAmount} onValue={fromAmount => p.set({ fromAmount })} placeholder="All of it" aria-label="How much of that money" className="input w-[7.5rem] shrink-0 tabular-nums" />
                   <span className="min-w-0">{before.saleCurrency} of it (empty: all)</span>
                 </div>
               )}

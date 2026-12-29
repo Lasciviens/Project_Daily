@@ -58,6 +58,11 @@ export function RecipesPage() {
     if (next !== tab) setParams(tabAddress(params, 'tab', next === 'today' ? null : next, foodDate, today, 'food'), { replace: true })
   }
   useFollowToday(foodDate, setFoodDate)
+  /** Another day: a linked one (?date=) leaves the address with the first step, or a reload would log to it again. */
+  const pickDay = (day: string) => {
+    setFoodDate(day)
+    if (params.get('date')) setParams(tabAddress(params, 'tab', tab === 'today' ? null : tab, day, today), { replace: true })
+  }
   useIdlePreload(OTHER_TABS)
 
   const addRecipe = () => modal.open({ kind: 'recipe' })
@@ -87,8 +92,8 @@ export function RecipesPage() {
               <div className="flex items-center gap-2">
                 <DateNav
                   label={foodDate === today ? 'Today' : formatDate(foodDate)} labelClassName="input-ground min-w-[7rem] text-ui font-semibold text-fg"
-                  value={foodDate} onPick={setFoodDate} onPrev={() => setFoodDate(shiftDateStr(foodDate, -1))} onNext={() => setFoodDate(shiftDateStr(foodDate, 1))}
-                  onToday={() => setFoodDate(todayStr())} isToday={foodDate === today}
+                  value={foodDate} onPick={pickDay} onPrev={() => pickDay(shiftDateStr(foodDate, -1))} onNext={() => pickDay(shiftDateStr(foodDate, 1))}
+                  onToday={() => pickDay(todayStr())} isToday={foodDate === today}
                 />
                 <div className="ml-auto shrink-0">{logButton}</div>
               </div>

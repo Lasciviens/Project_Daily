@@ -83,7 +83,7 @@ export function TaskDuePill({ task, span = null }: { task: Task; span?: TaskSpan
   const text = task.start_date ? windowRangeLabel(task.start_date, task.due_date) : dueLabel(task)?.text
   if (!text) return null
   return (
-    <TonePill tone={dueTone(task.due_date, task.status === 'done', today, tomorrowStr())} className="tabular-nums">
+    <TonePill tone={dueTone(task.due_date, !isOpenTask(task), today, tomorrowStr())} className="tabular-nums">
       {late && <AlertTriangle className="h-3 w-3" aria-label="Overdue" />}
       {text}
     </TonePill>

@@ -5,6 +5,7 @@ import { useUIStore } from '../../../app/store'
 import { confirmDelete } from '../../../shared/modals/deleteFlow'
 import { SideDrawer } from '../../../shared/modals/SideDrawer'
 import { useBreakpoint } from '../../../shared/hooks/useBreakpoint'
+import { useLatch } from '../../../shared/hooks/useLatch'
 import { Button, IconButton } from '../../../shared/ui'
 import type { PhotoInput } from '../claude/featureRules'
 import { useAiSettings, useChatInstructions, useClaudeDescribe, useToolSettings } from '../claude/hooks/useClaude'
@@ -77,10 +78,12 @@ export function AskAIPanel() {
     return () => chatBody.removeEventListener('touchmove', keep)
   }, [chatBody])
   // What a chat has: a started chat shows what it began with (frozen); a new one shows what it WILL begin with, from Settings now.
-  const about = useClaudeDescribe()
-  const toolRows = useToolSettings()
-  const words = useChatInstructions()
-  const savedSettings = useAiSettings()
+  // Read from the first opening on: the panel stands ready, closed, on every page.
+  const on = useLatch(open)
+  const about = useClaudeDescribe({ on })
+  const toolRows = useToolSettings({ on })
+  const words = useChatInstructions({ on })
+  const savedSettings = useAiSettings({ on })
   const keptDays = typeof savedSettings.data?.log_days === 'number' ? savedSettings.data.log_days : 30
   const plannedTools = useMemo(() => {
     if (!about.data || !toolRows.isSuccess) return null

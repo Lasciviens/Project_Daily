@@ -93,7 +93,10 @@ export interface DishMember {
   meal_group_title?: string | null
   logEntry?: AmountRow | null
   calories: number; protein_g: number; carbs_g: number; fat_g: number; fiber_g: number; sugar_g: number
+  /** The same before rounding. */
+  exact?: Partial<Record<DishMacro, number | null>>
 }
+type DishMacro = 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sugar_g'
 
 export interface DishGroup<T> {
   kind: 'group'
@@ -124,7 +127,8 @@ export function groupDishes<T extends DishMember>(meals: readonly T[]): (DishGro
     const items = meals.filter(x => x.meal_group_id === gid)
     if (items.length === 1) { rows.push({ kind: 'single', meal: m }); continue }
     const ownTitle = items.find(i => i.meal_group_title?.trim())?.meal_group_title ?? null
-    const sum = (k: 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sugar_g') => items.reduce((a, i) => a + i[k], 0)
+    // The exact amounts summed and rounded once, as the meal's header and the day do: a dish and its meal say the same.
+    const sum = (k: DishMacro) => Math.round(items.reduce((a, i) => a + (i.exact?.[k] ?? i[k]), 0))
     rows.push({
       kind: 'group', groupId: gid, items, ownTitle,
       title: dishName(ownTitle, items.map(i => splitTitleQty(i.title).name)),

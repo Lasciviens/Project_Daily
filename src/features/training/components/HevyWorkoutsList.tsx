@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { formatMonthYear } from '../../../shared/utils/dateFormat'
 import { startOfMonth } from 'date-fns'
 import { ChevronLeft, ChevronRight, Dumbbell, Plus } from 'lucide-react'
@@ -9,7 +9,9 @@ import { useTrainingBlocks } from '../../daily/hooks/useSchedule'
 import { mondayOfStr, formatLocalDate } from '../../../shared/utils/dateUtils'
 import { entityModal } from '../../../shared/modals'
 import { Button, EmptyState, RowList, Skeleton } from '../../../shared/ui'
-import { workoutLocalDay } from '../api/hevyApi'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { workoutLocalDay, type HevyWorkoutListItem } from '../api/hevyApi'
+import { mayCoverSession } from '../plan/sessionState'
 import { sessionsInWeek } from '../progressAggregate'
 import { HevyWorkoutCard } from './HevyWorkoutCard'
 import type { Task } from '../../todo/types'
@@ -23,12 +25,12 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
   const [page, setPage] = useState(0)
   const today = useTodayStr()
 
-  const { data: workouts = [], isLoading } = useHevyWorkouts({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, includeExercises: true })
+  const { data: workouts = [], isLoading, isError } = useHevyWorkouts({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, includeExercises: true })
 
   const weekStart = mondayOfStr(today)
   const monthStart = formatLocalDate(startOfMonth(new Date(`${today}T12:00:00`)))
   const countFrom = weekStart < monthStart ? weekStart : monthStart
-  const { data: recent = [] } = useHevyWorkoutsRange(countFrom, today)
+  const { data: recent = [], isError: countsFailed } = useHevyWorkoutsRange(countFrom, today)
 
   const { weekCount, monthCount } = useMemo(() => {
     const sessions = recent.map(w => ({ id: w.id, date: workoutLocalDay(w) }))
@@ -46,25 +48,32 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
   const { data: openTasks = [] } = useOpenTrainingSessionTasks()
   const pageDays = workouts.map(workoutLocalDay).filter(Boolean).sort()
   const { data: pageBlocks = [] } = useTrainingBlocks(pageDays[0] ?? today, pageDays[pageDays.length - 1] ?? today)
-  const taskByDay = useMemo(() => {
+  const tasksByDay = useMemo(() => {
     const blockDayByTask = new Map<string, string>()
     for (const b of pageBlocks) if (b.task_id) blockDayByTask.set(b.task_id, b.date)
-    const map = new Map<string, Task>()
+    const map = new Map<string, Task[]>()
     for (const t of openTasks) {
       const day = blockDayByTask.get(t.id) ?? t.due_date
-      if (day && !map.has(day)) map.set(day, t)
+      if (day) map.set(day, [...(map.get(day) ?? []), t])
     }
     return map
   }, [openTasks, pageBlocks])
+  const taskFor = (w: HevyWorkoutListItem) =>
+    tasksByDay.get(workoutLocalDay(w))?.find(t => mayCoverSession(w.routine_id, t.hevy_routine_id ?? (t.source_type === 'training_session' ? t.source_id : null)))
+
+  // Next and Previous sit under the list: the other page starts at its first workout, not at its end.
+  const top = useRef<HTMLDivElement>(null)
+  const goTo = (to: number) => { setPage(to); top.current?.scrollIntoView({ block: 'start' }) }
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex flex-wrap gap-3 text-meta text-fg-muted">
+      <div ref={top} className="mb-3 flex scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2">
+        {/* A failed read has no count: never "0 this week". */}
+        {!(countsFailed && recent.length === 0) && <div className="flex flex-wrap gap-3 text-meta text-fg-muted">
           <span><strong className="tabular-nums text-fg">{weekCount}</strong> this week</span>
           <span className="text-fg-faint" aria-hidden>·</span>
           <span><strong className="tabular-nums text-fg">{monthCount}</strong> in {monthLabel}</span>
-        </div>
+        </div>}
         <Button variant="primary" size="sm" icon={<Plus />} onClick={onLogWorkout}>Log workout</Button>
       </div>
 
@@ -75,6 +84,8 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
             <Skeleton key={i} rounded="rounded-card" className="h-[88px]" />
           ))}
         </div>
+      ) : isError && workouts.length === 0 ? (
+        <FailedRead what="your workouts" />
       ) : workouts.length === 0 ? (
         <EmptyState bordered icon={<Dumbbell />} title="No workouts yet" description="Sync to import your Hevy data." />
       ) : (
@@ -86,7 +97,7 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
               key={workout.id}
               workout={workout}
               onClick={() => entityModal.open({ kind: 'training-session', workoutId: workout.id })}
-              matchedTask={taskByDay.get(workoutLocalDay(workout))}
+              matchedTask={taskFor(workout)}
             />
           ))}
         </RowList>
@@ -96,10 +107,10 @@ export function HevyWorkoutsList({ onLogWorkout }: { onLogWorkout: () => void })
       {!isLoading && (page > 0 || workouts.length === PAGE_SIZE) && (
         <div className="flex justify-between gap-2 pt-3">
           {page > 0
-            ? <Button icon={<ChevronLeft />} onClick={() => setPage(p => p - 1)}>Previous</Button>
+            ? <Button icon={<ChevronLeft />} onClick={() => goTo(page - 1)}>Previous</Button>
             : <div />}
           {workouts.length === PAGE_SIZE
-            ? <Button onClick={() => setPage(p => p + 1)}>Next <ChevronRight className="h-4 w-4" aria-hidden /></Button>
+            ? <Button onClick={() => goTo(page + 1)}>Next <ChevronRight className="h-4 w-4" aria-hidden /></Button>
             : <div />}
         </div>
       )}

@@ -344,6 +344,32 @@ export function switchScope(f: PlanForm, scope: 'day' | 'all'): PlanForm {
   return { ...f, scope, date: f.otherDate, otherDate: f.date }
 }
 
+/**
+ * What each side of This day | All days was last saved as on this screen (null: not saved here). A change belongs to the
+ * side it was made on: `dayDetails` is a day's log saved alone (222), so the rest of that day still follows the repeat.
+ */
+export interface SavedSides { all: PlanForm | null; day: PlanForm | null; dayDetails: Pick<PlanForm, 'details' | 'detailsTouched'> | null }
+export const NO_SIDES: SavedSides = { all: null, day: null, dayDetails: null }
+
+export function sideSaved(sides: SavedSides, f: PlanForm, detailsOnly = false): SavedSides {
+  if (f.scope === 'all') return { ...sides, all: f }
+  return detailsOnly && !sides.day ? { ...sides, dayDetails: { details: f.details, detailsTouched: f.detailsTouched } } : { ...sides, day: f }
+}
+
+/** The other side's own form: the repeat's as saved here (else as opened); the day's own once it was changed, else the
+ *  repeat's with the day's log. Only the two dates come from the form left. */
+export function otherSide(sides: SavedSides, opened: PlanForm, f: PlanForm, scope: 'day' | 'all'): PlanForm {
+  const swapped = switchScope(f, scope)
+  if (swapped === f) return f
+  const all = sides.all ?? opened
+  const own = scope === 'all' ? all : sides.day ?? { ...all, ...sides.dayDetails }
+  return { ...own, scope, date: swapped.date, otherDate: swapped.otherDate }
+}
+
+/** Whether something was saved on the side the screen did not open on: "Undo changes" puts back one side only. */
+export const savedOtherSide = (sides: SavedSides, opened: Pick<PlanForm, 'scope'>): boolean =>
+  opened.scope === 'day' ? !!sides.all : !!sides.day || !!sides.dayDetails
+
 /** The repeat being saved, or null (no repeat, or only one day of it). */
 export function repeatOfForm(f: PlanForm): Omit<RepeatInput, 'startsOn'> | null {
   if (f.recurrence === 'none' || f.scope === 'day') return null
@@ -604,13 +630,13 @@ function startOfRepeat(f: PlanForm, ctx: SaveContext): string | null {
 // ── Quick add in the title ───────────────────────────────────────────────────
 //  The text fills the chips as it is typed; what a chip held before is kept
 //  per part, so a part the text no longer says goes back to it, and "Keep
-//  text" puts every part back. A part the text still says the same way is
-//  left alone — a chip changed by hand stays changed while typing on.
+//  text" puts every part back. A chip changed by hand is the owner's: it stays
+//  while typing on, also when its word leaves the text.
 
 type QuickPart = 'date' | 'time' | 'length' | 'repeat' | 'after'
 const QUICK_PARTS: QuickPart[] = ['date', 'time', 'length', 'repeat', 'after']
-/** The chips' values before quick add filled them, per part. */
-export type QuickBase = Partial<Record<QuickPart, Partial<PlanForm>>>
+/** Per part: the chips' values before quick add filled them, and what its words put there. */
+export type QuickBase = Partial<Record<QuickPart, { was: Partial<PlanForm>; put: Partial<PlanForm> }>>
 
 const REPEAT_KEYS = ['recurrence', 'weeklyDays', 'monthWeekday', 'customKind', 'repeatEvery', 'repeatUnit', 'repeatDates'] as const
 
@@ -635,6 +661,26 @@ function partPatch(p: QuickPart, r: QuickAddResult, f: PlanForm, today: string):
 
 function keysOf(p: QuickPart, patch: Partial<PlanForm>): (keyof PlanForm)[] {
   return p === 'repeat' ? [...REPEAT_KEYS, 'after', ...('date' in patch ? ['date' as const] : [])] : (Object.keys(patch) as (keyof PlanForm)[])
+}
+
+/** Of what a part's words put on the form, the keys that still hold it: a day keeps its own answer, the rest goes together. */
+function stillPut({ was, put }: NonNullable<QuickBase[QuickPart]>, f: PlanForm): (keyof PlanForm)[] {
+  const holds = (k: keyof PlanForm) => !(k in put) || JSON.stringify(f[k]) === JSON.stringify(put[k])
+  const keys = Object.keys(was) as (keyof PlanForm)[]
+  const own = keys.filter(k => k !== 'date')
+  return [...(own.every(holds) ? own : []), ...keys.filter(k => k === 'date' && holds(k))]
+}
+
+/** What the "Read as" line says: a part whose chip was changed by hand since is no longer what the text gives. */
+export function readNow(f: PlanForm, base: QuickBase, r: QuickAddResult): QuickAddResult {
+  const own = (p: QuickPart) => { const b = base[p]; return !!b && !stillPut(b, f).some(k => (k === 'date') === (p === 'date')) }
+  const next = { ...r }
+  if (own('date')) delete next.date
+  if (own('time')) delete next.time
+  if (own('length')) delete next.durationMinutes
+  if (own('repeat')) delete next.repeat
+  if (own('after')) delete next.afterDone
+  return next
 }
 
 /**
@@ -664,10 +710,12 @@ export function applyQuickAdd(
     if (before === after) continue
     if (after !== undefined && next) {
       const patch = partPatch(p, next, f, today)
-      if (!b[p]) b[p] = Object.fromEntries(keysOf(p, patch).map(k => [k, f[k]])) as Partial<PlanForm>
+      b[p] = { was: b[p]?.was ?? Object.fromEntries(keysOf(p, patch).map(k => [k, f[k]])), put: patch }
       f = { ...f, ...patch }
     } else if (b[p]) {
-      f = { ...f, ...b[p] }
+      // Only what the words put there goes back: a day or a time picked by hand since stays.
+      const { was } = b[p]
+      f = { ...f, ...Object.fromEntries(stillPut(b[p], f).map(k => [k, was[k]])) }
       delete b[p]
     }
   }
@@ -677,7 +725,7 @@ export function applyQuickAdd(
 /** "Keep text": every part back as it was, the title as typed. */
 export function keepQuickText(form: PlanForm, base: QuickBase, typed: string): PlanForm {
   let f = form
-  for (const p of QUICK_PARTS) if (base[p]) f = { ...f, ...base[p] }
+  for (const p of QUICK_PARTS) f = { ...f, ...base[p]?.was }
   return { ...f, title: typed }
 }
 

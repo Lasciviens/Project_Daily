@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { noteSaved, unsavedText } from '../../../shared/utils/unsavedText'
 import { TRAKT_NOTE_MAX } from '../trakt/traktNotes'
 
 /**
@@ -6,8 +7,9 @@ import { TRAKT_NOTE_MAX } from '../trakt/traktNotes'
  * unmounts a box that still has the focus, and no blur ever comes. Keyed by the library entry. A note that came in meanwhile
  * (a Trakt sync) shows only while nothing new was typed here, so a stale field never saves an old note over it.
  */
-export function TitleNote({ stored, onSave }: { stored: string; /** Answers `true` once it is stored. */ onSave: (note: string | null) => Promise<boolean | undefined> }) {
-  const [note, setNote] = useState(stored)
+export function TitleNote({ id, stored, onSave }: { id: string; stored: string; /** Answers `true` once it is stored. */ onSave: (note: string | null) => Promise<boolean | undefined> }) {
+  // Words whose save failed as the popup closed are still here (shared/utils/unsavedText).
+  const [note, setNote] = useState(() => unsavedText(id, stored) ?? stored)
   const [seen, setSeen] = useState(stored)
   if (stored !== seen && (note === seen || note.trim() === stored.trim())) { setNote(stored); setSeen(stored) }
 
@@ -16,9 +18,11 @@ export function TitleNote({ stored, onSave }: { stored: string; /** Answers `tru
   useEffect(() => { sent.current = null }, [stored])
   const save = () => {
     const next = note.trim()
-    if (next === stored.trim() || next === sent.current) return
+    // As stored again: words kept from a failed save were taken back by hand.
+    if (next === stored.trim()) { noteSaved(id, true, '', ''); return }
+    if (next === sent.current) return
     sent.current = next
-    void onSave(next || null).then(ok => { if (!ok) sent.current = null })
+    void onSave(next || null).then(ok => { noteSaved(id, !!ok, note, stored); if (!ok) sent.current = null })
   }
   const last = useRef(save)
   useEffect(() => { last.current = save })

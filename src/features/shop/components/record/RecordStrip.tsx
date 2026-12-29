@@ -3,7 +3,7 @@ import { StatTile, Truncate, cx } from '../../../../shared/ui'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { currencyOf, priceNow, wishRange } from '../../shopModel'
 import { bestMatch } from '../../wishModel'
-import { add, boughtOn, complete, costOf, durationLabel, extrasOf, gotOf, minus, perMonth, perMonthWords, valueNowOf, ZERO, type Amount, type MoneyCtx } from '../../ownModel'
+import { add, boughtOn, complete, costOf, durationLabel, extrasOf, gotOf, isMine, minus, perMonth, perMonthWords, valueNowOf, ZERO, type Amount, type MoneyCtx } from '../../ownModel'
 import { finalCostOf, ifSoldNow, type Chain, type IfSold } from '../../chainModel'
 import { AmountText } from '../shopKit'
 import { hostOf, money, moneyRange } from '../shopFormat'
@@ -108,7 +108,8 @@ export function RecordStrip({ item, state, ctx, chain, watch, models, watches, a
       const value = valueNowOf(item, ctx)
       cells.push(
         <Cell key="v" label="Could sell for" hint={item.value_on ? formatDate(item.value_on) : 'not set'}>{value ? <AmountText amount={value} /> : '—'}</Cell>,
-        <IfSoldCell key="s" sold={ifSoldNow(item, accessories, ctx, final)} chained={!!final} monthly={monthly} />,
+        <IfSoldCell key="s" sold={ifSoldNow(item, accessories, ctx, final)} chained={!!final}
+          monthly={monthly && accessories.some(a => a.accessory_of === item.id && isMine(a)) ? `${monthly}, item alone` : monthly} />,
       )
     } else {
       const got = add(gotOf(item) ?? ZERO, ...together.map(a => gotOf(a) ?? ZERO))

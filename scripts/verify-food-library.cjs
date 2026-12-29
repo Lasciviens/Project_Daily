@@ -234,6 +234,9 @@ ok(M.portionMacros(foods[0]), null, 'no portion preset → null')
   ok(rm.units.map(u => u.id + ':' + u.label), ['portion:piece', 'pct:% of batch', 'raw:g raw', 'cooked:g cooked'], 'a recipe: piece, % of batch, g raw, g cooked')
   ok([A.fromUnit(rm.units[1], 50), A.fromUnit(rm.units[2], 110), A.fromUnit(rm.units[3], 270)], [10, 2, 3], '50 % = 10 pieces; 110 g raw = 2; 270 g cooked = 3')
   ok(A.recipeAmountModel(withBatch, null).units.map(u => u.id), ['portion', 'pct', 'raw'], 'g cooked only while the batch is on and its pot weighed')
+  const scaled = A.recipeAmountModel({ servings: 2, ingredients: [{ quantity: 200, unit: 'g' }] }, null, 3)
+  ok(A.fromUnit(scaled.units.find(u => u.id === 'pct'), 50), 1.5, 'scaled to 3 servings on the page, half of the batch is 1½ portions')
+  ok(A.fromUnit(scaled.units.find(u => u.id === 'raw'), 100), 1, '…and a serving weighs what it weighed: scaling scales every ingredient')
   const doubleBatch = A.batchState({ ...withBatch, batch_servings: 40 }, [], now)
   ok(A.fromUnit(A.recipeAmountModel(withBatch, doubleBatch).units[1], 25), 10, '% counts against the current batch (a double batch of 40)')
   ok(A.amountChips(rm, 'portion', { batch: bs, last: 3 }).map(c => c.label + (c.hint ? ' ' + c.hint : '')),
@@ -305,6 +308,8 @@ ok(M.portionMacros(foods[0]), null, 'no portion preset → null')
     ['Rice + Chicken breast [250 g] 2', 'single s', 'Taco plate [2 items] 2', 'single e'],
     'dishes: the automatic name without amounts (was "Rice · 100g +1 more"), its own name, summed grams or "N items", a group of one is a plain row (was "1 items"), order kept')
   ok([day[0].calories, day[0].protein_g, day[0].ownTitle, day[2].ownTitle], [200, 20, null, 'Taco plate'], 'a dish sums its rows; ownTitle says whether it was renamed')
+  const rounded = D.groupDishes([meal('x', 'Chicken · 100g', 'g9', { protein_g: 35, exact: { protein_g: 35.4 } }), meal('y', 'Rice · 200g', 'g9', { protein_g: 5, exact: { protein_g: 5.4 } })])
+  ok(rounded[0].protein_g, 41, 'a dish sums the exact amounts and rounds once, as its meal\'s header does (it had said 40 under a 41)')
 }
 
 console.log(`verify-food-library: ${n} assertions passed`)

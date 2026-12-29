@@ -72,7 +72,7 @@ export function SettingsPage() {
     <PageContainer>
       {/* The header band is the page's width, like every page's (THEME §6.3): it never resizes between tabs. */}
       <PageHeader title="Settings" art={<SettingsHeroArt />}>
-            <PageTabs label="Settings sections" tabs={TABS} value={tab} onChange={selectTab} />
+            <PageTabs label="Settings sections" follow tabs={TABS} value={tab} onChange={selectTab} />
       </PageHeader>
 
       {tab === 'places' && <PlacesTab />}

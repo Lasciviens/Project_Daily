@@ -327,7 +327,7 @@ console.log('\n== 9. The cleanup after steps 1 and 2 (11.11.2026) ==')
   check('touching alone is no change of values', F.formValuesKey({ ...opened, labelsTouched: true, calendarTouched: ['alerts'] }) === F.formValuesKey(opened))
   const sheet = src('src/shared/components/plan-modal/UnifiedPlanModal.tsx')
   check('…offered after a save, never after a This day / All days switch, and sent at once (held or not)',
-    /autosave\.savedOnce && form\.scope === openedForm\.scope/.test(sheet) && /void autosave\.saveNow\(back, problemOf\(back\)\)/.test(sheet))
+    /autosave\.savedOnce && form\.scope === openedForm\.scope && !savedOtherSide\(sides, openedForm\)/.test(sheet) && /void autosave\.saveNow\(back, problemOf\(back\)\)/.test(sheet))
 
   // Back, a failed save, Stay: the entry goes back, so the next Back closes the screen again.
   const hist = src('src/shared/hooks/useHistoryDismiss.ts')
@@ -335,6 +335,13 @@ console.log('\n== 9. The cleanup after steps 1 and 2 (11.11.2026) ==')
     && /if \(stayedOpen !== false \|\| !overlay\.alive \|\| stack\.includes\(overlay\)\) return/.test(hist) && /overlay\.alive = false/.test(hist))
   check('…the item screen answers false on Stay, and ModalShell hands the answer on', /if \(!leave\) return false/.test(sheet) && /onClose=\{requestClose\}/.test(sheet)
     && /const close = \(\) => \(dismissible \? onClose\(\) : undefined\)/.test(src('src/shared/modals/ModalShell.tsx')))
+
+  // A change belongs to the side of This day | All days it was made on: saved there first, never carried over.
+  check('switching saves what waits on its own side, then shows the other side\'s own form',
+    /setSwitching\(scope\)\s+if \(\(await autosave\.flush\(\)\)\.kind !== 'done'\) setSwitching\(null\)/.test(sheet) && /if \(switching && allSaved && !fill\.reviewing\)[\s\S]{0,120}otherSide\(sides, openedForm, form, switching\)/.test(sheet))
+  check('…never past a form that can\'t be saved, nor an invited iPhone event\'s change (D11 asks on the close)', /if \(problem\) \{ toast\.warning\(`Not saved yet: \$\{problem\}`\); return \}/.test(sheet)
+    && /phone\?\.invitees && phoneFieldsChanged\(form as unknown[\s\S]{0,180}toast\.info\('Close it first/.test(sheet))
+  check('closing asks before anything typed is lost: a save that failed and a form that can\'t be saved alike', /const leave = done\.kind === 'done' \|\| await entityModal\.confirm\(/.test(sheet) && /`Not saved: \$\{done\.reason\}\. Close now, or stay and fix it\.`/.test(sheet))
 
   // A problem is said once the typing pauses or the field is left — a link being typed never flashes "Not saved".
   const auto = src('src/shared/components/plan-modal/useItemAutosave.ts')

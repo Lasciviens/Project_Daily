@@ -83,6 +83,11 @@ check('a repeat: on its first day', lists({ ...good, repeat: { kind: 'weekly', d
     && calls.every(c => c.fn === 'app_save_item_once') && !/\bsaveItem\b|'app_save_item'/.test(src('src/features/items/keptQuickAdd.ts')))
 
   console.log('5. Every quick add, every action on a row that waits')
+  // Home's day card with 08.01.2027 picked: "05.01", "today" and "tomorrow" count from today, never from the day shown
+  // (29.12.2026: "Dentist 05.01" went to 2028); only a text that names no day lands on the day shown.
+  const shown = (text) => itemFromQuickAdd(text, parseQuickAdd(text, '2026-12-29'), '2027-01-08', false, false, 'personal').date
+  check('a day shown is only where a text without a day lands', shown('Dentist 05.01 10:00') === '2027-01-05' && shown('Call the bank tomorrow') === '2026-12-30' && shown('Pay rent today') === '2026-12-29' && shown('Water the plants 12:00') === '2027-01-08')
+  check('…and the line reads its text from today', /const today = useTodayStr\(\)\s+const parse = keepText \? null : parseQuickAdd\(text, today\)/.test(require('fs').readFileSync(require('path').join(__dirname, '../src/features/items/components/QuickAddLine.tsx'), 'utf8')))
   // Home's and Work's line is one component since 256 (QuickAddLine).
   check('Home\'s, Work\'s and the search bar\'s are the one hook', [['src/features/home/components/HomeDayCard.tsx', '<QuickAddLine domain="personal"'], ['src/features/work/components/WorkToolbar.tsx', 'domain="work"'],
     ['src/features/items/components/QuickAddLine.tsx', 'useQuickAdd(domain, like)'], ['src/shared/components/CommandPalette.tsx', 'useQuickAdd(\'personal\', like)']]

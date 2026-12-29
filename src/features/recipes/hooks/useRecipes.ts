@@ -8,6 +8,7 @@ import { fetchRecipes, createRecipe, updateRecipe, incrementTimesCooked, updateR
 import { fetchFoodLogRange, refreshEatenEntries } from '../api/foodLogApi'
 import { batchState, liveBatchesFrom, type BatchState } from '../foodAmount'
 import { localDayOf, shiftDateStr, todayStr } from '../../../shared/utils/dateUtils'
+import { useNow } from '../../home/hooks/useNow'
 import type { RecipeInput, RecipeWithIngredients } from '../types'
 
 export function useRecipes() {
@@ -95,7 +96,9 @@ export function useUpdateRecipeBatch() {
  * are left out. A live batch is missing while its read loads.
  */
 export function useRecipeBatches(recipes: readonly RecipeWithIngredients[]): ReadonlyMap<string, BatchState> {
-  const from = liveBatchesFrom(recipes, new Date())
+  // A batch runs out at its own minute, also while the page stands open: the day's rows read again are the same rows.
+  const now = useNow(recipes.some(r => r.batch_started_at), 60_000)
+  const from = liveBatchesFrom(recipes, new Date(now))
   const to = from ? shiftDateStr(todayStr(), 7) : ''
   const q = useQuery({
     queryKey: qk.foodLog.range(from ?? '', to),
@@ -104,15 +107,14 @@ export function useRecipeBatches(recipes: readonly RecipeWithIngredients[]): Rea
     staleTime: STALE.live,
   })
   return useMemo(() => {
-    const now = new Date()
     const out = new Map<string, BatchState>()
     for (const r of recipes) {
       if (!r.batch_started_at) continue
-      const state = batchState(r, q.data ?? [], now)
+      const state = batchState(r, q.data ?? [], new Date(now))
       if (state && (state.expired || q.data)) out.set(r.id, state)
     }
     return out
-  }, [recipes, q.data])
+  }, [recipes, q.data, now])
 }
 
 /**
@@ -123,6 +125,7 @@ export function useRecipeBatches(recipes: readonly RecipeWithIngredients[]): Rea
  */
 export function useRecipeBatch(recipe: RecipeWithIngredients | null | undefined, excludeEntryId?: string): BatchState | null {
   const startDay = localDayOf(recipe?.batch_started_at)
+  const now = useNow(!!startDay, 60_000)
   const to = startDay ? shiftDateStr(startDay, 35) : ''
   const q = useQuery({
     queryKey: qk.foodLog.range(startDay ?? '', to),
@@ -131,7 +134,7 @@ export function useRecipeBatch(recipe: RecipeWithIngredients | null | undefined,
     staleTime: STALE.live,
   })
   return useMemo(
-    () => (recipe && startDay && q.data ? batchState(recipe, q.data, new Date(), excludeEntryId) : null),
-    [recipe, startDay, q.data, excludeEntryId],
+    () => (recipe && startDay && q.data ? batchState(recipe, q.data, new Date(now), excludeEntryId) : null),
+    [recipe, startDay, q.data, now, excludeEntryId],
   )
 }

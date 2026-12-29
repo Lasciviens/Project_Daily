@@ -72,8 +72,9 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
     ? (anchor === win.today ? 'Last night' : `Night of ${fmtDayMonth(shiftDateStr(anchor, -1))} – ${fmtDayMonth(anchor)}`)
     : 'Sleep · average per night'
 
+  const manualRowsOf = (date: string) => sleep.points.filter(p => p.date === date && p.source === 'manual')
   function manualHoursFor(date: string): number | null {
-    const rows = sleep.points.filter(p => p.date === date && p.source === 'manual')
+    const rows = manualRowsOf(date)
     return rows.length ? computeSleepSummary(rows)[0]?.total ?? null : null
   }
   const openForm = (date: string) => setForm({ date, hours: manualHoursFor(date) })
@@ -125,7 +126,7 @@ export function SleepSection({ range, extras = true }: { range: HealthRange; ext
         <p className="text-meta text-fg-muted">The Watch's data for this night is replaced by your manual entry.</p>
       )}
 
-      {form && <ManualSleepForm key={form.date} initialDate={form.date} initialHours={form.hours} suggestedHours={form.suggested} onClose={() => setForm(null)} />}
+      {form && <ManualSleepForm key={form.date} initialDate={form.date} initialHours={form.hours} initialRowIds={manualRowsOf(form.date).map(p => p.id)} suggestedHours={form.suggested} onClose={() => setForm(null)} />}
       {!form && (
         <button title={isDay && manual.has(anchor) ? 'Fix — correct this night by hand' : 'Add night — add a night by hand'} type="button" onClick={() => openForm(isDay ? anchor : todayStr())}
           className="btn-ghost btn-sm self-start px-2 text-meta">

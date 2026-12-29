@@ -5,6 +5,7 @@ import { SquarePen } from 'lucide-react'
 import { AddLine } from '../../../shared/components/AddLine'
 import { entityModal } from '../../../shared/modals'
 import { IconButton } from '../../../shared/ui'
+import { useTodayStr } from '../../../shared/hooks/useToday'
 import type { TaskDomain } from '../../todo/types'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { whenSettled } from '../../../shared/utils/whenIdle'
@@ -67,7 +68,9 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
   const [text, setText] = useState('')
   const [keepText, setKeepText] = useState(false)
   const [picked, setPicked] = useState<EarlierItem | null>(null)
-  const parse = keepText ? null : parseQuickAdd(text, day)
+  // "today", "tomorrow" and 05.01 count from today, as in the item screen; `day` is only where a text that names no day lands.
+  const today = useTodayStr()
+  const parse = keepText ? null : parseQuickAdd(text, today)
   const title = (parse ? parse.title : text).trim()
   const like = stillLike(picked, title)
   const quick = useQuickAdd(domain, like)
@@ -93,7 +96,7 @@ export function QuickAddLine({ domain, day, label, placeholder, name, className,
       entityModal.open({ kind: 'task', id: e.taskId })
       return
     }
-    const line = pickedLine(e, parse, day)
+    const line = pickedLine(e, parse, today)
     setText(line.text)
     setKeepText(line.keepText)
     setPicked(e)

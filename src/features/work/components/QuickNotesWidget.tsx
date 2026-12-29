@@ -1,68 +1,70 @@
-import { useState, useEffect, useRef } from 'react'
-import { useWorkNote, useUpsertWorkNote } from '../hooks/useWork'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { FailedRead } from '../../../shared/components/FailedRead'
+import { Button } from '../../../shared/ui'
+import { useSaveWorkNote, useWorkNote } from '../hooks/useWork'
+import { afterSave, shownNote, typeNote, type TypedNote } from '../workNote'
 
-type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved'
+/** Typing pauses this long before the words save by themselves. */
+const AUTOSAVE_MS = 1500
 
-const STATUS_LABEL: Record<SaveStatus, string> = { idle: '', pending: 'Not saved', saving: 'Saving…', saved: 'Saved' }
-
-// Autosaving scratchpad (rendered inside WorkSidebar's rail card). The save
-// is debounced from the change handler, and a pending edit is flushed on
-// unmount. Failures are toasted + logged by the mutation hook.
+// Autosaving scratchpad (rendered inside WorkSidebar's rail card). The box shows what is typed, else the note as the
+// server last answered (another device's too); a save goes over the version typed on, never over a newer one (workNote).
+// A pending edit is flushed on unmount. Failures are toasted + logged by the mutation hook.
 export default function QuickNotesWidget() {
-  const { data: note, isError } = useWorkNote()
-  const upsert = useUpsertWorkNote()
+  const note = useWorkNote()
+  const { mutateAsync, isPending } = useSaveWorkNote()
+  const [typed, setTyped] = useState<TypedNote | null>(null)
+  const [saved, setSaved] = useState(false)
+  // A failed save waits for the next change or Try again instead of trying again by itself.
+  const [failed, setFailed] = useState<string | null>(null)
+  const stuck = typed != null && !isPending && failed === typed.text
+  const canSave = typed != null && !isPending && !stuck
 
-  const [content, setContent] = useState('')
-  const [status, setStatus] = useState<SaveStatus>('idle')
-  const [initialized, setInitialized] = useState(false)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingRef = useRef<string | null>(null)
-  const upsertRef = useRef(upsert)
-  useEffect(() => { upsertRef.current = upsert })
+  // The save on its way and its words: one at a time, so a second never reads the first as another device's.
+  const flight = useRef<{ sent: string; done: ReturnType<typeof mutateAsync> } | null>(null)
+  // What a save without an answer sent: it may be stored all the same (workNote.storeNote).
+  const unanswered = useRef<string | null>(null)
+  const save = useCallback((words: TypedNote) => {
+    setFailed(null)
+    const done = mutateAsync({ ...words, sent: unanswered.current })
+    flight.current = { sent: words.text, done }
+    done.then(({ row }) => { unanswered.current = null; setTyped(now => afterSave(now, words.text, row)); setSaved(true) }, () => { unanswered.current = words.text; setFailed(words.text) })
+      .finally(() => { flight.current = null })
+  }, [mutateAsync])
 
-  // Seed once the note loads (render-time adjust, not an effect).
-  if (note !== undefined && !initialized) {
-    setInitialized(true)
-    setContent(note?.content ?? '')
-  }
+  useEffect(() => {
+    if (!canSave || !typed) return
+    const timer = setTimeout(() => save(typed), AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [canSave, typed, save])
 
-  async function save(text: string) {
-    pendingRef.current = null
-    setStatus('saving')
-    try {
-      await upsertRef.current.mutateAsync(text)
-      setStatus('saved')
-    } catch {
-      setStatus('pending')
-    }
-  }
-
-  function handleChange(text: string) {
-    setContent(text)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    if (text === (note?.content ?? '')) {
-      pendingRef.current = null
-      setStatus('idle')
-      return
-    }
-    pendingRef.current = text
-    setStatus('pending')
-    debounceRef.current = setTimeout(() => { void save(text) }, 1500)
-  }
-
+  const latest = useRef({ typed, save })
+  useEffect(() => { latest.current = { typed, save } })
+  // Leaving with words that wait: they are sent now, after the save on its way (an unmount can't await).
   useEffect(() => () => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    // Fire-and-forget: an unmount can't await.
-    if (pendingRef.current !== null) upsertRef.current.mutate(pendingRef.current)
+    const { typed: words, save: send } = latest.current
+    const going = flight.current
+    if (!words || words.text === going?.sent) return
+    if (!going) { send(words); return }
+    void going.done.then(({ row }) => afterSave(words, going.sent, row), () => words).then(left => { if (left) send(left) })
   }, [])
 
+  const status = isPending ? 'Saving…' : typed ? 'Not saved' : saved ? 'Saved' : ''
+  const missing = note.data === undefined
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="min-h-4 self-end text-meta text-fg-muted" aria-live="polite">{STATUS_LABEL[status]}</span>
+      <span className="flex min-h-4 items-center gap-2 self-end text-meta text-fg-muted" aria-live="polite">
+        {status}
+        {stuck && typed && <Button size="sm" icon={<RefreshCw />} tip="Try again — save your notes again" onClick={() => save(typed)}>Try again</Button>}
+      </span>
+      {note.isError && missing && <FailedRead what="your notes" onRetry={() => { void note.refetch() }} retrying={note.isFetching} />}
       <textarea
-        value={content}
-        onChange={e => handleChange(e.target.value)}
-        disabled={!initialized && !isError}
+        value={shownNote(typed, note.data)}
+        onChange={e => { const text = e.target.value; setTyped(now => typeNote(now, text, note.data ?? null)) }}
+        onBlur={() => { if (canSave && typed) save(typed) }}
+        // Never over notes that didn't load: a save would replace them.
+        disabled={missing}
         placeholder="Jot something down"
         aria-label="Work notes"
         className="input min-h-[8rem] resize-y"

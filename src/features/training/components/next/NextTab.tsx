@@ -1,5 +1,6 @@
 import { CalendarClock, CalendarPlus, Check, ChevronRight, Dumbbell, Moon } from 'lucide-react'
 import { Button, Card, EmptyState, KeepRoom, PageBoard, Skeleton, ToneDot, Truncate, cx, useBoardStep } from '../../../../shared/ui'
+import { FailedRead } from '../../../../shared/components/FailedRead'
 import { InfoBubble } from '../../../../shared/components/InfoBubble'
 import { formatWeekdayDate } from '../../../../shared/utils/dateFormat'
 import { useEntityModal } from '../../../../shared/modals'
@@ -201,6 +202,8 @@ function ExerciseGroups({ plan }: { plan: NextPlan }) {
  *  until then (KeepRoom); the muscle watch is here and on Results (every way in). */
 export function TodayTab({ onGoTo }: { onGoTo: (tab: TrainingTabId) => void }) {
   const plan = useNextPlan()
+
+  if (plan.failed) return <Card className="max-w-2xl"><FailedRead what="your routines and workouts" /></Card>
 
   if (plan.isLoading) {
     return (

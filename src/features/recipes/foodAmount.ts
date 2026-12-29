@@ -155,13 +155,13 @@ export function rawWeight(recipe: Pick<RecipeLike, 'ingredients'>): number {
 
 /**
  * A recipe: its portion word, % of the batch (the current batch's servings,
- * else the recipe's), g raw when every ingredient weighs, g cooked while the
+ * else those `shown` on the page, else the recipe's), g raw when every ingredient weighs, g cooked while the
  * current batch's pot is weighed.
  */
-export function recipeAmountModel(recipe: RecipeLike, batch: BatchState | null): AmountModel {
+export function recipeAmountModel(recipe: RecipeLike, batch: BatchState | null, shown = recipe.servings): AmountModel {
   const word = portionWord(recipe.serving_label)
   const live = batch && !batch.expired ? batch : null
-  const batchServings = live?.servings ?? Math.max(1, recipe.servings)
+  const batchServings = live?.servings ?? Math.max(1, shown)
   const units: AmountUnit[] = [
     { id: 'portion', label: word, perUnit: 1, kind: 'count', word },
     { id: 'pct', label: '% of batch', perUnit: batchServings / 100, kind: 'percent' },

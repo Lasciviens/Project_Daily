@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { useHevyWorkoutsRange, useRecentHevyWorkouts } from '../../training/hooks/useHevyWorkouts'
 import { useStravaActivities } from '../../training/hooks/useStravaActivities'
 import { useTodayStr } from '../../training/hooks/useTrainingSessions'
+import { useTrainingWeek } from '../../training/hooks/useTrainingWeek'
+import { weekCount } from '../../training/plan/sessionState'
 import { localDayBoundsIso, workoutLocalDay } from '../../training/workoutDates'
 import { currentStreakWeeks, mondayOf, sessionsThisWeek, weeklySessionCounts, type DatedSession } from '../../training/progressAggregate'
 import { localDayOf, shiftDateStr } from '../../../shared/utils/dateUtils'
@@ -80,6 +82,20 @@ export function useWeekTrainingStats(): WeekTrainingStats {
       isError: (week.isError && !week.data) || (recent.isError && !recent.data) || (strava.isError && !strava.data),
     }
   }, [week.data, recent.data, strava.data, week.isLoading, recent.isLoading, strava.isLoading, week.isError, recent.isError, strava.isError, today])
+}
+
+/**
+ * This week's planned sessions, done of planned — what Home says wherever it says "of N": the one count
+ * (sessionState.weekCount) the strip, Personal's Training card and Results' Consistency read. A Strava walk or an
+ * unplanned workout is none of them. Null when nothing is planned this week or a read failed: then Home says the plain
+ * count of every session ("3 this week", useWeekTrainingStats).
+ */
+export function useWeekPlanned(): { planned: { done: number; planned: number } | null; isLoading: boolean } {
+  const { week, isLoading, isError } = useTrainingWeek()
+  return useMemo(() => {
+    const count = isLoading || isError ? null : weekCount(week)
+    return { planned: count && count.planned > 0 ? count : null, isLoading }
+  }, [week, isLoading, isError])
 }
 
 /** Weeks of history read for the streak — longer streaks read as "26+". */

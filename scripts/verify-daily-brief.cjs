@@ -25,6 +25,9 @@ check('08 → Good morning', greetingFor(8) === 'Good morning')
 check('13 → Good afternoon', greetingFor(13) === 'Good afternoon')
 check('19 → Good evening', greetingFor(19) === 'Good evening')
 check('23 → Winding down', greetingFor(23) === 'Winding down')
+const personal = /const greeting = (h < 5 [^\n]+)/.exec(require('fs').readFileSync(require('path').join(__dirname, '../src/features/daily/pages/DailyPage.tsx'), 'utf8'))?.[1]
+const personalAt = personal && new Function('h', `return ${personal}`)
+check('Personal greets with the same words at every hour', !!personalAt && Array.from({ length: 24 }, (_, h) => h).every(h => personalAt(h) === greetingFor(h)))
 
 console.log('\n2 · Focus task: overdue > priority > due time')
 check('overdue beats high', pickFocusTask([task('A', 'high'), task('B', 'low', true)]).title === 'B')
@@ -74,8 +77,19 @@ console.log('\n6 · Training')
   const rt = texts(sec(rest, 'training'))
   check('rest day yesterday', rt.includes('last workout yesterday'), rt)
   check('next planned', rt.includes('Next planned: Legs, tomorrow.'), rt)
-  const week = buildDailyBrief({ hour: 8, training: { weekSessions: 3, weekTarget: 3 } })
-  check('weekly target reached', texts(sec(week, 'training')).includes('Weekly target reached (3/3)'))
+  const said = training => texts(sec(buildDailyBrief({ hour: 8, training }), 'training'))
+  check('every planned session done', said({ weekSessions: 3, weekPlanned: 3 }) === 'All 3 sessions done this week.', said({ weekSessions: 3, weekPlanned: 3 }))
+  check('"1 of 4" is the planned sessions (weekCount)', said({ weekSessions: 1, weekPlanned: 4 }) === '1 of 4 sessions this week.')
+  check('nothing planned: the plain count of every session, without an "of"', said({ weekSessions: 3, weekPlanned: null }) === '3 sessions this week.' && said({ weekSessions: 1 }) === '1 session this week.')
+  // The numbers behind it (29.12.2026): two Strava walks made "3 of 4" beside Training's "1 of 4", and a missed session read
+  // "Rest day … Next planned: Upper A, today".
+  const hook = require('fs').readFileSync(require('path').join(__dirname, '../src/features/home/hooks/useDailyBrief.ts'), 'utf8')
+  const stats = require('fs').readFileSync(require('path').join(__dirname, '../src/features/home/hooks/useWeekTrainingStats.ts'), 'utf8')
+  const tile = require('fs').readFileSync(require('path').join(__dirname, '../src/features/home/components/TrainingHomeWidget.tsx'), 'utf8')
+  check('Home\'s "of N" is sessionState.weekCount in the brief and the tile, never the profile\'s training days', /weekCount\(week\)/.test(stats)
+    && /weekPlanned: planned\?\.planned/.test(hook) && !/training_days_per_week/.test(hook + tile))
+  check('a missed session still open is today\'s training, without its past time', /nt && nt\.date <= date \? \{ title: nt\.title, startTime: nt\.date === date \? nt\.startTime : null \}/.test(hook)
+    && /Open since \$\{formatWeekdayDate\(date\)\}/.test(tile))
 }
 
 console.log('\n7 · Nutrition')
@@ -269,7 +283,7 @@ console.log('\n13 · Home\'s card on a phone (labelled): each section\'s name st
   const input = {
     hour: 8.5, today: '2026-11-23', tasks: { open: [task('Pay rent', 'high', true), task('Call Ola', 'low', false, '14:00')], doneToday: 2 },
     schedule: { next: { title: 'Dentist', startLabel: '16:00', startHour: 16, inProgress: false }, remainingCount: 2 },
-    training: { today: { title: 'Push', startTime: '18:00' }, weekSessions: 2, weekTarget: 4 },
+    training: { today: { title: 'Push', startTime: '18:00' }, weekSessions: 2, weekPlanned: 4 },
     nutrition: { kcal: 1035, kcalTarget: 2300, proteinG: 98, proteinTarget: 160 },
     watch: { next: { title: 'Harbour Lights', tmdbId: 1, season: 1, episode: 4, episodeTitle: 'The Pier' }, wishlist: [{ title: 'Midnight Kitchen', tmdbId: 2, mediaType: 'tv', releaseDate: '2021-03-01' }] },
   }

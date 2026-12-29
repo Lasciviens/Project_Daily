@@ -10,6 +10,7 @@ import { dayMacroTargets } from '../../../health/goal/cutDecision'
 import { WaterTracker } from './WaterTracker'
 import { dayFoodTotals, mealsBySlot } from '../../foodGlance'
 import { useTodayStr } from '../../../../shared/hooks/useToday'
+import { num } from '../../../../shared/utils/number'
 
 // The day's food in more detail, from Personal's Food summary (owner,
 // 26.10.2026: "everything I would need but not super super detailed"): what
@@ -31,8 +32,7 @@ export function FoodDayPopup({ date, onClose }: { date: string; onClose: () => v
     { name: 'Carbs', unit: 'g', have: totals.carbs_g, want: goal.carbs },
     { name: 'Fat', unit: 'g', have: totals.fat_g, want: goal.fat },
   ]
-  // Food's own figures: whole numbers with no thousands separator (3220 kcal, as on the Food page).
-  const n = (v: number) => String(Math.round(v))
+  const n = (v: number) => num(Math.round(v))
 
   return (
     <ModalShell open onClose={onClose} size="sm" title="Food" subtitle={formatWeekdayDate(date)}

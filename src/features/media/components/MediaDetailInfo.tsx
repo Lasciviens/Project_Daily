@@ -23,9 +23,9 @@ type OpenPerson = ((id: number) => void) | undefined
 
 function CastMember({ member, onOpen }: { member: TMDBCastMember; onOpen: OpenPerson }) {
   return (
-    <button type="button" title={`${member.name} — films and shows`} disabled={!onOpen} onClick={() => onOpen?.(member.id)} className="press-feedback flex w-16 shrink-0 snap-start flex-col items-center gap-1 rounded-row">
+    <button type="button" title={`${member.name} — films and shows`} disabled={!onOpen} onClick={() => onOpen?.(member.id)} className="press-feedback flex w-20 shrink-0 snap-start flex-col items-center gap-1 rounded-row">
       <PersonFace path={member.profile_path} name={member.name} />
-      <Truncate lines={2} className="text-center text-micro font-medium leading-tight text-fg-2">{member.name}</Truncate>
+      <Truncate lines={2} className="max-w-full text-center text-micro font-medium leading-tight text-fg-2">{member.name}</Truncate>
       <Truncate className="max-w-full text-center text-micro leading-tight text-fg-muted">{member.character}</Truncate>
     </button>
   )

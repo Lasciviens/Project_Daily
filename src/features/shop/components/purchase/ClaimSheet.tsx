@@ -11,7 +11,7 @@ import { useWatchMap } from '../../hooks/useShopPrices'
 import { useGotMoneyBack } from '../../hooks/usePurchase'
 import { currencyOf, watchedPrice } from '../../shopModel'
 import { gotBackOf, watchOffers, protectedPrice, protectionNoteOf, protectionOf, rebateLabel, storeOfItem } from '../../purchaseModel'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { DateFact, SourceLink } from './purchaseKit'
 import type { ShopItem } from '../../types'
 import { useTodayStr } from '../../../../shared/hooks/useToday'
@@ -86,7 +86,7 @@ export function ClaimSheet({ item, onClose }: { item: ShopItem; onClose: () => v
         <div>
           <label htmlFor="claim-amount" className="field-label">What you got back</label>
           <span className="flex items-center gap-2">
-            <DecimalInput id="claim-amount" value={amount} onValue={setAmount} placeholder="0" aria-invalid={!!problem.shown || undefined} className="input input-sm w-[8rem] tabular-nums" />
+            <MoneyInput id="claim-amount" value={amount} onValue={setAmount} placeholder="0" aria-invalid={!!problem.shown || undefined} className="input input-sm w-[8rem] tabular-nums" />
             <span className="text-body text-fg-muted">{currency}</span>
           </span>
           <p className="mt-1 text-meta text-fg-muted">Counted off what it cost, on {formatDate(today)}.</p>

@@ -24,6 +24,9 @@ for (const f of ['supabase/functions/phone-gateway/index.ts', 'supabase/function
   check(`${path.basename(path.dirname(f))}: carries the rule verbatim (run node scripts/sync-training-next-shared.mjs)`, strip(block(text)) === plain(source))
   check(`${path.basename(path.dirname(f))}: its next comes from the rule (pickNextCandidate over trainingCandidatesFrom)`, /pickNextCandidate\(list, trainingProgramOrder\(/.test(text) && /await nextTrainingFor\(userId, today\)/.test(text))
 }
+check('phone-gateway counts the week from the same candidates (skipped left out, done of planned)',
+  /const own = list\.filter\(s => s\.date >= monday && s\.date <= sunday && !s\.skipped\)/.test(read('supabase/functions/phone-gateway/index.ts'))
+  && /planned: \{ done: own\.filter\(s => s\.done\)\.length, planned: own\.length \}/.test(read('supabase/functions/phone-gateway/index.ts')))
 check('planWeek picks next with the same rule', /pickNextCandidate\(/.test(read('src/features/training/plan/sessionState.ts')))
 check('push-send\'s morning line is English (no Turkish words)', !/bugün|açık iş/.test(read('supabase/functions/push-send/index.ts')))
 
@@ -47,14 +50,19 @@ for (const [name, tasks, want] of cases) {
   const list = R.trainingCandidatesFrom({ today, to: '2026-12-11', isOpen: s => isOpenTask({ status: s }), tasks, templates, routines })
   const order = R.trainingProgramOrder(templates, t => routines.find(r => r.title === t)?.id ?? null)
   const server = R.pickNextCandidate(list, order, today)
-  const app = S.planWeek({
+  const week = S.planWeek({
     today, monday: '2026-11-23', order, trainedToday: false,
     sessions: list.filter(c => c.date >= '2026-11-16' && c.date <= '2026-11-29').map(c => {
       const t = tasks.find(x => x.due_date === c.date && x.title === c.title)
       return { key: `${c.title}@${c.date}`, title: c.title, routineId: c.routineId, date: c.date,
         status: S.sessionStatus({ date: c.date, today, taskStatus: t ? (t.status === 'done' ? 'done' : t.status) : null, taskWorkoutId: t?.hevy_workout_id ?? null, taskRoutineId: c.routineId, firstDate: c.date }) }
     }),
-  }).next
+  })
+  const app = week.next
+  // "2 of 4 sessions": the phone counts its candidates by their own flags, the app its week (weekCount).
+  const own = list.filter(c => c.date >= '2026-11-23' && c.date <= '2026-11-29' && !c.skipped)
+  const count = S.weekCount(week)
+  check(`${name}: the phone counts the week as the app (${count.done} of ${count.planned})`, own.filter(c => c.done).length === count.done && own.length === count.planned, `phone ${own.filter(c => c.done).length} of ${own.length}`)
   check(`${name}: phone and push say ${want}, as the app`, server?.title === want && app?.title === want, `server ${server?.title}, app ${app?.title}`)
 }
 

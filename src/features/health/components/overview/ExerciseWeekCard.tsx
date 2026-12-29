@@ -20,7 +20,7 @@ export function ExerciseWeekCard({ hero }: { hero: HealthHero }) {
         {exercise.cls && <TonePill tone={exercise.cls.tone}>{exercise.cls.label}</TonePill>}
       </div>
       <p className="text-meta text-fg-2">
-        {isDay
+        {exercise.minutes == null && hero.failed.exercise ? 'Couldn’t load the exercise minutes.' : isDay
           ? <>That day: {num(exercise.minutes ?? 0)} exercise minutes · {exercise.strengthDays ? 'a strength workout' : 'no strength workout'} (Hevy)</>
           : <>{days === 7 ? 'Total' : 'Average week'}: {num(exercise.minutes ?? 0)} of 150 exercise minutes · {strength} of 2 strength days (Hevy)</>}
       </p>

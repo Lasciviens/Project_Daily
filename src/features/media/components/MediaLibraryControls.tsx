@@ -75,7 +75,7 @@ function StatusPills({ statuses, value, disabled, onPick, extra }: {
   extra?: ReactNode
 }) {
   return (
-    <div role="group" aria-label="Status" className="grid grid-cols-3 gap-1 md:grid-cols-2">
+    <div role="group" aria-label="Status" className="grid grid-cols-3 gap-1 md:grid-cols-2 md:[&>button]:gap-1.5 md:[&>button]:px-2">
       {statuses.map(s => (
         <button
           key={s.value}
@@ -379,9 +379,9 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         <StatusPills statuses={statuses} value={asked.shown} disabled={holdStatus} onPick={s => { void (s === 'unwatched' ? handleRemove() : handleStatusChange(s)) }}
           extra={movieEntry?.status === 'completed' ? (
             // The labelled shortcut for a rewatch (Watching on a finished film does the same since 161).
-            <button type="button" disabled={updating} data-tone={STAGE_TONE.active} onClick={() => { haptic('light'); void handleWatchAgain() }} className="stage-option press-feedback">
+            <button type="button" disabled={updating} data-tone={STAGE_TONE.active} onClick={() => { haptic('light'); void handleWatchAgain() }} className="stage-option press-feedback" title="Again — watch it once more, it goes to Watching" aria-label="Watch again">
               <Repeat aria-hidden className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Watch again</span>
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Again</span>
             </button>
           ) : null} />
         {tvEntry && rewatching ? (
@@ -451,7 +451,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         /></div>
       </div>
 
-      <TitleNote key={entryId} stored={userEntry.personal_note ?? ''}
+      <TitleNote key={entryId} id={entryId} stored={userEntry.personal_note ?? ''}
         onSave={personal_note => withProgress(() => patchEntry({ personal_note }).then(() => true), { loading: 'Saving note…', success: 'Note saved' })} />
 
       <div className="flex flex-wrap gap-1 sm:gap-2">

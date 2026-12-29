@@ -245,11 +245,11 @@ export function isFocusedOpen(task: Pick<Task, 'status' | 'is_focused'>): boolea
   return task.is_focused && isOpenTask(task)
 }
 
-// Smart due label: "3d overdue" / "Today" / "Tomorrow" / "12.08.2026"
+// Smart due label: "3d overdue" / "Today" / "Tomorrow" / "12.08.2026" — a closed task is never overdue, its past day is a date
 export function dueLabel(task: Task): { text: string; urgent: boolean } | null {
   if (!task.due_date) return null
   const today = todayStr()
-  if (task.due_date < today) {
+  if (task.due_date < today && isOpenTask(task)) {
     const days = Math.round((new Date(today).getTime() - new Date(task.due_date).getTime()) / 86_400_000)
     return { text: days === 1 ? '1d overdue' : `${days}d overdue`, urgent: true }
   }

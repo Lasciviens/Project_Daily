@@ -1,7 +1,8 @@
 // Runs migration 258's scenarios (a morning the database missed is made up for; the timed jobs' log is kept short) on a
 // throwaway Postgres built from EVERY migration (scripts/db-tests/every-migration.mjs on definer-path/base.sql): the
 // catch-up runs three features' nightly jobs, so it is tested on the real ones. 258 runs twice, then
-// scripts/db-tests/missed-mornings/scenarios.sql in one transaction that is rolled back.
+// scripts/db-tests/missed-mornings/scenarios.sql in one transaction that is rolled back. 260 (the jobs' minutes) runs twice
+// too, and the jobs of every migration are counted per minute of a week: never more than three start together.
 //   VERIFY_DB_URL=postgresql://… node scripts/verify-db-missed-mornings.mjs
 // CI (PR check) passes its Postgres service as DEPLOY_TEST_DB_URL. With no database URL it runs the static checks and passes.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -14,6 +15,7 @@ import { migrationRunner } from './db-tests/every-migration.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const migDir = join(root, 'supabase/migrations')
 const FILE = join(migDir, '258_missed_mornings.sql')
+const APART = join(migDir, '260_jobs_apart.sql')
 const fail = msg => { console.error(`verify-db-missed-mornings: ${msg}`); process.exit(1) }
 
 {
@@ -44,6 +46,26 @@ const step = (name, fn) => { try { return fn() } catch (e) { console.error(`FAIL
 const STAND_INS = `create table if not exists cron.job_run_details (jobid bigint, runid bigserial primary key, job_pid integer, database text,
   username text, command text, status text, return_message text, start_time timestamptz, end_time timestamptz);`
 
+/** Which jobs start in each minute of a week (Monday 00:00 first); a job for one day of the month counts on every day. */
+function busiest(rows) {
+  const has = (field, min, max) => {
+    const on = new Set()
+    for (const part of field.split(',')) {
+      const [range, every] = part.split('/')
+      const [from, to] = range === '*' ? [min, max] : range.split('-').map(Number)
+      for (let v = from; v <= (to ?? (every ? max : from)); v += Number(every ?? 1)) on.add(v)
+    }
+    return on
+  }
+  const minutes = Array.from({ length: 7 * 1440 }, () => [])
+  for (const [job, schedule] of rows) {
+    const [m, h, , , dow] = schedule.trim().split(/\s+/)
+    const ms = has(m, 0, 59), hs = has(h, 0, 23), ds = new Set([...has(dow, 0, 6)].map(d => (d + 6) % 7))
+    for (const d of ds) for (const hour of hs) for (const min of ms) minutes[d * 1440 + hour * 60 + min].push(job)
+  }
+  return minutes.reduce((most, jobs) => (jobs.length > most.length ? jobs : most), [])
+}
+
 let code = 0
 let passed = 0
 const name = `mm_${process.pid}_${Date.now() % 100000}`
@@ -58,6 +80,16 @@ try {
   const once = jobs()
   step('258 second run', () => psql(a, ['--single-transaction', '-f', FILE]))
   if (once !== jobs()) step('258 twice', () => { throw new Error('ERROR a second run changed the jobs') })
+  step('260 second run', () => psql(a, ['--single-transaction', '-f', APART]))
+  if (once !== jobs()) step('260 twice', () => { throw new Error('ERROR a second run changed the jobs') })
+  // A job somebody switched off keeps its place: taken over, it would come back switched on.
+  psql(a, ['-c', "update cron.job set schedule = '*/5 * * * *', active = false where jobname = 'lascis-icloud-calendar'"])
+  step('260 with a job switched off', () => psql(a, ['--single-transaction', '-f', APART]))
+  if (psql(a, ['-At', '-c', "select schedule || ' ' || active from cron.job where jobname = 'lascis-icloud-calendar'"]).trim() !== '*/5 * * * * false') step('260 switched off', () => { throw new Error('ERROR a job that was switched off runs again') })
+  psql(a, ['-c', "update cron.job set schedule = '3-59/5 * * * *', active = true where jobname = 'lascis-icloud-calendar'"])
+  const together = busiest(psql(a, ['-At', '-F', '|', '-c', 'select jobname, schedule from cron.job']).trim().split('\n').map(l => l.split('|')))
+  if (together.length > 3) step('jobs per minute', () => { throw new Error(`ERROR ${together.length} jobs start in the same minute: ${together.join(', ')} (give a new one its own minute)`) })
+  if (process.env.SHOW) console.log(`busiest minute: ${together.join(', ')}`)
   step('scenarios', () => {
     const run = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q'], { encoding: 'utf8', maxBuffer: 1 << 28, input: `begin;\n\\i ${join(root, 'scripts/db-tests/missed-mornings/scenarios.sql')}\nrollback;\n` })
     passed = (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length
@@ -72,4 +104,4 @@ try {
 }
 if (code) process.exit(code)
 if (passed < 22) fail(`only ${passed} scenarios reported ok`)
-console.log(`verify-db-missed-mornings: static checks passed; 258 ran twice after every migration and ${passed} scenarios passed`)
+console.log(`verify-db-missed-mornings: static checks passed; 258 and 260 ran twice after every migration and ${passed} scenarios passed`)

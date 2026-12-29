@@ -20,6 +20,7 @@ import { BookDetailsFields } from './BookDetailsFields'
 import { coverLinkBad, detailsBad, detailsDraft, detailsPatch, DETAILS_PROBLEM, type DetailsDraft, type NewCover, followBook } from './bookDetails'
 import { AskedList } from './kobo/AskedCard'
 import { useTodayStr } from '../../../shared/hooks/useToday'
+import { localDayOf } from '../../../shared/utils/dateUtils'
 
 const STATUS_STAGE = { want: 'planned', reading: 'active', finished: 'done', paused: 'paused', dropped: 'dropped' } as const
 
@@ -31,7 +32,8 @@ interface Draft extends DetailsDraft {
   category: string; subject: string
   kind: 'book' | 'news'
 }
-const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
+/** The LOCAL day: the UTC one is yesterday in the first hours of an Oslo day, and last year on New Year's night. */
+const day = (iso: string | null) => localDayOf(iso) ?? ''
 const draftOf = (b: Book): Draft => ({
   ...detailsDraft(b),
   title: b.title, author: b.author ?? '', series: b.series ?? '', read_status: b.read_status, rating: b.rating,
@@ -80,9 +82,15 @@ export function BookSheet({ book, onClose }: { book: Book; onClose: () => void }
     category: knownValues(library, 'category'), subject: knownValues(library, 'subject'),
   }), [library])
 
+  // A date a status filled in here goes with it when another one is picked (a mis-tapped Finished); a typed or stored one stays.
+  const [filled, setFilled] = useState<Partial<Record<'started' | 'finished', string>>>({})
   function pickStatus(s: ReadStatus) {
-    const stamps = statusPatch({ ...book, started_at: noon(d.started), finished_at: noon(d.finished) }, s)
-    set({ read_status: s, started: stamps.started_at ? day(stamps.started_at) : d.started, finished: stamps.finished_at ? day(stamps.finished_at) : d.finished })
+    const own = (k: 'started' | 'finished') => (filled[k] && filled[k] === d[k] ? base[k] : d[k])
+    const started = own('started'), finished = own('finished')
+    const stamps = statusPatch({ ...book, started_at: noon(started), finished_at: noon(finished) }, s)
+    const next = { started: stamps.started_at ? day(stamps.started_at) : started, finished: stamps.finished_at ? day(stamps.finished_at) : finished }
+    setFilled({ ...(next.started !== started && { started: next.started }), ...(next.finished !== finished && { finished: next.finished }) })
+    set({ read_status: s, ...next })
   }
 
   async function save() {

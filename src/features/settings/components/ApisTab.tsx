@@ -23,7 +23,7 @@ export function ApisTab() {
 
   const toolbar = (
     <div className="flex flex-col gap-3">
-      <ListSearch value={query} onChange={setQuery} label="Search APIs" name="api-search" placeholder="Search by name, function, secret, table" className="w-full max-w-md" />
+      <ListSearch value={query} onChange={setQuery} label="Search APIs" name="api-search" placeholder="Search by name, function, secret, table" className="w-full sm:max-w-md" />
       <div role="group" aria-label="Filter by category" className="scroll-x -mx-4 flex gap-1 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         <button type="button" className="pill-tab" aria-pressed={picked.length === 0} onClick={() => setPicked([])}>
           All <span className="font-medium tabular-nums">{API_REGISTRY.length}</span>
@@ -44,7 +44,7 @@ export function ApisTab() {
     <EmptyState bordered icon={<Search />} title="No APIs match"
       action={<Button size="sm" tip="Clear the search and the categories" onClick={() => { setPicked([]); setQuery('') }}>Clear</Button>} />
   ) : (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),22rem))] justify-start gap-3 sm:gap-4">
+    <ul className="grid grid-cols-1 justify-start sm:grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),22rem))] gap-3 sm:gap-4">
       {shown.map(api => <li key={api.id} className="flex min-w-0"><ApiCard api={api} /></li>)}
     </ul>
   )
