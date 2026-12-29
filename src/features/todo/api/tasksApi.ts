@@ -289,13 +289,14 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
   // Every new task previously got sort_order: 0, so swapTaskOrder (which
   // swaps two rows' values) was a no-op between any two freshly-created
   // tasks (0 <-> 0). Give it the next slot in its section instead.
-  const { data: maxRow } = await supabase
+  const { data: maxRow, error: noOrder } = await supabase
     .from('tasks')
     .select('sort_order')
     .eq('section', section)
     .order('sort_order', { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle()
+  if (noOrder) throw noOrder   // without it the task would go to the top
   const nextSortOrder = (maxRow?.sort_order ?? -1) + 1
 
   const row: Record<string, unknown> = {

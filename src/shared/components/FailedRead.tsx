@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Truncate, cx } from '../ui'
+import { lookNow } from '../net/dbBreak'
 import { errorReport } from '../utils/errorReport'
 import { errorText } from '../utils/errorText'
 import { CopyLater } from './CopyLater'
@@ -23,7 +24,9 @@ export function FailedRead({ what, title, error, where, onRetry, retrying, class
   className?: string
 }) {
   const client = useQueryClient()
-  const again = onRetry ?? (() => { void client.refetchQueries({ predicate: q => q.state.status === 'error' }) })
+  const ask = onRetry ?? (() => { void client.refetchQueries({ predicate: q => q.state.status === 'error' }) })
+  // Also while the database gets its break: a tap asks at once.
+  const again = () => { lookNow(); ask() }
   return (
     <div role="alert" className={cx('flex w-full flex-wrap items-center gap-x-2 gap-y-1 py-1', className)}>
       <div className="min-w-[9rem] flex-1">

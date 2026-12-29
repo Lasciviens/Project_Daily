@@ -25,6 +25,7 @@ import { useTimeBlock, useScheduleBlock, linkedTimeBlockQuery } from '../../../f
 import type { EntityModalProps } from '../../modals/types'
 import type { PlanModalConfig, PlanResult } from './planModal.types'
 import { isFreshForMount, useFirstLoaded, WAITS_FOR_CONNECTION } from '../../modals/useFirstLoaded'
+import { unanswered } from '../../query/unanswered'
 import { isTrainingTask } from '../../../features/todo/taskRules'
 import type { Task } from '../../../features/todo/types'
 import type { ScheduleBlock, TimeBlock } from '../../../features/daily/types'
@@ -71,7 +72,7 @@ function loadStateOf(query: UseQueryResult<unknown>, loaded: boolean, what: stri
   if (loaded) return {}
   if (query.fetchStatus === 'paused') return { loadError: { message: WAITS_FOR_CONNECTION } }
   if (query.isFetching) return { loading: true }
-  if (query.isError) return { loadError: { message: `Couldn't load this ${what}.`, onRetry: () => { void query.refetch() } } }
+  if (query.isError || unanswered(query)) return { loadError: { message: `Couldn't load this ${what}.`, onRetry: () => { void query.refetch() } } }
   if (query.isSuccess) return { loadError: { message: `This ${what} no longer exists.` } }
   return { loading: true }
 }
@@ -111,7 +112,7 @@ function useRepeatDayOf(task: Task | undefined, slot: { slot: TimeBlock | null |
   const planId = task?.schedule_block_id && task.occurrence_date ? task.schedule_block_id : null
   const planQuery = useScheduleBlock(planId)
   const plan = useFirstLoaded(planQuery.data, planQuery)
-  const waiting = !!planId && plan === undefined && !planQuery.isError && !(planQuery.isSuccess && !planQuery.isFetching && planQuery.data == null)
+  const waiting = !!planId && plan === undefined && !planQuery.isError && !unanswered(planQuery) && !(planQuery.isSuccess && !planQuery.isFetching && planQuery.data == null)
   const day = task?.occurrence_date ?? null
   const isDay = !!plan && !!day && slot.settled && !slot.slot && task?.due_date === day && !(plan.except_dates ?? []).includes(day)
   return { waiting, plan: isDay ? plan : undefined, day: isDay ? day : null }

@@ -111,7 +111,19 @@ try {
   for (let i = 0; i < 40 && log("select count(*) from pg_locks where relation = 'cron.job_run_details'::regclass and mode = 'AccessShareLock' and pid <> pg_backend_pid()") === '0'; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
   step('261 while it is read', () => psql(a, ['-c', "set lock_timeout = '300ms'", '-f', SMALL]))
   if (newest() !== week || Number(log('select count(*) from cron.job_run_details')) > 1500) step('261 while it is read', () => { throw new Error('ERROR the log is not the last 7 days') })
-  reader.kill(); psql(a, ['-c', 'truncate cron.job_run_details'])
+  reader.kill()
+  // A role that may empty the log but sees only its own rows: everybody else's must still be there.
+  const role = `mm_role_${process.pid}`, block = readFileSync(SMALL, 'utf8').slice(readFileSync(SMALL, 'utf8').indexOf('do $$'))
+  psql(a, ['-c', `truncate cron.job_run_details; insert into cron.job_run_details (jobid, runid, username, status, start_time, end_time) select 1, 50000 + g, case when g % 2 = 0 then '${role}' else 'someone else' end, 'succeeded', now() - g * interval '1 day', now() - g * interval '1 day' from generate_series(0, 19) g;
+    create role ${role}; grant usage on schema cron to ${role}; grant select, insert, delete, truncate on cron.job_run_details to ${role}; grant execute on function public.cron_log_tidy() to ${role}; grant temporary on database "${a.split('/').pop()}" to ${role};
+    alter table cron.job_run_details enable row level security; create policy own on cron.job_run_details using (username = '${role}')`])
+  step('261 as a role that sees only its own rows', () => {
+    try {
+      psql(a, ['--single-transaction', '-c', `set local role ${role}`, '-c', block])
+      if (log("select count(*) filter (where username = 'someone else') || '/' || count(*) filter (where username <> 'someone else') from cron.job_run_details") !== '10/4') throw new Error('ERROR rows of somebody else are gone: ' + log('select count(*) from cron.job_run_details'))
+    } finally { psql(a, ['-c', `drop policy own on cron.job_run_details; alter table cron.job_run_details disable row level security; drop owned by ${role}; drop role ${role}`]) }
+  })
+  psql(a, ['-c', 'truncate cron.job_run_details'])
   step('scenarios', () => {
     const run = spawnSync('psql', [a, '-v', 'ON_ERROR_STOP=1', '-q'], { encoding: 'utf8', maxBuffer: 1 << 28, input: `begin;\n\\i ${join(root, 'scripts/db-tests/missed-mornings/scenarios.sql')}\nrollback;\n` })
     passed = (run.stderr.match(/NOTICE: {2}ok {2}/g) || []).length

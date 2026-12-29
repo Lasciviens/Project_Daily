@@ -7,8 +7,8 @@
 -- rows stand: it would have stayed at 71 MB for two more weeks.
 --
 -- 1. Once, here: the last 7 days are put aside, the table is emptied (TRUNCATE gives the file back at once) and they are put
---    back: about 6 500 rows, 7 MB. The morning of the 29.12. is among them. Not allowed to empty it, or somebody holds it for
---    longer than the deploy waits: nothing is lost, the old rows go as 258 does it.
+--    back: about 6 500 rows, 3 MB. The morning of the 29.12. is among them. Not allowed to empty it, or somebody holds it for
+--    longer than the deploy waits: nothing is lost, the old rows go as 258 does it, and the file gets shorter within a week.
 -- 2. From now on: cron_log_tidy() keeps 7 days instead of 14 (pg_cron's own documentation keeps 7).
 --
 -- Security: no new function or grant (cron_log_tidy() is 258's, the server's own); only pg_cron's log is touched. A second run
@@ -46,6 +46,9 @@ begin
   if to_regclass('cron.job_run_details') is null then return; end if;
   -- A sub-transaction: whatever goes wrong in it, the log stands as it was.
   begin
+    -- Every user's rows or none: if this role only saw its own (row level security), the copy fails here instead of leaving
+    -- out rows that the TRUNCATE would take.
+    perform set_config('row_security', 'off', true);
     -- Held from here on: a run that ends meanwhile waits a moment and finds its row again.
     execute 'lock table cron.job_run_details in access exclusive mode';
     execute $q$create temp table job_log_kept on commit drop as

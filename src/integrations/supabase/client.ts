@@ -1,5 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import { onlyReads, startBreak, withBreak } from '../../shared/net/dbBreak'
+import { callOf, startBreak, withBreak } from '../../shared/net/dbBreak'
 import { EDGE_LIMIT_MS, fetchWithin, ServiceTrouble } from '../../shared/net/fetchWithin'
 import { orHiccup } from '../../shared/net/hiccup'
 import { NOT_RENEWED } from '../../shared/net/notRenewed'
@@ -68,8 +68,7 @@ function replacedSignIn(body: BodyInit | null | undefined): Response | null {
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   // A call to the data, but not one that goes nowhere (nobody's): that one says nothing about the database.
   if (!isCallTo('/rest/v1/', input) || asNobody(input, init)) return sentFetch(input, init)
-  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-  return orHiccup(await withBreak(onlyReads(method, String(input instanceof Request ? input.url : input)), () => sentFetch(input, init)))
+  return orHiccup(await withBreak(callOf(input, init), () => sentFetch(input, init)))
 }
 
 async function sentFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

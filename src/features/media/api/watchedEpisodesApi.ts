@@ -53,7 +53,7 @@ export async function fetchWatchedEpisodes(tvEntryId: string): Promise<WatchedEp
 // but that logic never existed — every consumer (Daily Watch-next, AI
 // briefing, get_media, stats) read a cache frozen at S1·E0.
 async function syncEntryProgress(tvEntryId: string): Promise<void> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('user_tv_episodes')
     .select('season_number, episode_number')
     .eq('tv_entry_id', tvEntryId)
@@ -61,6 +61,7 @@ async function syncEntryProgress(tvEntryId: string): Promise<void> {
     .order('season_number', { ascending: false })
     .order('episode_number', { ascending: false })
     .limit(1)
+  if (error) return   // not known: the trigger has it right, and season 1, episode 0 would be wrong
   const max = data?.[0]
   await supabase
     .from('user_tv_entries')

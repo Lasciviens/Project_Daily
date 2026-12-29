@@ -6,6 +6,7 @@ import { fetchNotices, type Notice } from '../api/notificationsApi'
 import { useNoticeFocus } from '../noticeFocus'
 import { isMediaNotice } from '../noticeMedia'
 import { useActOnNotice } from './useNotifications'
+import { unanswered } from '../../../shared/query/unanswered'
 
 /**
  * The notice a push landed on in the center (useNoticeLanding put its id in useNoticeFocus; 21.12.2026). Read by its
@@ -24,7 +25,7 @@ export function useNoticeFocusLanding(enabled: boolean): { focusId: string | nul
     staleTime: STALE.short,
     enabled: enabled && !!id,
   })
-  const answered = enabled && !!id && q.isSuccess && !q.isFetching
+  const answered = enabled && !!id && q.isSuccess && !q.isFetching && !unanswered(q)
   const notice = answered ? q.data : undefined
   useEffect(() => {
     if (!id || notice === undefined) return

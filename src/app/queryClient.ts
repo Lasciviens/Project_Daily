@@ -1,9 +1,10 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { STALE } from '../shared/query'
 import { storedSessionUserId } from '../security/storedSession'
 import { startOutbox } from '../shared/outbox/door'
 import { startQueryPersistence } from '../shared/query/persist'
 import { isDatabaseFailure } from '../shared/query/readTrouble'
+import { keepWhatWasRead } from '../shared/query/unanswered'
 import { databaseOnBreak } from '../shared/net/dbBreak'
 import { KEPT_WRITES } from './keptWrites'
 
@@ -11,6 +12,7 @@ import { KEPT_WRITES } from './keptWrites'
 // before React has drawn anything (openedPageReads.ts) and the providers read the same ones.
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: keepWhatWasRead }),
   defaultOptions: {
     queries: {
       staleTime: STALE.default,

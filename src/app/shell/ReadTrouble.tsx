@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useOnline } from '../../shared/hooks/useOnline'
 import { databaseOnBreak, LOOK_EVERY_MS, lookNow, watchBreak } from '../../shared/net/dbBreak'
+import { lookAtDatabase } from '../../shared/net/lookAtDatabase'
 import { askNow, renewalTrouble, watchRenewal } from '../../shared/net/renewal'
 import { outboxState, watchOutbox } from '../../shared/outbox/door'
 import { changes } from '../../shared/outbox/rules'
-import { isDatabaseFailure, readsInTrouble } from '../../shared/query/readTrouble'
+import { readsInTrouble } from '../../shared/query/readTrouble'
 import { Button } from '../../shared/ui'
 import { holdChrome } from '../store'
 
@@ -30,11 +31,11 @@ export function ReadTrouble() {
   const [renewing, renewAgain] = useAskAgain()
   useCatchUp(trouble)
   const resting = useSyncExternalStore(watchBreak, databaseOnBreak)
-  const look = useLooks(resting)
+  useLooks(resting)
   useCatchUp(resting)
   // Taps kept meanwhile are said in the same line: the offline banner keeps quiet then.
-  const { kept } = useSyncExternalStore(watchOutbox, outboxState)
-  const keeps = kept > 0 ? `No answer · ${changes(kept)} kept.` : null
+  const { kept, loose } = useSyncExternalStore(watchOutbox, outboxState)
+  const keeps = loose > 0 ? `No answer · keep the app open: ${changes(kept + loose)}.` : kept > 0 ? `No answer · ${changes(kept)} kept.` : null
   const place = useRef<HTMLDivElement>(null)
   useKeepsPlace(place)
 
@@ -54,13 +55,14 @@ export function ReadTrouble() {
 
   const again = () => {
     setAsking(true)
+    lookNow()
     void qc.refetchQueries({ type: 'active', predicate: q => failed.current.has(q.queryHash) }).finally(() => setAsking(false))
   }
   return (
     // Always there, so a screen reader hears what comes into it.
     <div ref={place} role="status">
       {waits ? <Line says={keeps ?? 'The server can’t be reached.'} more="It tries again by itself." asking={renewing} onAgain={renewAgain} />
-        : resting && online ? <Line says={keeps ?? 'The database isn’t answering.'} more="The app looks again every 20 seconds, then everything loads by itself." asking={asking} onAgain={() => { setAsking(true); void look(true).finally(() => setAsking(false)) }} />
+        : resting && online ? <Line says={keeps ?? 'No answer from the server.'} more="The app looks again every 20 seconds, then everything loads by itself." asking={asking} onAgain={() => { setAsking(true); void lookAtDatabase().finally(() => setAsking(false)) }} />
         : there && <Line says="Some data didn’t load." more="What looks empty may not be." asking={asking} onAgain={again} />}
     </div>
   )
@@ -98,21 +100,13 @@ function useKeepsPlace(place: RefObject<HTMLDivElement | null>): void {
   }, [place])
 }
 
-/** While the database gets its break: every 20 seconds one of the reads on the screen looks (dbBreak lets one out); `now`: at once. */
-function useLooks(resting: boolean): (now?: boolean) => Promise<void> {
-  const qc = useQueryClient()
-  const look = useCallback(async (now = false) => {
-    if (now) lookNow()
-    const reads = qc.getQueryCache().findAll({ type: 'active', fetchStatus: 'idle' })
-    const one = reads.find(q => q.state.status === 'error' && isDatabaseFailure(q.state.error)) ?? reads.find(q => q.state.isInvalidated)
-    if (one) await qc.refetchQueries({ queryKey: one.queryKey, exact: true })
-  }, [qc])
+/** While the database gets its break, a small read of the line's own looks every 20 seconds (dbBreak): never a page's, which may have none. */
+function useLooks(resting: boolean): void {
   useEffect(() => {
     if (!resting) return
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void look() }, LOOK_EVERY_MS + 250)
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void lookAtDatabase() }, LOOK_EVERY_MS)
     return () => clearInterval(timer)
-  }, [resting, look])
-  return look
+  }, [resting])
 }
 
 /** "Try again" for the sign-in's renewal: asks at once, and is busy for a moment, so the tap is seen also when nothing changes. */

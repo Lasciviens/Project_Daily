@@ -2,6 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { ModalShell, type ModalSize } from './ModalShell'
 import { SkeletonText } from '../ui'
 import { FailedRead } from '../components/FailedRead'
+import { unanswered } from '../query/unanswered'
 import { WAITS_FOR_CONNECTION } from './useFirstLoaded'
 
 // Shared loading pieces for entity-modal adapters (THEME.md §9): the popup
@@ -17,9 +18,9 @@ export function EntityModalPending({ query, what, title, size = 'md', onClose }:
   onClose: () => void
 }) {
   // While a refetch runs, a cached row is waiting to be confirmed, not missing.
-  const failed = query.isError && !query.isFetching
+  const failed = (query.isError && !query.isFetching) || unanswered(query)
   const offline = query.fetchStatus === 'paused'
-  const missing = query.isSuccess && !query.isFetching && !offline
+  const missing = query.isSuccess && !query.isFetching && !offline && !failed
   return (
     <ModalShell onClose={onClose} title={title ?? (failed || missing || offline ? `Can't open this ${what}` : 'Loading…')} size={size}>
       {failed ? (
