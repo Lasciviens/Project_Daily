@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ModalShell, useDirty, useFormProblem, useGuardedClose } from '../../../../shared/modals'
 import { FormFooter, Button, Truncate } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { useRecordSale } from '../../hooks/useShopMoney'
 import { useHandoverChecklists, useListings } from '../../hooks/useShopResale'
 import { categoryNamesOf, checklistFor } from '../../resaleTexts'
@@ -181,7 +181,7 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
                     <Truncate as="span" className="min-w-0 text-body text-fg-2">{a.title}</Truncate>
                   </label>
                   <span className="shrink-0 text-meta tabular-nums text-fg-muted">
-                    {shares?.has(a.id) ? <>gets {shares.get(a.id)} {currency}</> : <PaidText item={a} />}
+                    {shares?.has(a.id) ? <>gets {moneyText(shares.get(a.id) ?? 0, currency)}</> : <PaidText item={a} />}
                   </span>
                   {!ticked.has(a.id) && (
                     <Select value={moveTo[a.id] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [a.id]: e.target.value }))} aria-label={`Where ${a.title} goes`} className="select mb-1 w-full text-meta">
@@ -192,7 +192,7 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
                 </li>
               ))}
             </ul>
-            {shares && sold.length > 1 && <p className="mt-1 text-meta text-fg-muted">The money is split by what each cost: {item.title} gets {shares.get(item.id)} {currency}.</p>}
+            {shares && sold.length > 1 && <p className="mt-1 text-meta text-fg-muted">The money is split by what each cost: {item.title} gets {moneyText(shares.get(item.id) ?? 0, currency)}.</p>}
           </div>
         )}
         {money && targets.length > 0 && (
@@ -204,7 +204,7 @@ export function SellSheet({ item, items, categories, ctx, sale: start, onSold, o
             </Select>
             {target && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <DecimalInput value={targetAmount} onValue={setTargetAmount} placeholder="All of it" aria-label="How much of it" className="input w-[9rem] tabular-nums" />
+                <MoneyInput value={targetAmount} onValue={setTargetAmount} placeholder="All of it" aria-label="How much of it" className="input w-[9rem] tabular-nums" />
                 <span className="text-meta text-fg-muted">{currency} of it — or leave it for all</span>
               </div>
             )}

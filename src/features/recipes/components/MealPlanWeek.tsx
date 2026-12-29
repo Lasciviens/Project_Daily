@@ -111,7 +111,7 @@ export function MealPlanWeek() {
             labelClassName="min-w-[76px] text-center text-ui font-semibold text-fg"
             onPrev={() => setWeekOffset(w => w - 1)}
             onNext={() => setWeekOffset(w => w + 1)}
-            onToday={() => setWeekOffset(0)}
+            onToday={() => { setWeekOffset(0); setDayIdx((parseISO(today).getDay() + 6) % 7) }}
             isToday={weekOffset === 0}
           />
           <span className="text-meta tabular-nums text-fg-muted">{formatDateRange(weekStart, weekEnd)}</span>

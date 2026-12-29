@@ -48,6 +48,8 @@ check('… then on arrival', P.startDayOf(item({ arrived_on: '2026-11-13' })) ==
 check('an arrival before the purchase is not one', P.startDayOf(item({ arrived_on: '2026-11-01' })) === '2026-11-10')
 check('a stored complaint day 5 years on stands for 5 years', P.complaintYearsOf(item({ warranty_until: '2031-11-10' })) === 5)
 check('a typed warranty day stands for no years', P.complaintYearsOf(item({ warranty_until: '2027-03-01' })) === null)
+check('bought in a store whose name isn\'t picked is from a business: 5 years count for a thing meant to last; online with no store the seller isn\'t known', P.factsOf(item({ bought_channel: 'in_store' }), null).seller === 'business' && P.factsOf(item({ bought_channel: 'online' }), null).seller === null
+  && P.deadlinesOf(item({ bought_channel: 'in_store' }), { ...ctx, stores: [] }, 5).deadlines.complaintBy.day === '2031-11-10')
 check('a marketplace is a private seller', P.factsOf(item(), finn).seller === 'private' && P.factsOf(item(), elkjop).seller === 'business')
 
 const online = P.deadlinesOf(item({ url: 'https://www.elkjop.no/p/1', bought_channel: 'online' }), ctx, 2).deadlines

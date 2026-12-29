@@ -42,7 +42,8 @@ import { num as written } from '../../../shared/utils/number'
 // The wide meal-row grid: name · amount · kcal · protein · carbs · fat · fiber · ✓ · ✕.
 // Shared by the rows, their column-heading row and the meal's header totals,
 // so all three always line up (owner, 16.10.2026: "should be aligned with below").
-const MACRO_COLS = '@[40rem]:grid-cols-[minmax(0,1fr)_3.5rem_3rem_3.25rem_3rem_3rem_3rem_2.75rem_2.75rem]'
+// The headings keep their size at a smaller Display scale, so their columns have a least width in px.
+const MACRO_COLS = '@[40rem]:grid-cols-[minmax(0,1fr)_max(3.5rem,52px)_3rem_max(3.25rem,54px)_max(3rem,42px)_max(3rem,40px)_max(3rem,40px)_2.75rem_2.75rem]'
 const MACRO_GRID = cx('hidden items-center gap-x-2 @[40rem]:grid', MACRO_COLS)
 const HEAD_NUM = 'hidden text-meta tabular-nums text-right @[40rem]:block'
 /** A grams cell: "42 g", or a dash when the line has none (an empty cell read as "not loaded"). */
@@ -96,7 +97,8 @@ function PlannedLine({ kcal, target }: { kcal: number; target: number }) {
       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full opacity-40"
         style={{ backgroundColor: over ? 'rgb(var(--danger))' : MACRO_COLOR.calories }} />
       <MetaLine as="span" items={[
-        <>With planned <strong className="font-semibold text-fg-2">{written(kcal)}</strong> kcal</>,
+        // May wrap inside itself: beside the rings a phone has too little room for it on one line.
+        <span className="whitespace-normal">With planned <strong className="font-semibold text-fg-2">{written(kcal)}</strong> kcal</span>,
         target > 0 && (over ? <span className="text-danger">{-left} over</span> : `${left} left`),
       ]} />
     </p>

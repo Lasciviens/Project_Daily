@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { FoldArrow, IconButton } from '../../../../shared/ui'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { newShopId } from '../../api/shopApi'
 import type { DraftAccessory, DraftStep } from '../../chainDraft'
 import { Toggle } from '../shopEditors'
@@ -108,7 +108,7 @@ export function StepMore({ s, set, categories }: {
                 {s.accessories.map(a => (
                   <li key={a.key} className="flex items-center gap-2">
                     <input value={a.title} onChange={e => setAcc(a.key, { title: e.target.value })} placeholder="Case, dock, grip…" aria-label="Accessory" className="input min-w-0 flex-1" />
-                    <DecimalInput value={a.price} onValue={price => setAcc(a.key, { price })} placeholder="0" aria-label={`${a.title || 'Accessory'} price, ${s.currency}`} className="input w-[6.5rem] shrink-0 tabular-nums" />
+                    <MoneyInput value={a.price} onValue={price => setAcc(a.key, { price })} placeholder="0" aria-label={`${a.title || 'Accessory'} price, ${s.currency}`} className="input w-[6.5rem] shrink-0 tabular-nums" />
                     <span className="w-9 shrink-0 text-meta text-fg-muted">{s.currency}</span>
                     <IconButton label={`Remove ${a.title || 'accessory'}`} onClick={() => set({ accessories: s.accessories.filter(x => x.key !== a.key) })}><X /></IconButton>
                   </li>

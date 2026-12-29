@@ -5,7 +5,7 @@ import { RowMenu } from '../../../shared/ui/RowMenu'
 import { useTickedNow } from '../../../shared/hooks/useTickHold'
 import { PlanThingButton } from '../../items/components/LinkedPlanChips'
 import { useOpenPlan } from '../../items/usePlanThis'
-import { resolveWishWindow, wishPeriodLabel } from '../wishRules'
+import { passedPeriodLabel, resolveWishWindow, wishPeriodLabel } from '../wishRules'
 import { SCHEDULED_TONE, WINDOW_TONE, WISH_PRIORITY_TONE } from '../wishTones'
 import type { WishItem, WishStatus } from '../types'
 
@@ -19,7 +19,7 @@ interface Props {
 
 export function WishCard({ wish, today, onEdit, onStatus, onDelete }: Props) {
   const state    = resolveWishWindow(wish, today)
-  const period   = wishPeriodLabel(wish)
+  const period   = state === 'passed' ? passedPeriodLabel(wish) : wishPeriodLabel(wish)
   const isDone   = wish.status === 'done'
   const isClosed = isDone || wish.status === 'dropped'
   const ticked   = useTickedNow(wish.id)

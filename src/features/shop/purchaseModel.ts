@@ -58,8 +58,9 @@ export function factsOf(item: PurchaseFields, store: ShopStore | null, years?: 2
     boughtOn,
     arrivedOn: item.arrived_on ?? null,
     channel: item.bought_channel ?? null,
-    // A marketplace's sellers are private people (FINN: no right to cancel); a shop is a business; no row = not known.
-    seller: store ? (store.kind === 'marketplace' ? 'private' : 'business') : null,
+    // A marketplace's sellers are private people (FINN: no right to cancel); a shop is a business, also one whose name
+    // isn't picked ("In store"); online with no store = not known.
+    seller: store ? (store.kind === 'marketplace' ? 'private' : 'business') : item.bought_channel === 'in_store' ? 'business' : null,
     longLasting: y === 5 ? true : y === 2 ? false : null,
     // "Bought used" is ticked or not; whether it was a campaign price is never known from the row.
     conditions: { used: item.used === true },

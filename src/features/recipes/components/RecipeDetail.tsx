@@ -54,7 +54,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
   // (its portion word, % of the batch, g raw / cooked — the shared AmountField).
   const [ate, setAte] = useState(1)
   const batch = useRecipeBatch(recipe)
-  const ateModel = useMemo(() => recipeAmountModel(recipe, batch), [recipe, batch])
+  const ateModel = useMemo(() => recipeAmountModel(recipe, batch, servings), [recipe, batch, servings])
   const word = portionWord(recipe.serving_label)
   // "I ate this" target — defaults to today + the time-of-day slot, but both are
   // editable so a past meal can be backfilled to the right day/slot.
@@ -216,7 +216,7 @@ export function RecipeDetail({ recipe, onClose, onEdit }: Props) {
         )}
         {totals.length > 0 && (
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {totals.map(t => <StatTile key={t.label} inset label={t.label} value={String(t.v)} unit={t.suffix?.trim()} />)}
+            {totals.map(t => <StatTile key={t.label} inset label={t.label} value={num(t.v ?? 0)} unit={t.suffix?.trim()} />)}
           </div>
         )}
         {totals.length > 0 && <MacroBar protein={macro(recipe.protein_g)} carbs={macro(recipe.carbs_g)} fat={macro(recipe.fat_g)} />}

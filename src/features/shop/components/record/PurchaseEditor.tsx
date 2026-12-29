@@ -135,7 +135,10 @@ export function PurchaseEditor({ item, form: f, onForm, view: v, stores, storesL
             {v.receiptWarranty && <ChoiceChip on={f.useReceiptComplain} onClick={() => set({ useReceiptComplain: true, complainSet: true, keepComplain: false })}>{formatDate(v.receiptWarranty)} (receipt)</ChoiceChip>}
           </div>
           {!f.keepComplain && !f.useReceiptComplain && <DeadlineWords deadline={v.dl?.complaintBy ?? null} />}
-          <p className="text-meta text-fg-muted">5 years for things meant to last{v.suggestedYears === 5 ? ' — suggested for this one' : ''}.</p>
+          {/* 5 years is a shop's duty: with the seller not known only 2 are counted, so the chip says what it waits for. */}
+          <p className="text-meta text-fg-muted">{v.years === 5 && !v.store && f.channel !== 'in_store' && !f.keepComplain && !f.useReceiptComplain
+            ? '5 years count from a shop — pick the store first.'
+            : <>5 years for things meant to last{v.suggestedYears === 5 ? ' — suggested for this one' : ''}.</>}</p>
         </DateFact>
       </div>}
 

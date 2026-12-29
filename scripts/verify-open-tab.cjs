@@ -43,6 +43,7 @@ check('Personal\'s view is read from the address and written in place of the las
   && /startTransition\(\(\) => \{\s*setViewDate\(date\)\s*setSeen\(to\.toString\(\)\)\s*setSearchParams\(to, \{ replace: true \}\)/.test(daily))
 check('Food\'s tab too; ?food= alone opens Foods, a dose link its day on Today', /const tab = tabOf\(params\)/.test(recipes) && /params\.get\('food'\) \? 'ingredients' : 'today'/.test(recipes)
   && /setParams\(tabAddress\(params, 'tab', next === 'today' \? null : next, foodDate, today, 'food'\), \{ replace: true \}\)/.test(recipes) && /useDoseLink\(setFoodDate\)/.test(recipes) && !/useState<Tab>/.test(recipes))
+check('a linked day leaves Food\'s address with the first step to another one, so a reload never logs to it again', (recipes.match(/pickDay\(/g) ?? []).length === 3 && /onPick=\{pickDay\}/.test(recipes) && /if \(params\.get\('date'\)\) setParams\(tabAddress\(params, 'tab', tab === 'today' \? null : tab, day, today\), \{ replace: true \}\)/.test(recipes))
 check('the bar opens the plain addresses', /id: 'daily'[^}]*path: '\/daily'/.test(code('src/app/navigation.ts')) && /id: 'food'[^}]*path: '\/recipes'/.test(code('src/app/navigation.ts')))
 
 console.log(`verify-open-tab: ${n} checks passed`)

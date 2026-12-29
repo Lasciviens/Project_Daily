@@ -6,7 +6,7 @@ import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
 import { lazyPart } from '../../../../shared/utils/lazyPage'
 import { todayStr } from '../../../../shared/utils/dateUtils'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { priceChangePatch, priceChangeWords, useChangeListing, useListings } from '../../hooks/useShopResale'
 import { listingNudge, priceNow } from '../../listingNudge'
 import { categoryPath } from '../../shopModel'
@@ -115,7 +115,7 @@ function PriceForm({ listing, onSave, onCancel, busy }: { listing: ShopListing; 
       problem={price == null ? 'Type the new price' : !isPrice(price) || !twoDecimals(price) ? 'A price below a billion, at most two decimals' : null}
       onSave={() => { if (price === now) onCancel(); else if (price != null) onSave(price) }}>{asked => <>
       <div className="flex flex-wrap items-center gap-2">
-        <DecimalInput value={price} onValue={setPrice} placeholder={String(now)} aria-label="New price" aria-invalid={asked || undefined} className="input w-[6.5rem] tabular-nums" autoFocus />
+        <MoneyInput value={price} onValue={setPrice} placeholder={String(now)} aria-label="New price" aria-invalid={asked || undefined} className="input w-[6.5rem] tabular-nums" autoFocus />
         <span className="text-meta text-fg-muted">{listing.currency}</span>
         {priceCuts(now).map((p, i) => (
           <button key={p} type="button" onClick={() => setPrice(p)} aria-label={`${money(p, listing.currency)} (${i === 0 ? '5' : '10'}% off)`}

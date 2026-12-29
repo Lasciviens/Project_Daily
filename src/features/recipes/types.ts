@@ -190,6 +190,8 @@ export interface CreateMealPlanEntryInput {
   ingredient_unit?:       string | null
   servings?:              number
   notes?:                 string | null
+  /** A one-off line that is now another dish: the figures typed for the old one go. */
+  clear_totals?:          boolean
 }
 
 export interface RecipeInput {

@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { toast } from '../../../app/store'
+import { countsAsTap } from '../../../shared/ui/oneTap'
 import { useKeptWrite } from '../../../shared/outbox'
 import { num } from '../../../shared/utils/number'
 import { DAYS_FOOD } from '../../daily/dayCache'
@@ -20,7 +22,8 @@ export function useLogWithUndo() {
   const remove = useRemoveFoodLogEntries()
   const said = ({ entries, what }: FoodLog) =>
     `Logged ${what} to ${SLOT_OPTIONS.find(o => o.id === entries[0]?.meal_slot)?.label.toLowerCase() ?? 'the diary'}`
-  return useKeptWrite(keptFoodLog, {
+  const last = useRef<{ key: string; at: number } | null>(null)
+  const write = useKeptWrite(keptFoodLog, {
     root: DAYS_FOOD,
     waiting: said,
     onStored: (ids, v) => {
@@ -28,6 +31,14 @@ export function useLogWithUndo() {
       toast.undo(said(v), () => { void remove.run(ids, { ask: false, title: `Remove “${name}”?`, done: `${name} removed` }) })
     },
   })
+  // The second of two hurried taps on the same food is the same log (Library's +, a Quick guess, Fits); a second portion is a tap later.
+  const mutate: typeof write.mutate = (v, o) => {
+    const key = JSON.stringify(v), at = performance.now()
+    if (last.current?.key === key && !countsAsTap(last.current.at, at)) return
+    last.current = { key, at }
+    write.mutate(v, o)
+  }
+  return { ...write, mutate }
 }
 
 export interface GuessLog extends GuessMacros {

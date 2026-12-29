@@ -103,6 +103,7 @@ export function AssignMealModal({ onClose, date, existing }: Props) {
         ingredient_quantity:   source.kind === 'food' ? amount : null,
         ingredient_unit:       source.kind === 'food' ? amountUnit(lib?.unit) : null,
         servings:              source.kind === 'recipe' ? amount : 1,
+        clear_totals:          source.kind === 'custom' && !ownLine,
       })
       onClose()
     } catch { return }   // the hook already toasted + logged

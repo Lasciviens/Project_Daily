@@ -3,7 +3,7 @@ import { ArrowRightLeft, Plus, X } from 'lucide-react'
 import { Button, RowList, Truncate, cx } from '../../../../shared/ui'
 import { useEntityModal } from '../../../../shared/modals'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { useCreateShopLink, useDeleteShopLink } from '../../hooks/useShopMoney'
 import { ChainName } from '../owned/ChainName'
 import { cashNeeded, chainsOf, finalCostOf, wouldCycle, type Chain } from '../../chainModel'
@@ -131,7 +131,7 @@ function LinkPicker({ label, candidates, onPick }: { label: string; candidates: 
         {rest.length > 0 && <optgroup label={gone.length ? 'Others' : 'Things and wishes'}>{rest.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>}
       </Select>
       <div className="flex flex-wrap items-center gap-2">
-        <DecimalInput value={amount} onValue={setAmount} placeholder="All of it" aria-label="How much of the money (optional)" className="input w-[9rem] tabular-nums" />
+        <MoneyInput value={amount} onValue={setAmount} placeholder="All of it" aria-label="How much of the money (optional)" className="input w-[9rem] tabular-nums" />
         <span className="text-meta text-fg-muted">in the sale's currency — or leave it for all</span>
       </div>
       <div className="flex gap-2">

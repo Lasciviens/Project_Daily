@@ -4,7 +4,7 @@ import { ModalShell, useFormProblem, useGuardedClose } from '../../../../shared/
 import { FormFooter, Button, Truncate, cx } from '../../../../shared/ui'
 import { DateInput } from '../../../../shared/components/DateInput'
 import { formatDate } from '../../../../shared/utils/dateFormat'
-import { DecimalInput } from '../../../recipes/components/foodLogKit'
+import { MoneyInput } from '../MoneyInput'
 import { useUpdateValues } from '../../hooks/useShopSelling'
 import { durationLabel } from '../../ownModel'
 import { oldEstimates } from '../../sellingModel'
@@ -67,7 +67,7 @@ export function UpdateValuesSheet({ items, today, onClose }: { items: readonly S
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <DecimalInput value={v} onValue={n => setNext(s => ({ ...s, [i.id]: n }))} placeholder={String(i.value_now)} aria-label={`New estimate for ${i.title}`} aria-invalid={(!!problem.shown && wrong.includes(i)) || undefined}
+                    <MoneyInput value={v} onValue={n => setNext(s => ({ ...s, [i.id]: n }))} placeholder={String(i.value_now)} aria-label={`New estimate for ${i.title}`} aria-invalid={(!!problem.shown && wrong.includes(i)) || undefined}
                       className="input w-[7rem] tabular-nums" />
                     <span className="text-meta text-fg-muted">{cur}</span>
                     <button type="button" onClick={() => setNext(s => ({ ...s, [i.id]: v === i.value_now ? null : i.value_now ?? null }))}

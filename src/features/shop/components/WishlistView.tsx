@@ -72,7 +72,7 @@ export function WishlistView({ items, categories, isLoading }: { items: ShopItem
     }
     return out
   }, [items, links, ctx])
-  const shown = useMemo(() => sortItems(filterWishlist(items, categories, filters), sort, rates), [items, categories, filters, sort, rates])
+  const shown = useMemo(() => sortItems(filterWishlist(items, categories, filters), sort, rates, watches), [items, categories, filters, sort, rates, watches])
   const groups = useMemo(() => groupByCategory(shown, categories), [shown, categories])
   const dropped = useMemo(() => droppedItems(items), [items])
   const totals = totalsIn(shown, 'NOK', rates, models, watches)
