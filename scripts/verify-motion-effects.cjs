@@ -254,7 +254,7 @@ const TILE_CALLERS = {
   'src/features/health/components/workout/WorkoutStat.tsx': [/value=\{<>\{value\}<\/>\}/, 'shown as given, never counted'],
   'src/features/health/goal/EnergyGrid.tsx': [/value=\{<>\{value\}<\/>\}/, 'shown as given, never counted'],
   'src/features/recipes/components/EditFoodLogModal.tsx': [/value=\{String\(Math\.round\(nextExact\[t\.key\]\)\)\}/, 'its values are text (worked out from the entry), never counted'],
-  'src/features/recipes/components/RecipeDetail.tsx': [/value=\{String\(t\.v\)\}/, 'its values are text from the recipe, never counted'],
+  'src/features/recipes/components/RecipeDetail.tsx': [/value=\{num\(t\.v \?\? 0\)\}/, 'its values are text from the recipe, never counted'],
   'src/features/shop/components/record/RecordStrip.tsx': [/value=\{children\}/, 'its values are amounts in words (AmountText, money), never a bare number that counts'],
   'src/features/media/components/stats/MediaStatsView.tsx': [/if \(loading\) return <Skeleton/, 'tiles only after the year review is read'],
   'src/features/shop/components/stats/StatsTiles.tsx': [/value=\{owned\.things\}/, 'rendered by ShopStatsView after its items are read'],
