@@ -15,13 +15,15 @@ export function MoneyInput({ value, onValue, onBlur, ...rest }: {
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
   const [text, setText] = useState(() => shown(value))
   const [seen, setSeen] = useState(value)
+  // Only what was typed here is written anew on leaving: a stored 12.345 merely looked at stays as it is.
+  const [typed, setTyped] = useState(false)
   if (value !== seen) {
     setSeen(value)
     if (parsePrice(text) !== value) setText(shown(value))
   }
   return (
     <input {...rest} inputMode="decimal" value={text}
-      onChange={e => { const t = e.target.value.replace(/[^\d.,\s]/g, ''); setText(t); onValue(parsePrice(t)) }}
-      onBlur={e => { setText(shown(parsePrice(text))); onBlur?.(e) }} />
+      onChange={e => { const t = e.target.value.replace(/[^\d.,\s]/g, ''); setText(t); setTyped(true); onValue(parsePrice(t)) }}
+      onBlur={e => { if (typed) { setText(shown(parsePrice(text))); setTyped(false) } onBlur?.(e) }} />
   )
 }

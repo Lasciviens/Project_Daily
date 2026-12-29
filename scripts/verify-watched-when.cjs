@@ -60,7 +60,7 @@ eq(offersSpread(0), false, 'no episodes: not offered')
   eq(click(1), false, 'a moment later every tap counts again')
   Object.defineProperty(global, 'performance', before.performance); global.document = before.document
   const sheet = src('src/features/media/components/WatchedWhenSheet.tsx')
-  eq([/useEffect\(\(\) => \{ dropStrayTap\(\) \}, \[\]\)/.test(sheet), /dropStrayTap\(\)\s*onDone\(\{ kind \}\)/.test(sheet)], [true, true], 'the sheet drops it as it comes up and as it goes')
+  eq([/useEffect\(\(\) => \{ dropStrayTap\(\) \}, \[\]\)/.test(sheet), /dropStrayTap\(\)\s*onDone\(\{ kind \}\)/.test(sheet), (sheet.match(/onDone\(\{ kind/g) ?? []).length === (sheet.match(/dropStrayTap\(\);?\s*onDone\(\{ kind/g) ?? []).length], [true, true, true], 'the sheet drops it as it comes up and as it goes')
   // The local day: in the first hours of an Oslo day the UTC one is yesterday, on New Year's night last year.
   eq([/const day = \(iso: string \| null\) => localDayOf\(iso\) \?\? ''/.test(src('src/features/books/components/BookSheet.tsx')), /toISOString\(\)\.slice\(0, 10\)/.test(src('src/features/media/hooks/useNextEpisode.ts'))], [true, false], 'a book\'s dates and "is it out yet" go by the local day')
 }

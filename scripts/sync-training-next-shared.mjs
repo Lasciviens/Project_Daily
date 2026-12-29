@@ -1,6 +1,6 @@
 // Copies training/plan/nextRule.ts's <training-next-rule> block into the edge functions that say "next" on the
 // server (phone-gateway's brief, push-send's morning push) — edge functions are self-contained (AGENTS.md). Edit the
-// source, then run: node scripts/sync-training-next-shared.mjs. verify-training-next-mirror compares them.
+// source, then run: node scripts/sync-training-next-shared.mjs (--check: exit 1 if stale). verify-training-next-mirror compares them.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +21,12 @@ const generated = source.replace(START, `${START}\n// GENERATED from src/feature
 for (const f of TARGETS) {
   const p = join(root, f)
   const text = readFileSync(p, 'utf8')
-  writeFileSync(p, text.replace(blockOf(text), generated))
+  // A function, so a `$&` in the block stays what it is.
+  const next = text.replace(blockOf(text), () => generated)
+  if (process.argv.includes('--check')) {
+    if (next !== text) { console.error(`${f}: shared region is stale — run node scripts/sync-training-next-shared.mjs`); process.exitCode = 1 }
+    continue
+  }
+  writeFileSync(p, next)
   console.log(`sync-training-next-shared: wrote ${f}`)
 }

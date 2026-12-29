@@ -379,7 +379,7 @@ export function MediaLibraryControls({ detail, isMovie, userEntry, onRemoved }: 
         <StatusPills statuses={statuses} value={asked.shown} disabled={holdStatus} onPick={s => { void (s === 'unwatched' ? handleRemove() : handleStatusChange(s)) }}
           extra={movieEntry?.status === 'completed' ? (
             // The labelled shortcut for a rewatch (Watching on a finished film does the same since 161).
-            <button type="button" disabled={updating} data-tone={STAGE_TONE.active} onClick={() => { haptic('light'); void handleWatchAgain() }} className="stage-option press-feedback" title="Watch again — it goes to Watching" aria-label="Watch again">
+            <button type="button" disabled={updating} data-tone={STAGE_TONE.active} onClick={() => { haptic('light'); void handleWatchAgain() }} className="stage-option press-feedback" title="Again — watch it once more, it goes to Watching" aria-label="Watch again">
               <Repeat aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Again</span>
             </button>
