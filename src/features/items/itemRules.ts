@@ -369,7 +369,9 @@ export function itemWhenText(input: Pick<ItemInput, 'date' | 'time' | 'durationM
     const summary = repeatSummary(repeatRuleOf(input.repeat))
     return clock ? `${summary}, ${clock}` : summary
   }
-  const day = !input.date ? 'No date' : clock ? `${formatDate(input.date)} ${clock}` : formatDate(input.date)
+  // With the after-done rule beside it only the start: the line stays one on a phone.
+  const at = input.repeatAfter ? time : clock
+  const day = !input.date ? 'No date' : at ? `${formatDate(input.date)} ${at}` : formatDate(input.date)
   return input.repeatAfter ? `${day} · ${afterDoneText(input.repeatAfter)}` : day
 }
 

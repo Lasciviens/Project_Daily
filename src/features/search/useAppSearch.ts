@@ -8,7 +8,7 @@ import { asked, SEARCH_FROM, staysFor, type SearchRow } from './searchRules'
 import { searchEverything } from './searchApi'
 
 /** How long after the last key the database is asked. */
-const SETTLES_MS = 200
+const SETTLES_MS = 300
 
 export interface AppSearch {
   /** What was found; null: no answer to show (still on its way, no connection, failed, or a database without 257). */

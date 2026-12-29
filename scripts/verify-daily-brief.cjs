@@ -221,8 +221,9 @@ console.log('\n10 · NOK → TRY: one rate line, a move only when it matters; no
   // 254: a public holiday and the important dates, on the day and the day before.
   const dates = (extra) => buildDailyBrief({ hour: 9, tasks: { open: [], doneToday: 0 }, ...extra }).sections.find(s => s.id === 'dates')?.lines.map(l => [l.text, l.href ?? null]) ?? null
   check('dates: none on an ordinary day', dates({}) === null && dates({ holiday: null, dates: { today: [], tomorrow: [] } }) === null)
-  check('dates: the holiday first, then today\'s and tomorrow\'s, each opening the page', JSON.stringify(dates({ holiday: 'Tomorrow is Christmas Day, most shops are closed', dates: { today: ['Kari turns 36'], tomorrow: ['Our wedding · 12 years'] } }))
-    === JSON.stringify([['Tomorrow is Christmas Day, most shops are closed', null], ['Today: Kari turns 36', '/dates'], ['Tomorrow: Our wedding · 12 years', '/dates']]))
+  check('dates: today\'s lines before tomorrow\'s, also the holiday\'s; the dates open the page', JSON.stringify(dates({ holiday: 'Tomorrow is Christmas Day, most shops are closed', dates: { today: ['Kari turns 36'], tomorrow: ['Our wedding · 12 years'] } }))
+    === JSON.stringify([['Today: Kari turns 36', '/dates'], ['Tomorrow is Christmas Day, most shops are closed', null], ['Tomorrow: Our wedding · 12 years', '/dates']])
+    && JSON.stringify(dates({ holiday: 'Today is Christmas Day and tomorrow is Boxing Day, most shops are closed', dates: { today: ['Kari turns 36'], tomorrow: [] } }).map(l => l[0])) === JSON.stringify(['Today is Christmas Day and tomorrow is Boxing Day, most shops are closed', 'Today: Kari turns 36']))
   check('dates: two by name, the rest as a number', dates({ dates: { today: ['A', 'B', 'C', 'D'], tomorrow: [] } })?.[0][0] === 'Today: A, B +2 more')
   check('dates lead the brief', buildDailyBrief({ hour: 9, tasks: { open: [], doneToday: 0 }, dates: { today: ['A'], tomorrow: [] } }).sections[0].id === 'dates')
   check('wishes input is ignored', !buildDailyBrief({ hour: 9, wishes: [{ label: 'Winter', count: 3 }] }).sections.some(s => s.id === 'wishes'))

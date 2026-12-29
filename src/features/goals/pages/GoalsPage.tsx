@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Target } from 'lucide-react'
 import { DateNav } from '../../../shared/components/DateNav'
@@ -16,14 +15,13 @@ import { useCopyGoals, useGoals } from '../hooks/useGoals'
 
 const FIRST_YEAR = 2020
 
-/** A year's goals, ‹ 2026 ›: the running year, or the one in the address (Home's way to next year's: ?year=2027). */
+/** A year's goals, ‹ 2026 ›: the running year, or the one in the address (?year=2027), so a reload keeps it and Goals in the menu is the running year's again. */
 export function GoalsPage() {
   const today = useTodayStr()
   const running = Number(today.slice(0, 4))
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const asked = Number(params.get('year'))
-  const [picked, setPicked] = useState<number | null>(Number.isInteger(asked) && asked >= FIRST_YEAR && asked <= running + 1 ? asked : null)
-  const year = picked ?? running
+  const year = params.get('year') && Number.isInteger(asked) && asked >= FIRST_YEAR && asked <= running + 1 ? asked : running
   const modal = useEntityModal()
   const copy = useCopyGoals()
 
@@ -37,7 +35,7 @@ export function GoalsPage() {
   const room = useRememberedCount(`goals:${year === running ? 'running' : 'other'}`, goals.length, !query.isLoading && !query.isError, 3)
 
   const add = () => modal.open({ kind: 'goal', year })
-  const go = (to: number) => setPicked(to === running ? null : to)
+  const go = (to: number) => setParams(to === running ? {} : { year: String(to) }, { replace: true })
   const taken = (from: number) => copyGoals(from === year ? goals : before.data ?? [], from === year ? next.data ?? [] : goals, from + 1)
   const copyFrom = (from: number) => copy.mutate(taken(from), { onSuccess: () => go(from + 1) })
 
@@ -53,8 +51,8 @@ export function GoalsPage() {
       <PageBoard
         layout={GOALS_BOARD}
         sections={{
-          next: offers && next.isSuccess && (
-            <NextYearCard year={year + 1} count={next.data.length} canCopy={taken(year).length > 0} copying={copy.isPending}
+          next: offers && !next.isError && (
+            <NextYearCard year={year + 1} count={next.data?.length ?? null} canCopy={next.isSuccess && taken(year).length > 0} copying={copy.isPending}
               onOpen={() => go(year + 1)} onCopy={() => copyFrom(year)} />
           ),
           goals: (
@@ -66,7 +64,7 @@ export function GoalsPage() {
               ) : empty ? (
                 <EmptyState className="max-w-md" bordered icon={<Target />} title={`No goals for ${year}`}
                   description="Like 12 books, 150 workouts or 78 kg. They count themselves from your data."
-                  action={taken(year - 1).length > 0
+                  action={before.isLoading ? undefined : taken(year - 1).length > 0
                     ? <Button size="sm" loading={copy.isPending} onClick={() => copyFrom(year - 1)} tip={`Copy from ${year - 1} — the same targets, counted from zero`}>Copy {year - 1}</Button>
                     : <Button size="sm" onClick={add} tip={`Add — a goal for ${year}`}>Add</Button>} />
               ) : <GoalList goals={goals} year={year} today={today} />}

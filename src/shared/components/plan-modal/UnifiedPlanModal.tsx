@@ -1083,10 +1083,13 @@ export function UnifiedPlanModal({
   }
 
   // An earlier item picked under a new item's title (256): a done one fills the form — what the text said besides the title
-  // stays — and an open one opens instead of a second one (what was typed was only its title).
-  function onEarlier(e: EarlierItem) {
+  // stays — and an open one opens instead of a second one. More than the title filled in (notes, a label, a place): it asks
+  // before that goes, as × does.
+  async function onEarlier(e: EarlierItem) {
     if (e.open) {
-      onClose()
+      const more = formValuesKey(keepQuickText(form, quickBase, openedForm.title)) !== formValuesKey(openedForm)
+      if (more && (await closeNew()) === false) return
+      if (!more) onClose()
       entityModal.open({ kind: 'task', id: e.taskId })
       return
     }
@@ -1204,6 +1207,13 @@ export function UnifiedPlanModal({
     fill.reportSaved(f)
     onSaved?.(resultOf(input, saved, base))
     return 'saved'
+  }
+
+  // Enter in a new item's title: adds, as in every form. On a phone the key is Done and closes the keyboard: there is more to
+  // fill in below, and Add stands above.
+  function onTitleEnter() {
+    if (window.matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement | null)?.blur()
+    else if (!saving) void handleSave()
   }
 
   // A new item: Add. useSaveItem says the result ("Added · 15.10.2026
@@ -1433,6 +1443,7 @@ export function UnifiedPlanModal({
         <ItemForm
           form={form} patch={patch} config={config}
           typed={typed} onTitle={onTitle} parse={parse} onKeepText={onKeepText} onEarlier={offersEarlier ? onEarlier : undefined}
+          onTitleEnter={!editMode && !waiting ? onTitleEnter : undefined}
           creating={!editMode && !waiting} today={today} nextTime={nextPlanTime()} googleConnected={choiceShown || !!importMark} calendarApp={calendarApp}
           keptTarget={item?.google}
           occurrenceDate={scheduleBlock ? occurrenceDate : null}

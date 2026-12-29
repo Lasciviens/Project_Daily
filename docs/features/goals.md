@@ -30,7 +30,7 @@ One row of `goals` (migration 255): a year, a kind, a target, its place in the l
 
 Health's rules live in the app (`healthAggregate.ts`, `bodyweight.ts`), and a year of hourly steps is too much to download for a card, so 255 holds SQL copies of them (`goal_day_sums`, `goal_sleep_nights`, `goal_weights`), and of Games' platform names (`goal_platform_key`). `scripts/verify-db-goals.mjs` is what keeps them equal: it draws six sets of made-up rows (readings sent again, a day minute by minute, broken nights, manual ones, garbled times, both edges of a year, both clock changes), reads them with the app's own modules and with the function, for the running year and the one before, and compares every figure.
 
-The Goals page asks again each time it opens, Home once the answer is five minutes old (it opens many times a day); the last answer stands meanwhile; a watch, a workout, a book, a game or the goal weight changed in the app refreshes them at once.
+The year shown is in the address (`?year=2027`; the running year leaves none): a reload keeps it, and Goals in the menu is the running year's again. The Goals page asks again each time it opens, Home once the answer is five minutes old (it opens many times a day); the last answer stands meanwhile; a watch, a workout, a book, a game or the goal weight changed in the app refreshes them at once.
 
 ## On track
 

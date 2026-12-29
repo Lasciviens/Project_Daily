@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { SquarePen } from 'lucide-react'
 import { AddLine } from '../../../shared/components/AddLine'
@@ -29,7 +30,8 @@ function useOffers(field: RefObject<HTMLInputElement | null>): boolean {
         if (!here || !EarlierField.isLoaded()) return
         const f = field.current
         cursor.current = f && f === document.activeElement ? f.selectionStart ?? f.value.length : null
-        setOffers(true)
+        // At once: a key pressed between the cursor's place being read and the exchange would land one place off.
+        flushSync(() => setOffers(true))
       })
     })
     return () => { here = false; stop() }

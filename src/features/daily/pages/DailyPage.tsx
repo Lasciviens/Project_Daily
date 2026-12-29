@@ -107,7 +107,9 @@ export function DailyPage() {
   }
   /** Another day: the Diary stays the Diary, Month and Tasks open the day. */
   function stepTo(date: (from: Date) => Date) {
-    if (mode === 'day' || mode === 'diary') setViewDate(date); else openView('day', date(viewDate))
+    if (mode !== 'day' && mode !== 'diary') { openView('day', date(viewDate)); return }
+    // A linked day leaves the address with the first step: opened again (the search, a notice), the same link is a new one.
+    if (dateParam && formatLocalDate(date(viewDate)) !== dateParam) openView(mode, date(viewDate)); else setViewDate(date)
   }
   const handleDayClick = (date: Date) => stepTo(() => date)
 

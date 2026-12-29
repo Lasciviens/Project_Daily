@@ -27,9 +27,11 @@ type Props = {
   below?: RefObject<HTMLElement | null>
   /** Off: the plain field. */
   off?: boolean
+  /** Enter in a field that is no part of a form (the item screen's title). */
+  onEnter?: () => void
 } & Omit<ComponentProps<'input'>, 'value' | 'title' | 'onChange' | 'ref'> & { as?: 'input' | 'textarea'; rows?: number }
 
-export function EarlierField({ value, title, onChange, onPick, field, below, off = false, as = 'input', ...rest }: Props) {
+export function EarlierField({ value, title, onChange, onPick, field, below, off = false, onEnter, as = 'input', ...rest }: Props) {
   const found = useEarlierItems(off ? '' : title)
   const [chosen, setChosen] = useState(false)
   const [gap, setGap] = useState(GAP)
@@ -49,7 +51,10 @@ export function EarlierField({ value, title, onChange, onPick, field, below, off
       if (field.current?.getAttribute('aria-expanded') === 'true') { e.preventDefault(); e.stopPropagation() }
     } else if (!chosen && FIELD_KEYS.has(e.key)) e.stopPropagation()
     // A title of several lines is still one line of text.
-    if (e.key === 'Enter' && as === 'textarea' && !(chosen && shown)) e.preventDefault()
+    if (e.key === 'Enter' && as === 'textarea' && !(chosen && shown)) {
+      e.preventDefault()
+      if (!e.nativeEvent.isComposing) onEnter?.()
+    }
   }
   return (
     <Combobox<EarlierItem | null> value={null} onChange={e => { setChosen(false); if (e) onPick(e) }} onClose={() => setChosen(false)}>

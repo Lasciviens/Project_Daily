@@ -17,7 +17,7 @@ import { useTodayStr } from '../../../shared/hooks/useToday'
 
 // Today is in the page's own code; the other tabs load when opened, and in idle time once the page shows.
 const LibraryTab = lazyPart('food-library', () => import('../components/LibraryTab').then(m => m.LibraryTab))
-const IngredientManager = lazyPart<{ focusId?: string | null }>('food-ingredients', () => import('../components/IngredientManager').then(m => m.IngredientManager))
+const IngredientManager = lazyPart<{ focusId?: string | null; onFocused?: () => void }>('food-ingredients', () => import('../components/IngredientManager').then(m => m.IngredientManager))
 const MealPlanWeek = lazyPart('food-plan', () => import('../components/MealPlanWeek').then(m => m.MealPlanWeek))
 const FoodInsightsTab = lazyPart('food-insights', () => import('../components/FoodInsightsTab').then(m => m.FoodInsightsTab))
 const OTHER_TABS = [LibraryTab, IngredientManager, MealPlanWeek, FoodInsightsTab]
@@ -108,7 +108,7 @@ export function RecipesPage() {
       {/* One per tab: a tab whose code is still on its way shows its loading copy, not the tab before it. */}
       <Suspense key={tab} fallback={<SkeletonTab />}>
         {tab === 'today' && <FoodTodayTab date={foodDate} />}
-        {tab === 'ingredients' && <IngredientManager focusId={focusFood} />}
+        {tab === 'ingredients' && <IngredientManager focusId={focusFood} onFocused={() => setParams(tabAddress(params, 'tab', 'ingredients', foodDate, today, 'food'), { replace: true })} />}
         {tab === 'plan' && <MealPlanWeek />}
         {tab === 'insights' && <FoodInsightsTab />}
 

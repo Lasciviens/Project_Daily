@@ -885,7 +885,11 @@ The owner, 25.12.2026: "Go for 3" · "Go deeper." Round 3 of the motion review; 
   `data-pop` and `aria-pressed`: its icon swells as it fills, and its hook is `silent`. A message stays where Undo lives in it.
 - **Back online.** `OfflineBanner`, its words in `shared/outbox/rules.lineOf`: offline it says how many changes are kept on the device
   ("Keep the app open" only for one that is not), and so does a line that is dead though the browser calls it online; back, the same
-  pill turns green, says "saving 2 changes", then "2 changes saved", and leaves.
+  pill turns green, says "saving 2 changes", then "2 changes saved", and leaves. It stands under the page's bar and lets taps
+  through (`pointer-events-none`): the search is most wanted offline.
+- **A popup without a connection.** One that can't load its row says "No connection. It opens as soon as there is one."
+  (`EntityModalPending`, `WAITS_FOR_CONNECTION`), never a loading copy that stays; and a save that waits for the connection doesn't
+  hold it: `ModalShell`'s `dismissible` is off only for a save under way.
 - **A daily tap is never lost** (26.12.2026, `docs/platform-shell.md`): a new one that can be sent twice and count once is a `KeptWrite`
   with `useKeptWrite` (`shared/outbox`), listed in `src/app/keptWrites.ts`. Its `mutateAsync` may answer `WAITING`: there is no answer of
   the database then, so nothing that needs one (an Undo by id) is offered.

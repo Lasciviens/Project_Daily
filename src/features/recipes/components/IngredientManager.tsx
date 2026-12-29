@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { useIngredientLibrary, useCreateIngredientLibraryItem, useUpdateIngredientLibraryItem, useDeleteIngredientLibraryItem } from '../hooks/useIngredientLibrary'
 import { toast } from '../../../app/store'
@@ -46,8 +46,8 @@ function formOf(ing: IngredientLibraryItem): typeof EMPTY {
   }
 }
 
-/** `focusId`: a food to open in the form (a link from Edit entry's "Edit food"). */
-export function IngredientManager({ focusId }: { focusId?: string | null } = {}) {
+/** `focusId`: a food to open in the form (a link from Edit entry's "Edit food", the search); `onFocused`: its form stands. */
+export function IngredientManager({ focusId, onFocused }: { focusId?: string | null; onFocused?: () => void } = {}) {
   const { data: library = [], isLoading } = useIngredientLibrary()
   const create = useCreateIngredientLibraryItem()
   const update = useUpdateIngredientLibraryItem()
@@ -115,10 +115,13 @@ export function IngredientManager({ focusId }: { focusId?: string | null } = {})
   // Edit entry's "Edit food" lands here with the food (`?food=<id>`): its
   // form opens once the library has it (adjust-during-render, no effect).
   const [focused, setFocused] = useState<string | null>(null)
+  if (!focusId && focused) setFocused(null)
   if (focusId && focusId !== focused) {
     const ing = library.find(l => l.id === focusId)
     if (ing) { setFocused(focusId); setEditingId(ing.id); fill(formOf(ing)); setFormOpen(true) }
   }
+  // Taken out of the address once its form stands, so the same food asked for again opens again.
+  useEffect(() => { if (focused && focused === focusId) onFocused?.() }, [focused, focusId, onFocused])
 
   async function handleSave() {
     if (busy || !problem.check()) return
