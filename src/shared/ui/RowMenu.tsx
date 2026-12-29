@@ -1,10 +1,15 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { Menu, MenuButton } from '@headlessui/react'
 import { MoreHorizontal } from 'lucide-react'
+import { useHistoryDismiss } from '../hooks/useHistoryDismiss'
 import { cx } from './cx'
 
-/** The ⋯ itself, one size and one grey: a row's (RowMenu), or the button of a menu of its own (`<MenuButton as={MoreButton} label=…>`). */
+/** The ⋯ itself, one size and one grey: a row's (RowMenu), or the button of a menu of its own (`<MenuButton as={MoreButton} label=…>`).
+ *  While its menu is open, Back closes the menu and nothing under it — here, so every ⋯ has it. */
 export const MoreButton = forwardRef<HTMLButtonElement, { label?: string; className?: string } & ButtonHTMLAttributes<HTMLButtonElement>>(function MoreButton({ label = 'More actions', className, ...rest }, ref) {
+  // MenuButton says it with these two; Escape is Headless UI's own way to close it.
+  const open = String(rest['aria-expanded']) === 'true', list = rest['aria-controls']
+  useHistoryDismiss(open, () => { if (list) document.getElementById(list)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
   return <button ref={ref} type="button" {...rest} title={label} aria-label={label} className={cx('icon-btn text-fg-faint', className)}><MoreHorizontal className="h-[18px] w-[18px]" aria-hidden /></button>
 })
 

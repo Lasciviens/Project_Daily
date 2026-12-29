@@ -215,7 +215,7 @@ like. Go through all dates and do exact like this"). Every date and time is pick
 the text colour, today tinted in the accent, days that can't be picked dimmed; a **Time** row with a chip (it opens the
 wheel) where the value has a time; **Reset** and a round **✓**. `DatePopover` opens it on glass under its field, with a
 small arrow to it (above the field where there is no room). A pick shows in the field at once and is the value when the
-panel closes, by ✓ or a tap beside it; Esc leaves everything as it was. Reset empties a field that may be empty
+panel closes, by ✓, Back or a tap beside it; Esc leaves everything as it was. Reset empties a field that may be empty
 (`optional`) and puts any other back as it was. `live` (the item screen) makes every pick the value at once, because the
 timeline follows it. What to use:
 
@@ -458,7 +458,7 @@ as a shorter one.
 - A skeleton copies the loaded grid and row heights. A lazy tab's fallback is `<SkeletonTab>` (a
   screen of room) and a lazy sheet's its body at its size — never a 0px placeholder.
 - A loading branch and the loaded branch of one element are keyed apart (`GlanceCarousel`).
-- A label whose text changes on a switch has one width (Daily's date: `w-[7.9em]`, the widest day).
+- A label whose text changes on a switch has one width (Daily's date: `w-[calc(7.9em+0.5rem)]`, the widest day and its button's own `px-1`).
 - Never hide content or add a delay to cover a shift.
 Check: `node scripts/audit-cls.mjs --harness scripts/harness --slow 800 --tabs --data seed,light,empty`
 — every data shape, never worse than before the change; `--revisit` measures the next visit, which the
@@ -1027,7 +1027,8 @@ time (at a quarter of the processor's speed it cost a fifth of the frames).
   under it, a 36px close button, tighter body and footer padding (the footer keeps its hairline). Its
   actions are `size="sm"` and content-sized on every width: the one primary on the right, Cancel as a
   ghost beside it, Delete (an icon on a phone) on the left.
-- **Back closes only the top popup** (`useHistoryDismiss` is built in). Esc and backdrop close too;
+- **Back closes only the top popup** (`useHistoryDismiss` is built in — also in `DatePopover`, every ⋯ (`MoreButton`) and
+  the bell's list, so none of them takes the sheet or the page under it along). Esc and backdrop close too;
   `dismissible={false}` while a save is in flight. A page that mirrors its state into the address
   writes it through `whenHistorySettled(fn)` (returns a cancel function); never replace the address
   while an overlay is open or closing. A link inside a popup can simply navigate: the route change

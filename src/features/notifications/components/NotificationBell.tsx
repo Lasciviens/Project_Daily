@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { Bell } from 'lucide-react'
 import { Skeleton, cx } from '../../../shared/ui'
+import { useHistoryDismiss } from '../../../shared/hooks/useHistoryDismiss'
 import { useIdlePreload } from '../../../shared/hooks/useIdlePreload'
 import { lazyPart } from '../../../shared/utils/lazyPage'
 import { useFeedFollowsUnread, useUnreadNotices } from '../hooks/useUnread'
@@ -11,6 +12,16 @@ import { useAppIconBadge } from '../hooks/useAppIconBadge'
 // the bell and its count, and the list loads at the first quiet moment after a page is drawn, so opening is instant.
 const NotificationList = lazyPart('NotificationList', () => import('./NotificationList').then(m => m.NotificationList))
 const LIST_PARTS = [NotificationList] as const
+
+/** The drop-down's list. While it is open Back closes it, and the page under it stays. */
+function BellList({ close }: { close: () => void }) {
+  useHistoryDismiss(true, close)
+  return (
+    <Suspense fallback={<div aria-busy="true" className="flex flex-col gap-1 p-1"><Skeleton className="h-9 w-full rounded-row" /><Skeleton className="h-14 w-full rounded-row" /></div>}>
+      <NotificationList mode="dropdown" onDone={close} />
+    </Suspense>
+  )
+}
 
 /**
  * The bell next to the avatar (top bar and phone header): the unread count, and a drop-down with the newest
@@ -46,11 +57,7 @@ export function NotificationBell({ look }: { look: 'bar' | 'header' }) {
         anchor={{ to: 'bottom end', gap: 8, padding: 12 }}
         className="menu glass-text [--anchor-max-height:calc(100dvh-9rem)] w-[min(24rem,calc(100vw-24px))] overscroll-contain"
       >
-        {({ close }) => (
-          <Suspense fallback={<div aria-busy="true" className="flex flex-col gap-1 p-1"><Skeleton className="h-9 w-full rounded-row" /><Skeleton className="h-14 w-full rounded-row" /></div>}>
-            <NotificationList mode="dropdown" onDone={close} />
-          </Suspense>
-        )}
+        {({ close }) => <BellList close={close} />}
       </PopoverPanel>
     </Popover>
   )

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { whenHistorySettled } from '../hooks/useHistoryDismiss'
 import { DatePopover } from './DatePopover'
 import { cx } from '../ui/cx'
 
@@ -33,6 +34,7 @@ export function DateNav({
   size?: 'sm' | 'md'
   labelClassName?: string
 }) {
+  // A pick may change the page's address: it waits until the picker's own history entry is gone (whenHistorySettled).
   // The hit box always reaches 44px; `sm` keeps a narrower 36px width so
   // compact widget headers still fit their row.
   // One height for the arrows and Today, so showing Today never makes the row taller (Personal's header grew 8px
@@ -55,7 +57,7 @@ export function DateNav({
         <ChevronLeft className={icon} aria-hidden />
       </button>
       {value !== undefined && onPick ? (
-        <DatePopover value={{ date: value, time: '' }} max={max} onChange={v => { if (v.date) onPick(v.date) }} title="Pick a day" className="inline-flex"
+        <DatePopover value={{ date: value, time: '' }} max={max} onChange={v => { if (v.date) whenHistorySettled(() => onPick(v.date)) }} title="Pick a day" className="inline-flex"
           buttonClassName={cx(lbl, height, 'rounded-control px-1 text-center tabular-nums transition-colors hover:bg-surface-hover data-[open]:text-accent-600')}>
           {() => label}
         </DatePopover>

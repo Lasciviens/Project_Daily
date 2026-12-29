@@ -318,8 +318,8 @@ check('a glance tile\'s loading copy and its screens never share a DOM node (key
 check('a glance tile\'s loading copy keeps the row of screen dots', /mt-1\.5 flex h-4 items-center/.test(carousel))
 check('weather waiting for the location counts as loading (the tile drew "—", then a skeleton, then the forecast)',
   /isLoading: query\.isLoading \|\| \(enabled && !geo\)/.test(code('src/features/home/hooks/useWeather.ts')))
-check('Daily\'s date label has one width for every day (the arrows never move on Yesterday / Tomorrow)',
-  /labelClassName="w-\[[\d.]+em\]/.test(code('src/features/daily/pages/DailyPage.tsx')))
+check('Daily\'s date label has one width for every day, its button\'s own px-1 on top (else "Mon" and "Wed" broke onto two lines)',
+  /labelClassName="w-\[calc\([\d.]+em\+0\.5rem\)\]/.test(code('src/features/daily/pages/DailyPage.tsx')))
 for (const f of ['src/features/recipes/pages/RecipesPage.tsx', 'src/features/training/pages/TrainingPage.tsx', 'src/features/health/pages/HealthPage.tsx', 'src/features/books/pages/BooksPage.tsx']) {
   const c = code(f)
   check(`${path.basename(f, '.tsx')}: a lazy tab loads in a SkeletonTab (a screen of room), never a 0px div`,

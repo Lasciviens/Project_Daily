@@ -141,9 +141,9 @@ export function DailyPage() {
           <DateNav
             size="md"
             label={formatWeekdayDate(viewDate)}
-            // One width for every day (the widest, "Wed 04.11.2026", is 7.84em; "Fri" is 6.9em): the arrows and
-            // Today never move when ‹ › change the date.
-            labelClassName="w-[7.9em] text-head font-bold tracking-tight text-fg sm:text-page"
+            // One width for every day (the widest, "Wed 04.11.2026", is 7.84em; "Fri" is 6.9em) and one line, the
+            // button's own px-1 beside it: the arrows, Today and what is under the header never move when ‹ › change the date.
+            labelClassName="w-[calc(7.9em+0.5rem)] text-head font-bold tracking-tight text-fg sm:text-page"
             onPrev={() => stepTo(d => addDays(d, -1))}
             onNext={() => stepTo(d => addDays(d, 1))}
             onToday={() => stepTo(() => new Date())}

@@ -65,6 +65,8 @@ check('…as wide as its longest choice, dimmed when it is off, and one in use i
   && /\.select-button:disabled \{ opacity: 0\.6;/.test(fs.readFileSync(path.join(root, 'src/index.css'), 'utf8')) && /document\.activeElement === own\.current\) own\.current\.addEventListener\('blur', swap, \{ once: true \}\)/.test(own))
 const field = fs.readFileSync(path.join(root, 'src/shared/components/FieldSelect.tsx'), 'utf8')
 check('Back closes an open list in a popup, not the popup', /useHistoryDismiss\(inPopup, \(\) => \{ list\.current\?\.dispatchEvent\(new KeyboardEvent\('keydown', \{ key: 'Escape'/.test(field))
+const rowMenu = fs.readFileSync(path.join(root, 'src/shared/ui/RowMenu.tsx'), 'utf8'), bell = fs.readFileSync(path.join(root, 'src/features/notifications/components/NotificationBell.tsx'), 'utf8')
+check('Back closes an open ⋯ (every one: MoreButton) and the bell\'s list, never the page under them', /useHistoryDismiss\(open, \(\) => \{ if \(list\) document\.getElementById\(list\)\?\.dispatchEvent/.test(rowMenu) && /rest\['aria-expanded'\]\) === 'true'/.test(rowMenu) && /useHistoryDismiss\(true, close\)/.test(bell))
 const TYPING = ['src/shared/list/shortcutKeys.ts', 'src/features/media/components/TitleHero.tsx', 'src/features/games/popup/GamePopup.tsx', 'src/features/shop/components/record/RecordBody.tsx']
 check('what looks for a drop-down (keys, the first field of a fact) knows the glass one too', TYPING.every(f => /select-button/.test(fs.readFileSync(path.join(root, f), 'utf8'))))
 
