@@ -50,8 +50,8 @@ export const DOMAIN_TONE: Record<TaskDomain, Tone> = {
 }
 
 /** Due chip tone: overdue → danger, today/tomorrow → warn, else neutral. */
-export function dueTone(dueDate: string, isDone: boolean, today: string, tomorrow: string): Tone {
-  if (isDone) return 'neutral'
+export function dueTone(dueDate: string, closed: boolean, today: string, tomorrow: string): Tone {
+  if (closed) return 'neutral'
   if (dueDate < today) return 'danger'
   if (dueDate === today || dueDate === tomorrow) return 'warn'
   return 'neutral'

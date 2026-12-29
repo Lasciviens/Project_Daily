@@ -51,6 +51,10 @@ eq(R.isOverdueOn(task({ due_date: '2026-10-11' }), TODAY), true, 'due yesterday,
 eq(R.isOverdueOn(task({ due_date: '2026-10-11', status: 'waiting' }), TODAY), true, 'waiting can be overdue')
 eq(R.isOverdueOn(task({ due_date: '2026-10-11', status: 'done' }), TODAY), false, 'done is never overdue')
 eq(R.isOverdueOn(task({ due_date: TODAY }), TODAY), false, 'due today is not overdue')
+// The label under a row: only an open task is overdue (29.12.2026: a task done on its day read "1d overdue", then "2d" …).
+eq(R.dueLabel(task({ due_date: '2020-01-02', status: 'done' })), { text: '02.01.2020', urgent: false }, 'a done task\'s past day is a date, never overdue')
+eq(R.dueLabel(task({ due_date: '2020-01-02', status: 'cancelled' })).text, '02.01.2020', '…a cancelled one\'s too')
+eq(/^\d+d overdue$/.test(R.dueLabel(task({ due_date: '2020-01-02' })).text), true, '…an open one\'s is')
 eq([task({ due_date: '2000-01-01' })].filter(R.isOverdue).length, 1, 'isOverdue is safe as a .filter callback (one argument)')
 // Move to today (owner, 27.11.2026: "if its moved it is moved!"): an overdue one-off item only.
 eq(R.movesToToday(task({ due_date: '2026-10-11' }), TODAY), true, 'Move to today: an overdue task')

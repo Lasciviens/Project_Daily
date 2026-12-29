@@ -203,6 +203,16 @@ export function lateTickStep(day: string, onClick: () => void): ToastAction {
   return { label: on, tip: `${on} — done on its own day, not today (Done on)`, onClick }
 }
 
+/** The "On Sat 12.12.2026" toasts still open, by task: a tick taken back takes its offer with it. */
+const lateOffers = new Map<string, string>()
+export const lateTickOffered = (taskId: string, toastId: string) => { lateOffers.set(taskId, toastId) }
+export function dropLateTickOffer(taskId: string | null): void {
+  const id = taskId && lateOffers.get(taskId)
+  if (!id) return
+  toast.dismiss(id)
+  lateOffers.delete(taskId)
+}
+
 /**
  * The tick and the untick of a task (every way in: useTaskActions().setDone). A tick that came late — the task's own
  * day is before today (owner, 14.12.2026: "if I have completed a task on some day but it was a task from 2 days ago
@@ -221,9 +231,11 @@ export function useToggleTask() {
       // Tapped again meanwhile: this answer is the older one, and the screen shows the newer already.
       const newer = qc.isMutating({ mutationKey: [keptToggle.name], predicate: m => (m.state.variables as { id: string } | undefined)?.id === id }) > 1
       if (!newer) putRowsInCache(qc, qk.tasks.all, [r.task])
+      dropLateTickOffer(id)
       if (!isDone) untick.offerUndo(r)
       const day = r.lateDay
-      if (day) toast.doneOffer(doneMessage(r.outcomes, r.next?.due_date, true), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) }))
+      // Unticked before this tick had its answer: nothing to date any more.
+      if (day && !newer) lateTickOffered(id, toast.doneOffer(doneMessage(r.outcomes, r.next?.due_date, true), lateTickStep(day, () => { void doneOn.setDoneOn(r.task, day) })))
     },
     // What the tick did to the thing it plans (211): "Task done · Kettle bought — check it in Shop"; a late tick's toast
     // with its day is onStored's.
@@ -324,6 +336,7 @@ export function useCancelTask() {
       return { snapshot }
     },
     onSuccess: (r, { was }) => {
+      dropLateTickOffer(r.task.id)
       putRowsInCache(qc, qk.tasks.all, [r.task])
       sendWatchesSoon(qc, r.outcomes)
       if (removedWatchAt(r.outcomes)) { untick.offerUndo(r); return }

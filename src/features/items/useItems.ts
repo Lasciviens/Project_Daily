@@ -21,7 +21,7 @@ import { linkedTimeBlockQuery, useDeleteScheduleBlock, useDeleteTimeBlock } from
 import { googleTaskListsApi } from '../todo/api/googleTasksSync'
 import { fetchTaskById } from '../todo/api/tasksApi'
 import { liveSection, sectionForDay } from '../todo/taskRules'
-import { lateTickStep, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
+import { dropLateTickOffer, lateTickOffered, lateTickStep, useDeleteTask, useDoneOn } from '../todo/hooks/useTodos'
 import { CALENDAR_FIELDS_NOT_MIGRATED, sendsCalendarFields } from './itemCalendarFields'
 import {
   AFTER_DONE_NOT_MIGRATED, convertOldItems, fetchConvertPreview, fetchRepeatDayTaskId, repeatDay, runRepeatDaysToday, saveItem, savedItemOf,
@@ -184,11 +184,12 @@ export function useRepeatDay() {
     success: (a, v) => (v.action === 'undo' ? describeRepeatDay('undo', v.date, a.missed) : !a.changed ? `Already ${v.action === 'done' ? 'done' : 'skipped'}: ${formatDate(v.date)}` : undefined),
     waiting: v => describeRepeatDay(v.action, v.date),
     onStored: (a, v) => {
+      if (a.changed) dropLateTickOffer(a.taskId)
       if (v.action === 'undo' || !a.changed) return
       const undoIt = () => { void undo.mutateAsync({ ...v, action: 'undo' }).catch(() => { /* the mutation said why */ }) }
       const late = a.late
       // The button carries the date, so the words don't say it twice (and fit one line on the phone).
-      if (late) toast.doneWith('Day done', lateTickStep(late.day, () => { void doneOn.setDoneOn(late.task, late.day) }), undoIt)
+      if (late) lateTickOffered(late.task.id, toast.doneWith('Day done', lateTickStep(late.day, () => { void doneOn.setDoneOn(late.task, late.day) }), undoIt))
       else toast.undo(describeRepeatDay(v.action, v.date), undoIt)
     },
   })
